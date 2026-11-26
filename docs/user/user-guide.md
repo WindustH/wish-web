@@ -149,7 +149,7 @@ Default keyboard shortcuts (customizable in **Settings → Keyboard shortcuts**)
 | `Ctrl + P`             | Interrupt the current model response                  |
 | `Esc`                      | Clear list selection or close dialog                  |
 
-In **Settings → Keyboard shortcuts → Open keymap**, filter by action or keystroke. Select a binding to change it or use **Add binding** to assign another key to the same action. Search sessions and Search current session start unbound.
+In **Settings → Keyboard shortcuts → Open keymap**, filter by action or keystroke. Select a binding to change it or use **Add binding** to assign another key to the same action. Search sessions starts unbound.
 
 Wish blocks **Ctrl + W** and **Ctrl + T** when the browser delivers them. In Chrome, open **Settings → Keyboard shortcuts → Browser shortcuts → Capture in fullscreen** and grant keyboard lock to capture these reserved shortcuts. This requires HTTPS or localhost. Leave fullscreen to release the lock.
 

@@ -1,7 +1,7 @@
 import { shallowRef, watch, type Ref } from 'vue';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 
-type FocusRequest = { scope: 'list' | 'chat'; session?: string };
+type FocusRequest = { scope: 'list'; session?: string };
 export const searchFocus = shallowRef<FocusRequest & { expires: number }>();
 /** Route mounting may take several flushes, but an abandoned command must not steal focus later. */
 export function requestSearchFocus(target: FocusRequest) {
@@ -30,11 +30,7 @@ export function requestSearchFocus(target: FocusRequest) {
   return cancel;
 }
 /** The owning input consumes a request once it is mounted and its panel is active. */
-export function useSearchFocus(
-  input: Ref<HTMLInputElement | null>,
-  scope: 'list' | 'chat',
-  owner?: () => string | null,
-) {
+export function useSearchFocus(input: Ref<HTMLInputElement | null>, scope: 'list', owner?: () => string | null) {
   const active = usePageActivity();
   watch(
     [input, active, searchFocus],

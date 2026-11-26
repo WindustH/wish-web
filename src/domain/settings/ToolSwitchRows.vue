@@ -41,7 +41,7 @@ const rows = computed(() => {
     },
     {
       key: 'history_search' as const,
-      name: 'History Search',
+      name: 'History',
       hint: i18n.t('tools.history.hint'),
     },
     {

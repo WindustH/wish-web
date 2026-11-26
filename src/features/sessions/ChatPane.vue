@@ -82,7 +82,7 @@ const router = useRouter();
 const isMobile = useIsMobile();
 
 const id = computed(() =>
-  ['chat', 'chat-info', 'chat-search', 'chat-settings'].includes(String(route.name)) ? (route.params.id as string) : '',
+  ['chat', 'chat-info', 'chat-settings'].includes(String(route.name)) ? (route.params.id as string) : '',
 );
 const taskPanelOpen = ref(false);
 const backgroundTaskCount = useBackgroundTaskCount(id, () => taskPanelOpen.value);
@@ -93,7 +93,7 @@ type SessionTab = 'info' | 'settings';
 type SidebarView = SessionTab | 'library' | 'tasks' | 'browser';
 const routeTab = computed<SessionTab | null>(() => {
   const n = route.name as string;
-  return n === 'chat-info' || n === 'chat-search' ? 'info' : n === 'chat-settings' ? 'settings' : null;
+  return n === 'chat-info' ? 'info' : n === 'chat-settings' ? 'settings' : null;
 });
 const tab = computed(() =>
   sidebarOpen.value && (sidebarKind.value === 'info' || sidebarKind.value === 'settings') ? sidebarKind.value : null,
@@ -454,7 +454,7 @@ watch(
 const infoInitialSection = computed({
   get: () => {
     const section = sidebarState.value.section;
-    return section === 'context' || section === 'search' || section === 'settings' ? section : 'overview';
+    return section === 'context' || section === 'settings' ? section : 'overview';
   },
   set: (value) => {
     sidebarState.value.section = value;
@@ -587,10 +587,10 @@ watch(id, () => {
 
 // Preserve existing links, while all devices now use the same sidebar host.
 watch(
-  [routeTab, id, () => route.name],
-  ([child, session, routeName]) => {
+  [routeTab, id],
+  ([child, session]) => {
     if (!child || !session) return;
-    infoInitialSection.value = child === 'settings' ? 'settings' : routeName === 'chat-search' ? 'search' : 'overview';
+    infoInitialSection.value = child === 'settings' ? 'settings' : 'overview';
     sidebarState.value.view = 'info';
     sidebarOpen.value = true;
     void router.replace({ name: 'chat', params: { id: session } });

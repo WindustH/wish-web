@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import SessionSidebarTitle from './SessionSidebarTitle.vue';
 import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
-import SessionHistorySearch from './SessionHistorySearch.vue';
 import SessionSettingsPane from './SessionSettingsPane.vue';
-import { searchFocus } from './searchFocus.ts';
 import SelectField from '../../domain/providers/SelectField.vue';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 const errorDetail = (error: unknown) => describeError(error).message;
@@ -27,13 +25,13 @@ import { useModelCatalog } from '../../domain/providers/useModelCatalog.ts';
 import { useSessionRequests } from './useSessionRequests.ts';
 
 const props = withDefaults(
-  defineProps<{ initialSection?: 'overview' | 'context' | 'search' | 'settings'; sidebar?: boolean; open?: boolean }>(),
+  defineProps<{ initialSection?: 'overview' | 'context' | 'settings'; sidebar?: boolean; open?: boolean }>(),
   { initialSection: 'overview', open: true },
 );
 const emit = defineEmits<{
   close: [];
   navigate: [view: 'info' | 'library' | 'tasks' | 'browser'];
-  'update:section': [value: 'overview' | 'context' | 'search' | 'settings'];
+  'update:section': [value: 'overview' | 'context' | 'settings'];
 }>();
 const section = ref(props.initialSection);
 const settingsMounted = ref(false);
@@ -50,13 +48,6 @@ watch(
   [section, () => props.open],
   ([value, open]) => {
     if (open && value === 'context') contextMounted.value = true;
-  },
-  { immediate: true },
-);
-watch(
-  searchFocus,
-  (request) => {
-    if (request?.scope === 'chat' && request.session === chat.sessionId.value) section.value = 'search';
   },
   { immediate: true },
 );
@@ -156,7 +147,7 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
     :open="open"
     :sidebar="sidebar"
     :back-layer="sidebar || !isMobile"
-    :content-class="`${section === 'context' ? 'context-tab-window ' : ''}session-window usage-info-window${section === 'search' ? ' history-search-window' : ''}`"
+    :content-class="`${section === 'context' ? 'context-tab-window ' : ''}session-window usage-info-window`"
     :title="i18n.t('info.title')"
     :page="isMobile"
     @close="$emit('close')"
@@ -170,7 +161,6 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
         :options="[
           { value: 'overview', label: tr('概览', 'Overview') },
           { value: 'context', label: tr('上下文', 'Context') },
-          { value: 'search', label: tr('搜索', 'Search') },
           { value: 'settings', label: tr('设置', 'Settings') },
         ]"
       />
@@ -182,8 +172,7 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
       :session-id="chat.sessionId.value"
       :working-directory="snapshot?.descriptor?.cwd"
     />
-    <SessionHistorySearch v-if="section === 'search'" @close="$emit('close')" />
-    <template v-else-if="section === 'overview'">
+    <template v-if="section === 'overview'">
       <div v-if="err" class="load-error" role="alert">
         <span>{{ errorDetail(err) }}</span>
         <button class="btn ghost sm" @click="refresh">{{ i18n.t('common.retry') }}</button>

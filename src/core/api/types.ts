@@ -77,20 +77,6 @@ export interface HistoryQuery {
   limit?: number;
   order?: 'asc' | 'desc';
 }
-export interface HistorySearchParams {
-  q: string;
-  limit?: number;
-  order?: string;
-  message_types?: string[];
-  since?: number;
-  until?: number;
-}
-export interface HistoryHit {
-  seq: number;
-  kind: string;
-  created_at: number;
-  snippet: string;
-}
 
 // Input and the queue.
 export interface MessageBlock {

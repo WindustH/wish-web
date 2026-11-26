@@ -38,9 +38,7 @@ import type {
   DirectoryListing,
   EffectiveConfig,
   EndpointOptions,
-  HistoryHit,
   HistoryQuery,
-  HistorySearchParams,
   McpServerStatus,
   McpTool,
   MessageBlock,
@@ -287,35 +285,6 @@ export async function historyPage(
   return {
     ...complete,
     next_cursor: complete.has_more ? { ...page.next_cursor, after_sequence: complete.items.at(-1)?.seq } : null,
-  };
-}
-export async function historySearch(
-  id: string,
-  params: HistorySearchParams,
-  opts?: EndpointOptions,
-): Promise<{ items: HistoryHit[]; has_more: boolean; next_cursor: null }> {
-  const result = await post(
-    `${path(id)}/history/search`,
-    {
-      query: { text: params.q, mode: 'substring', limit: params.limit ?? 50 },
-      filter: {
-        kind: 'message',
-        ...(params.message_types ? { message_types: params.message_types } : {}),
-        since: params.since,
-        until: params.until,
-      },
-    },
-    opts,
-  );
-  return {
-    items: result.items.map((hit: any) => ({
-      seq: hit.record.sequence,
-      kind: hit.message_type,
-      created_at: hit.record.recorded_at,
-      snippet: hit.snippet,
-    })),
-    has_more: result.has_more,
-    next_cursor: null,
   };
 }
 

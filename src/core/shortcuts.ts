@@ -7,7 +7,6 @@ export const defaultBindings = {
   focusRegionRight: { key: 'l' },
   toggleLeftSidebar: { key: 'Tab', shift: true },
   searchSessions: null,
-  searchChat: null,
   openSettings: { key: ',', ctrl: true },
   newSession: { key: 'o', ctrl: true, shift: true },
   quickSwitchSessions: { key: ';' },
@@ -249,12 +248,7 @@ export function readShortcuts(value: unknown): ShortcutPreferences {
     }
     if (binding === null || validBinding(binding, id)) {
       // Legacy versions saved the entire defaults table, even for untouched actions.
-      const oldSearch =
-        id === 'searchSessions'
-          ? { key: 'k', ctrl: true }
-          : id === 'searchChat'
-            ? { key: 'f', ctrl: true, shift: true }
-            : null;
+      const oldSearch = id === 'searchSessions' ? { key: 'k', ctrl: true } : null;
       const oldRegion =
         id === 'focusRegionLeft'
           ? { key: 'h', ctrl: true, shift: true }

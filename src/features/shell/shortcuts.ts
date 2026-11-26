@@ -12,8 +12,6 @@ export interface ShortcutCommands {
   openNewSession: () => void;
   openSettings: () => void;
   focusSessionSearch: () => Promise<void>;
-  canSearchChat: () => boolean;
-  focusChatSearch: () => Promise<void>;
   sidebarToggle: (side: 'left' | 'right') => (() => void) | null;
 }
 export function installShortcuts(commands: ShortcutCommands) {
@@ -46,8 +44,6 @@ export function installShortcuts(commands: ShortcutCommands) {
         return commands.interruptReply;
       case 'searchSessions':
         return commands.focusSessionSearch;
-      case 'searchChat':
-        return commands.canSearchChat() ? commands.focusChatSearch : null;
       case 'openSettings':
         return commands.openSettings;
       case 'newSession':

@@ -893,12 +893,6 @@ select.input {
   .modal-card.modal-page {
     background: var(--bg-sunken);
   }
-  .modal-page.history-search-window .search-row .input {
-    padding: 10px 14px;
-    border: 0;
-    border-radius: 14px;
-    background: var(--bg-group);
-  }
   .page-bar,
   .modal-page > .modal-head {
     display: flex;
@@ -935,38 +929,6 @@ select.input {
     opacity: 1;
     transform: translateX(0);
   }
-}
-
-/* Search stays anchored while its result list grows or is replaced. */
-.history-search-window.session-sidebar-content,
-.history-search-window > .modal-body {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.history-search-window .search-row {
-  flex: none;
-  margin-bottom: 0;
-  align-items: center;
-}
-.history-search-window .search-row .input {
-  border: 0;
-  border-bottom: 1px solid var(--line-strong);
-  border-radius: 0;
-  background: transparent;
-  padding: 8px 0;
-}
-.history-search-window .search-row .input:focus {
-  border-bottom-color: var(--accent);
-}
-.history-search-content {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
-.history-search-content:not(:has(.search-results:empty)) {
-  margin-top: 16px;
 }
 
 @media (min-width: 900px) {
