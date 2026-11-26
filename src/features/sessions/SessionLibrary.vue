@@ -3,6 +3,8 @@ import LibraryWebsiteDialog from './LibraryWebsiteDialog.vue';
 import SessionSidebarTitle from './SessionSidebarTitle.vue';
 import { bus } from '../../core/bus.ts';
 import type { LibraryTarget } from './libraryTarget.ts';
+import { forgetFileVisit, rememberFileVisit, shortLocalDir, updateRecentFile } from './libraryQuickSwitch.ts';
+import { useShortcutHint } from '../../ui/composables/useShortcutHint.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { useWorkspaceState } from '../../ui/composables/useWorkspaceState.ts';
 import { useVirtualGrid } from '../../ui/composables/useVirtualGrid.ts';
@@ -19,7 +21,9 @@ import {
   blobMetadata,
   updateBlobLibrary,
   deleteBlob,
+  batchLibraryItems,
   moveLibraryItems,
+  type BatchFailure,
 } from '../../core/api/endpoints.ts';
 import type {
   DirectoryListing,
@@ -33,6 +37,7 @@ import type { EntryView } from '../../core/api/projections.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { ApiError } from '../../core/api/client.ts';
+import { mapConcurrent } from '../../core/util/mapConcurrent.ts';
 import { fmtBytes, fmtDateTime } from '../../core/util/fmt.ts';
 import { requestId } from '../../core/util/requestId.ts';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
@@ -112,12 +117,39 @@ async function openTarget(target: LibraryTarget['target'], childRequest?: number
   const id = 'owner' in target ? target.id : target.blob;
   if (!id || owner !== props.session) return;
   const request = childRequest ?? ++opening;
-  const blob = await blobMetadata(`${owner}/${id}`);
+  const quickTarget = 'owner' in target ? target : null;
+  let blob;
+  try {
+    blob = await blobMetadata(`${owner}/${id}`);
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 404) {
+      if (quickTarget?.linkedFolder && quickTarget.linkedPath) {
+        const reopened = await openLinkedFolderFile(owner, quickTarget.linkedFolder, quickTarget.linkedPath);
+        blob = await blobMetadata(`${owner}/${reopened.id}`);
+      } else if (quickTarget?.localPath) {
+        const relinked = await linkSessionFile(owner, quickTarget.localPath, true);
+        blob = await blobMetadata(`${owner}/${relinked.id}`);
+      } else {
+        forgetFileVisit(owner, id);
+        throw cause;
+      }
+    } else {
+      throw cause;
+    }
+  }
   if (request !== opening || owner !== props.session) return;
   const name = 'owner' in target ? target.name : (target.fileName ?? target.label);
   if (childRequest === undefined) localTrail.value = [];
   if (name) uploadedNames.value.set(blob.id, name);
-  selectBlob({ ...blob, modified_at: 0 });
+  selectBlob(
+    { ...blob, modified_at: 0 },
+    quickTarget?.linkedFolder && quickTarget.linkedPath
+      ? { linkedFolder: quickTarget.linkedFolder, linkedPath: quickTarget.linkedPath }
+      : undefined,
+  );
+  if (quickTarget?.linkedFolder && quickTarget.linkedPath) {
+    linkedSelection.value = { folder: quickTarget.linkedFolder, path: quickTarget.linkedPath };
+  }
   await nextTick();
   if (request !== opening || owner !== props.session) return;
   if ('owner' in target) previewRef.value?.locateFile(target, view);
@@ -147,15 +179,29 @@ const next = ref<number | null>(null),
   error = ref('');
 type BlobEdit = { owner: string; value: Partial<LibraryBlob> | null };
 const blobEdits = shallowRef(new Map<string, BlobEdit>());
-function setBlobEdit(id: string, owner: string, value: BlobEdit['value']) {
-  const edit = { owner, value };
-  blobEdits.value = new Map(blobEdits.value).set(id, edit);
+function setBlobEdits(ids: string[], owner: string, value: BlobEdit['value']) {
+  const edits = new Map<string, BlobEdit>();
+  const map = new Map(blobEdits.value);
+  for (const id of ids) {
+    const edit = { owner, value };
+    edits.set(id, edit);
+    map.set(id, edit);
+  }
+  blobEdits.value = map;
   return () => {
-    if (blobEdits.value.get(id) !== edit) return;
+    let changed = false;
     const next = new Map(blobEdits.value);
-    next.delete(id);
-    blobEdits.value = next;
+    for (const [id, edit] of edits) {
+      if (next.get(id) === edit) {
+        next.delete(id);
+        changed = true;
+      }
+    }
+    if (changed) blobEdits.value = next;
   };
+}
+function setBlobEdit(id: string, owner: string, value: BlobEdit['value']) {
+  return setBlobEdits([id], owner, value);
 }
 function inFolder(blob: LibraryBlob) {
   return (
@@ -177,7 +223,6 @@ function replaceBlob(owner: string, id: string, changed: Partial<LibraryBlob> | 
       items.value = items.value.map((item) => (item.id === id ? updated : item));
       if (updated.pinned !== existing.pinned) {
         items.value.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.modified_at - a.modified_at);
-        if (next.value !== null) next.value = Math.max(0, next.value - 1);
       }
     }
   }
@@ -216,7 +261,10 @@ async function renameFile(name: string, signal: AbortSignal) {
   updating.value.add(blob.id);
   if (previous) selected.value = { ...previous, display_name: name };
   void updateBlobLibrary(`${owner}/${blob.id}`, { display_name: name })
-    .then((state) => replaceBlob(owner, blob.id, state))
+    .then((state) => {
+      replaceBlob(owner, blob.id, state);
+      updateRecentFile(owner, blob.id, { name: state.display_name || state.name || name });
+    })
     .catch((cause) => {
       if (previous && owner === props.session && selected.value?.id === blob.id) selected.value = previous;
       toast(describeError(cause).message, { tone: 'error' });
@@ -246,7 +294,12 @@ async function openLinkedChild(child: LinkedFolderChild) {
       !active.value
     )
       return;
-    selectBlob({ ...metadata, linked: true, local_path: blob.path, modified_at: 0 });
+    const childDir = shortLocalDir('/' + child.path);
+    const folderLabel = [linkedFolder.value?.name, childDir].filter(Boolean).join(' / ');
+    selectBlob(
+      { ...metadata, linked: true, local_path: blob.path, modified_at: 0 },
+      { folderLabel, linkedFolder: folderId, linkedPath: child.path },
+    );
     linkedSelection.value = { folder: folderId, path: child.path };
   } catch (cause) {
     if (!controller.signal.aborted && request === opening && props.session === owner)
@@ -267,28 +320,18 @@ function openFolder(id: string | null) {
 }
 let moveController: AbortController | undefined;
 async function moveFiles(ids: string[], into: string | null) {
-  if (!supportsFolders.value || batchBusy.value || folders.value.some((item) => item.id === into && item.linked_path))
+  if (!supportsFolders.value || !ids.length || folders.value.some((item) => item.id === into && item.linked_path))
     return;
   const owner = props.session;
-  const origin = folder.value;
-  const request = new AbortController();
-  moveController = request;
-  batchBusy.value = true;
-  const clears = ids.map((id) => setBlobEdit(id, owner, { folder: into }));
+  const clear = setBlobEdits(ids, owner, { folder: into });
+  stopSelecting();
   try {
-    await moveLibraryItems(owner, ids, into, { signal: request.signal });
-    if (!request.signal.aborted && props.session === owner && folder.value === origin) {
-      stopSelecting();
-      for (const id of ids) replaceBlob(owner, id, { folder: into });
-    }
+    await moveLibraryItems(owner, ids, into);
+    for (const id of ids) replaceBlob(owner, id, { folder: into });
   } catch (cause) {
-    if (!request.signal.aborted) toast(describeError(cause).message, { tone: 'error' });
+    toast(describeError(cause).message, { tone: 'error' });
   } finally {
-    clears.forEach((clear) => clear());
-    if (moveController === request) {
-      moveController = undefined;
-      batchBusy.value = false;
-    }
+    clear();
   }
 }
 const drag = useListDrag(
@@ -348,14 +391,34 @@ function stopSelecting() {
   chosen.value = new Set();
   selectionAnchor = undefined;
 }
-function selectBlob(blob: LibraryBlob | null) {
+function selectBlob(
+  blob: LibraryBlob | null,
+  context?: { folderLabel?: string; linkedFolder?: string; linkedPath?: string },
+) {
   inlineImage.value = undefined;
   linkedSelection.value = undefined;
   if (blob) stopSelecting();
+  if (blob) {
+    rememberFileVisit(props.session, {
+      id: blob.id,
+      name: filename(blob),
+      mime_type: blob.mime_type,
+      byte_count: blob.byte_count,
+      local_path: blob.local_path ?? null,
+      folder: blob.folder ?? null,
+      folder_label: context?.folderLabel ?? null,
+      linked_folder: context?.linkedFolder ?? null,
+      linked_path: context?.linkedPath ?? null,
+      visible: blob.visible,
+      linked: blob.linked,
+      pinned: blob.pinned,
+    });
+  }
   selected.value = blob;
   saved.value.selected = blob?.id ?? '';
   saved.value.name = blob ? filename(blob) : '';
 }
+const quickFilesHint = useShortcutHint('quickSwitchFiles');
 const parentActive = usePageActivity();
 const active = computed(() => parentActive.value && props.open);
 provide(pageActivityKey, active);
@@ -412,7 +475,7 @@ async function addLink() {
   linkError.value = '';
   const failures: { path: string; error: string }[] = [];
   try {
-    for (const path of paths) {
+    await mapConcurrent(paths, 4, async (path) => {
       if (request.signal.aborted || owner !== props.session) return;
       try {
         await linkLibraryPath(owner, path, destination, { signal: request.signal });
@@ -420,7 +483,7 @@ async function addLink() {
         if (request.signal.aborted || owner !== props.session) return;
         failures.push({ path, error: describeError(cause).message });
       }
-    }
+    });
     if (request.signal.aborted || owner !== props.session) return;
     localPath.value = failures.map((item) => item.path).join('\n');
     linkError.value = failures.map((item) => `${item.path}: ${item.error}`).join('\n');
@@ -483,7 +546,7 @@ async function upload() {
     pendingUploads.value = [...pendingUploads.value, ...staged];
     const failures: string[] = [];
     try {
-      for (const [index, file] of files.entries()) {
+      await mapConcurrent([...files.entries()], 4, async ([index, file]) => {
         const stagedFile = staged[index]!;
         try {
           if (request.signal.aborted || props.session !== owner) return;
@@ -520,7 +583,7 @@ async function upload() {
         } finally {
           removeUpload(stagedFile);
         }
-      }
+      });
     } finally {
       for (const item of staged) if (pendingUploads.value.some((row) => row.id === item.id)) removeUpload(item);
     }
@@ -742,7 +805,16 @@ async function changeBlob(key: LibraryAction, blob: LibraryBlob, owner: string, 
     const updated = change
       ? await updateBlobLibrary(`${owner}/${blob.id}`, change, { signal })
       : (await deleteBlob(`${owner}/${blob.id}`, { signal }), null);
-    if (!signal?.aborted) replaceBlob(owner, blob.id, updated);
+    if (!signal?.aborted) {
+      replaceBlob(owner, blob.id, updated);
+      if (!updated) forgetFileVisit(owner, blob.id);
+      else
+        updateRecentFile(owner, blob.id, {
+          visible: updated.visible,
+          pinned: updated.pinned,
+          name: updated.display_name || updated.name || undefined,
+        });
+    }
   } catch (cause) {
     if (preview && !signal?.aborted && owner === props.session && !selected.value) selectBlob(preview);
     throw cause;
@@ -878,37 +950,101 @@ watch([shown, batchBusy], () => {
   if (selectionAnchor && !ids.has(selectionAnchor)) selectionAnchor = undefined;
 });
 async function actOnChosen(key: LibraryAction, targets = [...chosenFiles.value]) {
-  if (batchBusy.value || !targets.length) return;
+  if (!targets.length) return;
   const owner = props.session;
-  const origin = folder.value;
-  const request = new AbortController();
-  const current = () => !request.signal.aborted && owner === props.session && origin === folder.value && active.value;
-  batchController = request;
-  batchBusy.value = true;
+  const byId = new Map(targets.map((blob) => [blob.id, blob]));
+  const ids = [...byId.keys()];
+  const optimistic: BlobEdit['value'] =
+    key === 'delete'
+      ? null
+      : key === 'pin'
+        ? { pinned: true, visible: true }
+        : key === 'unpin'
+          ? { pinned: false }
+          : { visible: key === 'show' };
   if (key === 'delete') deleteTargets.value = [];
-  const failures: { id: string; message: string }[] = [];
+  const preview = key === 'delete' && selected.value && byId.has(selected.value.id) ? selected.value : null;
+  if (preview) selectBlob(null);
+  const clear = setBlobEdits(ids, owner, optimistic);
+  stopSelecting();
+
   try {
-    for (const [index, blob] of targets.entries()) {
-      if (!current()) return;
-      batchProgress.value = `${index + 1} / ${targets.length}`;
+    let result: { succeeded: { id: string; entry?: Partial<LibraryBlob> | null }[]; failed: BatchFailure[] } = {
+      succeeded: [],
+      failed: [],
+    };
+    let usedBatch = false;
+    if (ids.length > 1) {
       try {
-        await changeBlob(key, blob, owner, request.signal);
+        const response = await batchLibraryItems(owner, ids, key);
+        if (response && Array.isArray(response.succeeded) && Array.isArray(response.failed)) {
+          result = response;
+          usedBatch = true;
+        }
       } catch (cause) {
-        if (!current()) return;
-        failures.push({ id: blob.id, message: `${filename(blob)}: ${describeError(cause).message}` });
+        if (!(cause instanceof ApiError) || (cause.status !== 404 && cause.status !== 405)) throw cause;
       }
     }
-    if (!current()) return;
-    deleteTargets.value = [];
-    if (failures.length) {
-      if (selecting.value) chosen.value = new Set(failures.map((failure) => failure.id));
-      toast(failures.map((failure) => failure.message).join('\n'), { tone: 'error' });
-    } else stopSelecting();
-  } finally {
-    if (batchController === request) {
-      batchController = undefined;
-      batchBusy.value = false;
+    if (!usedBatch) {
+      const succeeded: { id: string; entry?: Partial<LibraryBlob> | null }[] = [];
+      const failed: BatchFailure[] = [];
+      await mapConcurrent(ids, 4, async (id) => {
+        try {
+          if (key === 'delete') {
+            await deleteBlob(`${owner}/${id}`);
+            succeeded.push({ id, entry: null });
+          } else {
+            const patch = key === 'pin' || key === 'unpin' ? { pinned: key === 'pin' } : { visible: key === 'show' };
+            const entry = await updateBlobLibrary(`${owner}/${id}`, patch);
+            succeeded.push({ id, entry });
+          }
+        } catch (error) {
+          failed.push({
+            id,
+            status: error instanceof ApiError ? error.status : 0,
+            error: describeError(error).message,
+          });
+        }
+      });
+      result = { succeeded, failed };
     }
+    for (const item of result.succeeded) {
+      if (key === 'delete') {
+        replaceBlob(owner, item.id, null);
+        forgetFileVisit(owner, item.id);
+      } else {
+        const updated = item.entry ?? (optimistic as Partial<LibraryBlob>);
+        replaceBlob(owner, item.id, updated);
+        updateRecentFile(owner, item.id, {
+          visible: updated.visible,
+          pinned: updated.pinned,
+          name: updated.display_name || updated.name || undefined,
+        });
+      }
+    }
+    if (preview && result.failed.some((item) => item.id === preview.id) && owner === props.session && !selected.value) {
+      selectBlob(preview);
+    }
+    if (result.failed.length) {
+      const lines = result.failed.map((item) => {
+        const blob = byId.get(item.id);
+        return `${blob ? filename(blob) : item.id}: ${describeError(item.error).message}`;
+      });
+      toast(
+        lines.length <= 3
+          ? lines.join('\n')
+          : tr(
+              `有 ${lines.length} 个文件未能处理：${lines[0]}`,
+              `${lines.length} files could not be updated: ${lines[0]}`,
+            ),
+        { tone: 'error' },
+      );
+    }
+  } catch (cause) {
+    if (preview && owner === props.session && !selected.value) selectBlob(preview);
+    toast(describeError(cause).message, { tone: 'error' });
+  } finally {
+    clear();
   }
 }
 const gridViewport = ref<HTMLElement>();
@@ -1206,7 +1342,9 @@ watch(
 <template>
   <IslandSidebar
     :width="prefs.rightSidebarWidth.value"
+    :expanded="prefs.rightSidebarExpanded.value"
     @update:width="prefs.setRightSidebarWidth"
+    @update:expanded="prefs.setRightSidebarExpanded"
     :open="open"
     :title="title"
     :overlay="mobile"
@@ -1244,6 +1382,21 @@ watch(
       ><div ref="mediaToolbar" class="library-media-toolbar"
     /></template>
     <template #actions>
+      <button
+        v-if="!selected && !inlineImage && !localDirectory"
+        type="button"
+        class="btn ghost icon-only library-quick-switch-trigger"
+        :aria-label="tr('快速切换文件', 'Quick switch files')"
+        :title="
+          quickFilesHint.label.value
+            ? `${tr('快速切换文件', 'Quick switch files')} (${quickFilesHint.label.value})`
+            : tr('快速切换文件', 'Quick switch files')
+        "
+        :aria-keyshortcuts="quickFilesHint.aria.value"
+        @click="bus.emit('library.quick-switch', { session })"
+      >
+        <Icon name="search" />
+      </button>
       <Menu
         v-if="!selected && !inlineImage && !localDirectory"
         :items="libraryActions"
@@ -1298,7 +1451,14 @@ watch(
         :toolbar="mediaToolbar"
         @metadata="
           (metadata) => {
-            if (selected?.id === metadata.id) selected = { ...selected, ...metadata };
+            if (selected?.id === metadata.id) {
+              selected = { ...selected, ...metadata };
+              updateRecentFile(session, metadata.id, {
+                name: filename(selected),
+                mime_type: metadata.mime_type,
+                byte_count: metadata.byte_count,
+              });
+            }
           }
         "
       />

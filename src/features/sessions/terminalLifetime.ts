@@ -1,5 +1,9 @@
 // Browser ownership is independent of cached views. Hidden terminals pause output
 // on capable servers, retaining only control traffic until their view returns.
+import type { Terminal } from '@xterm/xterm';
+import type { TerminalSettings } from '../../core/configTypes.ts';
+import type { TerminalEngine } from '../../core/state/prefsSlice.ts';
+import type { TerminalView } from './gpuTerminal.ts';
 import { ApiError, authHeaders, absUrl } from '../../core/api/client.ts';
 import {
   pauseTerminalOutput,
@@ -20,8 +24,79 @@ interface Owner {
   offset: number;
   retries: number;
 }
+export interface TerminalCallbacks {
+  onInput: (bytes: Uint8Array) => void;
+  onResize: () => void;
+  isPersistent: () => boolean;
+  isInputBlocked: () => boolean;
+}
+export interface CachedTerminalView {
+  session: string;
+  terminalId: string;
+  engine: TerminalEngine;
+  slot: HTMLDivElement;
+  view: TerminalView;
+  xterm?: Terminal;
+  callbacks: TerminalCallbacks;
+  offset: number;
+  appearance: string;
+  settings?: TerminalSettings;
+  ptyCols: number;
+  ptyRows: number;
+}
+const MAX_CACHED_VIEWS = 6;
+const noop = () => {};
+const noopFalse = () => false;
+const cachedViews = new Map<string, CachedTerminalView>();
 const owners = new Map<string, Owner>();
 let exited = false;
+
+function disposeCached(entry: CachedTerminalView | undefined) {
+  if (!entry) return;
+  entry.callbacks.onInput = noop;
+  entry.callbacks.onResize = noop;
+  entry.callbacks.isPersistent = noopFalse;
+  entry.callbacks.isInputBlocked = noopFalse;
+  entry.slot.remove();
+  entry.view.dispose();
+}
+export function disposeTerminalView(session: string) {
+  const existing = cachedViews.get(session);
+  if (!existing) return;
+  cachedViews.delete(session);
+  disposeCached(existing);
+}
+export function stashTerminalView(entry: CachedTerminalView) {
+  if (exited) {
+    disposeCached(entry);
+    return;
+  }
+  const previous = cachedViews.get(entry.session);
+  if (previous && previous !== entry) disposeCached(previous);
+  cachedViews.delete(entry.session);
+  entry.callbacks.onInput = noop;
+  entry.callbacks.onResize = noop;
+  entry.callbacks.isPersistent = noopFalse;
+  entry.callbacks.isInputBlocked = noopFalse;
+  entry.view.setPaused?.(true);
+  entry.slot.remove();
+  cachedViews.set(entry.session, entry);
+  while (cachedViews.size > MAX_CACHED_VIEWS) {
+    const oldestKey = cachedViews.keys().next().value;
+    if (!oldestKey) break;
+    disposeTerminalView(oldestKey);
+  }
+}
+export function takeTerminalView(session: string, engine: TerminalEngine): CachedTerminalView | undefined {
+  const existing = cachedViews.get(session);
+  if (!existing) return undefined;
+  cachedViews.delete(session);
+  if (existing.engine !== engine) {
+    disposeCached(existing);
+    return undefined;
+  }
+  return existing;
+}
 export const terminalFrontendOpen = () => !exited;
 function stopTransport(owner: Owner, preserve?: WebSocket) {
   clearTimeout(owner.timer);
@@ -46,6 +121,7 @@ export function rememberTerminal(session: string, state: TerminalState) {
   if (owner && owner.state.id !== state.id) {
     stopTransport(owner);
     owners.delete(session);
+    disposeTerminalView(session);
     owner = undefined;
   }
   if (!state.running) {
@@ -53,6 +129,7 @@ export function rememberTerminal(session: string, state: TerminalState) {
       owners.delete(session);
       stopTransport(owner);
     }
+    disposeTerminalView(session);
     return;
   }
   if (!owner) {
@@ -154,6 +231,7 @@ function adopt(owner: Owner, socket: WebSocket) {
       if (!owner.state.running && output.eof && !output.data) {
         owners.delete(owner.session);
         stopTransport(owner);
+        disposeTerminalView(owner.session);
       }
     } catch {
       socket.close();
@@ -194,6 +272,8 @@ export function parkTerminal(session: string, state: TerminalState, socket: WebS
 }
 function releaseAll() {
   exited = true;
+  for (const entry of cachedViews.values()) disposeCached(entry);
+  cachedViews.clear();
   for (const owner of owners.values()) {
     if (owner.state.running) closeOnExit(owner);
     stopTransport(owner);

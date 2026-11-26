@@ -1,14 +1,19 @@
 // Desktop-only drag handle that resizes the sessions list pane; width is
-// clamped to cfg.design bounds and persisted per device.
-import { ref } from 'vue';
+// clamped to cfg.design bounds and persisted per session through prefs.
+import { computed, ref } from 'vue';
 import { cfg } from '../../core/config.ts';
-import { tryPlatform } from '../../platform/index.ts';
+import { prefs } from '../../core/state/prefsSlice.ts';
 
-export const listWidth = ref<number>(cfg.design.sessionListWidth);
-function applyWidth(value: number) {
-  listWidth.value = clamp(value);
-  document.documentElement.style.setProperty('--w-list', `${listWidth.value}px`);
+const clamp = (w: number) =>
+  Math.min(cfg.design.sessionListWidthMax, Math.max(cfg.design.sessionListWidthMin, Math.round(w)));
+
+const draggingWidth = ref<number | null>(null);
+export const listWidth = computed(() => draggingWidth.value ?? prefs.sessionListWidth.value);
+
+export function applyListWidth(value: number) {
+  document.documentElement.style.setProperty('--w-list', `${clamp(value)}px`);
 }
+
 export function onListResizeKeyDown(event: KeyboardEvent) {
   const { sessionListWidthMin: min, sessionListWidthMax: max } = cfg.design;
   const width = (
@@ -17,13 +22,10 @@ export function onListResizeKeyDown(event: KeyboardEvent) {
   if (width === undefined) return;
   event.preventDefault();
   cancelListResize();
-  applyWidth(width);
-  tryPlatform('storage')?.set(KEY, String(listWidth.value));
+  prefs.setSessionListWidth(width);
+  applyListWidth(prefs.sessionListWidth.value);
 }
 
-const KEY = 'pref.listWidth';
-const clamp = (w: number) =>
-  Math.min(cfg.design.sessionListWidthMax, Math.max(cfg.design.sessionListWidthMin, Math.round(w)));
 let cancelActiveResize: (() => void) | undefined;
 
 export function cancelListResize() {
@@ -33,10 +35,7 @@ export function cancelListResize() {
 }
 
 export function applySavedListWidth() {
-  const saved = Number(tryPlatform('storage')?.get(KEY));
-  if (saved >= cfg.design.sessionListWidthMin && saved <= cfg.design.sessionListWidthMax) {
-    applyWidth(saved);
-  }
+  applyListWidth(listWidth.value);
 }
 
 export function onListResizePointerDown(e: PointerEvent) {
@@ -63,8 +62,9 @@ export function onListResizePointerDown(e: PointerEvent) {
     document.removeEventListener('visibilitychange', visibility);
     target.removeEventListener('lostpointercapture', lostCapture);
     if (target.hasPointerCapture(e.pointerId)) target.releasePointerCapture(e.pointerId);
-    if (save) tryPlatform('storage')?.set(KEY, String(value));
-    applyWidth(save ? value : startW);
+    draggingWidth.value = null;
+    if (save) prefs.setSessionListWidth(value);
+    applyListWidth(prefs.sessionListWidth.value);
   }
   function end(ev: PointerEvent) {
     if (ev.pointerId === e.pointerId) finish(true, widthAt(ev));
@@ -87,7 +87,9 @@ export function onListResizePointerDown(e: PointerEvent) {
       end(ev);
       return;
     }
-    applyWidth(widthAt(ev));
+    const next = widthAt(ev);
+    draggingWidth.value = next;
+    applyListWidth(next);
   }
   cancelActiveResize = () => finish(false);
   window.addEventListener('pointermove', move, true);

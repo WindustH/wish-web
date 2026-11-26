@@ -3,15 +3,17 @@ import type { DeepReadonly } from 'vue';
 /** Shortcut modifiers are literal: Control and Meta are separate keys. */
 export const defaultBindings = {
   toggleRightSidebar: { key: 'Tab' },
-  focusRegionLeft: { key: 'h', ctrl: true, shift: true },
-  focusRegionRight: { key: 'l', ctrl: true, shift: true },
+  focusRegionLeft: { key: 'h' },
+  focusRegionRight: { key: 'l' },
   toggleLeftSidebar: { key: 'Tab', shift: true },
   searchSessions: null,
   searchChat: null,
   openSettings: { key: ',', ctrl: true },
   newSession: { key: 'o', ctrl: true, shift: true },
-  quickSwitchSessions: { key: 'F4' },
+  quickSwitchSessions: { key: ';' },
+  quickSwitchFiles: { key: "'" },
   interruptReply: { key: 'p', ctrl: true },
+  leaveTerminal: { key: 'd', ctrl: true, shift: true },
 } satisfies Record<string, KeyBinding | null>;
 export type ShortcutId = keyof typeof defaultBindings;
 export interface KeyBinding {
@@ -21,6 +23,7 @@ export interface KeyBinding {
   alt?: boolean;
   shift?: boolean;
 }
+export type NavigationKey = string | KeyBinding;
 export type Bindings = Record<ShortcutId, KeyBinding | null>;
 export const shortcutIds = Object.keys(defaultBindings) as ShortcutId[];
 export type BrowserShortcut = 'find' | 'print' | 'save' | 'devTools' | 'caretBrowsing' | 'closeTab' | 'newTab';
@@ -52,34 +55,45 @@ export const isSidebarCycle = (action: NavigationAction | undefined | false) =>
 export interface NavigationPreferences {
   enabled: boolean;
   indicator: boolean;
-  alternates: { action: NavigationAction; key: string }[];
-  keys: Record<NavigationAction, string>;
+  alternates: { action: NavigationAction; key: NavigationKey }[];
+  keys: Record<NavigationAction, NavigationKey>;
   exitSequence: string;
   sequenceTimeout: number;
 }
 export const defaultNavigation = (): NavigationPreferences => ({
   enabled: true,
   indicator: false,
-  alternates: [{ action: 'openItem', key: 'Enter' }],
+  alternates: [
+    { action: 'openItem', key: 'Enter' },
+    { action: 'previousSidebar', key: 'c' },
+    { action: 'nextSidebar', key: 'v' },
+  ],
   keys: { ...navigationDefaults },
   exitSequence: '',
   sequenceTimeout: 300,
 });
-export function validNavigationKey(key: unknown): key is string {
-  return (
-    typeof key === 'string' &&
-    (key === '' || key === 'Escape' || key === 'Enter' || /^[!-~]$/.test(key) || /^F(?:[1-9]|1[0-2])$/.test(key))
-  );
+export const hasPrimaryModifier = (binding: DeepReadonly<KeyBinding>) =>
+  Boolean(binding.ctrl || binding.meta || binding.alt);
+const isSymbolKey = (key: string) => key.length === 1 && key !== ' ' && key.toLowerCase() === key.toUpperCase();
+const isNamedKey = (key: string) =>
+  /^(Tab|Enter|Escape|F(?:[1-9]|1[0-2])|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End|PageUp|PageDown)$/.test(key);
+const validKeyName = (key: string) => /^[!-~]$/.test(key) || key === ' ' || isNamedKey(key);
+const effectiveShift = (binding: DeepReadonly<KeyBinding>) =>
+  !hasPrimaryModifier(binding) && isSymbolKey(binding.key) ? false : Boolean(binding.shift);
+
+export function validNavigationKey(key: unknown): key is NavigationKey {
+  if (typeof key === 'string') return key === '' || (key !== ' ' && validKeyName(key));
+  return validBinding(key);
 }
 export interface ShortcutPreferences {
-  version: 2;
+  version: 5;
   navigation: NavigationPreferences;
   bindings: Bindings;
   alternates: { action: ShortcutId; binding: KeyBinding }[];
   blockedBrowser: Record<BrowserShortcut, boolean>;
 }
 export const defaultShortcuts = (): ShortcutPreferences => ({
-  version: 2,
+  version: 5,
   navigation: defaultNavigation(),
   alternates: [],
   bindings: Object.fromEntries(
@@ -125,15 +139,18 @@ export function browserShortcut(
 export function keyBinding(
   event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>,
 ): KeyBinding {
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  const modified = Boolean(event.ctrlKey || event.metaKey || event.altKey);
+  const upperLetter = !modified && event.key.length === 1 && event.key >= 'A' && event.key <= 'Z';
   return {
-    key: event.key.length === 1 ? event.key.toLowerCase() : event.key,
+    key,
     ctrl: event.ctrlKey,
     meta: event.metaKey,
     alt: event.altKey,
-    shift: event.shiftKey,
+    shift: !modified && isSymbolKey(key) ? false : Boolean(event.shiftKey || upperLetter),
   };
 }
-export function sameBinding(a: KeyBinding | null, b: KeyBinding | null): boolean {
+export function sameBinding(a: DeepReadonly<KeyBinding> | null, b: DeepReadonly<KeyBinding> | null): boolean {
   return (
     a === b ||
     (!!a &&
@@ -142,10 +159,10 @@ export function sameBinding(a: KeyBinding | null, b: KeyBinding | null): boolean
       !!a.ctrl === !!b.ctrl &&
       !!a.meta === !!b.meta &&
       !!a.alt === !!b.alt &&
-      !!a.shift === !!b.shift)
+      effectiveShift(a) === effectiveShift(b))
   );
 }
-export function validBinding(value: unknown, action?: ShortcutId): value is KeyBinding {
+export function validBinding(value: unknown, _action?: ShortcutId): value is KeyBinding {
   if (!value || typeof value !== 'object') return false;
   const binding = value as KeyBinding;
   if (
@@ -154,15 +171,18 @@ export function validBinding(value: unknown, action?: ShortcutId): value is KeyB
     ![binding.ctrl, binding.meta, binding.alt, binding.shift].every((v) => v === undefined || typeof v === 'boolean')
   )
     return false;
-  return (
-    (action === 'quickSwitchSessions' && binding.key === ';') ||
-    /^(Tab|F(?:[1-9]|1[0-2]))$/.test(binding.key) ||
-    (!!(binding.ctrl || binding.meta || binding.alt) &&
-      (binding.key.length === 1 ||
-        /^(Enter|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End|PageUp|PageDown)$/.test(binding.key)))
-  );
+  if (!validKeyName(binding.key)) return false;
+  if (binding.key === ' ' && !hasPrimaryModifier(binding)) return false;
+  return true;
 }
-export function shortcutLabel(binding: KeyBinding): string {
+export function shortcutLabel(binding: DeepReadonly<KeyBinding>): string {
+  if (!hasPrimaryModifier(binding)) {
+    if (binding.key.length === 1 && !isSymbolKey(binding.key) && binding.key !== ' ') {
+      return binding.shift ? binding.key.toUpperCase() : binding.key.toLowerCase();
+    }
+    if (isSymbolKey(binding.key)) return binding.key;
+    return [binding.shift && 'Shift', binding.key === ' ' ? 'Space' : binding.key].filter(Boolean).join(' + ');
+  }
   return [
     binding.ctrl && 'Ctrl',
     binding.meta && '⌘',
@@ -173,26 +193,50 @@ export function shortcutLabel(binding: KeyBinding): string {
     .filter(Boolean)
     .join(' + ');
 }
-export function navigationAction(nav: DeepReadonly<NavigationPreferences>, key: string): NavigationAction | undefined {
+export function navigationKeyLabel(key: DeepReadonly<NavigationKey>): string {
+  return typeof key === 'string' ? key : shortcutLabel(key);
+}
+export function navigationBinding(key: DeepReadonly<NavigationKey>): KeyBinding {
+  if (typeof key !== 'string') return { ...key };
+  if (isSymbolKey(key)) return { key };
+  return { key: key.length === 1 ? key.toLowerCase() : key, shift: key.length === 1 && key.toLowerCase() !== key };
+}
+export function compactNavigationKey(binding: DeepReadonly<KeyBinding>): NavigationKey {
+  if (!hasPrimaryModifier(binding)) {
+    if (binding.key.length === 1 && binding.key !== ' ') {
+      if (isSymbolKey(binding.key)) return binding.key;
+      return binding.shift ? binding.key.toUpperCase() : binding.key.toLowerCase();
+    }
+    if (!binding.shift && isNamedKey(binding.key)) return binding.key;
+  }
+  return { ...binding };
+}
+export function navigationAction(
+  nav: DeepReadonly<NavigationPreferences>,
+  key: DeepReadonly<NavigationKey>,
+): NavigationAction | undefined {
   if (!key) return;
+  const target = navigationBinding(key);
   return (
-    (Object.keys(nav.keys) as NavigationAction[]).find((id) => nav.keys[id] === key) ??
-    nav.alternates.find((row) => row.key === key)?.action
+    (Object.keys(nav.keys) as NavigationAction[]).find((id) => {
+      const bound = nav.keys[id];
+      return Boolean(bound) && sameBinding(navigationBinding(bound), target);
+    }) ?? nav.alternates.find((row) => Boolean(row.key) && sameBinding(navigationBinding(row.key), target))?.action
   );
 }
-export function shortcutAction(prefs: DeepReadonly<ShortcutPreferences>, binding: KeyBinding): ShortcutId | undefined {
+export function shortcutAction(
+  prefs: DeepReadonly<ShortcutPreferences>,
+  binding: DeepReadonly<KeyBinding>,
+): ShortcutId | undefined {
   return (
     shortcutIds.find((id) => sameBinding(prefs.bindings[id], binding)) ??
     prefs.alternates.find((row) => sameBinding(row.binding, binding))?.action
   );
 }
-export function navigationBinding(key: string): KeyBinding {
-  return { key: key.length === 1 ? key.toLowerCase() : key, shift: key.length === 1 && key.toLowerCase() !== key };
-}
 export function readShortcuts(value: unknown): ShortcutPreferences {
   const result = defaultShortcuts();
   if (!value || typeof value !== 'object') return result;
-  const stored = value as Partial<ShortcutPreferences>;
+  const stored = value as Partial<Omit<ShortcutPreferences, 'version'>> & { version?: number };
   for (const id of shortcutIds) {
     let binding: unknown = stored.bindings?.[id];
     // Older preferences merged Control and Meta into `mod` and cannot recover
@@ -211,7 +255,22 @@ export function readShortcuts(value: unknown): ShortcutPreferences {
           : id === 'searchChat'
             ? { key: 'f', ctrl: true, shift: true }
             : null;
-      result.bindings[id] = stored.version !== 2 && oldSearch && sameBinding(binding, oldSearch) ? null : binding;
+      const oldRegion =
+        id === 'focusRegionLeft'
+          ? { key: 'h', ctrl: true, shift: true }
+          : id === 'focusRegionRight'
+            ? { key: 'l', ctrl: true, shift: true }
+            : null;
+      const version = typeof stored.version === 'number' ? stored.version : 1;
+      if (version < 2 && oldSearch && sameBinding(binding, oldSearch)) {
+        result.bindings[id] = null;
+      } else if (version < 3 && oldRegion && sameBinding(binding, oldRegion)) {
+        result.bindings[id] = { ...defaultBindings[id]! };
+      } else if (version < 5 && id === 'quickSwitchSessions' && sameBinding(binding, { key: 'F4' })) {
+        result.bindings[id] = { ...defaultBindings.quickSwitchSessions };
+      } else {
+        result.bindings[id] = binding ? { ...binding } : null;
+      }
     }
   }
   // A malformed or manually edited value must not give two commands the same key.
@@ -233,7 +292,7 @@ export function readShortcuts(value: unknown): ShortcutPreferences {
         validBinding(row.binding, row.action) &&
         !shortcutAction(result, row.binding)
       )
-        result.alternates.push({ action: row.action, binding: row.binding });
+        result.alternates.push({ action: row.action, binding: { ...row.binding } });
     }
   }
   for (const id of Object.keys(browserShortcutKeys) as BrowserShortcut[]) {
@@ -244,21 +303,28 @@ export function readShortcuts(value: unknown): ShortcutPreferences {
   if (nav && typeof nav === 'object') {
     if (typeof nav.enabled === 'boolean') result.navigation.enabled = nav.enabled;
     if (typeof nav.indicator === 'boolean') result.navigation.indicator = nav.indicator;
-    const seen = new Set<string>();
+    const seen: KeyBinding[] = [];
     for (const id of Object.keys(navigationDefaults) as NavigationAction[]) {
       const key = nav.keys?.[id];
-      if (validNavigationKey(key)) result.navigation.keys[id] = key;
+      if (validNavigationKey(key)) result.navigation.keys[id] = typeof key === 'string' ? key : { ...key };
       else if (
         isSidebarCycle(id) &&
         Array.isArray(nav.alternates) &&
         nav.alternates.some(
-          (row) => row?.key === navigationDefaults[id] && Object.hasOwn(navigationDefaults, row.action),
+          (row) =>
+            row?.key &&
+            validNavigationKey(row.key) &&
+            sameBinding(navigationBinding(row.key), navigationBinding(navigationDefaults[id])) &&
+            Object.hasOwn(navigationDefaults, row.action),
         )
       )
         result.navigation.keys[id] = '';
       const next = result.navigation.keys[id];
-      if (next && seen.has(next)) result.navigation.keys[id] = '';
-      else seen.add(next);
+      if (next) {
+        const nextBinding = navigationBinding(next);
+        if (seen.some((other) => sameBinding(other, nextBinding))) result.navigation.keys[id] = '';
+        else seen.push(nextBinding);
+      }
     }
     if (typeof nav.exitSequence === 'string' && (nav.exitSequence === '' || /^[!-~]{2,6}$/.test(nav.exitSequence)))
       result.navigation.exitSequence = nav.exitSequence;
@@ -269,9 +335,14 @@ export function readShortcuts(value: unknown): ShortcutPreferences {
     const key = result.navigation.keys[id];
     if (key && shortcutAction(result, navigationBinding(key))) result.navigation.keys[id] = '';
   }
+  const version = typeof stored.version === 'number' ? stored.version : 1;
   const aliases = Array.isArray(nav?.alternates) ? nav.alternates : result.navigation.alternates;
+  const migratedAliases =
+    version < 4 && Array.isArray(nav?.alternates)
+      ? [...aliases, { action: 'previousSidebar' as const, key: 'c' }, { action: 'nextSidebar' as const, key: 'v' }]
+      : aliases;
   result.navigation.alternates = [];
-  for (const row of aliases) {
+  for (const row of migratedAliases) {
     if (
       row &&
       Object.hasOwn(navigationDefaults, row.action) &&
@@ -280,7 +351,10 @@ export function readShortcuts(value: unknown): ShortcutPreferences {
       !navigationAction(result.navigation, row.key) &&
       !shortcutAction(result, navigationBinding(row.key))
     )
-      result.navigation.alternates.push({ action: row.action, key: row.key });
+      result.navigation.alternates.push({
+        action: row.action,
+        key: typeof row.key === 'string' ? row.key : { ...row.key },
+      });
   }
   return result;
 }

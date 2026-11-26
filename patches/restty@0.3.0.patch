@@ -1,0 +1,77 @@
+diff --git a/dist/chunk-c0rcpsc5.js b/dist/chunk-c0rcpsc5.js
+index 76391a3751495ede23e6e346bb558e2ec400f9eb..21c9976bd8eff987b900f485efa4d8797e856a97 100644
+--- a/dist/chunk-c0rcpsc5.js
++++ b/dist/chunk-c0rcpsc5.js
+@@ -49810,6 +49810,8 @@ function createLifecycleCanvasHandlers(deps) {
+     const canvas = deps.getCanvas();
+     const dpr = window.devicePixelRatio || 1;
+     const rect = canvas.getBoundingClientRect();
++    if (rect.width <= 0 || rect.height <= 0)
++      return;
+     const nextWidth = Math.max(1, Math.floor(rect.width * dpr));
+     const nextHeight = Math.max(1, Math.floor(rect.height * dpr));
+     const sizeChanged = nextWidth !== canvas.width || nextHeight !== canvas.height || dpr !== deps.getCurrentDpr();
+@@ -50586,6 +50588,8 @@ function buildWebGLTickContext(deps, state) {
+     if (cursorPos.wideTail && col > 0) {
+       col -= 1;
+       wideCell = true;
++    } else if (wide && row >= 0 && row < rows && col >= 0 && col + 1 < cols && wide[row * cols + col] === 1) {
++      wideCell = true;
+     }
+     cursorCell = { row, col, wide: wideCell };
+   }
+@@ -51393,10 +51397,10 @@ function populateWebGLOverlays(ctx) {
+     }
+   }
+   if (cursorStyle !== null && cursorPos) {
+-    let cursorCol = cursorPos.col;
+-    let cursorRow = cursorPos.row;
+-    let cursorWidth = cellW;
+-    if (cursorPos.wideTail && cursorCol > 0) {
++    let cursorCol = cursorCell ? cursorCell.col : cursorPos.col;
++    let cursorRow = cursorCell ? cursorCell.row : cursorPos.row;
++    let cursorWidth = cursorCell?.wide ? cellW * 2 : cellW;
++    if (!cursorCell && cursorPos.wideTail && cursorCol > 0) {
+       cursorCol -= 1;
+       cursorWidth = cellW * 2;
+     }
+@@ -52697,6 +52701,7 @@ function drawWebGPUFrame(params) {
+     cursor,
+     cursorPos,
+     cursorStyle,
++    cursorCell,
+     rows,
+     cols,
+     cellW,
+@@ -52761,10 +52766,10 @@ function drawWebGPUFrame(params) {
+     primaryScale
+   });
+   if (cursorStyle !== null && cursorPos) {
+-    let cursorCol = cursorPos.col;
+-    let cursorRow = cursorPos.row;
+-    let cursorWidth = cellW;
+-    if (cursorPos.wideTail && cursorCol > 0) {
++    let cursorCol = cursorCell ? cursorCell.col : cursorPos.col;
++    let cursorRow = cursorCell ? cursorCell.row : cursorPos.row;
++    let cursorWidth = cursorCell?.wide ? cellW * 2 : cellW;
++    if (!cursorCell && cursorPos.wideTail && cursorCol > 0) {
+       cursorCol -= 1;
+       cursorWidth = cellW * 2;
+     }
+@@ -53299,6 +53304,8 @@ function tickWebGPU(deps, state) {
+     if (cursorPos.wideTail && col > 0) {
+       col -= 1;
+       wideCell = true;
++    } else if (wide && row >= 0 && row < rows && col >= 0 && col + 1 < cols && wide[row * cols + col] === 1) {
++      wideCell = true;
+     }
+     cursorCell = { row, col, wide: wideCell };
+   }
+@@ -53388,6 +53395,7 @@ function tickWebGPU(deps, state) {
+     cursor,
+     cursorPos,
+     cursorStyle,
++    cursorCell,
+     rows,
+     cols,
+     cellW,

@@ -1,4 +1,5 @@
 import { tr } from '../../core/i18n/tr.ts';
+import type { GenerationEntryToolSummary } from '../../core/api/endpoints.ts';
 import { diffCounts, parseDiff, resultOutput } from './entries/processDetails.ts';
 
 /** Plain stored content, without Markdown rendering or display-summary substitution. */
@@ -68,83 +69,17 @@ function summaryFields(value: any) {
     .join(' · ');
 }
 
-export function generationToolSummary(message: Record<string, any>, directory?: string) {
-  const invocation = message.ToolUse;
-  const result = message.ToolResult;
-  const tool = invocation ?? result;
-  if (!tool) return null;
-  const name: string = tool.name ?? '';
-  if (invocation) {
-    const args = invocation.arguments;
-    const preview =
-      typeof args?.command === 'string'
-        ? commandPreview(args.command, directory)
-        : firstLine(args?.query ?? args?.path ?? args?.url) || summaryFields(args);
-    return { name, preview, status: '', failed: false };
-  }
-  const content = result.content;
-  const execution = resultOutput(content, name);
-  const exit = execution?.process?.exit_code;
-  const state = execution?.process?.status;
-  const failed =
-    content?.status === 'failed' || (typeof exit === 'number' && exit !== 0) || ['failed', 'killed'].includes(state);
+function formatToolStatus(exit: number | null | undefined, state: string | null | undefined, failed: boolean) {
   const stateLabels: Record<string, string> = {
     running: tr('运行中', 'Running'),
     cancelled: tr('已取消', 'Cancelled'),
     interrupted: tr('已中止', 'Interrupted'),
     unknown: tr('状态未知', 'Unknown'),
   };
-  const status =
-    typeof exit === 'number'
-      ? `exit ${exit}`
-      : failed
-        ? tr('失败', 'Failed')
-        : (stateLabels[state ?? content?.status] ?? '');
-  let model: any = modelResultValue(content);
-  if (typeof model === 'string' && model.length < 262_144 && /^\s*\{/.test(model)) {
-    try {
-      model = JSON.parse(model);
-    } catch {
-      // Plain output can start with a brace too.
-    }
-  }
-  const output = resultOutput(model, name);
-  let preview = firstLine(model);
-  if (typeof model !== 'string') {
-    preview =
-      firstLine(output?.text) ||
-      firstLine(output?.stdout) ||
-      firstLine(output?.stderr) ||
-      firstLine(output?.summary ?? output?.message ?? output?.error) ||
-      firstLine(model?.message ?? model?.error) ||
-      firstLine(output?.path ?? output?.query ?? output?.url) ||
-      firstLine(output);
-    if (name === 'shell_edit' && Array.isArray(output?.edits) && output.edits.length) {
-      const edit = output.edits[0];
-      if (typeof edit?.path === 'string') {
-        const counts = typeof edit.diff === 'string' ? diffCounts(parseDiff(edit.diff)) : null;
-        preview = edit.path + (counts ? ` +${counts.added}/−${counts.removed}` : '');
-      }
-    } else if (Array.isArray(output?.results)) {
-      const count = output.results.length;
-      preview = [preview, tr(`${count} 条结果`, `${count} results`)].filter(Boolean).join(' · ');
-    }
-    if (!preview && !name.startsWith('shell')) preview = summaryFields(output);
-  }
-  return { name, preview: preview || tr('无输出', 'No output'), status, failed };
+  return typeof exit === 'number' ? `exit ${exit}` : failed ? tr('失败', 'Failed') : (stateLabels[state ?? ''] ?? '');
 }
 
-export function generationMessagePreview(message: Record<string, any>, directory?: string) {
-  const [role, value] = Object.entries(message)[0] ?? ['', {}];
-  if (role === 'Reasoning') return value.display || value.plaintext || '';
-  if (role === 'UpstreamCompaction') return '';
-  const text = generationText(message);
-  if (role === 'Developer') {
-    const background = /^Background task \S+ finished\. Command: ([\s\S]+)/.exec(text);
-    if (background)
-      return `${tr('后台任务完成', 'Background task completed')} · ${commandPreview(background[1]!, directory)}`;
-  }
-  if (role !== 'Assistant' && role !== 'User') return text;
+function cleanProsePreview(text: string) {
   return text
     .replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+)/gm, '')
     .replace(/!?\[([^\]]+)\]\([^\n)]*\)/g, '$1')
@@ -153,8 +88,159 @@ export function generationMessagePreview(message: Record<string, any>, directory
     .trim();
 }
 
+export interface ToolRowSummary {
+  name: string;
+  preview: string;
+  status: string;
+  failed: boolean;
+}
+
+export function formatSummaryTool(
+  role: string,
+  tool: GenerationEntryToolSummary,
+  rawPreview: string,
+  directory?: string,
+): ToolRowSummary {
+  const name = tool.name ?? '';
+  if (role === 'ToolUse') {
+    return {
+      name,
+      preview: name.startsWith('shell') ? commandPreview(rawPreview, directory) : rawPreview,
+      status: '',
+      failed: false,
+    };
+  }
+  const failed = !!tool.failed;
+  const status = formatToolStatus(tool.exit_code, tool.state, failed);
+  let preview = rawPreview;
+  if (typeof tool.result_count === 'number') {
+    const label = tr(`${tool.result_count} 条结果`, `${tool.result_count} results`);
+    preview = [preview, label].filter(Boolean).join(' · ');
+  }
+  return { name, preview: preview || tr('无输出', 'No output'), status, failed };
+}
+
+export function formatSummaryPreview(role: string, rawPreview: string, directory?: string): string {
+  if (role === 'Reasoning') return rawPreview;
+  if (role === 'UpstreamCompaction') return '';
+  if (role === 'Developer') {
+    const background = /^Background task \S+ finished\. Command: ([\s\S]+)/.exec(rawPreview);
+    if (background)
+      return `${tr('后台任务完成', 'Background task completed')} · ${commandPreview(background[1]!, directory)}`;
+  }
+  if (role !== 'Assistant' && role !== 'User') return rawPreview;
+  return cleanProsePreview(rawPreview);
+}
+
+const toolSummaryCache = new WeakMap<object, Map<string, ToolRowSummary | null>>();
+export function generationToolSummary(message: Record<string, any>, directory?: string): ToolRowSummary | null {
+  const dirKey = directory ?? '';
+  let byDir = toolSummaryCache.get(message);
+  if (byDir?.has(dirKey)) return byDir.get(dirKey)!;
+
+  const invocation = message.ToolUse;
+  const result = message.ToolResult;
+  const tool = invocation ?? result;
+  let computed: ToolRowSummary | null = null;
+  if (tool) {
+    const name: string = tool.name ?? '';
+    if (invocation) {
+      const args = invocation.arguments;
+      const preview =
+        typeof args?.command === 'string'
+          ? commandPreview(args.command, directory)
+          : firstLine(args?.query ?? args?.path ?? args?.url) || summaryFields(args);
+      computed = { name, preview, status: '', failed: false };
+    } else {
+      const content = result.content;
+      const execution = resultOutput(content, name);
+      const exit = execution?.process?.exit_code;
+      const state = execution?.process?.status;
+      const failed =
+        content?.status === 'failed' ||
+        (typeof exit === 'number' && exit !== 0) ||
+        ['failed', 'killed'].includes(state);
+      const status = formatToolStatus(exit, state ?? content?.status, failed);
+      let model: any = modelResultValue(content);
+      if (typeof model === 'string' && model.length < 262_144 && /^\s*\{/.test(model)) {
+        try {
+          model = JSON.parse(model);
+        } catch {
+          // Plain output can start with a brace too.
+        }
+      }
+      const output = resultOutput(model, name);
+      let preview = firstLine(model);
+      if (typeof model !== 'string') {
+        preview =
+          firstLine(output?.text) ||
+          firstLine(output?.stdout) ||
+          firstLine(output?.stderr) ||
+          firstLine(output?.summary ?? output?.message ?? output?.error) ||
+          firstLine(model?.message ?? model?.error) ||
+          firstLine(output?.path ?? output?.query ?? output?.url) ||
+          firstLine(output);
+        if (name === 'shell_edit' && Array.isArray(output?.edits) && output.edits.length) {
+          const edit = output.edits[0];
+          if (typeof edit?.path === 'string') {
+            const counts = typeof edit.diff === 'string' ? diffCounts(parseDiff(edit.diff)) : null;
+            preview = edit.path + (counts ? ` +${counts.added}/−${counts.removed}` : '');
+          }
+        } else if (Array.isArray(output?.results)) {
+          const count = output.results.length;
+          preview = [preview, tr(`${count} 条结果`, `${count} results`)].filter(Boolean).join(' · ');
+        }
+        if (!preview && !name.startsWith('shell')) preview = summaryFields(output);
+      }
+      computed = { name, preview: preview || tr('无输出', 'No output'), status, failed };
+    }
+  }
+  if (!byDir) {
+    byDir = new Map();
+    toolSummaryCache.set(message, byDir);
+  }
+  byDir.set(dirKey, computed);
+  return computed;
+}
+
+const previewCache = new WeakMap<object, Map<string, string>>();
+export function generationMessagePreview(message: Record<string, any>, directory?: string): string {
+  const dirKey = directory ?? '';
+  let byDir = previewCache.get(message);
+  if (byDir?.has(dirKey)) return byDir.get(dirKey)!;
+
+  const [role, value] = Object.entries(message)[0] ?? ['', {}];
+  let result: string;
+  if (role === 'Reasoning') result = value.display || value.plaintext || '';
+  else if (role === 'UpstreamCompaction') result = '';
+  else {
+    const text = generationText(message);
+    if (role === 'Developer') {
+      const background = /^Background task \S+ finished\. Command: ([\s\S]+)/.exec(text);
+      if (background)
+        result = `${tr('后台任务完成', 'Background task completed')} · ${commandPreview(background[1]!, directory)}`;
+      else result = text;
+    } else if (role !== 'Assistant' && role !== 'User') {
+      result = text;
+    } else {
+      result = cleanProsePreview(text);
+    }
+  }
+  if (!byDir) {
+    byDir = new Map();
+    previewCache.set(message, byDir);
+  }
+  byDir.set(dirKey, result);
+  return result;
+}
+
 const encoder = new TextEncoder();
+const bytesCache = new WeakMap<object, number>();
 export function generationMessageBytes(message: Record<string, any>) {
+  const cached = bytesCache.get(message);
+  if (cached !== undefined) return cached;
   const value = message.ToolResult ? modelResultValue(message.ToolResult.content) : message;
-  return encoder.encode(typeof value === 'string' ? value : JSON.stringify(value)).byteLength;
+  const bytes = encoder.encode(typeof value === 'string' ? value : JSON.stringify(value)).byteLength;
+  bytesCache.set(message, bytes);
+  return bytes;
 }

@@ -5,7 +5,8 @@ import LoadingState from '../../ui/components/LoadingState.vue';
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import type { BlobMetadata, LibraryBlob } from '../../core/api/types.ts';
 import { blobMetadata, blobUrl } from '../../core/api/endpoints.ts';
-import WebsitePreview from './WebsitePreview.vue';
+import WebsitePreview from '../../domain/media/WebsitePreview.vue';
+import { previewSubdomainBase } from '../../domain/media/previewOrigin.ts';
 import { absUrl } from '../../core/api/client.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
@@ -133,9 +134,10 @@ watch(
         if (metadata.value.byte_count === 0) return;
         const url = blobUrl(`${props.session}/${props.blob.id}`);
         const document = new SourcePages(url, info.byte_count, info.version, controller.signal);
+        const isHtml = sourcePreviewKind(props.blob.name || props.name, info.mime_type) === 'html';
         if (
-          info.byte_count > sourcePageBytes &&
-          sourcePreviewKind(props.blob.name || props.name, info.mime_type) === 'html'
+          isHtml &&
+          ((previewSubdomainBase() !== null && sourceMode.value !== 'source') || info.byte_count > sourcePageBytes)
         ) {
           pages.value = document;
           return;
@@ -308,6 +310,8 @@ async function handleLoadFailure(cause?: unknown) {
         @error="handleLoadFailure"
         :focus="focusReference"
         :toolbar="toolbar"
+        hosted-html
+        :revision="revision"
         @scroll="saved.scroll = $event"
         @preview-scroll="saved.previewScroll = $event"
       />

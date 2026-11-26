@@ -241,26 +241,28 @@ ${id}`;
         return;
       }
       const own = epoch;
-      void fetchNewer({ reportError: false })
-        .then((result) => {
-          if (
-            current(own) &&
-            turnVersion === streamProcessor.getTurnVersion() &&
-            result.ok &&
-            result.drained &&
-            ['ResponseAccepted', 'ResponseInterrupted'].includes(kind)
-          ) {
-            stream.value = {
-              ...stream.value,
-              text: '',
-              reasoning: '',
-              toolCalls: {},
-            };
-          }
-        })
-        .catch(() => {
-          if (current(own)) scheduleRefresh();
-        });
+      const clearLive = () => {
+        if (
+          current(own) &&
+          turnVersion === streamProcessor.getTurnVersion() &&
+          ['ResponseAccepted', 'ResponseInterrupted'].includes(kind)
+        ) {
+          stream.value = {
+            ...stream.value,
+            text: '',
+            reasoning: '',
+            toolCalls: {},
+          };
+        }
+      };
+      void fetchNewer({
+        reportError: false,
+        onMerged({ drained }) {
+          if (drained) clearLive();
+        },
+      }).catch(() => {
+        if (current(own)) scheduleRefresh();
+      });
     },
     onError(cause) {
       console.warn('Invalid session event', cause);

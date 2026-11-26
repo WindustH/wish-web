@@ -51,6 +51,8 @@ import { useChatScroll } from './useChatScroll.ts';
 import { useSearchLocate } from './useSearchLocate.ts';
 import { useRailSwipe } from './useRailSwipe.ts';
 import { estimateRow } from './rowEstimate.ts';
+import { fileCardsHeight } from './fileChanges.ts';
+import { rowBlobMentions } from './rowBlobMentions.ts';
 import { measureChatElement, observeChatRect, refreshChatViewport } from '../../domain/chat/virtualMeasurements.ts';
 import { useFreshRows } from './useFreshRows.ts';
 import { awaitsAnswer } from '../../core/questionWatch.ts';
@@ -267,6 +269,38 @@ const standbyPreparing = computed(() => {
 
 // The live and saved answer share one Markdown document and typography.
 const { liveMarkdown } = useLiveMarkdown(streamText);
+const liveTextEl = ref<HTMLElement | null>(null);
+let lastLiveMeasure = { session: '', prefix: '', height: 0 };
+watch(
+  [liveMarkdown, liveTextEl, () => props.sessionId],
+  ([text, el, session]) => {
+    if (session !== lastLiveMeasure.session) lastLiveMeasure = { session, prefix: '', height: 0 };
+    if (text && el && el.offsetHeight > 0) {
+      lastLiveMeasure = { session, prefix: text.slice(0, 120), height: el.offsetHeight };
+    }
+  },
+  { flush: 'post' },
+);
+function estimateChatRow(row: ChatRow, width: number) {
+  if (
+    row.type === 'entry' &&
+    row.entry.kind === 'assistant_message' &&
+    lastLiveMeasure.session === props.sessionId &&
+    lastLiveMeasure.height > 0 &&
+    lastLiveMeasure.prefix
+  ) {
+    const text = row.blocks
+      .filter((block) => block.type === 'text')
+      .map((block) => block.text ?? '')
+      .join('\n');
+    if (text.startsWith(lastLiveMeasure.prefix)) {
+      const mentions = rowBlobMentions(row);
+      const extra = fileCardsHeight(row) + (mentions.length ? 18 + mentions.length * 58 : 0) + (row.usage ? 24 : 0);
+      return lastLiveMeasure.height + 20 + extra;
+    }
+  }
+  return estimateRow(row, width);
+}
 
 // Rows that just arrived slide in. A reply's text is excluded: it was already
 // on screen while it streamed, and must not appear a second time.
@@ -291,7 +325,7 @@ const virtualizer = useVirtualizer(
       // Row measurements can change the sizer and mounted range. Apply observer
       // results on the next frame rather than re-entering layout delivery itself.
       useAnimationFrameWithResizeObserver: true,
-      estimateSize: (i: number) => estimateRow(items[i]!, width),
+      estimateSize: (i: number) => estimateChatRow(items[i]!, width),
       overscan: 6,
       getItemKey: (i: number) => `${session}:${items[i]!.key}`,
       // Older pages are anchored after Vue commits the new sizer. The
@@ -551,24 +585,24 @@ watch(
             </RunFailureCard>
           </div>
         </div>
-        <Transition name="live-work">
-          <div v-if="workIndicator === 'run'" :key="sessionId" class="live-row">
-            <div v-if="streamText" class="live-text">
-              <Markdown data-selectable-text :text="liveMarkdown" streaming />
-            </div>
-            <ThinkingViewport
-              v-else-if="streamReasoning"
-              :key="sessionId"
-              :text="streamReasoning"
-              :tool="streamState?.currentTool"
-            />
+        <div v-if="workIndicator === 'run' || streamText" :key="sessionId" class="live-row">
+          <div v-if="streamText" ref="liveTextEl" class="live-text">
+            <Markdown data-selectable-text :text="liveMarkdown" streaming />
+          </div>
+          <ThinkingViewport
+            v-else-if="workIndicator === 'run' && streamReasoning"
+            :key="sessionId"
+            :text="streamReasoning"
+            :tool="streamState?.currentTool"
+          />
+          <Transition name="live-work">
             <WorkStatus
-              v-if="!retries.length"
+              v-if="workIndicator === 'run' && !retries.length"
               :activity="workStatus"
               :note="standbyPreparing ? i18n.t('chat.standbyPreparing') : undefined"
             />
-          </div>
-        </Transition>
+          </Transition>
+        </div>
         <RetryStatus v-if="retries.length" class="live-row" :retries="retries" />
         <Transition name="live-work">
           <div

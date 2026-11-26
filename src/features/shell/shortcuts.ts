@@ -7,6 +7,7 @@ import { shortcuts } from '../../core/state/shortcutsSlice.ts';
 export interface ShortcutCommands {
   navigateWorkspace?: (event: KeyboardEvent) => boolean;
   quickSwitchSessions?: () => void;
+  quickSwitchFiles?: () => void;
   interruptReply?: () => void;
   openNewSession: () => void;
   openSettings: () => void;
@@ -26,7 +27,10 @@ export function installShortcuts(commands: ShortcutCommands) {
         (node) =>
           node instanceof HTMLElement &&
           node.hasAttribute('data-keyboard-boundary') &&
-          !(palette && node.classList.contains('session-quick-switch')),
+          !(
+            palette &&
+            (node.classList.contains('session-quick-switch') || node.classList.contains('library-quick-switch'))
+          ),
       );
   function action(id: ShortcutId) {
     switch (id) {
@@ -36,6 +40,8 @@ export function installShortcuts(commands: ShortcutCommands) {
         return commands.sidebarToggle('left');
       case 'quickSwitchSessions':
         return commands.quickSwitchSessions;
+      case 'quickSwitchFiles':
+        return commands.quickSwitchFiles;
       case 'interruptReply':
         return commands.interruptReply;
       case 'searchSessions':
@@ -98,7 +104,8 @@ export function installShortcuts(commands: ShortcutCommands) {
     const physicalSpace = event.code === 'Space' && (event.ctrlKey || event.metaKey);
     const binding = keyBinding(event);
     if (physicalSpace) binding.key = ' ';
-    if (shortcutAction(shortcuts.value.value, binding) === 'quickSwitchSessions') {
+    const matched = shortcutAction(shortcuts.value.value, binding);
+    if (matched === 'quickSwitchSessions' || matched === 'quickSwitchFiles') {
       command(event, physicalSpace, true);
       return;
     }

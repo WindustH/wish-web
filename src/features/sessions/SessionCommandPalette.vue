@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { sessionPackageActions } from './sessionPackages.ts';
+import type { ModelSelection } from './useSessionSelection.ts';
 import { isNavigationFailure, NavigationFailureType, useRouter } from 'vue-router';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { accountDialogOpen } from '../account/accountDialog.ts';
@@ -25,8 +26,8 @@ import {
 } from './sessionCommands.ts';
 const router = useRouter();
 const isMobile = useIsMobile();
-const props = defineProps<{ sessionId?: string }>();
-const emit = defineEmits<{ close: []; btw: [] }>();
+const props = defineProps<{ sessionId?: string; modelSelection?: ModelSelection }>();
+const emit = defineEmits<{ close: []; btw: []; selectModel: [value: ModelSelection] }>();
 const panel = ref<InstanceType<typeof Modal>>();
 const input = ref<HTMLInputElement>();
 const query = ref('');
@@ -48,9 +49,22 @@ const globalCommands = computed(() => [
   { value: 'stats', label: 'stats', hint: tr('打开统计', 'Open statistics') },
   { value: 'status', label: 'status', hint: tr('打开账户面板', 'Open account status') },
 ]);
+const canConfigureModel = computed(() => Boolean(props.sessionId || props.modelSelection));
+const modelCommands = computed(() => [
+  {
+    value: 'model ',
+    label: 'model <model> [effort]',
+    hint: tr('切换模型，可同时设置思考强度', 'Change model and optionally reasoning effort'),
+  },
+  {
+    value: 'effort ',
+    label: 'effort <level>',
+    hint: tr('设置当前模型的思考强度', 'Set reasoning effort for the current model'),
+  },
+]);
 const commands = computed(() =>
   !props.sessionId
-    ? globalCommands.value
+    ? [...globalCommands.value, ...(props.modelSelection ? modelCommands.value : [])]
     : [
         ...globalCommands.value,
         {
@@ -63,16 +77,7 @@ const commands = computed(() =>
         { value: 'export', label: 'export', hint: tr('导出会话', 'Export session') },
         { value: 'archive', label: 'archive', hint: tr('归档会话', 'Archive session') },
         { value: 'compact', label: 'compact', hint: tr('压缩当前上下文', 'Compact context') },
-        {
-          value: 'model ',
-          label: 'model <model> [effort]',
-          hint: tr('切换模型，可同时设置思考强度', 'Change model and optionally reasoning effort'),
-        },
-        {
-          value: 'effort ',
-          label: 'effort <level>',
-          hint: tr('设置当前模型的思考强度', 'Set reasoning effort for the current model'),
-        },
+        ...modelCommands.value,
       ],
 );
 const navigationRoutes: Record<string, string> = {
@@ -109,7 +114,7 @@ let loadedCatalog = false;
 watch(
   () => parsed.value.name,
   (name) => {
-    if (props.sessionId && !loadedCatalog && ['model', 'effort'].includes(name)) {
+    if (canConfigureModel.value && !loadedCatalog && ['model', 'effort'].includes(name)) {
       loadedCatalog = true;
       void catalog.reload();
     }
@@ -118,7 +123,8 @@ watch(
 const choices = computed(() => {
   const { name, args } = parsed.value;
   const argumentsStarted = /\s/.test(normalized.value);
-  if (!props.sessionId && argumentsStarted) return [];
+  if (!props.sessionId && argumentsStarted && !(props.modelSelection && (name === 'model' || name === 'effort')))
+    return [];
   if (name === 'model' && argumentsStarted) {
     if (args.length > 1 || /\S\s+\S+\s+$/.test(normalized.value)) {
       const choice = resolveCommandModel(args[0] ?? '', models.value);
@@ -147,7 +153,7 @@ const choices = computed(() => {
       }));
   }
   if (name === 'effort' && argumentsStarted) {
-    const current = chat.snapshot.value;
+    const current = props.sessionId ? chat.snapshot.value : props.modelSelection;
     const choice = models.value.find(
       (item) => item.provider.id === current?.provider && item.model.id === current?.model,
     );
@@ -168,7 +174,8 @@ const matching = computed(() => {
 });
 const argumentHint = computed(() => {
   const { name } = parsed.value;
-  if (!props.sessionId || !/\s/.test(normalized.value)) return '';
+  if (!canConfigureModel.value || !/\s/.test(normalized.value)) return '';
+  if (!props.sessionId && name !== 'model' && name !== 'effort') return '';
   return (
     (
       {
@@ -234,30 +241,6 @@ async function execute() {
       if (mounted && (!failure || isNavigationFailure(failure, NavigationFailureType.duplicated))) emit('close');
       return;
     }
-    if (!owner) return;
-    if (name === 'export' || name === 'archive') {
-      if (args.length) throw new Error(tr('此命令不接受参数。', 'This command does not accept arguments.'));
-      const item = chat.snapshot.value;
-      emit('close');
-      sessionPackageActions[name]([item?.id === owner ? item : { id: owner }]);
-      return;
-    }
-    if (name === 'btw') {
-      if (question && !askBtw(owner, question))
-        throw new Error(tr('BTW 正在回答，请先等待或停止回答。', 'BTW is answering. Wait or stop the response first.'));
-      btwSession(owner);
-      emit('btw');
-      emit('close');
-      return;
-    }
-    if (name === 'rename') {
-      busy.value = true;
-      const next = await sessions.rename(owner, question);
-      if (chat.sessionId.value === owner) chat.adoptSnapshot(owner, next);
-      toast(tr('会话已重命名', 'Session renamed'));
-      if (mounted) emit('close');
-      return;
-    }
     if (name === 'model' || name === 'effort') {
       if (catalog.pending.value)
         throw new Error(tr('正在获取可用模型，请稍候。', 'Loading available models. Please wait.'));
@@ -273,7 +256,7 @@ async function execute() {
           ),
         );
       busy.value = true;
-      const current = await api.sessionGet(owner);
+      const current = owner ? await api.sessionGet(owner) : props.modelSelection!;
       const matches =
         name === 'model'
           ? resolveCommandModel(args[0]!, models.value)
@@ -299,20 +282,58 @@ async function execute() {
             'This model does not support that effort. Select a completion.',
           ),
         );
-      const next = await api.sessionUpdateModel(
-        owner,
-        {
-          ...(name === 'model' ? { provider: choice.provider.id, model: choice.model.id } : {}),
-          ...(effort ? { reasoning_effort: effort } : {}),
-        },
-        current.revision,
-      );
-      if (chat.sessionId.value === owner) {
-        chat.adoptSnapshot(owner, next);
-        await chat.reloadCapabilities();
+      if (owner) {
+        const next = await api.sessionUpdateModel(
+          owner,
+          {
+            ...(name === 'model' ? { provider: choice.provider.id, model: choice.model.id } : {}),
+            ...(effort ? { reasoning_effort: effort } : {}),
+          },
+          (current as Awaited<ReturnType<typeof api.sessionGet>>).revision,
+        );
+        if (chat.sessionId.value === owner) {
+          chat.adoptSnapshot(owner, next);
+          await chat.reloadCapabilities();
+        }
+        toast(tr('已更新会话模型设置', 'Session model settings updated'));
+      } else {
+        emit(
+          'selectModel',
+          name === 'model'
+            ? { provider: choice.provider.id, model: choice.model.id, ...(effort ? { reasoning_effort: effort } : {}) }
+            : { ...props.modelSelection!, reasoning_effort: effort },
+        );
+        toast(tr('已更新模型设置', 'Model settings updated'));
       }
-      toast(tr('已更新会话模型设置', 'Session model settings updated'));
-    } else {
+
+      if (mounted) emit('close');
+      return;
+    }
+    if (!owner) return;
+    if (name === 'export' || name === 'archive') {
+      if (args.length) throw new Error(tr('此命令不接受参数。', 'This command does not accept arguments.'));
+      const item = chat.snapshot.value;
+      emit('close');
+      sessionPackageActions[name]([item?.id === owner ? item : { id: owner }]);
+      return;
+    }
+    if (name === 'btw') {
+      if (question && !askBtw(owner, question))
+        throw new Error(tr('BTW 正在回答，请先等待或停止回答。', 'BTW is answering. Wait or stop the response first.'));
+      btwSession(owner);
+      emit('btw');
+      emit('close');
+      return;
+    }
+    if (name === 'rename') {
+      busy.value = true;
+      const next = await sessions.rename(owner, question);
+      if (chat.sessionId.value === owner) chat.adoptSnapshot(owner, next);
+      toast(tr('会话已重命名', 'Session renamed'));
+      if (mounted) emit('close');
+      return;
+    }
+    if (name === 'clear' || name === 'compact') {
       if (args.length) throw new Error(tr('此命令不接受参数。', 'This command does not accept arguments.'));
       busy.value = true;
       if (name === 'clear') {

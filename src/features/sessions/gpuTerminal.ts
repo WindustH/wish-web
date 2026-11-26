@@ -32,7 +32,10 @@ async function decodeTerminalFont() {
 export interface TerminalView {
   readonly cols: number;
   readonly rows: number;
+  readonly backend?: string;
   fit(): void;
+  refresh?(): void;
+  setPaused?(paused: boolean): void;
   focus(): void;
   reset(): void | Promise<void>;
   write(bytes: Uint8Array): Promise<void>;
@@ -69,20 +72,115 @@ export async function gpuTerminal(
     });
     // Wraith focuses its hidden textarea on pointerdown. Chromium's subsequent
     // native mousedown on the non-focusable canvas would move focus back to body.
-    term.canvas.addEventListener('mousedown', (event) => {
-      if (event.button === 0) event.preventDefault();
-    });
-    host.dataset.backend = 'webgpu';
+    const inputControl = new AbortController();
+    const { signal } = inputControl;
+    const encoder = new TextEncoder();
+    term.canvas.addEventListener(
+      'mousedown',
+      (event) => {
+        if (event.button === 0) event.preventDefault();
+      },
+      { signal },
+    );
+    // Android soft keyboards leave KeyboardEvent.code empty or emit Unidentified (229)
+    // followed by beforeinput/input deleteContentBackward, which Wraith ignores.
+    let composing = false;
+    let lastSeq = '';
+    let lastSeqAt = 0;
+    const emitSoftKey = (seq: string) => {
+      const now = performance.now();
+      if (seq === lastSeq && now - lastSeqAt <= 50) return;
+      lastSeq = seq;
+      lastSeqAt = now;
+      input(encoder.encode(seq));
+    };
+    const softInputSeq = (type: string) => {
+      if (
+        type === 'deleteContentBackward' ||
+        type === 'deleteWordBackward' ||
+        type === 'deleteSoftLineBackward' ||
+        type === 'deleteHardLineBackward' ||
+        type === 'deleteEntireSoftLine'
+      )
+        return '\x7f';
+      if (
+        type === 'deleteContentForward' ||
+        type === 'deleteWordForward' ||
+        type === 'deleteSoftLineForward' ||
+        type === 'deleteHardLineForward'
+      )
+        return '\x1b[3~';
+      if (type === 'insertLineBreak' || type === 'insertParagraph') return '\r';
+      return '';
+    };
+    term.input.addEventListener(
+      'compositionstart',
+      () => {
+        composing = true;
+      },
+      { capture: true, signal },
+    );
+    term.input.addEventListener(
+      'compositionend',
+      () => {
+        composing = false;
+      },
+      { capture: true, signal },
+    );
+    term.input.addEventListener(
+      'keydown',
+      (event) => {
+        if (composing || event.isComposing || event.key === 'Process' || event.key === 'Dead') return;
+        if (event.key === 'Unidentified' || event.keyCode === 229) {
+          // Stop Wraith's keydown listener from calling preventDefault() on Android IME events.
+          event.stopImmediatePropagation();
+          return;
+        }
+        if (event.code || event.ctrlKey || event.altKey || event.metaKey) return;
+        const seq = {
+          Backspace: '\x7f',
+          Delete: '\x1b[3~',
+          Enter: '\r',
+          Tab: event.shiftKey ? '\x1b[Z' : '\t',
+          Escape: '\x1b',
+          ArrowUp: '\x1b[A',
+          ArrowDown: '\x1b[B',
+          ArrowRight: '\x1b[C',
+          ArrowLeft: '\x1b[D',
+        }[event.key];
+        if (!seq) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        term.input.value = '';
+        emitSoftKey(seq);
+      },
+      { capture: true, signal },
+    );
+    const onSoftInput = (event: Event) => {
+      const inputEvent = event as InputEvent;
+      if (composing || inputEvent.isComposing) return;
+      const seq = softInputSeq(inputEvent.inputType);
+      if (!seq) return;
+      if (event.cancelable) event.preventDefault();
+      event.stopImmediatePropagation();
+      term.input.value = '';
+      emitSoftKey(seq);
+    };
+    term.input.addEventListener('beforeinput', onSoftInput, { capture: true, signal });
+    term.input.addEventListener('input', onSoftInput, { capture: true, signal });
     term.onBytes(input);
     term.onResize(resized);
     return {
+      backend: 'webgpu',
       get cols() {
         return term.cols;
       },
       get rows() {
         return term.rows;
       },
-      fit: () => term.fit(),
+      fit: () => {
+        if (host.clientWidth > 0 && host.clientHeight > 0) term.fit();
+      },
       focus: () => term.focus(),
       reset: () => term.write('\x1bc'),
       write: (bytes) => term.write(bytes),
@@ -94,6 +192,7 @@ export async function gpuTerminal(
         }
       },
       dispose: () => {
+        inputControl.abort();
         void term.dispose();
       },
     };
@@ -130,6 +229,7 @@ export async function gpuTerminal(
       createInitialPane: { focus: false },
     },
     terminal: {
+      autoResize: false,
       fonts: [{ data: font, name: 'Maple Mono NF CN' }],
       fontSize: size,
       theme: colors(theme),
@@ -164,23 +264,48 @@ export async function gpuTerminal(
     },
   });
   const runtime = term.getActivePane()!.runtime;
+  const unsubscribeEvents = runtime.events.subscribe((event: { type: string; cols?: number; rows?: number }) => {
+    if (
+      event.type === 'term-size' &&
+      typeof event.cols === 'number' &&
+      typeof event.rows === 'number' &&
+      (cols !== event.cols || rows !== event.rows)
+    ) {
+      cols = event.cols;
+      rows = event.rows;
+      resized();
+    }
+  });
+  let backend = '';
   try {
     await runtime.lifecycle.init();
-    if (runtime.render.getBackend() === 'none') throw new Error('WebGPU / WebGL2 unavailable');
-    host.dataset.backend = runtime.render.getBackend();
+    backend = runtime.render.getBackend();
+    if (backend === 'none') throw new Error('WebGPU / WebGL2 unavailable');
     runtime.io.connectPty();
+    if (host.clientWidth > 0 && host.clientHeight > 0) runtime.interaction.updateSize(true);
   } catch (cause) {
+    unsubscribeEvents();
     term.destroy();
     throw cause;
   }
   return {
+    backend,
     get cols() {
       return cols;
     },
     get rows() {
       return rows;
     },
-    fit: () => runtime.interaction.updateSize(),
+    fit: () => {
+      if (host.clientWidth > 0 && host.clientHeight > 0) runtime.interaction.updateSize();
+    },
+    refresh: () => {
+      if (host.clientWidth > 0 && host.clientHeight > 0) runtime.interaction.updateSize(true);
+    },
+    setPaused(paused: boolean) {
+      runtime.terminal.setPaused(paused);
+      if (!paused && host.clientWidth > 0 && host.clientHeight > 0) runtime.interaction.updateSize(true);
+    },
     focus: () => runtime.interaction.focus(),
     reset() {
       decoder = new TextDecoder();
@@ -201,6 +326,9 @@ export async function gpuTerminal(
         runtime.terminal.setFontSize(next);
       }
     },
-    dispose: () => term.destroy(),
+    dispose: () => {
+      unsubscribeEvents();
+      term.destroy();
+    },
   };
 }

@@ -60,8 +60,10 @@ import SessionBrowser from './SessionBrowser.vue';
 import SessionTasks from './SessionTasks.vue';
 import { useBackgroundTaskCount } from './useBackgroundTaskCount.ts';
 import SessionLibrary from './SessionLibrary.vue';
+import LibraryQuickSwitch, { type QuickFileSelection } from './LibraryQuickSwitch.vue';
 import type { StoredAttachmentReference } from '../../core/attachments.ts';
 import { openLocalMention, type LibraryTarget } from './libraryTarget.ts';
+import { bus } from '../../core/bus.ts';
 
 const backTouch = touchButton();
 const panelClose = shallowRef<(() => void) | null>(null);
@@ -223,7 +225,33 @@ async function mentionBlobs(files: StoredAttachmentReference[]) {
 }
 
 const libraryTarget = shallowRef<LibraryTarget>();
+const fileQuickSwitchOpen = ref(false);
 let openingFile = 0;
+onBeforeUnmount(
+  bus.on('library.quick-switch', ({ session }) => {
+    if (session === id.value) fileQuickSwitchOpen.value = !fileQuickSwitchOpen.value;
+  }),
+);
+watch(id, () => {
+  fileQuickSwitchOpen.value = false;
+});
+async function openQuickFile(file: QuickFileSelection) {
+  const owner = id.value;
+  const request = ++openingFile;
+  await openSidebar('library');
+  if (request !== openingFile || owner !== id.value) return;
+  libraryTarget.value = {
+    request,
+    target: {
+      owner,
+      id: file.id,
+      name: file.name,
+      localPath: file.localPath,
+      linkedFolder: file.linkedFolder,
+      linkedPath: file.linkedPath,
+    },
+  };
+}
 provide(inlineImageKey, (image) => {
   openSidebar('library');
   libraryTarget.value = { request: ++openingFile, target: { owner: id.value, image } };
@@ -756,6 +784,14 @@ watch(
           <SessionListAction v-if="renameTarget" :target="renameTarget" kind="rename" @close="renameTarget = null" />
           <ModelSettings v-if="modelOpen" :session-id="id" @close="modelOpen = false" />
           <ReasoningSettings v-if="reasoningOpen" :session-id="id" @close="reasoningOpen = false" />
+          <LibraryQuickSwitch
+            v-if="id"
+            :open="fileQuickSwitchOpen"
+            :session="id"
+            :entries="chat.entries.value"
+            @close="fileQuickSwitchOpen = false"
+            @select="openQuickFile"
+          />
         </div>
       </div>
       <InfoPane

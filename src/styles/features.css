@@ -1047,10 +1047,9 @@ button.sl-row {
   }
 }
 .live-row {
-  padding: 12px 0 20px;
+  padding: 0 0 20px;
   color: var(--fg);
   font: 400 var(--message-size)/var(--message-leading) var(--prose);
-  white-space: pre-wrap;
 }
 .jump-latest {
   position: absolute;

@@ -122,24 +122,13 @@ watch(
     }
   },
 );
-// The rows appear once the bubble has been placed, and fade in: rendered before, their layout
-// animation would fly them in from where the bubble was measured off screen.
-const placed = ref(false);
 watch(open, (isOpen) => {
-  placed.value = false;
   if (!isOpen) {
     release();
     return;
   }
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      if (open.value) {
-        placed.value = true;
-        pendingScroll = true;
-        void scrollLatest();
-      }
-    }),
-  );
+  pendingScroll = true;
+  void scrollLatest();
 });
 
 // Reordering is Motion's Reorder: it moves the order while a row is dragged, slides the others
@@ -296,7 +285,7 @@ async function edit(item: any) {
           @touchmove="holdStill"
         >
           <ReorderGroup v-model:values="order" as="div" axis="y" class="queue-list" role="list">
-            <AnimatePresence v-if="placed" mode="popLayout">
+            <AnimatePresence :initial="false">
               <ReorderItem
                 v-for="(item, index) in ordered"
                 :key="queueKey(item)"
@@ -306,11 +295,13 @@ async function edit(item: any) {
                 :class="{ dragging: moving === item.id }"
                 role="listitem"
                 tabindex="0"
+                :layout="false as unknown as undefined"
                 :drag-listener="false"
                 :drag-controls="controlsOf(item.id)"
                 :initial="reduced || item.client_request_id ? false : { opacity: 0 }"
                 :animate="{ opacity: 1 }"
                 :exit="reduced ? undefined : { opacity: 0 }"
+                :transition="{ duration: reduced ? 0 : 0.14, ease: 'easeOut' }"
                 @pointerdown="press($event, item)"
                 @keydown="keyboardMove($event, item)"
                 @drag-start="dragStart(item.id)"
@@ -341,13 +332,7 @@ async function edit(item: any) {
                 ></Hint>
               </ReorderItem>
             </AnimatePresence>
-            <div
-              v-for="(item, index) in pendingRows"
-              v-show="placed"
-              :key="item.id"
-              class="queue-item queue-pending"
-              role="listitem"
-            >
+            <div v-for="(item, index) in pendingRows" :key="item.id" class="queue-item queue-pending" role="listitem">
               <span class="queue-position">{{ ordered.length + index + 1 }}</span>
               <span v-if="hasImages(item)" class="queue-images" role="img" :aria-label="i18n.t('chat.hasImages')"
                 ><Icon name="image"
@@ -370,6 +355,7 @@ async function edit(item: any) {
 <style>
 .queue-item.queue-pending {
   cursor: default;
+  animation: fade-in 140ms ease-out;
 }
 .queue-pending .btn {
   visibility: hidden;
@@ -447,7 +433,8 @@ async function edit(item: any) {
 }
 @media (prefers-reduced-motion: reduce) {
   .queue-bubble[data-state='open'],
-  .queue-bubble[data-state='closed'] {
+  .queue-bubble[data-state='closed'],
+  .queue-item.queue-pending {
     animation: none;
   }
 }

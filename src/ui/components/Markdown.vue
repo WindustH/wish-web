@@ -74,10 +74,6 @@ async function handleClick(event: MouseEvent) {
 .markdown-block {
   display: contents;
 }
-.markdown :deep(.code-block pre) {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 120px;
-}
 .markdown :deep(.file-mention) {
   display: inline;
   padding: 2px 5px;

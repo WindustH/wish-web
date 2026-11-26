@@ -63,7 +63,10 @@ const fileName = (path: string) => path.split(/[\\/]/).at(-1) || path;
 <style scoped>
 .file-change-cards {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+  width: 100%;
+  max-width: 100%;
   padding: 6px 0 12px;
   min-width: 0;
 }
@@ -73,6 +76,7 @@ const fileName = (path: string) => path.split(/[\\/]/).at(-1) || path;
   align-items: center;
   gap: 12px;
   width: 100%;
+  max-width: 100%;
   min-width: 0;
   min-height: 66px;
   padding: 14px;
@@ -105,6 +109,7 @@ const fileName = (path: string) => path.split(/[\\/]/).at(-1) || path;
   font-size: 11px;
 }
 .file-change-count {
+  flex: none;
   display: flex;
   gap: 8px;
   white-space: nowrap;
@@ -119,6 +124,8 @@ const fileName = (path: string) => path.split(/[\\/]/).at(-1) || path;
 .file-card-stack {
   position: relative;
   isolation: isolate;
+  min-width: 0;
+  max-width: 100%;
   padding-bottom: 12px;
 }
 .file-card-stack::before,
@@ -161,8 +168,10 @@ const fileName = (path: string) => path.split(/[\\/]/).at(-1) || path;
 }
 .stacked strong {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 4px 8px;
+  min-width: 0;
 }
 .stack-count {
   color: var(--fg-subtle);

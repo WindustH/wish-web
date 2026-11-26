@@ -43,10 +43,11 @@ const props = withDefaults(
     dismissable?: boolean;
     compact?: boolean;
     backLayer?: boolean;
+    restoreFocus?: boolean;
     anchor?: () => HTMLElement | null;
     ignoreOutside?: (target: Element) => boolean;
   }>(),
-  { dismissable: true, backLayer: true },
+  { dismissable: true, backLayer: true, restoreFocus: true },
 );
 const emit = defineEmits<{ close: [] }>();
 const { mounted, contentOpen, requestClose, finishClose } = useDialogLifecycle({
@@ -208,7 +209,7 @@ defineExpose({ close: requestClose });
         @pointerdown.capture="ownFieldDrag"
         @animationend="onCloseAnimationEnd"
         @open-auto-focus="opened"
-        @close-auto-focus="focus.closed"
+        @close-auto-focus="(e: Event) => (restoreFocus ? focus.closed(e) : e.preventDefault())"
         class="modal-card"
         :class="[
           {

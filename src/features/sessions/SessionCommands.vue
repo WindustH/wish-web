@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import { isSidebarCycle, navigationAction } from '../../core/shortcuts.ts';
+import { isSidebarCycle, keyBinding, navigationAction } from '../../core/shortcuts.ts';
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { handledShortcut } from '../../ui/shortcutEvents.ts';
 import { shortcuts } from '../../core/state/shortcutsSlice.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import SessionCommandPalette from './SessionCommandPalette.vue';
+import type { ModelSelection } from './useSessionSelection.ts';
 import AskContext from '../../domain/chat/AskContext.vue';
 import { btwSession, clearBtw } from '../../domain/chat/btwSessions.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Modal from '../../ui/components/Modal.vue';
-const props = defineProps<{ sessionId?: string; mobile: boolean }>();
-const emit = defineEmits<{ focus: []; scroll: [direction: -1 | 1, message: boolean] }>();
+const props = defineProps<{ sessionId?: string; mobile: boolean; modelSelection?: ModelSelection }>();
+const emit = defineEmits<{
+  focus: [];
+  scroll: [direction: -1 | 1, message: boolean];
+  selectModel: [value: ModelSelection];
+}>();
 const active = usePageActivity();
 const opened = ref(false);
 const btwOpen = ref(false);
@@ -31,14 +36,11 @@ function keydown(event: KeyboardEvent) {
     handledShortcut(event) ||
     event.isComposing ||
     event.keyCode === 229 ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.altKey ||
     opened.value ||
     btwOpen.value
   )
     return;
-  const action = navigationAction(nav, event.key);
+  const action = navigationAction(nav, keyBinding(event));
   if (!action || isSidebarCycle(action) || action === 'openItem' || action === 'exit' || action === 'back') return;
   if (!props.sessionId && (action === 'nextMessage' || action === 'previousMessage')) return;
   const editing = (node: EventTarget | null) =>
@@ -85,6 +87,8 @@ defineExpose({ open });
     v-if="opened"
     :key="sessionId"
     :session-id="sessionId"
+    :model-selection="modelSelection"
+    @select-model="emit('selectModel', $event)"
     @close="opened = false"
     @btw="btwOpen = true"
   />

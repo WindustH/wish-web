@@ -1,19 +1,29 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { openWebsite, closeWebsite } from '../../core/api/endpoints.ts';
-import { absUrl } from '../../core/api/client.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import LoadingState from '../../ui/components/LoadingState.vue';
-import PageRegion from '../../domain/media/PageRegion.vue';
-const props = defineProps<{ session: string; blob: string; name: string; toolbar?: HTMLElement }>();
+import PageInspectControls from './PageInspectControls.vue';
+import { previewSubdomainBase } from './previewOrigin.ts';
+
+const props = defineProps<{
+  session: string;
+  blob: string;
+  name: string;
+  toolbar?: HTMLElement;
+  kind?: 'website' | 'html';
+  reloadKey?: string | number;
+}>();
+const htmlPreview = computed(() => props.kind === 'html');
 const source = ref(''),
   error = ref(''),
   loaded = ref(false),
   revision = ref(0),
   frame = ref<HTMLIFrameElement>();
+
 watch(
-  [() => props.session, () => props.blob, revision],
+  [() => props.session, () => props.blob, () => props.reloadKey, revision],
   async ([owner, id], _, cleanup) => {
     const controller = new AbortController();
     let grantLabel = '',
@@ -45,10 +55,15 @@ watch(
                   '浏览器未接受预览凭据或预览已过期。可重试，或通过 HTTPS 预览域名打开 Wish。',
                   'Preview credentials were blocked or expired. Retry, or open Wish using its HTTPS preview domain.',
                 )
-              : tr(
-                  '无法连接网站，请确认开发服务已启动。',
-                  'Could not connect to the website. Check that the development server is running.',
-                );
+              : htmlPreview.value
+                ? tr(
+                    '无法加载 HTML 预览，请确认文件仍然存在后重试。',
+                    'Could not load the HTML preview. Check that the file is still available and retry.',
+                  )
+                : tr(
+                    '无法连接网站，请确认开发服务已启动。',
+                    'Could not connect to the website. Check that the development server is running.',
+                  );
         source.value = '';
         revoke();
       } else loaded.value = true;
@@ -64,15 +79,15 @@ watch(
     error.value = '';
     loaded.value = false;
     try {
-      const url = new URL(absUrl(''));
-      const base = ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname) ? 'localhost' : url.hostname;
-      if (/^[\d.]+$/.test(base) || base.includes(':'))
+      const target = previewSubdomainBase();
+      if (!target)
         throw new Error(
           tr(
             '请通过配置了预览子域名的 Wish 域名或本机 SSH 网关打开此网站。',
             'Open Wish using a hostname with preview subdomains or the local SSH gateway.',
           ),
         );
+      const { url, base } = target;
       const grant = await openWebsite(owner, id, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (!/^ws-[a-f0-9]{32}$/.test(grant.label) || !/^[a-f0-9]{32}$/.test(grant.secret))
@@ -82,10 +97,15 @@ watch(
         if (!loaded.value) {
           revoke();
           source.value = '';
-          error.value = tr(
-            '未收到网站响应，请检查预览域名和连接后重试。',
-            'No response from the website. Check the preview hostname and connection, then retry.',
-          );
+          error.value = htmlPreview.value
+            ? tr(
+                '未收到预览页面响应，请检查预览域名和连接后重试。',
+                'No response from the preview page. Check the preview hostname and connection, then retry.',
+              )
+            : tr(
+                '未收到网站响应，请检查预览域名和连接后重试。',
+                'No response from the website. Check the preview hostname and connection, then retry.',
+              );
         }
       }, 40000);
       url.hostname = grant.label + '.' + base;
@@ -100,7 +120,7 @@ watch(
 );
 </script>
 <template>
-  <div class="website-stage">
+  <div class="website-stage" :aria-busy="!error && !loaded">
     <div v-if="error" class="website-error" role="alert">
       {{ error }} <button class="btn sm" @click="revision++">{{ tr('重试', 'Retry') }}</button>
     </div>
@@ -112,10 +132,14 @@ watch(
       referrerpolicy="no-referrer"
       sandbox="allow-same-origin allow-scripts allow-forms allow-pointer-lock"
     />
-    <LoadingState v-if="!error && !loaded" class="website-loading" :label="tr('正在加载网站…', 'Loading website…')" />
-    <PageRegion
+    <LoadingState
+      v-if="!error && !loaded"
+      class="website-loading"
+      :label="htmlPreview ? tr('正在加载预览…', 'Loading preview…') : tr('正在加载网站…', 'Loading website…')"
+    />
+    <PageInspectControls
       v-if="loaded && frame"
-      :element="frame"
+      :frame="frame"
       :session="session"
       :blob="blob"
       :name="name"

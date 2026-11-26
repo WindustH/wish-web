@@ -18,6 +18,7 @@ import { request as httpsRequest } from 'node:https';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createGzip, gzipSync } from 'node:zlib';
 
 const PORT = Number(process.env.PORT || 8790);
 const LISTEN_HOST = process.env.LISTEN_HOST || '127.0.0.1';
@@ -88,6 +89,46 @@ const views = new Map<string, { agent: ReturnType<NonNullable<typeof ssh>['proxy
 ssh?.closedAgents.addEventListener('close', (event) => {
   for (const [label, view] of views) if (view.agent === (event as CustomEvent).detail) views.delete(label);
 });
+const COMPRESSIBLE =
+  /^(?:application\/(?:json|javascript|xml|wasm|manifest\+json)|text\/(?!event-stream)|image\/svg\+xml)/i;
+const acceptsGzip = (req: IncomingMessage) => /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''));
+function addVary(headers: OutgoingHttpHeaders, token: string): void {
+  const existing = headers.vary;
+  if (!existing) {
+    headers.vary = token;
+    return;
+  }
+  const text = Array.isArray(existing) ? existing.join(', ') : String(existing);
+  if (
+    !text
+      .toLowerCase()
+      .split(/\s*,\s*/)
+      .includes(token.toLowerCase())
+  )
+    headers.vary = `${text}, ${token}`;
+}
+function sendStatic(
+  req: IncomingMessage,
+  res: ServerResponse,
+  data: Buffer,
+  contentType: string,
+  cacheControl: string,
+  extra: OutgoingHttpHeaders = {},
+): void {
+  const headers: OutgoingHttpHeaders = { 'content-type': contentType, 'cache-control': cacheControl, ...extra };
+  if (req.method !== 'HEAD' && data.byteLength >= 1024 && COMPRESSIBLE.test(contentType) && acceptsGzip(req)) {
+    const body = gzipSync(data);
+    headers['content-encoding'] = 'gzip';
+    headers['content-length'] = String(body.byteLength);
+    addVary(headers, 'Accept-Encoding');
+    res.writeHead(200, headers);
+    res.end(body);
+    return;
+  }
+  headers['content-length'] = String(data.byteLength);
+  res.writeHead(200, headers);
+  res.end(req.method === 'HEAD' ? undefined : data);
+}
 const viewLabel = (host: string) => /^(ws-[a-f0-9]{32})\./.exec(host)?.[1];
 const server = createServer(async (req, res) => {
   try {
@@ -135,18 +176,19 @@ const server = createServer(async (req, res) => {
       const st = await stat(file);
       if (st.isDirectory()) throw new Error('dir');
       const data = await readFile(file);
-      res.writeHead(200, {
-        'content-type': MIME[extname(file)] || 'application/octet-stream',
-        'cache-control': url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
-        'x-content-type-options': 'nosniff',
-      });
-      return res.end(req.method === 'HEAD' ? undefined : data);
+      return sendStatic(
+        req,
+        res,
+        data,
+        MIME[extname(file)] || 'application/octet-stream',
+        url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+        { 'x-content-type-options': 'nosniff' },
+      );
     } catch {
       // SPA-ish fallback for unknown non-asset paths → index
       if (!extname(path)) {
         const index = await readFile(join(ROOT, 'index.html'));
-        res.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-cache' });
-        return res.end(req.method === 'HEAD' ? undefined : index);
+        return sendStatic(req, res, index, MIME['.html']!, 'no-cache');
       }
       res.writeHead(404, { 'content-type': 'text/plain' });
       return res.end('not found');
@@ -173,7 +215,10 @@ function proxyApi(req: IncomingMessage, res: ServerResponse, url: URL, backend: 
     ? url.pathname + url.search
     : backend.path + url.pathname.slice(backend.prefix.length) + url.search;
   const headers: OutgoingHttpHeaders = { ...req.headers, host: previewHost || up.host };
-  delete headers['accept-encoding']; // avoid compressed SSE buffering
+  const streamRequest =
+    /\btext\/event-stream\b/i.test(String(req.headers.accept || '')) || /\/(?:events|ask)$/.test(url.pathname);
+  if (!previewHost && !streamRequest && acceptsGzip(req)) headers['accept-encoding'] = 'gzip';
+  else delete headers['accept-encoding']; // avoid compressed SSE buffering
   if (ssh && !previewHost) delete headers.cookie;
   delete headers.referer;
   if (!previewHost) delete headers.origin;
@@ -214,8 +259,28 @@ function proxyApi(req: IncomingMessage, res: ServerResponse, url: URL, backend: 
         if (closed && views.get(closed)?.agent === agent) views.delete(closed);
       }
       if (ssh && !previewHost) delete h['set-cookie'];
-      res.writeHead(pr.statusCode || 502, h);
-      pr.pipe(res); // streams SSE frames unbuffered
+      const contentType = String(h['content-type'] || '');
+      const lengthHeader = h['content-length'];
+      const contentLength = typeof lengthHeader === 'string' ? Number(lengthHeader) : Number.NaN;
+      const shouldCompress =
+        !previewHost &&
+        !streamRequest &&
+        req.method !== 'HEAD' &&
+        pr.statusCode === 200 &&
+        !h['content-encoding'] &&
+        acceptsGzip(req) &&
+        COMPRESSIBLE.test(contentType) &&
+        (Number.isFinite(contentLength) ? contentLength >= 1024 : true);
+      if (shouldCompress) {
+        delete h['content-length'];
+        h['content-encoding'] = 'gzip';
+        addVary(h, 'Accept-Encoding');
+        res.writeHead(200, h);
+        pr.pipe(createGzip()).pipe(res);
+      } else {
+        res.writeHead(pr.statusCode || 502, h);
+        pr.pipe(res); // streams SSE frames unbuffered
+      }
     },
   );
 

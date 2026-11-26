@@ -25,7 +25,7 @@ function toggle(key: string, fallback: boolean) {
 
 export type TerminalEngine = 'xterm' | 'restty' | 'wraith';
 export const prefs = (() => {
-  const terminalEngine = shallowRef<TerminalEngine>('xterm');
+  const terminalEngine = shallowRef<TerminalEngine>('restty');
   function setTerminalEngine(engine: TerminalEngine) {
     terminalEngine.value = engine;
     platform('storage').set('pref.terminalEngine', engine);
@@ -35,44 +35,118 @@ export const prefs = (() => {
   const sendOnEnter = toggle('pref.sendOnEnter', cfg.composer.sendOnEnter);
   const keepAwake = toggle('pref.keepAwake', false);
   const notifyOnFailure = toggle('pref.notifyOnFailure', false); // decisions 22: default OFF
-  // The former global preference remains the home/default state. Session overrides
-  // share the same bounded, server-scoped workspace storage as the right sidebar.
+  // Former global preferences remain the home/default state. Session overrides
+  // share the same bounded, server-scoped workspace storage.
+  const LIST_WIDTH = 'pref.listWidth';
+  const RIGHT_SIDEBAR_WIDTH = 'pref.rightSidebarWidth';
+  const clampListWidth = (w: number) =>
+    Math.min(cfg.design.sessionListWidthMax, Math.max(cfg.design.sessionListWidthMin, Math.round(w)));
+  const validListWidth = (w: unknown): w is number =>
+    typeof w === 'number' &&
+    Number.isFinite(w) &&
+    w >= cfg.design.sessionListWidthMin &&
+    w <= cfg.design.sessionListWidthMax;
+  const normalizeRightWidth = (w: unknown) =>
+    typeof w === 'number' && Number.isFinite(w) && w >= 280 ? Math.round(w) : 0;
+
   const defaultListCollapsed = toggle('pref.sessionListCollapsed', false);
+  let defaultListWidth = cfg.design.sessionListWidth;
+  let defaultRightSidebarWidth = 0;
   const sessionListCollapsed = shallowRef(false);
+  const sessionListWidth = shallowRef(cfg.design.sessionListWidth);
+  const rightSidebarWidth = shallowRef(0);
+  const rightSidebarExpanded = shallowRef(false);
   let sessionListKey: string | null = null;
-  function restoreSessionList() {
-    sessionListCollapsed.value = sessionListKey
-      ? readWorkspaceState(sessionListKey, { collapsed: defaultListCollapsed.value.value }).collapsed
-      : defaultListCollapsed.value.value;
+  let rightSidebarKey: string | null = null;
+
+  function restoreSessionLayout() {
+    if (sessionListKey) {
+      const saved = readWorkspaceState(sessionListKey, {
+        collapsed: defaultListCollapsed.value.value,
+        width: -1,
+      });
+      sessionListCollapsed.value = saved.collapsed;
+      sessionListWidth.value = validListWidth(saved.width) ? clampListWidth(saved.width) : defaultListWidth;
+    } else {
+      sessionListCollapsed.value = defaultListCollapsed.value.value;
+      sessionListWidth.value = defaultListWidth;
+    }
+    if (rightSidebarKey) {
+      const saved = readWorkspaceState(rightSidebarKey, { width: -1, expanded: false });
+      rightSidebarWidth.value = saved.width >= 0 ? normalizeRightWidth(saved.width) : defaultRightSidebarWidth;
+      rightSidebarExpanded.value = saved.expanded;
+    } else {
+      rightSidebarWidth.value = defaultRightSidebarWidth;
+      rightSidebarExpanded.value = false;
+    }
   }
   function setSessionListOwner(id: string | null) {
-    sessionListKey = id ? JSON.stringify([getConnectionScope(), 'session-list', id]) : null;
-    restoreSessionList();
+    const scope = getConnectionScope();
+    sessionListKey = id ? JSON.stringify([scope, 'session-list', id]) : null;
+    rightSidebarKey = id ? JSON.stringify([scope, 'right-sidebar', id]) : null;
+    restoreSessionLayout();
   }
   function setSessionListCollapsed(collapsed: boolean) {
     sessionListCollapsed.value = collapsed;
-    if (sessionListKey) writeWorkspaceState(sessionListKey, { collapsed });
-    else defaultListCollapsed.set(collapsed);
+    if (sessionListKey) {
+      const saved = readWorkspaceState(sessionListKey, { width: -1 });
+      writeWorkspaceState(
+        sessionListKey,
+        validListWidth(saved.width) ? { collapsed, width: saved.width } : { collapsed },
+      );
+    } else {
+      defaultListCollapsed.set(collapsed);
+    }
+  }
+  function setSessionListWidth(width: number) {
+    const next = clampListWidth(width);
+    sessionListWidth.value = next;
+    if (sessionListKey) {
+      const whenTrue = readWorkspaceState<{ collapsed: boolean }>(sessionListKey, { collapsed: true }).collapsed;
+      const whenFalse = readWorkspaceState<{ collapsed: boolean }>(sessionListKey, { collapsed: false }).collapsed;
+      writeWorkspaceState(
+        sessionListKey,
+        whenTrue === whenFalse ? { collapsed: whenTrue, width: next } : { width: next },
+      );
+    } else {
+      defaultListWidth = next;
+      platform('storage').set(LIST_WIDTH, String(next));
+    }
   }
   // Text size on this device, as a share of its standard size (phones read a step larger).
   const TEXT_SIZE = 'pref.textSize';
   const textSize = shallowRef(1);
   const loaded = shallowRef(false);
-  const rightSidebarWidth = shallowRef(0);
   function setRightSidebarWidth(width: number) {
-    rightSidebarWidth.value = Number.isFinite(width) && width >= 280 ? width : 0;
-    platform('storage').set('pref.rightSidebarWidth', String(rightSidebarWidth.value));
+    const next = normalizeRightWidth(width);
+    rightSidebarWidth.value = next;
+    if (rightSidebarKey) {
+      const saved = readWorkspaceState(rightSidebarKey, { expanded: false });
+      writeWorkspaceState(rightSidebarKey, { width: next, expanded: saved.expanded });
+    } else {
+      defaultRightSidebarWidth = next;
+      platform('storage').set(RIGHT_SIDEBAR_WIDTH, String(next));
+    }
+  }
+  function setRightSidebarExpanded(expanded: boolean) {
+    rightSidebarExpanded.value = expanded;
+    if (rightSidebarKey) {
+      const saved = readWorkspaceState(rightSidebarKey, { width: -1 });
+      writeWorkspaceState(rightSidebarKey, saved.width >= 0 ? { width: saved.width, expanded } : { expanded });
+    }
   }
 
   function load() {
     shortcuts.load();
     const engine = platform('storage').get('pref.terminalEngine');
-    terminalEngine.value = engine === 'restty' || engine === 'wraith' ? engine : 'xterm';
-    const width = Number(platform('storage').get('pref.rightSidebarWidth'));
-    rightSidebarWidth.value = Number.isFinite(width) && width >= 280 ? width : 0;
+    terminalEngine.value = engine === 'xterm' || engine === 'wraith' ? engine : 'restty';
+    const savedList = Number(platform('storage').get(LIST_WIDTH));
+    defaultListWidth = validListWidth(savedList) ? clampListWidth(savedList) : cfg.design.sessionListWidth;
+    const savedRight = Number(platform('storage').get(RIGHT_SIDEBAR_WIDTH));
+    defaultRightSidebarWidth = normalizeRightWidth(savedRight);
     for (const pref of [sendOnEnter, keepAwake, notifyOnFailure, defaultListCollapsed, originalImages, sourceWrap])
       pref.load();
-    restoreSessionList();
+    restoreSessionLayout();
     const size = Number(platform('storage').get(TEXT_SIZE));
     textSize.value = size >= 0.8 && size <= 1.4 ? size : 1;
     loaded.value = true;
@@ -83,6 +157,8 @@ export const prefs = (() => {
     setTerminalEngine,
     rightSidebarWidth,
     setRightSidebarWidth,
+    rightSidebarExpanded,
+    setRightSidebarExpanded,
     originalImages: originalImages.value,
     setOriginalImages: originalImages.set,
     sourceWrap: sourceWrap.value,
@@ -91,6 +167,7 @@ export const prefs = (() => {
     keepAwake: keepAwake.value,
     notifyOnFailure: notifyOnFailure.value,
     sessionListCollapsed,
+    sessionListWidth,
     textSize,
     loaded,
     load,
@@ -98,6 +175,7 @@ export const prefs = (() => {
     setKeepAwake: keepAwake.set,
     setNotifyOnFailure: notifyOnFailure.set,
     setSessionListCollapsed,
+    setSessionListWidth,
     setSessionListOwner,
     setTextSize(v: number) {
       textSize.value = Number.isFinite(v) ? Math.max(0.8, Math.min(1.4, v)) : 1;

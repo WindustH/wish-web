@@ -10,13 +10,16 @@ export function useSourceWindow(
   onError: (error: unknown) => void,
 ) {
   const virtual = useVirtualizer(
-    computed(() => ({
-      count: pages()?.count.value ?? 0,
-      getScrollElement: () => viewport.value ?? null,
-      estimateSize: (i: number) => (pages()?.blocks[i]?.rows ?? 1) * 22.1,
-      overscan: 2,
-      useAnimationFrameWithResizeObserver: true,
-    })),
+    computed(() => {
+      const scrollElement = viewport.value ?? null;
+      return {
+        count: pages()?.count.value ?? 0,
+        getScrollElement: () => scrollElement,
+        estimateSize: (i: number) => (pages()?.blocks[i]?.rows ?? 1) * 22.1,
+        overscan: 2,
+        useAnimationFrameWithResizeObserver: true,
+      };
+    }),
   );
   const items = computed(() => virtual.value.getVirtualItems());
   const before = computed(() => items.value[0]?.start ?? 0);

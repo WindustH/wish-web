@@ -307,6 +307,8 @@ onScopeDispose(() => {
     <SessionCommands
       v-if="route.name !== 'all-sessions'"
       :mobile="mobile"
+      :model-selection="preview ? undefined : selection"
+      @select-model="selectModel"
       @focus="composer?.focus()"
       @scroll="(direction) => page?.scrollBy({ top: direction * 96 })"
     />

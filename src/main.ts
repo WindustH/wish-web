@@ -8,6 +8,7 @@ import { theme } from './core/theme/index.ts';
 import { i18n } from './core/i18n/index.ts';
 import { prefs } from './core/state/prefsSlice.ts';
 import { sessions } from './core/state/sessionsSlice.ts';
+import { bus } from './core/bus.ts';
 import { sync } from './core/state/syncSlice.ts';
 import { chat } from './core/state/chatSlice.ts';
 import { toast } from './ui/toast.ts';
@@ -202,6 +203,13 @@ stopShortcuts = installShortcuts({
   },
   quickSwitchSessions: () => {
     quickSwitchOpen.value = !quickSwitchOpen.value;
+  },
+  get quickSwitchFiles() {
+    const { meta, params } = router.currentRoute.value;
+    const id = params.id;
+    return meta.section === 'sessions' && typeof id === 'string'
+      ? () => bus.emit('library.quick-switch', { session: id })
+      : undefined;
   },
   ...sessionSearchCommands(router),
   ...sessionSidebarCommands(router),

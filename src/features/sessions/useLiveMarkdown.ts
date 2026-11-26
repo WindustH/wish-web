@@ -8,7 +8,7 @@ export function useLiveMarkdown(streamText: Ref<string>) {
   const stream = streamingText((text) => {
     liveMarkdown.value = text;
   });
-  watch(streamText, stream.write);
+  watch(streamText, stream.write, { immediate: true });
   onUnmounted(stream.cancel);
 
   return { liveMarkdown };

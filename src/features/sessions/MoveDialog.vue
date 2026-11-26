@@ -5,6 +5,7 @@ import { computed, onMounted, ref } from 'vue';
 import * as api from '../../core/api/endpoints.ts';
 import type { FolderView } from '../../core/api/endpoints.ts';
 import { errorDetail } from '../../core/errors.ts';
+import { toast } from '../../ui/toast.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { sessions } from '../../core/state/sessionsSlice.ts';
 import Icon from '../../ui/components/Icon.vue';
@@ -43,17 +44,11 @@ const choices = computed(() => {
   walk(null, 1);
   return out;
 });
-async function move() {
-  busy.value = true;
-  failed.value = '';
-  try {
-    await sessions.move(props.ids, chosen.value);
-    emit('moved');
-  } catch (error) {
-    failed.value = errorDetail(error);
-  } finally {
-    busy.value = false;
-  }
+function move() {
+  const ids = [...props.ids];
+  const destination = chosen.value;
+  void sessions.move(ids, destination).catch((error) => toast(errorDetail(error), { tone: 'error' }));
+  emit('moved');
 }
 </script>
 

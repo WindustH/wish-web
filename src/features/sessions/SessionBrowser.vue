@@ -65,7 +65,9 @@ async function enableBrowser() {
     :overlay="mobile"
     :title="tr('浏览器', 'Browser')"
     :width="prefs.rightSidebarWidth.value"
+    :expanded="prefs.rightSidebarExpanded.value"
     @update:width="prefs.setRightSidebarWidth"
+    @update:expanded="prefs.setRightSidebarExpanded"
     @back="emit('close')"
     @close="emit('close')"
   >

@@ -1,19 +1,21 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
 import { shortcuts } from '../../core/state/shortcutsSlice.ts';
 import {
+  compactNavigationKey,
   defaultBindings,
   defaultNavigation,
+  isSidebarCycle,
   keyBinding,
   navigationBinding,
+  navigationKeyLabel,
   readShortcuts,
   sameBinding,
-  shortcutLabel,
   validBinding,
-  validNavigationKey,
   type ShortcutId,
   type NavigationAction,
+  type NavigationKey,
   type KeyBinding,
 } from '../../core/shortcuts.ts';
 import { appActions, navigationActions } from './keymapActions.ts';
@@ -45,14 +47,16 @@ const actions = computed(() => [
     context:
       a.id === 'exit'
         ? tr('输入框', 'Message input')
-        : a.id === 'openItem'
-          ? tr('会话列表 / 侧栏', 'Session list / sidebar')
-          : tr('键盘导航', 'Keyboard navigation'),
+        : isSidebarCycle(a.id)
+          ? tr('右侧栏', 'Right sidebar')
+          : a.id === 'openItem'
+            ? tr('会话列表 / 侧栏', 'Session list / sidebar')
+            : tr('键盘导航', 'Keyboard navigation'),
   })),
 ]);
 const settings = computed(() => shortcuts.value.value);
 const query = ref('');
-const display = (b: Row['binding']) => (typeof b === 'string' ? b : b ? shortcutLabel(b) : '');
+const display = (b: Row['binding']) => (b ? navigationKeyLabel(b) : '');
 const rows = computed(() => {
   const p = settings.value;
   const result: Row[] = [];
@@ -64,7 +68,12 @@ const rows = computed(() => {
       id,
       index: -1,
       binding: primary,
-      base: isApp(id) ? sameBinding(p.bindings[id], defaultBindings[id]) : primary === navDefaults.keys[id],
+      base: isApp(id)
+        ? sameBinding(p.bindings[id], defaultBindings[id])
+        : sameBinding(
+            primary ? navigationBinding(primary) : null,
+            navDefaults.keys[id] ? navigationBinding(navDefaults.keys[id]) : null,
+          ),
     });
     if (isApp(id))
       p.alternates.forEach((r, i) => {
@@ -78,7 +87,9 @@ const rows = computed(() => {
             id,
             index: i,
             binding: r.key,
-            base: navDefaults.alternates.some((d) => d.action === id && d.key === r.key),
+            base: navDefaults.alternates.some(
+              (d) => d.action === id && sameBinding(navigationBinding(d.key), navigationBinding(r.key)),
+            ),
           });
       });
   }
@@ -90,9 +101,20 @@ const filtered = computed(() =>
   ),
 );
 const editing = ref<{ id: Action; index: number; adding: boolean } | null>(null);
-const recorder = ref<HTMLButtonElement>();
+const recorder = ref<HTMLButtonElement | null>(null);
 const addButton = ref<HTMLButtonElement>();
+const bindingButtons = new Map<string, HTMLButtonElement>();
 const focusAfterSelection = ref(false);
+const rowKey = (id: Action, index: number) => `${id}:${index}`;
+const isEditingRow = (r: Row) =>
+  !!editing.value && !editing.value.adding && editing.value.id === r.id && editing.value.index === r.index;
+function setRecorder(el: Element | ComponentPublicInstance | null) {
+  recorder.value = el instanceof HTMLButtonElement ? el : null;
+}
+function setBindingButton(key: string, el: Element | ComponentPublicInstance | null) {
+  if (el instanceof HTMLButtonElement) bindingButtons.set(key, el);
+  else bindingButtons.delete(key);
+}
 function restoreRecorder(event: Event) {
   if (!focusAfterSelection.value || !recorder.value) return;
   focusAfterSelection.value = false;
@@ -101,36 +123,49 @@ function restoreRecorder(event: Event) {
 }
 const selectedAction = computed(() => actions.value.find((action) => action.value === editing.value?.id));
 const error = ref('');
+watch(filtered, (list) => {
+  const edit = editing.value;
+  if (edit && !edit.adding && !list.some((r) => r.id === edit.id && r.index === edit.index)) {
+    editing.value = null;
+    error.value = '';
+  }
+});
 function begin(id: Action, index: number, adding = false) {
   editing.value = { id, index, adding };
   error.value = '';
-  void nextTick(() => recorder.value?.focus());
+  void nextTick(() => recorder.value?.focus({ preventScroll: !adding }));
 }
-function cancel() {
-  const adding = editing.value?.adding;
+function cancel(restoreFocus = true) {
+  const prev = editing.value;
   editing.value = null;
   error.value = '';
-  if (adding) void nextTick(() => addButton.value?.focus({ preventScroll: true }));
+  if (!restoreFocus || !prev) return;
+  if (prev.adding) {
+    void nextTick(() => addButton.value?.focus({ preventScroll: true }));
+  } else {
+    const key = rowKey(prev.id, prev.index);
+    void nextTick(() => bindingButtons.get(key)?.focus({ preventScroll: true }));
+  }
 }
-function assign(id: Action, index: number, value: string | KeyBinding | null, adding = false) {
+function assign(id: Action, index: number, value: NavigationKey | null, adding = false) {
   const p = readShortcuts(settings.value);
   if (isApp(id)) {
-    const binding = typeof value === 'object' ? value : null;
+    const binding = value ? navigationBinding(value) : null;
     if (adding && binding && p.bindings[id]) p.alternates.push({ action: id, binding });
     else if (index < 0) p.bindings[id] = binding;
     else p.alternates.splice(index, 1, ...(binding ? [{ action: id, binding }] : []));
   } else {
-    const key = typeof value === 'string' ? value : '';
+    const key: NavigationKey = value ?? '';
     if (adding && key && p.navigation.keys[id]) p.navigation.alternates.push({ action: id, key });
     else if (index < 0) p.navigation.keys[id] = key;
     else p.navigation.alternates.splice(index, 1, ...(key ? [{ action: id, key }] : []));
   }
   shortcuts.restore(p);
-  cancel();
+  cancel(value !== null);
 }
 function record(e: KeyboardEvent) {
   const edit = editing.value;
-  if (!edit || (e.key === 'Tab' && !isApp(edit.id))) return;
+  if (!edit) return;
   e.preventDefault();
   e.stopPropagation();
   if (e.repeat || e.isComposing || e.keyCode === 229 || ['Control', 'Meta', 'Shift', 'Alt'].includes(e.key)) return;
@@ -141,24 +176,19 @@ function record(e: KeyboardEvent) {
   const combo = keyBinding(e);
   const { id } = edit;
   const app = isApp(id);
-  if (app ? !validBinding(combo, id) : e.ctrlKey || e.metaKey || e.altKey || !validNavigationKey(e.key)) {
-    error.value = app
-      ? edit.id === 'quickSwitchSessions'
-        ? tr('使用分号（;）、组合键、Tab 或 F1–F12。', 'Use a semicolon (;), a modifier combination, Tab or F1–F12.')
-        : tr('使用组合键、Tab 或 F1–F12。', 'Use a modifier combination, Tab or F1–F12.')
-      : tr('使用单个字符、Enter、Esc 或 F1–F12。', 'Use a character, Enter, Esc or F1–F12.');
+  if (!validBinding(combo, app ? id : undefined)) {
+    error.value = tr('不支持此按键（空格需搭配修饰键）。', 'This key cannot be bound (Space requires a modifier).');
     return;
   }
   const conflict = rows.value.find((r) => {
     if (!r.binding || (!edit.adding && r.id === edit.id && r.index === edit.index)) return false;
-    if (typeof r.binding === 'string' && !app) return r.binding === e.key;
-    return sameBinding(typeof r.binding === 'string' ? navigationBinding(r.binding) : r.binding, combo);
+    return sameBinding(navigationBinding(r.binding), combo);
   });
   if (conflict) {
     error.value = tr(`此按键已绑定「${conflict.label}」。`, `Already bound to ${conflict.label}.`);
     return;
   }
-  assign(edit.id, edit.index, app ? combo : e.key, edit.adding);
+  assign(edit.id, edit.index, app ? combo : compactNavigationKey(combo), edit.adding);
 }
 function reset() {
   const defaults = defaultNavigation();
@@ -168,7 +198,7 @@ function reset() {
     alternates: [],
     navigation: { ...settings.value.navigation, keys: defaults.keys, alternates: defaults.alternates },
   });
-  cancel();
+  cancel(false);
 }
 </script>
 <template>
@@ -209,11 +239,10 @@ function reset() {
           <th></th>
         </tr>
       </thead>
-      <tbody v-if="editing" class="draft-binding">
+      <tbody v-if="editing?.adding" class="draft-binding">
         <tr class="map-edit">
           <td>
             <SelectField
-              v-if="editing.adding"
               class="edit-action"
               v-model="editing.id"
               :options="actions"
@@ -224,11 +253,10 @@ function reset() {
               "
               @close-auto-focus="restoreRecorder"
             />
-            <span v-else>{{ selectedAction?.label }}</span>
           </td>
           <td>
             <button
-              ref="recorder"
+              :ref="setRecorder"
               type="button"
               class="record"
               data-navigation-ignore
@@ -246,41 +274,70 @@ function reset() {
               type="button"
               class="btn ghost icon-only cancel-edit"
               :aria-label="tr('取消', 'Cancel')"
-              @click="cancel"
+              @click="cancel()"
             >
               <Icon name="x" :size="14" />
             </button>
           </td>
         </tr>
-        <tr v-if="error">
+        <tr v-if="error" class="map-edit-error">
           <td colspan="5" id="binding-error" role="alert">{{ error }}</td>
         </tr>
       </tbody>
       <tbody>
-        <tr v-for="r in filtered" :key="r.id + ':' + r.index" :data-shortcut="r.id">
-          <td>{{ r.label }}</td>
-          <td>
-            <button
-              class="binding"
-              :aria-label="r.label + ' · ' + (display(r.binding) || tr('未绑定', 'Unbound'))"
-              @click="begin(r.id, r.index)"
-            >
-              <KeyCaps v-if="r.binding" :label="display(r.binding)" /><span v-else>—</span>
-            </button>
-          </td>
-          <td class="context">{{ r.context }}</td>
-          <td class="source">{{ r.base ? tr('默认', 'Default') : tr('自定义', 'User') }}</td>
-          <td>
-            <button
-              class="btn ghost icon-only"
-              :disabled="!r.binding"
-              :aria-label="tr('移除绑定', 'Remove binding') + ' · ' + r.label"
-              @click="assign(r.id, r.index, null)"
-            >
-              <Icon name="x" :size="14" />
-            </button>
-          </td>
-        </tr>
+        <template v-for="r in filtered" :key="rowKey(r.id, r.index)">
+          <tr :data-shortcut="r.id" :class="{ 'map-edit': isEditingRow(r) }">
+            <td>{{ r.label }}</td>
+            <td>
+              <button
+                v-if="isEditingRow(r)"
+                :ref="setRecorder"
+                type="button"
+                class="record"
+                data-navigation-ignore
+                @keydown="record"
+                :aria-label="tr('录制快捷键', 'Record shortcut')"
+                :aria-describedby="error ? 'binding-error' : undefined"
+              >
+                <Icon name="keyboard" :size="14" />{{ tr('按下快捷键', 'Press keys…') }}
+              </button>
+              <button
+                v-else
+                :ref="(el) => setBindingButton(rowKey(r.id, r.index), el)"
+                class="binding"
+                :aria-label="r.label + ' · ' + (display(r.binding) || tr('未绑定', 'Unbound'))"
+                @click="begin(r.id, r.index)"
+              >
+                <KeyCaps v-if="r.binding" :label="display(r.binding)" /><span v-else>—</span>
+              </button>
+            </td>
+            <td class="context">{{ r.context }}</td>
+            <td class="source">{{ r.base ? tr('默认', 'Default') : tr('自定义', 'User') }}</td>
+            <td>
+              <button
+                v-if="isEditingRow(r)"
+                type="button"
+                class="btn ghost icon-only cancel-edit"
+                :aria-label="tr('取消', 'Cancel')"
+                @click="cancel()"
+              >
+                <Icon name="x" :size="14" />
+              </button>
+              <button
+                v-else
+                class="btn ghost icon-only"
+                :disabled="!r.binding"
+                :aria-label="tr('移除绑定', 'Remove binding') + ' · ' + r.label"
+                @click="assign(r.id, r.index, null)"
+              >
+                <Icon name="x" :size="14" />
+              </button>
+            </td>
+          </tr>
+          <tr v-if="isEditingRow(r) && error" class="map-edit-error">
+            <td colspan="5" id="binding-error" role="alert">{{ error }}</td>
+          </tr>
+        </template>
       </tbody>
     </table>
     <p v-if="!filtered.length">{{ tr('没有匹配的绑定。', 'No matching bindings.') }}</p>
@@ -319,7 +376,9 @@ function reset() {
   gap: 4px;
   white-space: nowrap;
 }
-.draft-binding {
+.draft-binding,
+tr.map-edit,
+tr.map-edit-error {
   background: color-mix(in srgb, var(--accent) 6%, var(--bg-raised));
 }
 .map-edit :deep(.edit-action.control-select) {
@@ -415,8 +474,8 @@ td:last-child {
 .keymap [role='alert'] {
   color: var(--err);
 }
-tbody:not(.draft-binding) tr:focus-within,
-tbody:not(.draft-binding) tr:hover {
+tbody:not(.draft-binding) tr:not(.map-edit):not(.map-edit-error):focus-within,
+tbody:not(.draft-binding) tr:not(.map-edit):not(.map-edit-error):hover {
   background: var(--bg-raised);
 }
 @container (max-width:600px) {

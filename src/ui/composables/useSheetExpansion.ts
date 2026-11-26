@@ -1,12 +1,12 @@
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { onBeforeUnmount, ref, watch, type Ref } from 'vue';
 
 /** Two reading heights, controlled only by the sheet's handle, never its content. */
 export function useSheetExpansion(
   element: () => HTMLElement | null | undefined,
   enabled: () => boolean,
   close: () => void,
+  expanded: Ref<boolean> = ref(false),
 ) {
-  const expanded = ref(false);
   const height = ref<number>();
   const dragging = ref(false);
   let gesture:

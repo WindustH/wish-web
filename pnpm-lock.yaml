@@ -111,6 +111,7 @@ patchedDependencies:
   '@tanstack/virtual-core@3.17.9': 36c756b0e38b8696d9d29db12c6de0a53acf60d0688469b24cd73916f64e2d1f
   '@xterm/addon-image@0.10.0-beta.333': fdab10ff1d29ee16ec1b74ae8bf5fca95a0e26c263c804937818a6e636db9f58
   reka-ui@2.10.4: da5d98c02e500eab13e85a381638a8b734f7e7af0f50e32ad5cd1ca0308b5e15
+  restty@0.3.0: 3c5b9f6e05d10ea328b9d85ac4e59fc18d930da106a9824e4c66cc8f7c309824
   ssh2@1.17.0: b0737dfb808032f86da7d40c50f0f6dfcd58a1cc944f262a36d719ae6ca94e0f
 
 importers:
@@ -162,9 +163,6 @@ importers:
       highlight.js:
         specifier: 11.12.0
         version: 11.12.0
-      html-to-image:
-        specifier: 1.11.13
-        version: 1.11.13
       html2canvas:
         specifier: 1.4.1
         version: 1.4.1
@@ -185,7 +183,7 @@ importers:
         version: 2.10.4(patch_hash=da5d98c02e500eab13e85a381638a8b734f7e7af0f50e32ad5cd1ca0308b5e15)(vue@3.5.42(typescript@5.9.3))
       restty:
         specifier: 0.3.0
-        version: 0.3.0
+        version: 0.3.0(patch_hash=3c5b9f6e05d10ea328b9d85ac4e59fc18d930da106a9824e4c66cc8f7c309824)
       ssh2:
         specifier: 1.17.0
         version: 1.17.0(patch_hash=b0737dfb808032f86da7d40c50f0f6dfcd58a1cc944f262a36d719ae6ca94e0f)
@@ -1811,9 +1809,6 @@ packages:
   highlight.js@11.12.0:
     resolution: {integrity: sha512-nbfWpyRMcMrPMmDwJB+dhX/eiaPKtc2RB+0QZskqJ3WjRA/FDS0e9hZrx8EC/lbEv8gXy98FcDbNa/dspAaJMg==}
     engines: {node: '>=12.0.0'}
-
-  html-to-image@1.11.13:
-    resolution: {integrity: sha512-cuOPoI7WApyhBElTTb9oqsawRvZ0rHhaHwghRLlTuffoD1B2aDemlCruLeZrUIIdvG7gs9xeELEPm6PhuASqrg==}
 
   html2canvas@1.4.1:
     resolution: {integrity: sha512-fPU6BHNpsyIhr8yyMpTLLxAbkaK8ArIBcmZIRiBLiDhjeqvXolaEmDGmELFuX9I4xDcaKKcJl+TKZLqruBbmWA==}
@@ -4340,8 +4335,6 @@ snapshots:
 
   highlight.js@11.12.0: {}
 
-  html-to-image@1.11.13: {}
-
   html2canvas@1.4.1:
     dependencies:
       css-line-break: 2.1.0
@@ -4766,7 +4759,7 @@ snapshots:
       path-parse: 1.0.7
       supports-preserve-symlinks-flag: 1.0.0
 
-  restty@0.3.0:
+  restty@0.3.0(patch_hash=3c5b9f6e05d10ea328b9d85ac4e59fc18d930da106a9824e4c66cc8f7c309824):
     dependencies:
       text-shaper: 0.1.28
 

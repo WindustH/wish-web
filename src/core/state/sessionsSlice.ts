@@ -381,6 +381,31 @@ export const sessions = (() => {
     deletions.set(id, request);
     return request;
   }
+  function removeRows<F>(
+    ids: string[],
+    write: (pendingIds: string[]) => Promise<{ succeeded: string[]; failed: F[] }>,
+  ): Promise<{ succeeded: string[]; failed: F[] }> {
+    const pendingIds = [...new Set(ids)].filter((id) => !deletions.has(id));
+    if (!pendingIds.length) return Promise.resolve({ succeeded: [], failed: [] });
+    removing.value = new Set([...removing.value, ...pendingIds]);
+    const batch = Promise.resolve()
+      .then(() => write(pendingIds))
+      .then((result) => {
+        if (result.succeeded.length) {
+          const gone = new Set(result.succeeded);
+          items.value = items.value.filter((row) => !gone.has(row.id));
+          debouncedRebuild();
+        }
+        return result;
+      })
+      .finally(() => {
+        const done = new Set(pendingIds);
+        for (const id of pendingIds) deletions.delete(id);
+        removing.value = new Set([...removing.value].filter((value) => !done.has(value)));
+      });
+    for (const id of pendingIds) deletions.set(id, batch);
+    return batch;
+  }
   async function createFolder(name: string, parent: string | null): Promise<FolderView> {
     const draft: FolderRow = {
       kind: 'folder',
@@ -500,6 +525,7 @@ export const sessions = (() => {
     dropRow,
     createFolder,
     removeRow,
+    removeRows,
     removing,
     renameFolder,
     deleteFolder,

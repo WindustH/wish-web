@@ -24,9 +24,11 @@ import CopyButton from '../../ui/components/CopyButton.vue';
 import SegmentedControl from '../../ui/components/SegmentedControl.vue';
 import Markdown from '../references/ReferenceMarkdown.vue';
 import LoadingState from '../../ui/components/LoadingState.vue';
-import PageRegion from './PageRegion.vue';
-import embeddedCapture from './embeddedCapture.js?raw';
+import PageInspectControls from './PageInspectControls.vue';
+import embeddedInspect from './embeddedInspect.js?raw';
 import ImagePreview from './ImagePreview.vue';
+import WebsitePreview from './WebsitePreview.vue';
+import { previewSubdomainBase } from './previewOrigin.ts';
 
 const props = defineProps<{
   text: string;
@@ -40,6 +42,8 @@ const props = defineProps<{
   pages?: SourcePages;
   toolbar?: HTMLElement;
   focus?: ReplyReference;
+  hostedHtml?: boolean;
+  revision?: number;
 }>();
 const emit = defineEmits<{ scroll: [top: number]; previewScroll: [top: number]; error: [cause: unknown] }>();
 const active = usePageActivity();
@@ -54,6 +58,10 @@ const mode = computed({
     selectedMode.value = value;
   },
 });
+const hostedPreview = computed(
+  () =>
+    mode.value === 'preview' && previewKind.value === 'html' && !!props.hostedHtml && previewSubdomainBase() !== null,
+);
 const compactToolbar = computed(() => mobile.value && !!props.toolbar);
 // On phones, a single view toggle shares the filename row. File actions live in its menu.
 const localToolbar = computed(
@@ -112,13 +120,13 @@ async function copyAll() {
 const richText = ref('');
 const richReady = ref(false);
 watch(
-  [mode, () => props.pages],
-  async ([view, pages], _, cleanup) => {
+  [mode, () => props.pages, hostedPreview],
+  async ([view, pages, hosted], _, cleanup) => {
     const request = new AbortController();
     cleanup(() => request.abort());
     richReady.value = false;
     richText.value = '';
-    if (view !== 'preview' || !pages || oversized.value) return;
+    if (view !== 'preview' || !pages || oversized.value || hosted) return;
     try {
       const text = await pages.all(request.signal);
       if (!request.signal.aborted) {
@@ -237,7 +245,11 @@ async function quote() {
 watch(
   () => props.focus,
   (focus) => {
-    if (focus) mode.value = focus.region && ['html', 'svg'].includes(previewKind.value ?? '') ? 'preview' : 'source';
+    if (focus)
+      mode.value =
+        (focus.region || focus.source === 'webpage') && ['html', 'svg'].includes(previewKind.value ?? '')
+          ? 'preview'
+          : 'source';
   },
   { immediate: true },
 );
@@ -274,8 +286,8 @@ watch(
 const htmlPolicy =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src data: blob:; form-action 'none'; base-uri about:";
 const documentHtml = computed(() =>
-  mode.value === 'preview' && previewKind.value === 'html'
-    ? `<!doctype html><meta http-equiv="Content-Security-Policy" content="${htmlPolicy}"><meta name="referrer" content="no-referrer"><base href="about:srcdoc"><script>${embeddedCapture}<\/script>${formattedText.value}`
+  mode.value === 'preview' && previewKind.value === 'html' && !hostedPreview.value
+    ? `<!doctype html><meta http-equiv="Content-Security-Policy" content="${htmlPolicy}"><meta name="referrer" content="no-referrer"><base href="about:srcdoc"><script>${embeddedInspect}<\/script>${formattedText.value}`
     : '',
 );
 const frameLoaded = ref(false);
@@ -374,6 +386,15 @@ watch(
         </Menu>
       </div>
     </div>
+    <WebsitePreview
+      v-else-if="hostedPreview"
+      kind="html"
+      :session="session"
+      :blob="blob"
+      :name="name"
+      :toolbar="toolbar"
+      :reload-key="`${version ?? ''}:${revision ?? 0}`"
+    />
     <div v-else-if="oversized" class="large-preview">
       <p>{{ largeFileHint() }}</p>
       <button class="btn sm" @click="mode = 'source'">{{ tr('查看源码', 'View source') }}</button>
@@ -398,9 +419,9 @@ watch(
         :title="name"
         @load="frameLoaded = true"
       />
-      <PageRegion
+      <PageInspectControls
         v-if="htmlFrame && frameLoaded"
-        :element="htmlFrame"
+        :frame="htmlFrame"
         embedded
         :blob="blob"
         :session="session"

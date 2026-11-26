@@ -90,11 +90,20 @@ const reading = createCachedResource(
   () => ({ key: 'data-sessions-v2', persist: true }),
 );
 const snapshot = computed(() => reading.data.value ?? undefined);
+let tombstoneRefresh: ReturnType<typeof setTimeout> | undefined;
+onBeforeUnmount(() => clearTimeout(tombstoneRefresh));
 onBeforeUnmount(
   bus.on('tombstone.session', ({ id }) => {
     const data = reading.data.value;
-    if (!data || !data.items.some((item) => item.id === id)) return;
-    reading.data.value = { ...data, items: data.items.filter((item) => item.id !== id), sessions: data.sessions - 1 };
+    if (data && data.items.some((item) => item.id === id)) {
+      reading.data.value = { ...data, items: data.items.filter((item) => item.id !== id), sessions: data.sessions - 1 };
+    }
+    if (active) {
+      clearTimeout(tombstoneRefresh);
+      tombstoneRefresh = setTimeout(() => {
+        if (active) void refresh();
+      }, 200);
+    }
   }),
 );
 function withoutArchives(storage: StorageSnapshot, bytes: number): StorageSnapshot {
@@ -325,7 +334,6 @@ const confirming = ref(false);
 function deleted() {
   confirming.value = false;
   clearChosen();
-  void refresh();
 }
 </script>
 

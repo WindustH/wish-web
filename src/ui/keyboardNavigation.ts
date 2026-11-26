@@ -1,5 +1,5 @@
 import type { DeepReadonly } from 'vue';
-import { isSidebarCycle, navigationAction, type NavigationPreferences } from '../core/shortcuts.ts';
+import { isSidebarCycle, keyBinding, navigationAction, type NavigationPreferences } from '../core/shortcuts.ts';
 import { backLayers } from './backLayers.ts';
 
 const surfaces =
@@ -64,13 +64,10 @@ export function navigateOverlay(event: KeyboardEvent, navigation: DeepReadonly<N
     forwarded.has(event) ||
     event.defaultPrevented ||
     event.isComposing ||
-    event.keyCode === 229 ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.altKey
+    event.keyCode === 229
   )
     return false;
-  const action = navigationAction(navigation, event.key);
+  const action = navigationAction(navigation, keyBinding(event));
   if (!action || isSidebarCycle(action) || action === 'openItem' || action === 'exit' || action === 'command')
     return false;
   const path = event.composedPath();

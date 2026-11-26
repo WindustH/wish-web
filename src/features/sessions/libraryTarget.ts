@@ -6,10 +6,15 @@ import type { BlobMention, FileMention } from '../../core/blobMentions.ts';
 import type { ReplyReference } from '../../core/replyReferences.ts';
 
 type DirectoryTarget = { owner: string; directory: DirectoryListing };
+export type QuickBlobTarget = BlobMention & {
+  localPath?: string | null;
+  linkedFolder?: string | null;
+  linkedPath?: string | null;
+};
 export type LibraryTarget = {
   request: number;
   view?: 'image';
-  target: BlobMention | DirectoryTarget | ReplyReference | { owner: string; image: InlineImage };
+  target: QuickBlobTarget | DirectoryTarget | ReplyReference | { owner: string; image: InlineImage };
 };
 
 export async function openLocalMention(

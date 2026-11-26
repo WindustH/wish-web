@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { navigationAction } from '../../core/shortcuts.ts';
+import { keyBinding, navigationAction } from '../../core/shortcuts.ts';
 import { onMounted, ref, watch } from 'vue';
 import { handledShortcut } from '../../ui/shortcutEvents.ts';
 import { shortcuts } from '../../core/state/shortcutsSlice.ts';
@@ -263,25 +263,29 @@ function navigationKey(event: KeyboardEvent) {
     event.isComposing ||
     composing.value ||
     event.keyCode === 229 ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.altKey ||
     event.repeat
   ) {
     exitSequence.reset();
     return false;
   }
+  const isExit = navigationAction(nav, keyBinding(event)) === 'exit';
+  if (!isExit && (event.ctrlKey || event.metaKey || event.altKey)) {
+    exitSequence.reset();
+    return false;
+  }
   const selected = selection();
-  const remove = exitSequence.press(
-    event.key,
-    value,
-    selected.start,
-    selected.end,
-    nav.exitSequence,
-    nav.sequenceTimeout,
-    performance.now(),
-  );
-  if (navigationAction(nav, event.key) !== 'exit' && !remove) return false;
+  const remove = isExit
+    ? 0
+    : exitSequence.press(
+        event.key,
+        value,
+        selected.start,
+        selected.end,
+        nav.exitSequence,
+        nav.sequenceTimeout,
+        performance.now(),
+      );
+  if (!isExit && !remove) return false;
   event.preventDefault();
   event.stopPropagation();
   if (remove) {

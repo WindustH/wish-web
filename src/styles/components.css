@@ -422,6 +422,7 @@ select.input {
 .markdown {
   font-family: var(--prose);
   line-height: var(--message-leading);
+  white-space: normal;
   overflow-wrap: anywhere;
   line-break: strict;
 }
@@ -937,6 +938,7 @@ select.input {
 }
 
 /* Search stays anchored while its result list grows or is replaced. */
+.history-search-window.session-sidebar-content,
 .history-search-window > .modal-body {
   display: flex;
   flex-direction: column;
@@ -958,6 +960,7 @@ select.input {
   border-bottom-color: var(--accent);
 }
 .history-search-content {
+  flex: 1;
   min-height: 0;
   overflow-y: auto;
   scrollbar-gutter: stable;

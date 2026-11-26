@@ -4,6 +4,7 @@ import { useVirtualizer } from '@tanstack/vue-virtual';
 import * as api from '../../core/api/endpoints.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { fmtBytes, fmtDateTime } from '../../core/util/fmt.ts';
+import { describeError } from '../../core/i18n/errorMessages.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Modal from '../../ui/components/Modal.vue';
 import Menu from '../../ui/components/Menu.vue';
@@ -13,30 +14,47 @@ import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import SelectField from '../../domain/providers/SelectField.vue';
 import CopyButton from '../../ui/components/CopyButton.vue';
 import {
+  formatSummaryPreview,
+  formatSummaryTool,
   generationMessageBytes,
   generationMessagePreview,
   generationText,
   generationToolResult,
   generationToolSummary,
+  type ToolRowSummary,
 } from './generationText.ts';
 import { toolIcon } from './entries/processDetails.ts';
-import { measureChatElement, observeChatRect } from '../../domain/chat/virtualMeasurements.ts';
-const props = defineProps<{ sessionId: string; workingDirectory?: string }>();
+import { measureChatElement, observeChatRect, refreshChatViewport } from '../../domain/chat/virtualMeasurements.ts';
+
+const props = withDefaults(defineProps<{ sessionId: string; workingDirectory?: string; active?: boolean }>(), {
+  active: true,
+});
 const isMobile = useIsMobile();
 const filtersOpen = ref(false);
-const generations = shallowRef<api.StoredGeneration[]>([]),
-  page = shallowRef<api.GenerationStructure>();
-const selected = ref<number>(),
-  kind = ref(''),
-  origin = ref('');
+const generations = shallowRef<api.StoredGeneration[]>([]);
+const page = shallowRef<api.GenerationStructure>();
+const selected = ref<number>();
+const kind = ref('');
+const origin = ref('');
 const reversed = ref(false);
 const quick = ref('all');
-const busy = ref(false),
-  error = ref(''),
-  scroll = ref<HTMLElement>();
+const busy = ref(false);
+const error = ref('');
+const scroll = ref<HTMLElement>();
 const desktopToolbar = ref<HTMLElement>();
 const toolbar = ref<HTMLElement>();
 const scrollMargin = ref(0);
+
+const isFullEntry = (entry: api.GenerationStructureItem): entry is api.GenerationEntry => 'message' in entry;
+const entryRole = (entry: api.GenerationStructureItem) =>
+  isFullEntry(entry) ? (Object.keys(entry.message)[0] ?? '') : entry.role;
+const entryFixed = (entry: api.GenerationStructureItem, role: string) =>
+  isFullEntry(entry) ? !!entry.message[role]?.fixed : !!entry.fixed;
+const entryCallId = (entry: api.GenerationStructureItem): string | null => {
+  if (isFullEntry(entry)) return entry.message.ToolUse?.call_id ?? entry.message.ToolResult?.call_id ?? null;
+  return entry.tool?.call_id ?? null;
+};
+
 watch(
   [toolbar, isMobile],
   ([element, mobile], _, onCleanup) => {
@@ -59,10 +77,16 @@ watch(
   },
   { flush: 'post' },
 );
-const detail = ref<{
+
+interface DetailState {
   title: string;
   text: string;
   json: string;
+  loading?: boolean;
+  error?: string;
+  entryId?: number;
+  generationId?: number;
+  tools?: boolean;
   position?: number;
   tool?: string;
   callId?: string;
@@ -70,12 +94,13 @@ const detail = ref<{
   bytes?: number;
   markdown?: boolean;
   result?: NonNullable<ReturnType<typeof generationToolResult>>;
-} | null>(null);
+}
+const detail = ref<DetailState | null>(null);
 const resultView = ref('text');
 const emptyModelResult = computed(() => tr('模型可见结果为空', 'The model-visible result is empty'));
 const detailText = computed(() => {
   const value = detail.value;
-  if (!value) return '';
+  if (!value || value.loading || value.error) return '';
   if (resultView.value === 'json') return value.json;
   if (value.result) return resultView.value === 'model' ? value.result.model : value.result.execution;
   return value.text;
@@ -100,11 +125,35 @@ const roles = computed<Record<string, { label: string; icon: string }>>(() => ({
   ToolResult: { label: tr('工具结果', 'Tool result'), icon: 'terminal' },
   UpstreamCompaction: { label: tr('上游压缩', 'Upstream compaction'), icon: 'archive' },
 }));
-let controller = new AbortController(),
-  version = 0;
+
+let controller = new AbortController();
+let detailController = new AbortController();
+let version = 0;
+let detailVersion = 0;
 let retry: () => void = () => {
   void refresh();
 };
+
+const entryCache = new Map<number, api.GenerationEntry>();
+const generationCache = new Map<number, api.StoredGeneration>();
+function cacheEntry(entry: api.GenerationEntry) {
+  entryCache.delete(entry.id);
+  entryCache.set(entry.id, entry);
+  if (entryCache.size > 64) {
+    const oldest = entryCache.keys().next().value;
+    if (oldest !== undefined) entryCache.delete(oldest);
+  }
+}
+function cacheGeneration(generation: api.StoredGeneration | undefined) {
+  if (!generation?.config) return;
+  generationCache.delete(generation.id);
+  generationCache.set(generation.id, generation);
+  if (generationCache.size > 16) {
+    const oldest = generationCache.keys().next().value;
+    if (oldest !== undefined) generationCache.delete(oldest);
+  }
+}
+
 const status = (value: string) =>
   ({ Active: tr('当前', 'Current'), Standby: tr('备用', 'Standby'), Sealed: tr('历史', 'Historical') })[value] ?? value;
 const generationOptions = computed(() =>
@@ -134,35 +183,63 @@ const quickOptions = computed(() => [
   { value: 'dialogue', label: tr('对话', 'Dialogue') },
   { value: 'tools', label: tr('工具', 'Tools') },
 ]);
-const cards = computed(() => {
+
+const generationToolCount = (generation: api.StoredGeneration) => {
+  if (typeof generation.tool_count === 'number') return generation.tool_count;
+  return Array.isArray(generation.config?.tools) ? generation.config.tools.length : 0;
+};
+
+interface CardItem {
+  entry: api.GenerationStructureItem;
+  position: number;
+  role: string;
+  tools: boolean;
+  toolCount?: number;
+}
+
+const cards = computed<CardItem[]>(() => {
   if (!page.value) return [];
-  const entries =
+  const entries: CardItem[] =
     kind.value === 'Tools'
       ? []
       : page.value.items.flatMap((entry, index) => {
-          const role = Object.keys(entry.message)[0] ?? '';
+          const role = entryRole(entry);
           if (quick.value === 'dialogue' && role !== 'User' && role !== 'Assistant') return [];
           if (quick.value === 'tools' && role !== 'ToolUse' && role !== 'ToolResult') return [];
           return [{ entry, position: page.value!.positions[index]!, role, tools: false }];
         });
   if (quick.value !== 'dialogue' && (!kind.value || kind.value === 'Tools') && !origin.value) {
-    const definitions = {
-      entry: {
-        id: -1,
-        origin: 'Generation',
-        recorded_at: 0,
-        model_call_id: null,
-        message: { Tools: page.value.generation.config.tools ?? [] },
-      },
+    const toolsList = page.value.generation.config?.tools;
+    const count = generationToolCount(page.value.generation);
+    const definitions: CardItem = {
+      entry: Array.isArray(toolsList)
+        ? {
+            id: -1,
+            origin: 'Generation',
+            recorded_at: 0,
+            model_call_id: null,
+            message: { Tools: toolsList },
+          }
+        : {
+            id: -1,
+            origin: 'Generation',
+            recorded_at: 0,
+            model_call_id: null,
+            role: 'Tools',
+            bytes: 0,
+            preview: '',
+          },
       position: -1,
       role: 'Tools',
       tools: true,
+      toolCount: count,
     };
     if (!reversed.value) entries.unshift(definitions);
     else if (page.value.next == null || kind.value === 'Tools') entries.push(definitions);
   }
   return entries;
 });
+
 const virtualizer = useVirtualizer(
   computed(() => ({
     count: cards.value.length,
@@ -178,53 +255,233 @@ const virtualizer = useVirtualizer(
     followOnAppend: false,
   })),
 );
+
+interface ProjectedRow {
+  preview: string;
+  tool: ToolRowSummary | null;
+  bytes: number;
+  fixed: boolean;
+}
+const projectionCache = new WeakMap<object, Map<string, ProjectedRow>>();
+function projectCard(card: CardItem): ProjectedRow {
+  if (card.tools) {
+    const count = card.toolCount ?? 0;
+    const bytes = isFullEntry(card.entry) ? generationMessageBytes(card.entry.message) : 0;
+    return { preview: tr(`${count} 个工具`, `${count} tools`), tool: null, bytes, fixed: false };
+  }
+  const dirKey = props.workingDirectory ?? '';
+  let byDir = projectionCache.get(card.entry);
+  if (byDir?.has(dirKey)) return byDir.get(dirKey)!;
+
+  let projected: ProjectedRow;
+  if (isFullEntry(card.entry)) {
+    const message = card.entry.message;
+    const tool = generationToolSummary(message, props.workingDirectory);
+    const preview = (tool?.preview ?? generationMessagePreview(message, props.workingDirectory)).slice(0, 320);
+    projected = {
+      preview,
+      tool,
+      bytes: generationMessageBytes(message),
+      fixed: entryFixed(card.entry, card.role),
+    };
+  } else {
+    const tool = card.entry.tool
+      ? formatSummaryTool(card.role, card.entry.tool, card.entry.preview, props.workingDirectory)
+      : null;
+    const preview = (
+      tool?.preview ?? formatSummaryPreview(card.role, card.entry.preview, props.workingDirectory)
+    ).slice(0, 320);
+    projected = {
+      preview,
+      tool,
+      bytes: card.entry.bytes,
+      fixed: !!card.entry.fixed,
+    };
+  }
+  if (!byDir) {
+    byDir = new Map();
+    projectionCache.set(card.entry, byDir);
+  }
+  byDir.set(dirKey, projected);
+  return projected;
+}
+
 const visible = computed(() =>
   virtualizer.value.getVirtualItems().map((row) => {
     const card = cards.value[row.index]!;
-    const message = card.entry.message;
-    const tool = generationToolSummary(message, props.workingDirectory);
+    const projected = projectCard(card);
     const previous = cards.value[row.index - 1];
     const next = cards.value[row.index + 1];
-    const paired = (neighbor: typeof previous) => {
-      if (!tool || !neighbor || Math.abs(card.position - neighbor.position) !== 1) return false;
-      const call = message.ToolUse?.call_id ?? message.ToolResult?.call_id;
-      const other = message.ToolUse ? neighbor.entry.message.ToolResult : neighbor.entry.message.ToolUse;
-      return !!call && call === other?.call_id;
+    const paired = (neighbor: CardItem | undefined) => {
+      if (!projected.tool || !neighbor || Math.abs(card.position - neighbor.position) !== 1) return false;
+      const call = entryCallId(card.entry);
+      if (!call) return false;
+      const expected = card.role === 'ToolUse' ? 'ToolResult' : card.role === 'ToolResult' ? 'ToolUse' : '';
+      return !!expected && neighbor.role === expected && entryCallId(neighbor.entry) === call;
     };
-    const count = Array.isArray(message.Tools) ? message.Tools.length : 0;
-    const preview = card.tools
-      ? tr(`${count} 个工具`, `${count} tools`)
-      : (tool?.preview ?? generationMessagePreview(message, props.workingDirectory));
     return {
       ...card,
       row,
-      preview: preview.slice(0, 320),
-      tool,
-      bytes: generationMessageBytes(message),
+      ...projected,
       linkBefore: paired(previous),
       linkAfter: paired(next),
     };
   }),
 );
-function read(card: (typeof cards.value)[number]) {
+
+function buildEntryDetail(card: CardItem, full: api.GenerationEntry): DetailState {
   const label = roles.value[card.role]?.label ?? card.role;
-  const message = card.entry.message;
+  const message = full.message;
   const result = generationToolResult(message);
   const tool = message.ToolUse ?? message.ToolResult;
-  resultView.value = result ? 'model' : card.tools ? 'json' : 'text';
-  detail.value = {
-    title: card.tools ? label : `${label} · #${card.position}`,
-    text: result || card.tools ? '' : generationText(message),
-    json: JSON.stringify(card.tools ? message.Tools : card.entry, null, 2),
+  resultView.value = result ? 'model' : 'text';
+  return {
+    title: `${label} · #${card.position}`,
+    text: result ? '' : generationText(message),
+    json: JSON.stringify(full, null, 2),
     result: result ?? undefined,
+    entryId: full.id,
     position: card.position,
     tool: tool?.name,
     callId: tool?.call_id,
-    recordedAt: card.entry.recorded_at,
+    recordedAt: full.recorded_at,
     bytes: generationMessageBytes(message),
     markdown: card.role === 'User' || card.role === 'Assistant',
   };
 }
+
+function buildToolsDetail(tools: unknown): DetailState {
+  resultView.value = 'json';
+  const label = roles.value.Tools?.label ?? 'Tools';
+  return {
+    title: label,
+    text: '',
+    json: JSON.stringify(tools ?? [], null, 2),
+    position: -1,
+    tools: true,
+    generationId: page.value?.generation.id,
+    bytes: generationMessageBytes({ Tools: tools ?? [] }),
+  };
+}
+
+function closeDetail() {
+  detailVersion++;
+  detailController.abort();
+  detail.value = null;
+}
+
+async function loadEntryDetail(card: CardItem) {
+  detailController.abort();
+  detailController = new AbortController();
+  const own = ++detailVersion;
+  const signal = detailController.signal;
+  const label = roles.value[card.role]?.label ?? card.role;
+  const summary = !isFullEntry(card.entry) ? card.entry : null;
+  detail.value = {
+    title: `${label} · #${card.position}`,
+    text: '',
+    json: '',
+    loading: true,
+    entryId: card.entry.id,
+    position: card.position,
+    tool: summary?.tool?.name,
+    callId: summary?.tool?.call_id ?? undefined,
+    recordedAt: card.entry.recorded_at,
+    bytes: summary?.bytes,
+    markdown: card.role === 'User' || card.role === 'Assistant',
+  };
+  try {
+    const full = await api.sessionEntry(props.sessionId, card.entry.id, { signal });
+    if (own !== detailVersion) return;
+    cacheEntry(full);
+    detail.value = buildEntryDetail(card, full);
+  } catch (e) {
+    if (own !== detailVersion) return;
+    if (detail.value) {
+      detail.value = { ...detail.value, loading: false, error: describeError(e).message };
+    }
+  }
+}
+
+async function loadGenerationDetail(generationId: number, toolsOnly: boolean) {
+  detailController.abort();
+  detailController = new AbortController();
+  const own = ++detailVersion;
+  const signal = detailController.signal;
+  resultView.value = 'json';
+  detail.value = {
+    title: toolsOnly ? (roles.value.Tools?.label ?? 'Tools') : tr('上下文配置', 'Context configuration'),
+    text: '',
+    json: '',
+    loading: true,
+    position: toolsOnly ? -1 : undefined,
+    tools: toolsOnly,
+    generationId,
+  };
+  try {
+    const full = await api.sessionGeneration(props.sessionId, generationId, { signal });
+    if (own !== detailVersion) return;
+    cacheGeneration(full);
+    if (page.value?.generation.id === full.id) {
+      page.value = { ...page.value, generation: full };
+    }
+    detail.value = toolsOnly
+      ? buildToolsDetail(full.config?.tools)
+      : {
+          title: tr('上下文配置', 'Context configuration'),
+          text: '',
+          json: JSON.stringify(full, null, 2),
+          generationId: full.id,
+        };
+  } catch (e) {
+    if (own !== detailVersion) return;
+    if (detail.value) {
+      detail.value = { ...detail.value, loading: false, error: describeError(e).message };
+    }
+  }
+}
+
+function retryDetail() {
+  const current = detail.value;
+  if (!current) return;
+  if (current.generationId != null && (current.tools || current.position == null)) {
+    void loadGenerationDetail(current.generationId, !!current.tools);
+    return;
+  }
+  const card = cards.value.find((c) => c.position === current.position);
+  if (card) void loadEntryDetail(card);
+}
+
+function read(card: CardItem) {
+  if (card.tools) {
+    const gen = page.value?.generation;
+    const cached = gen ? generationCache.get(gen.id) : undefined;
+    const tools = isFullEntry(card.entry) ? card.entry.message.Tools : (cached?.config?.tools ?? gen?.config?.tools);
+    if (Array.isArray(tools)) {
+      detailVersion++;
+      detailController.abort();
+      detail.value = buildToolsDetail(tools);
+    } else if (gen) {
+      void loadGenerationDetail(gen.id, true);
+    }
+    return;
+  }
+  if (isFullEntry(card.entry)) {
+    detailVersion++;
+    detailController.abort();
+    detail.value = buildEntryDetail(card, card.entry);
+    return;
+  }
+  const cached = entryCache.get(card.entry.id);
+  if (cached) {
+    detailVersion++;
+    detailController.abort();
+    detail.value = buildEntryDetail(card, cached);
+    return;
+  }
+  void loadEntryDetail(card);
+}
+
 async function moveDetail(offset: number) {
   const current = detail.value;
   const index = detailIndex.value;
@@ -254,12 +511,21 @@ function detailKey(event: KeyboardEvent) {
 }
 function readConfig() {
   if (!page.value) return;
-  resultView.value = 'json';
-  detail.value = {
-    title: tr('上下文配置', 'Context configuration'),
-    text: '',
-    json: JSON.stringify(page.value.generation, null, 2),
-  };
+  const gen = page.value.generation;
+  const full = gen.config ? gen : generationCache.get(gen.id);
+  if (full?.config) {
+    detailVersion++;
+    detailController.abort();
+    resultView.value = 'json';
+    detail.value = {
+      title: tr('上下文配置', 'Context configuration'),
+      text: '',
+      json: JSON.stringify(full, null, 2),
+      generationId: full.id,
+    };
+  } else {
+    void loadGenerationDetail(gen.id, false);
+  }
 }
 function measure(element: unknown) {
   if (element) virtualizer.value.measureElement(element as HTMLElement);
@@ -271,18 +537,29 @@ function begin() {
   error.value = '';
   return ++version;
 }
-async function fetchPage(id: number, start: number, signal: AbortSignal) {
-  return api.sessionGenerationStructure(
+function activeKinds(): string[] | undefined {
+  if (kind.value) return undefined;
+  if (quick.value === 'dialogue') return ['User', 'Assistant'];
+  if (quick.value === 'tools') return ['ToolUse', 'ToolResult'];
+  return undefined;
+}
+async function fetchPage(id: number | 'active', start: number, signal: AbortSignal, limit = 20) {
+  const result = await api.sessionGenerationStructure(
     props.sessionId,
     id,
     {
       start,
+      limit,
       kind: kind.value && kind.value !== 'Tools' ? kind.value : undefined,
+      kinds: activeKinds(),
       origin: origin.value || undefined,
       order: reversed.value ? 'desc' : undefined,
+      view: 'summary',
     },
     { signal },
   );
+  cacheGeneration(result.generation);
+  return result;
 }
 function merge(first: api.GenerationStructure, next: api.GenerationStructure) {
   // A standby can replace its membership while loading. Do not splice two different lists.
@@ -297,26 +574,32 @@ function merge(first: api.GenerationStructure, next: api.GenerationStructure) {
 }
 async function replace(keepPosition = false) {
   if (selected.value == null) return;
-  const own = begin(),
-    offset = scroll.value?.scrollTop ?? 0,
-    id = selected.value,
-    signal = controller.signal;
-  if (!keepPosition && scroll.value) scroll.value.scrollTop = 0;
+  const own = begin();
+  const offset = scroll.value?.scrollTop ?? 0;
+  const id = selected.value;
+  const signal = controller.signal;
+  if (!keepPosition) {
+    virtualizer.value.scrollToOffset(0);
+    if (scroll.value) scroll.value.scrollTop = 0;
+  }
+  const loadedCount = keepPosition ? (page.value?.items.length ?? 0) : 0;
+  const initialLimit = keepPosition && loadedCount > 20 ? Math.min(100, loadedCount) : 20;
   const target = keepPosition && kind.value !== 'Tools' ? page.value?.positions.at(-1) : undefined;
   retry = () => {
     void replace(keepPosition);
   };
   try {
-    let result = await fetchPage(id, 0, signal);
+    let result = await fetchPage(id, 0, signal, initialLimit);
     while (own === version && target != null && result.next != null) {
       const last = result.positions.at(-1);
       if (last != null && (reversed.value ? last <= target : last >= target)) break;
-      result = merge(result, await fetchPage(id, result.next, signal));
+      result = merge(result, await fetchPage(id, result.next, signal, 100));
     }
     if (own !== version) return;
     page.value = result;
     generations.value = generations.value.map((g) => (g.id === result.generation.id ? result.generation : g));
     await nextTick();
+    if (!keepPosition) virtualizer.value.scrollToOffset(0);
     if (scroll.value) scroll.value.scrollTop = keepPosition ? offset : 0;
   } catch (e) {
     if (own === version) error.value = String(e);
@@ -324,20 +607,63 @@ async function replace(keepPosition = false) {
     if (own === version) busy.value = false;
   }
 }
+async function fetchAllGenerations(own: number, signal: AbortSignal) {
+  const list: api.StoredGeneration[] = [];
+  let cursor: number | null = 0;
+  while (cursor !== null) {
+    const result = await api.sessionGenerations(props.sessionId, cursor, { signal }, 'summary');
+    if (own !== version) return null;
+    list.push(...result.items);
+    cursor = result.next != null && result.next > cursor ? result.next : null;
+  }
+  return list;
+}
 async function refresh() {
+  entryCache.clear();
+  generationCache.clear();
   const own = begin();
+  const signal = controller.signal;
   retry = () => {
     void refresh();
   };
   try {
-    const list: api.StoredGeneration[] = [];
-    let cursor: number | null = 0;
-    while (cursor !== null) {
-      const result = await api.sessionGenerations(props.sessionId, cursor, { signal: controller.signal });
+    const canParallelInitial = selected.value == null && !page.value && kind.value !== 'Tools';
+    if (canParallelInitial) {
+      const [listResult, activeResult] = await Promise.allSettled([
+        fetchAllGenerations(own, signal),
+        fetchPage('active', 0, signal, 20),
+      ]);
       if (own !== version) return;
-      list.push(...result.items);
-      cursor = result.next != null && result.next > cursor ? result.next : null;
+      if (listResult.status === 'rejected') throw listResult.reason;
+      const list = listResult.value;
+      if (!list) return;
+      generations.value = list;
+      const defaultId = list.find((g) => g.status === 'Active')?.id ?? list[0]?.id;
+      if (
+        activeResult.status === 'fulfilled' &&
+        activeResult.value?.generation &&
+        typeof activeResult.value.generation.id === 'number' &&
+        list.some((g) => g.id === activeResult.value.generation.id)
+      ) {
+        selected.value = activeResult.value.generation.id;
+        page.value = activeResult.value;
+        generations.value = list.map((g) =>
+          g.id === activeResult.value.generation.id ? activeResult.value.generation : g,
+        );
+        busy.value = false;
+        return;
+      }
+      selected.value = defaultId;
+      if (selected.value != null) await replace(false);
+      else {
+        page.value = undefined;
+        busy.value = false;
+      }
+      return;
     }
+
+    const list = await fetchAllGenerations(own, signal);
+    if (!list || own !== version) return;
     generations.value = list;
     selected.value = list.some((g) => g.id === selected.value)
       ? selected.value
@@ -356,8 +682,8 @@ async function refresh() {
 }
 async function more() {
   if (busy.value || error.value || !page.value || page.value.next == null || kind.value === 'Tools') return;
-  const previous = page.value,
-    own = begin();
+  const previous = page.value;
+  const own = begin();
   retry = () => {
     error.value = '';
     void more();
@@ -384,33 +710,33 @@ watch(
 );
 function selectGeneration(value: string) {
   selected.value = Number(value);
-  detail.value = null;
+  closeDetail();
   page.value = undefined;
   void replace();
 }
 function selectKind(value: string) {
   kind.value = value === 'all' ? '' : value;
   quick.value = 'all';
-  detail.value = null;
+  closeDetail();
   page.value = undefined;
   void replace();
 }
 function selectQuick(value: string) {
   quick.value = value;
   kind.value = '';
-  detail.value = null;
+  closeDetail();
   page.value = undefined;
   void replace();
 }
 function selectOrigin(value: string) {
   origin.value = value === 'all' ? '' : value;
-  detail.value = null;
+  closeDetail();
   page.value = undefined;
   void replace();
 }
 function toggleOrder() {
   reversed.value = !reversed.value;
-  detail.value = null;
+  closeDetail();
   page.value = undefined;
   void replace();
 }
@@ -418,7 +744,11 @@ watch(
   () => props.sessionId,
   () => {
     controller.abort();
+    detailController.abort();
     version++;
+    detailVersion++;
+    entryCache.clear();
+    generationCache.clear();
     generations.value = [];
     page.value = undefined;
     selected.value = undefined;
@@ -431,14 +761,23 @@ watch(
   },
   { immediate: true },
 );
+watch(
+  () => props.active,
+  (isActive) => {
+    if (!isActive) return;
+    void nextTick(() => refreshChatViewport(virtualizer.value, false));
+  },
+);
 onBeforeUnmount(() => {
   version++;
+  detailVersion++;
   controller.abort();
+  detailController.abort();
 });
 </script>
 
 <template>
-  <section class="generation-inspector" :aria-label="tr('上下文', 'Context')">
+  <section v-show="active" class="generation-inspector" :aria-label="tr('上下文', 'Context')">
     <div v-if="!isMobile" ref="desktopToolbar"></div>
     <p v-if="error" role="alert">
       {{ error }} <button class="btn ghost sm" @click="retry()">{{ tr('重试', 'Retry') }}</button>
@@ -585,9 +924,7 @@ onBeforeUnmount(() => {
                     :class="{ failed: card.tool.failed }"
                     >{{ card.tool.status }}</span
                   >
-                  <span v-if="card.entry.message[card.role]?.fixed" class="generation-chip">{{
-                    tr('固定指令', 'Pinned')
-                  }}</span>
+                  <span v-if="card.fixed" class="generation-chip">{{ tr('固定指令', 'Pinned') }}</span>
                   <span v-if="card.entry.origin === 'Summary'" class="generation-chip">{{
                     tr('摘要', 'Summary')
                   }}</span>
@@ -596,6 +933,7 @@ onBeforeUnmount(() => {
               </span>
               <span class="generation-entry-tail">
                 <span
+                  v-if="!card.tools || card.bytes > 0"
                   class="generation-size"
                   :class="{ large: card.bytes > 20 * 1024 }"
                   :title="tr('条目估算大小', 'Estimated entry size')"
@@ -608,11 +946,8 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-    <div class="generation-load-status" role="status">
-      <span v-if="busy">{{ tr('加载中…', 'Loading…') }}</span>
-    </div>
   </section>
-  <Modal v-if="detail" :open="true" :page="isMobile" wide :title="detail.title" @close="detail = null">
+  <Modal v-if="detail && active" :open="true" :page="isMobile" wide :title="detail.title" @close="closeDetail">
     <template #actions>
       <template v-if="detail.position != null">
         <button
@@ -632,39 +967,47 @@ onBeforeUnmount(() => {
           <Icon name="chevron-down" :size="16" />
         </button>
       </template>
-      <CopyButton :text="detailText" />
+      <CopyButton v-if="!detail.loading && !detail.error" :text="detailText" />
     </template>
     <div v-if="detail.position != null" class="generation-detail-meta">
       <strong v-if="detail.tool" class="generation-tool-name">{{ detail.tool }}</strong>
       <span v-if="detail.recordedAt">{{ fmtDateTime(detail.recordedAt) }}</span>
-      <span :title="tr('条目估算大小', 'Estimated entry size')">{{ fmtBytes(detail.bytes) }}</span>
+      <span v-if="detail.bytes != null" :title="tr('条目估算大小', 'Estimated entry size')">{{
+        fmtBytes(detail.bytes)
+      }}</span>
       <code v-if="detail.callId" class="generation-call-id">{{ detail.callId }}</code>
     </div>
     <div class="generation-detail-body" tabindex="0" @keydown="detailKey">
-      <div v-if="detail.result || (detail.text && detail.text !== detail.json)" class="generation-result-tabs">
-        <SelectField
-          segmented
-          v-model="resultView"
-          :aria-label="tr('内容格式', 'Content format')"
-          :options="
-            detail.result
-              ? [
-                  { value: 'model', label: tr('模型可见结果', 'Model-visible result') },
-                  { value: 'execution', label: tr('执行数据', 'Execution data') },
-                  { value: 'json', label: 'JSON' },
-                ]
-              : [
-                  { value: 'text', label: tr('正文', 'Text') },
-                  ...(detail.markdown ? [{ value: 'markdown', label: tr('预览', 'Preview') }] : []),
-                  { value: 'json', label: 'JSON' },
-                ]
-          "
-        />
-      </div>
-      <p v-if="resultView === 'model' && !detailText.trim()" class="hint">{{ emptyModelResult }}</p>
-      <Markdown v-else-if="resultView === 'markdown'" :text="detailText" />
-      <pre v-else-if="highlighted" class="generation-full-text code code-highlight" v-html="highlighted" />
-      <pre v-else class="generation-full-text" :class="{ code: resultView !== 'text' }">{{ detailText }}</pre>
+      <p v-if="detail.loading" class="hint">{{ tr('正在加载完整内容…', 'Loading full content…') }}</p>
+      <p v-else-if="detail.error" role="alert">
+        {{ detail.error }} <button class="btn ghost sm" @click="retryDetail()">{{ tr('重试', 'Retry') }}</button>
+      </p>
+      <template v-else>
+        <div v-if="detail.result || (detail.text && detail.text !== detail.json)" class="generation-result-tabs">
+          <SelectField
+            segmented
+            v-model="resultView"
+            :aria-label="tr('内容格式', 'Content format')"
+            :options="
+              detail.result
+                ? [
+                    { value: 'model', label: tr('模型可见结果', 'Model-visible result') },
+                    { value: 'execution', label: tr('执行数据', 'Execution data') },
+                    { value: 'json', label: 'JSON' },
+                  ]
+                : [
+                    { value: 'text', label: tr('正文', 'Text') },
+                    ...(detail.markdown ? [{ value: 'markdown', label: tr('预览', 'Preview') }] : []),
+                    { value: 'json', label: 'JSON' },
+                  ]
+            "
+          />
+        </div>
+        <p v-if="resultView === 'model' && !detailText.trim()" class="hint">{{ emptyModelResult }}</p>
+        <Markdown v-else-if="resultView === 'markdown'" :text="detailText" />
+        <pre v-else-if="highlighted" class="generation-full-text code code-highlight" v-html="highlighted" />
+        <pre v-else class="generation-full-text" :class="{ code: resultView !== 'text' }">{{ detailText }}</pre>
+      </template>
     </div>
   </Modal>
 </template>
@@ -928,11 +1271,6 @@ onBeforeUnmount(() => {
   font: 12px/1.5 var(--mono);
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.generation-load-status {
-  flex: none;
-  color: var(--fg-subtle);
-  font-size: 12px;
 }
 .generation-result-tabs {
   margin-bottom: 12px;

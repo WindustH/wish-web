@@ -78,11 +78,15 @@ function activateRow(id: string, event: MouseEvent) {
   if (!event.shiftKey) {
     selectionAnchor = id;
     if (!isMobile.value && !selecting.value) {
-      // Browsing from the sidebar keeps it available, overriding the destination's
-      // saved state only after navigation succeeds. Other entry points restore it.
+      // Browsing from the sidebar keeps it open at its current width, overriding the
+      // destination's saved state only after navigation succeeds. Other entry points restore it.
       event.preventDefault();
+      const preservedWidth = prefs.sessionListWidth.value;
       void router.push(`/s/${id}`).then((failure) => {
-        if (!failure && route.params.id === id) prefs.setSessionListCollapsed(false);
+        if (!failure && route.params.id === id) {
+          prefs.setSessionListCollapsed(false);
+          prefs.setSessionListWidth(preservedWidth);
+        }
       });
     }
     return;

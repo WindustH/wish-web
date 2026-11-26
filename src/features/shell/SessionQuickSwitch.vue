@@ -12,6 +12,7 @@ import { peekCached, writeCached } from '../../core/util/responseCache.ts';
 import { quickSwitchOpen as open, sessionVisits } from './quickSwitch.ts';
 
 const router = useRouter();
+const navigated = ref(false);
 const query = ref('');
 const rows = ref<SessionRow[]>([]);
 const visits = ref<Record<string, number>>({});
@@ -133,6 +134,7 @@ async function load() {
 watch(open, async (value) => {
   controller?.abort();
   if (!value) return;
+  navigated.value = false;
   query.value = '';
   active.value = 0;
   limit.value = 60;
@@ -154,6 +156,7 @@ watch(active, async () => {
 onScopeDispose(() => controller?.abort());
 async function choose(row?: SessionRow) {
   if (!row) return;
+  navigated.value = router.currentRoute.value.params.id !== row.id;
   open.value = false;
   await router.push({ name: 'chat', params: { id: row.id } });
 }
@@ -176,6 +179,7 @@ function keyboard(event: KeyboardEvent) {
     compact
     body-scroll="content"
     :layer="150"
+    :restore-focus="!navigated"
     @close="open = false"
   >
     <template #compact-heading>

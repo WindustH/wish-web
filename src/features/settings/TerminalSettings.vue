@@ -155,8 +155,8 @@ function fontCommit(event: Event) {
             :model-value="prefs.terminalEngine.value"
             @update:model-value="prefs.setTerminalEngine($event as TerminalEngine)"
             :options="[
-              { value: 'xterm', label: 'xterm.js' },
               { value: 'restty', label: 'restty · WebGPU / WebGL2' },
+              { value: 'xterm', label: 'xterm.js' },
               { value: 'wraith', label: 'Wraith · WebGPU' },
             ]"
           />

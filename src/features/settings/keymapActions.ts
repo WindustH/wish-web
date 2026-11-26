@@ -23,11 +23,21 @@ export const appActions = computed(() => [
     hint: tr('会话工作区', 'Session workspace'),
   },
   { id: 'quickSwitchSessions' as const, label: tr('快速切换会话', 'Quick switch sessions') },
+  {
+    id: 'quickSwitchFiles' as const,
+    label: tr('快速切换文件', 'Quick switch files'),
+    hint: tr('会话文件库', 'Session library'),
+  },
   { id: 'interruptReply' as const, label: tr('中断模型回答', 'Interrupt model response') },
   { id: 'searchSessions' as const, label: tr('搜索会话', 'Search sessions') },
   { id: 'searchChat' as const, label: tr('搜索当前会话', 'Search current session') },
   { id: 'openSettings' as const, label: tr('打开设置', 'Open settings') },
   { id: 'newSession' as const, label: tr('新建会话', 'New session') },
+  {
+    id: 'leaveTerminal' as const,
+    label: tr('脱离终端聚焦', 'Leave terminal focus'),
+    hint: tr('终端区域', 'Terminal'),
+  },
 ]);
 export const navigationActions = computed<{ id: NavigationAction; label: string }[]>(() => [
   { id: 'focus', label: tr('聚焦消息输入框', 'Focus message input') },

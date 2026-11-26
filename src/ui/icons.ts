@@ -186,4 +186,6 @@ export const ICONS: Record<string, string> = {
   'new-session': `<path d="${BUBBLE}" ${SOFT}/><path d="M12 8.7v6.6M8.7 12h6.6"/>`,
   // Messages waiting their turn (the count is a badge beside it).
   queue: `<path d="${BUBBLE}" ${SOFT}/><path d="M7.5 10h5M7.5 14h9"/>`,
+  // Picking an element inside a live webpage preview.
+  crosshair: `<circle cx="12" cy="12" r="7.5" ${SOFT}/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>`,
 };

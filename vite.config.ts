@@ -82,7 +82,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
         globIgnores: [
           'pdfjs/**',
-          'assets/{restty,wraith*,dist,html-to-image,html2canvas*,worker,replay-worker,pdf,xterm,UsagePlot}-*.js',
+          'assets/{restty,wraith*,dist,html2canvas*,worker,replay-worker,pdf,xterm,UsagePlot}-*.js',
         ],
         // Requests the auth proxy in front of the app must answer itself: the service worker's
         // shell would otherwise stand in for a login page (and for a logout that redirects).

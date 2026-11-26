@@ -56,9 +56,12 @@ export function referenceDescription(ref: ReplyReference) {
       `[Reference: ${ref.label}; ${ref.blob ? `file=${ref.blob}` : 'browser viewport'}${ref.page ? `; page=${ref.page}` : ''}${ref.time === undefined ? '' : `; time=${ref.time}s`}; ` +
       `coordinates(top-left, ${ref.region.unit})=${JSON.stringify(ref.region)}; the following image is the selected region.]`
     );
-  const header = ref.blob
-    ? `[Reference: ${JSON.stringify(ref.fileName ?? ref.label)}; file=${ref.blob}${ref.lineStart === undefined ? '' : `; lines=${ref.lineStart}:${ref.lineEnd}`}; source range ${ref.start}:${ref.end}]`
-    : `[Reply to message ${ref.seq}, text block ${ref.block}, source range ${ref.start}:${ref.end}]`;
+  const header =
+    ref.source === 'webpage'
+      ? `[Webpage reference: ${JSON.stringify(ref.fileName ?? ref.label)}${ref.blob ? `; file=${ref.blob}` : ''}]`
+      : ref.blob
+        ? `[Reference: ${JSON.stringify(ref.fileName ?? ref.label)}; file=${ref.blob}${ref.lineStart === undefined ? '' : `; lines=${ref.lineStart}:${ref.lineEnd}`}; source range ${ref.start}:${ref.end}]`
+        : `[Reply to message ${ref.seq}, text block ${ref.block}, source range ${ref.start}:${ref.end}]`;
   return (
     header +
     '\n' +

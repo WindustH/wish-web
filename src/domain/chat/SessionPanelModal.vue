@@ -61,7 +61,9 @@ defineExpose({ close });
     :overlay="page"
     :title="title"
     :width="prefs.rightSidebarWidth.value"
+    :expanded="prefs.rightSidebarExpanded.value"
     @update:width="prefs.setRightSidebarWidth"
+    @update:expanded="prefs.setRightSidebarExpanded"
     @close="close"
     @back="close"
   >

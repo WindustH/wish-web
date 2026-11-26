@@ -2,6 +2,9 @@ export {
   sessionTasks,
   taskOutput,
   terminateTask,
+  startBackgroundTask,
+  writeTaskInput,
+  removeTask,
   type BackgroundTask,
   type TaskProcess,
   type TaskOutput,
@@ -149,6 +152,17 @@ export const archiveDelete = (id: string) => del('/archives/' + encodeURICompone
 export const archiveDownloadGrant = (id: string): Promise<{ download_url: string }> =>
   post('/archives/' + encodeURIComponent(id) + '/download-grant');
 export const sessionDelete = (id: string, opts?: EndpointOptions) => del(path(id), opts);
+export interface BatchFailure {
+  id: string;
+  status: number;
+  error: string;
+}
+export interface SessionsBatchDeleteResult {
+  succeeded: string[];
+  failed: BatchFailure[];
+}
+export const sessionsBatchDelete = (ids: string[], opts?: EndpointOptions): Promise<SessionsBatchDeleteResult> =>
+  post('/sessions/batch-delete', { ids }, opts);
 /** What a user browses: one folder's listing (the root without `folder`), or, with words or a
  *  tag to look for or `flat`, every session that matches, wherever it is. */
 export async function conversationsList(
@@ -497,6 +511,17 @@ export const deleteLibraryFolder = (session: string, folder: string, opts?: Endp
   del(`${path(session)}/library/folders/${encodeURIComponent(folder)}`, opts);
 export const moveLibraryItems = (session: string, ids: string[], folder: string | null, opts?: EndpointOptions) =>
   post(`${path(session)}/library/move`, { ids, folder }, opts);
+export type LibraryBatchAction = 'delete' | 'hide' | 'show' | 'pin' | 'unpin';
+export interface LibraryBatchSuccess {
+  id: string;
+  entry?: { visible: boolean; pinned: boolean; name?: string | null; display_name?: string | null } | null;
+}
+export interface LibraryBatchResult {
+  succeeded: LibraryBatchSuccess[];
+  failed: BatchFailure[];
+}
+export const batchLibraryItems = (session: string, ids: string[], action: LibraryBatchAction, opts?: EndpointOptions) =>
+  post(`${path(session)}/library/batch`, { ids, action }, opts);
 const linkedFolderPath = (session: string, folder: string) =>
   `${path(session)}/library/folders/${encodeURIComponent(folder)}`;
 export const linkedFolderChildren = (
@@ -545,11 +570,13 @@ export const createWebsite = (
   website: { url: string; name?: string; parent: string | null },
   opts?: EndpointOptions,
 ) => post(`${path(session)}/websites`, website, opts);
+export type WebsitePreviewKind = 'upstream' | 'static_dir' | 'static_blob';
 export const openWebsite = (
   session: string,
   blob: string,
   opts?: EndpointOptions,
-): Promise<{ label: string; secret: string }> => post(`${blobPath(session + '/' + blob)}/website`, {}, opts);
+): Promise<{ label: string; secret: string; kind?: WebsitePreviewKind }> =>
+  post(`${blobPath(session + '/' + blob)}/website`, {}, opts);
 export const closeWebsite = (session: string, blob: string, label: string) =>
   del(`${blobPath(session + '/' + blob)}/website/${encodeURIComponent(label)}`);
 export const deleteBlob = (reference: string, opts?: EndpointOptions) => del(blobPath(reference), opts);
@@ -785,7 +812,8 @@ export interface StoredGeneration {
   id: number;
   status: 'Active' | 'Standby' | 'Sealed';
   entries: unknown;
-  config: Record<string, unknown>;
+  config?: Record<string, unknown>;
+  tool_count?: number;
   compaction_cursor: number;
   source: [number, number] | null;
 }
@@ -796,30 +824,77 @@ export interface GenerationEntry {
   model_call_id: number | null;
   message: Record<string, any>;
 }
+export interface GenerationEntryToolSummary {
+  name: string;
+  call_id?: string | null;
+  exit_code?: number | null;
+  state?: string | null;
+  failed?: boolean;
+  result_count?: number | null;
+}
+export interface GenerationEntrySummary {
+  id: number;
+  origin: string;
+  recorded_at: number;
+  model_call_id: number | null;
+  role: string;
+  fixed?: boolean;
+  bytes: number;
+  preview: string;
+  tool?: GenerationEntryToolSummary | null;
+}
+export type GenerationStructureItem = GenerationEntry | GenerationEntrySummary;
 export interface GenerationStructure {
   generation: StoredGeneration;
   count: number;
   start: number;
   next: number | null;
   positions: number[];
-  items: GenerationEntry[];
+  items: GenerationStructureItem[];
 }
 export const sessionGenerations = (
   id: string,
   start: number,
   opts?: EndpointOptions,
+  view?: 'full' | 'summary',
 ): Promise<{ items: StoredGeneration[]; next: number | null }> =>
-  get(`${path(id)}/generations`, { ...opts, query: { start, limit: 100 } });
+  get(`${path(id)}/generations`, {
+    ...opts,
+    query: { start, limit: 100, view: view === 'summary' ? 'summary' : undefined },
+  });
+export const sessionGeneration = (
+  id: string,
+  generation: number | 'active',
+  opts?: EndpointOptions,
+): Promise<StoredGeneration> => get(`${path(id)}/generations/${generation}`, opts);
 export const sessionGenerationStructure = (
   id: string,
-  generation: number,
-  query: { start: number; kind?: string; origin?: string; order?: 'asc' | 'desc' },
+  generation: number | 'active',
+  query: {
+    start: number;
+    limit?: number;
+    kind?: string;
+    kinds?: string[];
+    origin?: string;
+    order?: 'asc' | 'desc';
+    view?: 'full' | 'summary';
+  },
   opts?: EndpointOptions,
 ): Promise<GenerationStructure> =>
   get(`${path(id)}/generations/${generation}/structure`, {
     ...opts,
-    query: { ...query, limit: 20 },
+    query: {
+      start: query.start,
+      limit: query.limit ?? 20,
+      kind: query.kind,
+      kinds: query.kinds?.length ? query.kinds.join(',') : undefined,
+      origin: query.origin,
+      order: query.order,
+      view: query.view,
+    },
   });
+export const sessionEntry = (id: string, entryId: number, opts?: EndpointOptions): Promise<GenerationEntry> =>
+  get(`${path(id)}/entries/${entryId}`, opts);
 
 export const imagePresets = (): Promise<{ presets: import('../imageGeneration.ts').ImagePreset[] }> =>
   get('/image-presets');

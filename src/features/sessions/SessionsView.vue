@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { focusRegion, rememberWorkspaceFocus } from './workspaceKeyboard.ts';
+import { focusRegion, readWorkspaceRegion, rememberWorkspaceFocus } from './workspaceKeyboard.ts';
+import { topSurface } from '../../ui/keyboardNavigation.ts';
 import { shortcuts } from '../../core/state/shortcutsSlice.ts';
 import SessionListToggle from './SessionListToggle.vue';
 import { useSessionMotion } from './useSessionMotion.ts';
@@ -15,6 +16,7 @@ import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import SessionList from './SessionList.vue';
 import { prefs } from '../../core/state/prefsSlice.ts';
 import {
+  applyListWidth,
   applySavedListWidth,
   cancelListResize,
   onListResizePointerDown,
@@ -28,15 +30,44 @@ import { useRecentsSheet } from './useRecentsSheet.ts';
 const route = useRoute();
 const router = useRouter();
 const isMobile = useIsMobile();
+const split = ref<HTMLElement | null>(null);
+let focusRestore = 0;
+async function restoreSessionRegion(owner: string) {
+  const token = ++focusRestore;
+  const wanted = readWorkspaceRegion(owner);
+  if (split.value) split.value.dataset.focusRegion = wanted;
+  await nextTick();
+  await nextTick();
+  if (token !== focusRestore || route.params.id !== owner || !split.value) return;
+  const surface = topSurface();
+  if (surface && !surface.matches('.island-sheet,.island-drawer,[data-state="closed"]')) return;
+  const opts = { save: false, noKeyboard: isMobile.value };
+  if (!focusRegion(split.value, wanted, opts)) focusRegion(split.value, 'chat', opts);
+}
+watch(
+  listWidth,
+  (width) => {
+    applyListWidth(width);
+  },
+  { immediate: true, flush: 'sync' },
+);
 watch(
   () => route.params.id,
-  (id) => prefs.setSessionListOwner(typeof id === 'string' ? id : null),
+  (nextId, prevId) => {
+    const owner = typeof nextId === 'string' ? nextId : null;
+    prefs.setSessionListOwner(owner);
+    if (!owner) {
+      if (split.value && !split.value.dataset.focusRegion) split.value.dataset.focusRegion = 'chat';
+      return;
+    }
+    if (prevId !== undefined && nextId !== prevId) void restoreSessionRegion(owner);
+    else if (split.value) split.value.dataset.focusRegion = readWorkspaceRegion(owner);
+  },
   { immediate: true, flush: 'sync' },
 );
 const showList = computed(() => (isMobile.value ? route.name === 'all-sessions' : !prefs.sessionListCollapsed.value));
 // A phone's home page and all sessions are one screen: the list is a sheet over the home page.
 const home = computed(() => route.name === 'sessions' || route.name === 'all-sessions');
-const split = ref<HTMLElement | null>(null);
 useRecentsSheet(split);
 const returnChat = ref('');
 async function openWorkspaceList() {
@@ -66,7 +97,12 @@ watch(
   },
   { immediate: true },
 );
-onMounted(applySavedListWidth);
+onMounted(() => {
+  applySavedListWidth();
+  if (typeof route.params.id === 'string' && split.value) {
+    split.value.dataset.focusRegion = readWorkspaceRegion(route.params.id);
+  }
+});
 onDeactivated(cancelListResize);
 onBeforeUnmount(cancelListResize);
 </script>
@@ -76,6 +112,7 @@ onBeforeUnmount(cancelListResize);
     ref="split"
     class="sessions-split"
     data-focus-region="chat"
+    :data-focus-owner="typeof route.params.id === 'string' ? route.params.id : undefined"
     :data-chat-navigation="
       route.params.id ||
       route.name === 'new-chat' ||

@@ -47,3 +47,26 @@ export const terminateTask = (
     action: 'execute',
     operation: { operation: 'kill', execution_id: taskId, mode },
   });
+
+export const startBackgroundTask = (
+  session: string,
+  command: string,
+): Promise<{ execution_id?: string; task_id?: string; process?: TaskProcess }> =>
+  post(path(session), {
+    action: 'execute',
+    operation: { operation: 'start', command, timeout: 0 },
+  });
+
+export const writeTaskInput = (
+  session: string,
+  taskId: string,
+  data: string,
+  close = false,
+): Promise<{ execution_id?: string; process?: TaskProcess }> =>
+  post(path(session), {
+    action: 'execute',
+    operation: { operation: 'write', execution_id: taskId, data, encoding: 'utf8', close },
+  });
+
+export const removeTask = (session: string, taskId: string): Promise<{ removed: string }> =>
+  post(path(session), { action: 'remove', task_id: taskId });

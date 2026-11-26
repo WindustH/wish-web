@@ -37,11 +37,19 @@ const emit = defineEmits<{
 }>();
 const section = ref(props.initialSection);
 const settingsMounted = ref(false);
+const contextMounted = ref(false);
 watch(
   section,
   (value) => {
     if (value === 'settings') settingsMounted.value = true;
     emit('update:section', value);
+  },
+  { immediate: true },
+);
+watch(
+  [section, () => props.open],
+  ([value, open]) => {
+    if (open && value === 'context') contextMounted.value = true;
   },
   { immediate: true },
 );
@@ -169,7 +177,8 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
     </div>
     <SessionSettingsPane v-if="settingsMounted" embedded :open="open && section === 'settings'" />
     <GenerationInspector
-      v-if="open && section === 'context' && chat.sessionId.value"
+      v-if="contextMounted && chat.sessionId.value"
+      :active="section === 'context'"
       :session-id="chat.sessionId.value"
       :working-directory="snapshot?.descriptor?.cwd"
     />

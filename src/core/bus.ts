@@ -6,6 +6,7 @@ import type { LibraryBookmark } from './api/types.ts';
 export interface BusEvents {
   'archives.changed': undefined;
   'library.files.changed': { session: string };
+  'library.quick-switch': { session: string };
   'library.bookmarks.changed': { session: string; bookmark?: LibraryBookmark };
   notice: string | { text: string; tone: 'warning' | 'success' | 'error' };
   'upsert.session': { id: string; body: SessionView };

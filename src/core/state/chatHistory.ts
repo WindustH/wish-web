@@ -22,6 +22,7 @@ export interface FetchNewerResult {
 export interface HistoryMergeOptions {
   reportError?: boolean;
   beforeMerge?: () => void | Promise<void>;
+  onMerged?: (result: { drained: boolean; added: number }) => void;
 }
 
 export interface ChatHistoryDeps<E> {
@@ -143,6 +144,7 @@ export function createChatHistory<E extends { seq: number }>({
   async function fetchNewer({
     pages = cfg.history.maxDrainPages,
     beforeMerge,
+    onMerged,
     reportError = true,
   }: HistoryMergeOptions & { pages?: number } = {}): Promise<FetchNewerResult> {
     if (!sessionId.value || loadingNewer.value || locating.value) {
@@ -175,6 +177,7 @@ export function createChatHistory<E extends { seq: number }>({
           // A located window becomes live again once its newer pages reach the tail.
           // Otherwise polling and turn completion keep skipping history forever.
           viewingPast = false;
+          onMerged?.({ drained: true, added });
           return { ok: true, drained: true, added };
         }
       }

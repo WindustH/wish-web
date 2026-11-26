@@ -2,15 +2,24 @@
 import { useMedia } from '../../ui/composables/useMedia.ts';
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Terminal } from '@xterm/xterm';
-import { prefs } from '../../core/state/prefsSlice.ts';
+import { prefs, type TerminalEngine } from '../../core/state/prefsSlice.ts';
 import type { TerminalView } from './gpuTerminal.ts';
 import type { TerminalSettings } from '../../core/configTypes.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
+import { useSidebarResize } from '../../ui/composables/useSidebarResize.ts';
 import { bus } from '../../core/bus.ts';
 import { wishTerminalTheme } from '../../ui/terminalTheme.ts';
-import { rememberTerminal, claimTerminal, parkTerminal, terminalFrontendOpen } from './terminalLifetime.ts';
+import {
+  rememberTerminal,
+  claimTerminal,
+  parkTerminal,
+  stashTerminalView,
+  takeTerminalView,
+  terminalFrontendOpen,
+  type TerminalCallbacks,
+} from './terminalLifetime.ts';
 import {
   terminalState,
   startTerminal,
@@ -35,15 +44,24 @@ const fallback = ref('');
 const error = ref(''),
   connected = ref(false);
 const pageActive = usePageActivity();
+const sidebarResizing = useSidebarResize();
 let inFlightBytes = 0;
 // The server accepts four pending PTY input frames, including short probe replies.
 let inFlightFrames = 0;
-let terminal: TerminalView | undefined, xterm: Terminal | undefined, observer: ResizeObserver | undefined;
+let terminal: TerminalView | undefined,
+  xterm: Terminal | undefined,
+  slot: HTMLDivElement | undefined,
+  callbacks: TerminalCallbacks | undefined,
+  activeEngine: TerminalEngine = 'xterm',
+  observer: ResizeObserver | undefined;
 let themeObserver: MutationObserver | undefined,
   frame = 0,
   disposed = false,
   offset = 0,
   renderedId = '';
+let ptyCols = 0,
+  ptyRows = 0,
+  needsRedraw = false;
 let inputBlocked = false;
 const lifetime = new AbortController();
 let initialization: Promise<void> | undefined;
@@ -58,103 +76,148 @@ function applyAppearance() {
   terminal.configure(settings.value.font_size, theme);
   appearance = key;
 }
+function bindCallbacks(target: TerminalCallbacks) {
+  target.onInput = enqueue;
+  target.onResize = () => scheduleFit();
+  target.isPersistent = () => !!state.value?.persistent;
+  target.isInputBlocked = () => inputBlocked;
+}
 async function initialize() {
   if (initialization) return initialization;
   initialization = (async () => {
     if (disposed || !host.value) return;
     const engine = prefs.terminalEngine.value;
-    if (engine !== 'xterm') {
-      try {
-        const { gpuTerminal } = await import('./gpuTerminal.ts');
-        if (disposed || !host.value) return;
-        terminal = await gpuTerminal(
-          engine,
-          host.value,
-          settings.value.font_size,
-          wishTerminalTheme(settings.value.colors),
-          enqueue,
-          scheduleFit,
-        );
-      } catch (cause) {
-        if (disposed) return;
-        fallback.value = tr('已改用 xterm.js', 'Using xterm.js') + ' · ' + describeError(cause).message;
-      }
-      if (disposed) {
-        terminal?.dispose();
-        return;
-      }
-    }
-    if (!terminal) {
-      const [{ Terminal }, { FitAddon }, { ImageAddon }, { Unicode11Addon }] = await Promise.all([
-        import('@xterm/xterm'),
-        import('@xterm/addon-fit'),
-        import('@xterm/addon-image'),
-        import('@xterm/addon-unicode11'),
-      ]);
-      if (disposed || !host.value) return;
-      const term = (xterm = new Terminal({
-        cursorBlink: true,
-        fontSize: settings.value.font_size,
-        fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--mono'),
-        scrollback: 5000,
-        theme: wishTerminalTheme(settings.value.colors),
-        allowProposedApi: true,
-      }));
-      const fit = new FitAddon();
-      term.loadAddon(fit);
-      term.loadAddon(new Unicode11Addon());
-      term.unicode.activeVersion = '11';
-      term.open(host.value);
-      term.loadAddon(
-        new ImageAddon({
-          kittySupport: true,
-          kittySizeLimit: 32 * 1024 * 1024,
-          sixelSupport: true,
-          iipSupport: true,
-          storageLimit: 32,
-          pixelLimit: 8 * 1024 * 1024,
-          sixelSizeLimit: 32 * 1024 * 1024,
-          iipSizeLimit: 32 * 1024 * 1024,
-        }),
-      );
-      // Multi-protocol clients probe Kitty before requesting primary device attributes.
-      // Prefer direct Kitty placement for that negotiation only. Sixel-only clients
-      // and multiplexers still receive the addon's normal capability report.
-      let kittyReplyAt = -Infinity;
-      term.parser.registerCsiHandler({ final: 'c' }, ([parameter]) => {
-        const negotiatedKitty = performance.now() - kittyReplyAt < 500;
-        kittyReplyAt = -Infinity;
-        if (parameter || !negotiatedKitty || state.value?.persistent) return false;
-        term.input('\x1b[?62;9;22c', false);
-        return true;
-      });
-      term.onData((text) => {
-        if (!inputBlocked && text.startsWith('\x1b_Gi=') && text.endsWith(';OK\x1b\\'))
-          kittyReplyAt = performance.now();
-        enqueue(new TextEncoder().encode(text));
-      });
-      term.onBinary((text) => enqueue(Uint8Array.from(text, (character) => character.charCodeAt(0))));
-      terminal = {
-        get cols() {
-          return term.cols;
-        },
-        get rows() {
-          return term.rows;
-        },
-        focus: () => term.focus(),
-        fit: () => fit.fit(),
-        reset: () => term.reset(),
-        write: (bytes) => new Promise((resolve) => term.write(bytes, resolve)),
-        configure(size, theme) {
-          term.options.fontSize = size;
-          term.options.theme = theme;
-        },
-        dispose: () => term.dispose(),
+    const cached = takeTerminalView(props.session, engine);
+    if (cached) {
+      slot = cached.slot;
+      host.value.replaceChildren(slot);
+      callbacks = cached.callbacks;
+      bindCallbacks(callbacks);
+      terminal = cached.view;
+      xterm = cached.xterm;
+      activeEngine = cached.engine;
+      offset = cached.offset;
+      renderedId = cached.terminalId;
+      appearance = cached.appearance;
+      ptyCols = cached.ptyCols;
+      ptyRows = cached.ptyRows;
+      if (cached.settings) settings.value = cached.settings;
+      terminal.setPaused?.(false);
+      terminal.refresh?.();
+      if (xterm) xterm.refresh(0, xterm.rows - 1);
+      applyAppearance();
+    } else {
+      slot = document.createElement('div');
+      slot.className = 'terminal-canvas-slot';
+      host.value.replaceChildren(slot);
+      callbacks = {
+        onInput: enqueue,
+        onResize: () => scheduleFit(),
+        isPersistent: () => !!state.value?.persistent,
+        isInputBlocked: () => inputBlocked,
       };
+      if (engine !== 'xterm') {
+        try {
+          const { gpuTerminal } = await import('./gpuTerminal.ts');
+          if (disposed || !host.value || !slot) return;
+          const bridge = callbacks;
+          terminal = await gpuTerminal(
+            engine,
+            slot,
+            settings.value.font_size,
+            wishTerminalTheme(settings.value.colors),
+            (bytes) => bridge.onInput(bytes),
+            () => bridge.onResize(),
+          );
+          activeEngine = engine;
+        } catch (cause) {
+          if (disposed) return;
+          fallback.value = tr('已改用 xterm.js', 'Using xterm.js') + ' · ' + describeError(cause).message;
+        }
+        if (disposed) {
+          terminal?.dispose();
+          slot?.remove();
+          return;
+        }
+      }
+      if (!terminal) {
+        const [{ Terminal }, { FitAddon }, { ImageAddon }, { Unicode11Addon }] = await Promise.all([
+          import('@xterm/xterm'),
+          import('@xterm/addon-fit'),
+          import('@xterm/addon-image'),
+          import('@xterm/addon-unicode11'),
+        ]);
+        if (disposed || !host.value || !slot) return;
+        const bridge = callbacks;
+        const term = (xterm = new Terminal({
+          cursorBlink: true,
+          fontSize: settings.value.font_size,
+          fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--mono'),
+          fontWeightBold: '600',
+          scrollback: 5000,
+          theme: wishTerminalTheme(settings.value.colors),
+          allowProposedApi: true,
+        }));
+        const fit = new FitAddon();
+        term.loadAddon(fit);
+        term.loadAddon(new Unicode11Addon());
+        term.unicode.activeVersion = '11';
+        term.open(slot);
+        term.loadAddon(
+          new ImageAddon({
+            kittySupport: true,
+            kittySizeLimit: 32 * 1024 * 1024,
+            sixelSupport: true,
+            iipSupport: true,
+            storageLimit: 32,
+            pixelLimit: 8 * 1024 * 1024,
+            sixelSizeLimit: 32 * 1024 * 1024,
+            iipSizeLimit: 32 * 1024 * 1024,
+          }),
+        );
+        // Multi-protocol clients probe Kitty before requesting primary device attributes.
+        // Prefer direct Kitty placement for that negotiation only. Sixel-only clients
+        // and multiplexers still receive the addon's normal capability report.
+        let kittyReplyAt = -Infinity;
+        term.parser.registerCsiHandler({ final: 'c' }, ([parameter]) => {
+          const negotiatedKitty = performance.now() - kittyReplyAt < 500;
+          kittyReplyAt = -Infinity;
+          if (parameter || !negotiatedKitty || bridge.isPersistent()) return false;
+          term.input('\x1b[?62;9;22c', false);
+          return true;
+        });
+        term.onData((text) => {
+          if (!bridge.isInputBlocked() && text.startsWith('\x1b_Gi=') && text.endsWith(';OK\x1b\\'))
+            kittyReplyAt = performance.now();
+          bridge.onInput(new TextEncoder().encode(text));
+        });
+        term.onBinary((text) => bridge.onInput(Uint8Array.from(text, (character) => character.charCodeAt(0))));
+        activeEngine = 'xterm';
+        terminal = {
+          get cols() {
+            return term.cols;
+          },
+          get rows() {
+            return term.rows;
+          },
+          focus: () => term.focus(),
+          fit: () => fit.fit(),
+          refresh: () => term.refresh(0, term.rows - 1),
+          reset: () => term.reset(),
+          write: (bytes) => new Promise((resolve) => term.write(bytes, resolve)),
+          configure(size, theme) {
+            term.options.fontSize = size;
+            term.options.theme = theme;
+          },
+          dispose: () => term.dispose(),
+        };
+      }
     }
     if (document.activeElement === host.value.closest('[data-terminal-input]')) terminal.focus();
-    host.value.dataset.engine = xterm ? 'xterm' : engine;
-    observer = new ResizeObserver(scheduleFit);
+    host.value.dataset.engine = activeEngine;
+    if (terminal.backend) host.value.dataset.backend = terminal.backend;
+    else delete host.value.dataset.backend;
+    observer = new ResizeObserver(() => scheduleFit());
     observer.observe(host.value);
     themeObserver = new MutationObserver(applyAppearance);
     themeObserver.observe(document.documentElement, {
@@ -196,35 +259,87 @@ function applyFontMetrics() {
 }
 let writing = false;
 let fitPending = false;
+let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+let bounceTimer: ReturnType<typeof setTimeout> | undefined;
 async function writeOutput(bytes: Uint8Array) {
   writing = true;
   try {
     await terminal!.write(bytes);
   } finally {
     writing = false;
-    if (fitPending) fitTerminal();
+    if (fitPending) fitTerminal(true);
   }
 }
-function fitTerminal() {
+function sendResize(cols: number, rows: number) {
+  if (!socket || socket.readyState !== WebSocket.OPEN || !state.value?.running) return;
+  clearTimeout(bounceTimer);
+  bounceTimer = undefined;
+  socket.send(JSON.stringify({ type: 'resize', cols, rows }));
+  ptyCols = cols;
+  ptyRows = rows;
+  state.value.cols = cols;
+  state.value.rows = rows;
+  needsRedraw = false;
+}
+function nudgeRedraw(cols: number, rows: number) {
+  if (!socket || socket.readyState !== WebSocket.OPEN || !state.value?.running) return;
+  const activeSocket = socket;
+  const own = generation;
+  const altCols = cols > 2 ? cols - 1 : cols + 1;
+  needsRedraw = false;
+  clearTimeout(bounceTimer);
+  activeSocket.send(JSON.stringify({ type: 'resize', cols: altCols, rows }));
+  ptyCols = altCols;
+  ptyRows = rows;
+  bounceTimer = setTimeout(() => {
+    bounceTimer = undefined;
+    if (own !== generation || socket !== activeSocket || activeSocket.readyState !== WebSocket.OPEN) return;
+    if (!state.value?.running) return;
+    const finalCols = terminal ? Math.min(500, Math.max(2, terminal.cols)) : cols;
+    const finalRows = terminal ? Math.min(300, Math.max(2, terminal.rows)) : rows;
+    activeSocket.send(JSON.stringify({ type: 'resize', cols: finalCols, rows: finalRows }));
+    ptyCols = finalCols;
+    ptyRows = finalRows;
+    state.value.cols = finalCols;
+    state.value.rows = finalRows;
+  }, 50);
+}
+function fitTerminal(immediate = false) {
   // resize() flushes xterm synchronously, which would interrupt an async image placement.
   fitPending = writing;
   if (writing || disposed) return;
-  if (!props.active || !terminal || !host.value?.clientHeight || !host.value.clientWidth) return;
+  if (!props.active || !pageActive.value || !terminal || !host.value?.clientHeight || !host.value.clientWidth) return;
   applyFontMetrics();
   terminal.fit();
   if (!state.value?.running) return;
   const cols = Math.min(500, Math.max(2, terminal.cols)),
     rows = Math.min(300, Math.max(2, terminal.rows));
-  if (cols === state.value.cols && rows === state.value.rows) return;
-  if (socket?.readyState === WebSocket.OPEN) {
-    socket.send(JSON.stringify({ type: 'resize', cols, rows }));
-    state.value.cols = cols;
-    state.value.rows = rows;
+  // Wait for historical replay to finish so old-dimension bytes never interleave with a fresh redraw.
+  if (inputBlocked) {
+    fitPending = true;
+    return;
   }
+  if (socket?.readyState !== WebSocket.OPEN) return;
+  const sameSize = cols === state.value.cols && rows === state.value.rows && cols === ptyCols && rows === ptyRows;
+  if (sameSize) {
+    if (needsRedraw) nudgeRedraw(cols, rows);
+    return;
+  }
+  if (!immediate && sidebarResizing?.value) {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      resizeTimer = undefined;
+      fitTerminal(true);
+    }, 60);
+    return;
+  }
+  clearTimeout(resizeTimer);
+  resizeTimer = undefined;
+  sendResize(cols, rows);
 }
-function scheduleFit() {
+function scheduleFit(immediate = false) {
   cancelAnimationFrame(frame);
-  frame = requestAnimationFrame(() => void fitTerminal());
+  frame = requestAnimationFrame(() => void fitTerminal(immediate));
 }
 
 let socket: WebSocket | undefined, connection: AbortController | undefined;
@@ -279,10 +394,15 @@ function disconnect(park = false) {
   connection?.abort();
   connection = undefined;
   clearTimeout(retryTimer);
+  clearTimeout(resizeTimer);
+  clearTimeout(bounceTimer);
+  resizeTimer = undefined;
+  bounceTimer = undefined;
   clearInterval(heartbeat);
   clearInput();
   const old = socket;
   socket = undefined;
+  if (park) terminal?.setPaused?.(true);
   if (park && state.value?.running) parkTerminal(props.session, state.value, old, Math.max(offset, receivedOffset));
   else old?.close();
   connected.value = false;
@@ -308,6 +428,7 @@ async function connect() {
     // its cursor update before asking the server to replay from that cursor.
     await renderIdle;
     if (controller.signal.aborted || !terminal) return;
+    terminal.setPaused?.(false);
     applySettings(current.settings);
     state.value = current.terminal;
     if (controller.signal.aborted) return;
@@ -327,12 +448,15 @@ async function connect() {
         return;
       }
     }
+    ptyCols = state.value.cols;
+    ptyRows = state.value.rows;
     rememberTerminal(props.session, state.value);
     if (renderedId !== state.value.id) {
       await terminal.reset();
       if (controller.signal.aborted) return;
       offset = 0;
       renderedId = state.value.id;
+      needsRedraw = false;
       clearInput();
     }
     const { socket: ws, replayUntil } = await terminalSocket(props.session, state.value.id, offset, controller.signal);
@@ -362,7 +486,8 @@ async function connect() {
       if (xterm) xterm.options.disableStdin = inputBlocked;
       reconnects = 0;
       error.value = '';
-      scheduleFit();
+      terminal?.refresh?.();
+      scheduleFit(true);
       const ping = () => {
         if (performance.now() - lastPong > 45000) {
           ws.close();
@@ -404,6 +529,9 @@ async function connect() {
           if (state.value.running || (output.eof && !output.data)) rememberTerminal(props.session, state.value);
           if (output.reset) {
             await terminal.reset();
+            // Truncated history cannot reconstruct full-screen TUIs like nvim;
+            // ask the foreground program for a SIGWINCH redraw once replay finishes.
+            needsRedraw = true;
           }
           if (output.data) {
             const bytes = Uint8Array.from(atob(output.data), (c) => c.charCodeAt(0));
@@ -430,8 +558,21 @@ async function connect() {
           if (offset >= replayUntil && inputBlocked) {
             inputBlocked = false;
             if (xterm) xterm.options.disableStdin = false;
+            fitPending = true;
           }
           if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ack', offset }));
+          if (
+            !inputBlocked &&
+            state.value.running &&
+            (fitPending ||
+              needsRedraw ||
+              (!resizeTimer &&
+                !bounceTimer &&
+                (state.value.cols !== ptyCols || state.value.rows !== ptyRows) &&
+                (state.value.cols !== terminal.cols || state.value.rows !== terminal.rows)))
+          ) {
+            fitTerminal(true);
+          }
           eof = !output.terminal.running && output.eof;
         })
         .catch(failed);
@@ -449,6 +590,10 @@ async function connect() {
         if (own !== generation || disposed) return;
         connected.value = false;
         clearInterval(heartbeat);
+        clearTimeout(resizeTimer);
+        clearTimeout(bounceTimer);
+        resizeTimer = undefined;
+        bounceTimer = undefined;
         clearInput();
         if (!props.active || !terminalFrontendOpen()) return;
         if (eof && state.value?.persistent) {
@@ -501,6 +646,11 @@ function restored(event: PageTransitionEvent) {
 }
 onMounted(() => {
   window.addEventListener('pageshow', restored);
+  if (sidebarResizing) {
+    watch(sidebarResizing, (dragging) => {
+      if (!dragging && props.active && pageActive.value) scheduleFit(true);
+    });
+  }
   watch(pageActive, (visible) => {
     if (visible && props.active && !connected.value) reconnect();
     else if (!visible) disconnect(true);
@@ -524,7 +674,32 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(frame);
   observer?.disconnect();
   themeObserver?.disconnect();
-  terminal?.dispose();
+  if (
+    terminal &&
+    slot &&
+    callbacks &&
+    state.value?.running &&
+    renderedId === state.value.id &&
+    terminalFrontendOpen()
+  ) {
+    stashTerminalView({
+      session: props.session,
+      terminalId: renderedId,
+      engine: activeEngine,
+      slot,
+      view: terminal,
+      xterm,
+      callbacks,
+      offset,
+      appearance,
+      settings: settings.value,
+      ptyCols,
+      ptyRows,
+    });
+  } else {
+    terminal?.dispose();
+    slot?.remove();
+  }
 });
 </script>
 <template>
@@ -569,7 +744,11 @@ onBeforeUnmount(() => {
 </template>
 <style scoped>
 .session-terminal {
-  /* Prose spacing must not add width between xterm's measured cells. */
+  /* Prose spacing and mobile text autosizing must not distort xterm's measured cells. */
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  text-rendering: auto;
+  font-synthesis: none;
   text-autospace: no-autospace;
   letter-spacing: 0;
   font-variant-ligatures: none;
@@ -590,6 +769,12 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 2px 6px 0;
   overflow: hidden;
+}
+.terminal-host :deep(.terminal-canvas-slot) {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
 }
 .terminal-message {
   margin: 0;

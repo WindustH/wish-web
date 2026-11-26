@@ -14,6 +14,7 @@ import { tr } from '../../core/i18n/tr.ts';
 import { useSessionRequests } from './useSessionRequests.ts';
 
 const input = ref<HTMLInputElement | null>(null);
+const scrollEl = ref<HTMLElement | null>(null);
 useSearchFocus(input, 'chat', () => chat.sessionId.value);
 const isMobile = useIsMobile();
 onMounted(() => {
@@ -48,7 +49,13 @@ async function search(query: string, limit: number, keepItems: boolean) {
     state.value = { status: 'done', query, items: res.items ?? [], more: res.has_more };
   } catch (e) {
     if (!current()) return;
-    state.value = { status: 'error', items: keepItems ? (state.value.items ?? []) : [], error: e };
+    state.value = {
+      status: 'error',
+      query,
+      more: keepItems ? state.value.more : false,
+      items: keepItems ? (state.value.items ?? []) : [],
+      error: e,
+    };
   }
 }
 
@@ -71,6 +78,25 @@ async function more() {
   if (!query || state.value.status === 'busy' || locating.value !== null) return;
   await search(query, (state.value.items?.length ?? 0) + 20, true);
 }
+
+function checkScroll(event?: Event) {
+  const el = (event?.currentTarget instanceof HTMLElement ? event.currentTarget : null) ?? scrollEl.value;
+  if (!el || !state.value.more || state.value.status === 'busy' || locating.value !== null) return;
+  if (el.scrollHeight > el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight <= 240) void more();
+}
+
+const scrollParents: HTMLElement[] = [];
+onMounted(() => {
+  let parent = scrollEl.value?.parentElement ?? null;
+  while (parent && parent !== document.body) {
+    const overflowY = getComputedStyle(parent).overflowY;
+    if (overflowY === 'auto' || overflowY === 'scroll') {
+      parent.addEventListener('scroll', checkScroll, { passive: true });
+      scrollParents.push(parent);
+    }
+    parent = parent.parentElement;
+  }
+});
 
 // Type-to-search (debounced) — same behavior as the audited build.
 let searchDebounce: ReturnType<typeof setTimeout> | null = null;
@@ -113,6 +139,8 @@ watch(
 );
 onUnmounted(() => {
   if (searchDebounce) clearTimeout(searchDebounce);
+  for (const parent of scrollParents) parent.removeEventListener('scroll', checkScroll);
+  scrollParents.length = 0;
 });
 </script>
 
@@ -139,7 +167,7 @@ onUnmounted(() => {
         {{ i18n.t('search.action') }}
       </button>
     </div>
-    <div class="history-search-content" data-scroll-preserve>
+    <div ref="scrollEl" class="history-search-content" data-scroll-preserve @scroll.passive="checkScroll">
       <div
         v-if="state.status === 'waiting' || (state.status === 'busy' && !(state.items ?? []).length)"
         class="search-status"
@@ -153,7 +181,9 @@ onUnmounted(() => {
             ? i18n.t(state.error.localized)
             : String(state.error?.detail || state.error?.message || state.error)
         }}</span>
-        <button class="btn ghost sm" @click="run">{{ i18n.t('common.retry') }}</button>
+        <button class="btn ghost sm" @click="state.items?.length && state.more ? more() : run()">
+          {{ i18n.t('common.retry') }}
+        </button>
       </div>
       <div v-else-if="state.status === 'done' && !(state.items ?? []).length" class="hint">
         {{ i18n.t('search.empty') }}
@@ -181,14 +211,6 @@ onUnmounted(() => {
             <span class="sr-snippet">{{ hit.snippet }}</span>
           </button>
         </TransitionGroup>
-        <button
-          v-if="state.more"
-          class="btn ghost"
-          :disabled="state.status === 'busy' || locating !== null"
-          @click="more"
-        >
-          {{ i18n.t('search.more') }}
-        </button>
       </div>
     </div>
   </div>

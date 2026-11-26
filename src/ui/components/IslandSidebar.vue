@@ -24,10 +24,12 @@ const focus = useDialogFocus();
 const resizing = ref(false);
 provide(sidebarResizingKey, resizing);
 const heading = ref<HTMLElement>();
+const expanded = defineModel<boolean>('expanded', { default: false });
 const sheet = useSheetExpansion(
   () => heading.value?.parentElement,
   () => !!props.overlay && props.open,
   () => emit('close'),
+  expanded,
 );
 useSheetDrag(
   () => (props.overlay && props.open ? heading.value?.parentElement : null),
