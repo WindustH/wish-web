@@ -76,26 +76,42 @@ export default defineConfig({
       registerType: 'prompt',
       injectRegister: false,
       manifest: false,
-      includeAssets: ['manifest.webmanifest'],
+      includeAssets: [],
       workbox: {
         clientsClaim: true,
-        globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
-        globIgnores: [
-          'pdfjs/**',
-          'assets/{restty,wraith*,dist,html2canvas*,worker,replay-worker,pdf,xterm,UsagePlot}-*.js',
-        ],
-        // Requests the auth proxy in front of the app must answer itself: the service worker's
-        // shell would otherwise stand in for a login page (and for a logout that redirects).
-        navigateFallbackDenylist: [/^\/api(?:\/|$)/, /^\/healthz$/, /^\/login(?:\/|\?|$)/, /^\/logout(?:\/|\?|$)/],
+        // Keep SW precaching tiny (entry shell + icons, ~8 files instead of ~500 chunks) so
+        // updates complete reliably over high-latency reverse proxies; hashed /assets/* chunks
+        // are immutable and cached on demand below.
+        globPatterns: ['app-icons/*.{png,svg}', 'assets/index-*.{js,css}'],
+        // Stamp every build into the SW manifest so registration.update() always detects a new
+        // release, even across two builds from the same commit.
+        additionalManifestEntries: [{ url: 'manifest.webmanifest', revision: webBuildId }],
+        // Do not trap navigations behind an old precached index.html when online; use NetworkFirst below.
+        navigateFallback: null,
         cleanupOutdatedCaches: true,
         // Fontsource splits CJK by unicode range. Cache only requested shards;
         // precaching the complete font families would download unused glyphs.
         runtimeCaching: [
           {
+            // Online navigations fetch the latest index.html directly; offline falls back to cache.
+            // Requests the auth proxy must answer itself (/login, /logout) and API/health endpoints bypass SW.
+            urlPattern: ({ request, url, sameOrigin }) =>
+              sameOrigin &&
+              request.mode === 'navigate' &&
+              !/^\/(?:api(?:\/|$)|healthz$|login(?:\/|\?|$)|logout(?:\/|\?|$))/.test(url.pathname),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'wish-pages',
+              networkTimeoutSeconds: 4,
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 8 },
+            },
+          },
+          {
             urlPattern: ({ url, sameOrigin }) =>
-              sameOrigin && /^\/assets\/.+\.(?:m?js|wasm|deflate|ttf)$/.test(url.pathname),
+              sameOrigin && /^\/assets\/.+\.(?:m?js|css|svg|png|wasm|deflate|ttf)$/.test(url.pathname),
             handler: 'CacheFirst',
-            options: { cacheName: 'wish-feature-assets', expiration: { maxEntries: 384, maxAgeSeconds: 31536000 } },
+            options: { cacheName: 'wish-feature-assets', expiration: { maxEntries: 768, maxAgeSeconds: 31536000 } },
           },
           {
             urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/pdfjs/'),

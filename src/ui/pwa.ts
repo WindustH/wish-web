@@ -46,7 +46,11 @@ export async function checkWebUpdate(manual = true): Promise<'current' | 'ready'
   if (!manual && build === offeredBuild) return 'ready';
   const registration = navigator.serviceWorker?.controller && (await navigator.serviceWorker.getRegistration());
   if (registration) {
-    await registration.update();
+    try {
+      await registration.update();
+    } catch (error) {
+      console.warn('[pwa] service worker update failed:', error);
+    }
     if (registration.installing && !registration.waiting) return 'waiting';
   }
   offer(registration?.waiting, build, manual);
@@ -86,16 +90,41 @@ export function initPWA() {
   };
 }
 
+async function clearStaleCaches() {
+  if (!('caches' in window)) return;
+  const names = await caches.keys();
+  await Promise.all(
+    names
+      .filter((name) => name.startsWith('workbox-precache') || name === 'wish-pages')
+      .map((name) => caches.delete(name)),
+  );
+}
+
 export async function refreshApp() {
   try {
     const container = navigator.serviceWorker;
-    const waiting = (await container?.getRegistration())?.waiting;
-    if (!waiting) {
-      location.reload();
+    const registration = await container?.getRegistration();
+    const waiting = registration?.waiting;
+    if (waiting) {
+      let reloaded = false;
+      const reload = () => {
+        if (reloaded) return;
+        reloaded = true;
+        location.reload();
+      };
+      container.addEventListener('controllerchange', reload, { once: true });
+      window.setTimeout(reload, 3000);
+      waiting.postMessage({ type: 'SKIP_WAITING' });
       return;
     }
-    container.addEventListener('controllerchange', () => location.reload(), { once: true });
-    waiting.postMessage({ type: 'SKIP_WAITING' });
+    // If an old controller is still active without a waiting replacement (install failed,
+    // stalled, or was blocked by an untrusted cert), unregister it and drop cached shells
+    // so reload cannot bounce back into a stale precached index.html.
+    if (registration && container?.controller) {
+      await registration.unregister().catch(() => {});
+      await clearStaleCaches().catch(() => {});
+    }
+    location.reload();
   } catch (error) {
     console.error('[pwa] update failed:', error);
     toast(i18n.t('pwa.updateFailed'), { tone: 'error' });
