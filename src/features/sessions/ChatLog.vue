@@ -271,12 +271,13 @@ const standbyPreparing = computed(() => {
 const { liveMarkdown } = useLiveMarkdown(streamText);
 const liveTextEl = ref<HTMLElement | null>(null);
 let lastLiveMeasure = { session: '', prefix: '', height: 0 };
+let liveCommitAnchor: { session: string; prefix: string; top: number } | null = null;
 watch(
   [liveMarkdown, liveTextEl, () => props.sessionId],
   ([text, el, session]) => {
     if (session !== lastLiveMeasure.session) lastLiveMeasure = { session, prefix: '', height: 0 };
     if (text && el && el.offsetHeight > 0) {
-      lastLiveMeasure = { session, prefix: text.slice(0, 120), height: el.offsetHeight };
+      lastLiveMeasure = { session, prefix: text.trimStart().slice(0, 80), height: el.offsetHeight };
     }
   },
   { flush: 'post' },
@@ -292,7 +293,8 @@ function estimateChatRow(row: ChatRow, width: number) {
     const text = row.blocks
       .filter((block) => block.type === 'text')
       .map((block) => block.text ?? '')
-      .join('\n');
+      .join('\n')
+      .trimStart();
     if (text.startsWith(lastLiveMeasure.prefix)) {
       const mentions = rowBlobMentions(row);
       const extra = fileCardsHeight(row) + (mentions.length ? 18 + mentions.length * 58 : 0) + (row.usage ? 24 : 0);
@@ -335,6 +337,25 @@ const virtualizer = useVirtualizer(
       followOnAppend: false,
     };
   }),
+);
+
+// Only shift scrollTop for items that sit completely above the viewport's top edge.
+// An item spanning the top edge (such as a newly committed streaming reply whose tail
+// grew below the reader) keeps its top anchored where it already is; compensating by its
+// bottom growth delta would yank the text the reader is viewing right off screen.
+watch(
+  virtualizer,
+  (instance) => {
+    instance.shouldAdjustScrollPositionOnItemSizeChange = (item, delta, current) => {
+      const padTop = innerEl.value?.offsetTop ?? 0;
+      const scrollOffsetWithAdj = (current.scrollOffset ?? scrollEl.value?.scrollTop ?? 0) + current.scrollAdjustments;
+      const itemBottom = padTop + item.start + Math.max(item.size, item.size + delta);
+      if (itemBottom > scrollOffsetWithAdj) return false;
+      const isFirstMeasure = !current.itemSizeCache.has(item.key);
+      return isFirstMeasure || current.scrollDirection !== 'backward';
+    };
+  },
+  { immediate: true },
 );
 
 function navigate(direction: -1 | 1, message = false) {
@@ -419,6 +440,53 @@ function holdsTarget(row: ChatRow | undefined): boolean {
   if (row.type === 'question') return row.entry.seq === seq || row.result?.seq === seq;
   return false;
 }
+
+// Preserve reading position across the live-row → committed AssistantEntry handoff
+// (e.g. when BlobMentionCards appear above the reply text after streaming ends).
+watch(
+  streamText,
+  (now, prev) => {
+    if (now || !prev) return;
+    const scroll = scrollEl.value;
+    const liveEl = liveTextEl.value;
+    const session = props.sessionId;
+    if (!scroll || !liveEl || liveEl.offsetHeight <= 0) return;
+    const prefix = prev.trimStart().slice(0, 80);
+    lastLiveMeasure = { session, prefix, height: liveEl.offsetHeight };
+    if (stick.value) return;
+    liveCommitAnchor = {
+      session,
+      prefix,
+      top: liveEl.getBoundingClientRect().top - scroll.getBoundingClientRect().top,
+    };
+    const gen = epoch;
+    void nextTick(() => {
+      const anchor = liveCommitAnchor;
+      liveCommitAnchor = null;
+      const el = scrollEl.value;
+      if (!anchor || !owns(gen) || anchor.session !== props.sessionId || !el || stick.value) return;
+      const committed = groups.value.findLast(
+        (row): row is TextItem<EntryView> =>
+          row.type === 'entry' &&
+          row.entry.kind === 'assistant_message' &&
+          row.blocks
+            .filter((block) => block.type === 'text')
+            .map((block) => block.text ?? '')
+            .join('\n')
+            .trimStart()
+            .startsWith(anchor.prefix),
+      );
+      if (!committed?.entry.seq) return;
+      const entryNode = el.querySelector(`.entry-anchor[data-seq="${committed.entry.seq}"] .entry.assistant`);
+      if (!entryNode) return;
+      const diff = entryNode.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.top;
+      if (Math.abs(diff) >= 1 && Math.abs(diff) < 1200) {
+        el.scrollTop += diff;
+      }
+    });
+  },
+  { flush: 'sync' },
+);
 
 // Stream end → one polite announcement
 watch(running, (now, was) => {
