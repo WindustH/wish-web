@@ -1,5 +1,25 @@
-export interface ProviderConfig {
+export type ExtensionPoolFeatures = Partial<Record<'search' | 'fetch' | 'image' | 'media', boolean>>;
+export interface CredentialBinding {
   credential_id?: string | null;
+  credential_ids?: string[];
+}
+export function providerCredentialIds(provider: CredentialBinding): string[] {
+  return [
+    ...new Set(
+      (provider.credential_ids?.length ? provider.credential_ids : [provider.credential_id]).filter(
+        (id): id is string => !!id,
+      ),
+    ),
+  ];
+}
+export function applyProviderCredentialIds(provider: CredentialBinding, ids: readonly string[]) {
+  const unique = [...new Set(ids.filter(Boolean))];
+  delete provider.credential_ids;
+  delete provider.credential_id;
+  if (unique.length === 1) provider.credential_id = unique[0];
+  else if (unique.length > 1) provider.credential_ids = unique;
+}
+export interface ProviderConfig extends CredentialBinding {
   display_name?: string | null;
   preset?: string | null;
   enabled: boolean;
@@ -38,6 +58,7 @@ export interface ProviderPreset {
   unsupported_protocols: string[];
 }
 export interface ConfigCatalog {
+  account_pools?: boolean;
   presets: ProviderPreset[];
 }
 

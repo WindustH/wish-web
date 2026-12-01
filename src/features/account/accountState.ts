@@ -3,6 +3,7 @@
 // as a decimal string; these helpers only format them, and leave out what is missing
 // rather than inventing a zero.
 import { tr, intlLocale } from '../../core/i18n/tr.ts';
+import { cooldownMinutes } from '../../core/util/cooldown.ts';
 import { compactNumber } from '../../core/util/fmt.ts';
 
 export interface QuotaWindow {
@@ -44,7 +45,41 @@ export interface AccountFailure {
   code: string | null;
   message: string;
 }
+export interface AccountCooldown {
+  scope: string;
+  until_ms: number;
+  reason: 'quota_exhausted' | 'rate_limited' | 'auth_failed' | 'renewal_failed';
+}
+export interface PooledAccountState {
+  account_id: string;
+  name: string;
+  state: AccountState | null;
+  error: string | null;
+  cooldown_until: number | null;
+  cooldowns?: AccountCooldown[];
+}
+export function activeCooldowns(cooldowns: AccountCooldown[] | undefined, now: number) {
+  return (cooldowns ?? []).filter((c) => c.until_ms > now).sort((a, b) => a.until_ms - b.until_ms);
+}
+export function cooldownLabel(c: AccountCooldown, now: number) {
+  const reason = {
+    quota_exhausted: tr('额度已耗尽', 'Quota exhausted'),
+    rate_limited: tr('请求限流', 'Rate limited'),
+    auth_failed: tr('认证失败', 'Authentication failed'),
+    renewal_failed: tr('凭据需刷新', 'Credentials need renewal'),
+  }[c.reason];
+  const scope =
+    c.scope === 'global'
+      ? tr('整个账户', 'All models')
+      : c.scope === 'model:<catalog>'
+        ? tr('模型列表', 'Model catalog')
+        : c.scope.replace(/^model:/, '');
+  const min = cooldownMinutes(c.until_ms, now);
+  return tr(`${scope} · ${reason} · 约 ${min} 分钟后可重试`, `${scope} · ${reason} · retry in ~${min} min`);
+}
 export interface AccountState {
+  accounts?: PooledAccountState[];
+  cooldowns?: AccountCooldown[];
   protocol: string;
   quotas: QuotaWindow[];
   balances: Balance[];

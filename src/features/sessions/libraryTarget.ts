@@ -13,6 +13,7 @@ export type QuickBlobTarget = BlobMention & {
 };
 export type LibraryTarget = {
   request: number;
+  withinVisit?: boolean;
   view?: 'image';
   target: QuickBlobTarget | DirectoryTarget | ReplyReference | { owner: string; image: InlineImage };
 };

@@ -11,7 +11,7 @@ import { tr } from '../../core/i18n/tr.ts';
 import { useMedia } from '../../ui/composables/useMedia.ts';
 import type { FolderRow } from '../../core/state/sessionsSlice.ts';
 
-export type FolderAction = 'pin' | 'unpin' | 'move' | 'rename' | 'delete';
+export type FolderAction = 'pin' | 'unpin' | 'move' | 'rename' | 'archive' | 'delete';
 const props = defineProps<{ row: FolderRow; selecting?: boolean }>();
 const emit = defineEmits<{ open: []; action: [kind: FolderAction] }>();
 const withButton = useMedia('(min-width: 900px), (pointer: coarse)');
@@ -21,7 +21,8 @@ const actions = computed<MenuItem[]>(() => [
     : { key: 'pin', icon: 'pin', label: tr('置顶', 'Pin') },
   { key: 'move', icon: 'folder', label: tr('移动到…', 'Move to…') },
   { key: 'rename', icon: 'pencil', label: i18n.t('manage.rename'), separator: true },
-  { key: 'delete', icon: 'trash-2', label: tr('删除文件夹', 'Delete folder'), danger: true, separator: true },
+  { key: 'archive', icon: 'archive', label: tr('归档文件夹…', 'Archive folder…'), separator: true },
+  { key: 'delete', icon: 'trash-2', label: tr('删除文件夹', 'Delete folder'), danger: true },
 ]);
 const act = (key: string) => emit('action', key as FolderAction);
 </script>

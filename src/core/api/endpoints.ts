@@ -150,6 +150,7 @@ export const archiveDelete = (id: string) => del('/archives/' + encodeURICompone
 export const archiveDownloadGrant = (id: string): Promise<{ download_url: string }> =>
   post('/archives/' + encodeURIComponent(id) + '/download-grant');
 export const sessionDelete = (id: string, opts?: EndpointOptions) => del(path(id), opts);
+export const MAX_BATCH_IDS = 500;
 export interface BatchFailure {
   id: string;
   status: number;
@@ -194,7 +195,26 @@ export const folderCreate = (name: string, parent: string | null): Promise<Folde
 export const folderRename = (id: string, name: string): Promise<FolderView> =>
   patch(`/folders/${encodeURIComponent(id)}`, { name });
 /** Deletes a folder; what it held goes to the folder it was in. */
-export const folderDelete = (id: string) => del(`/folders/${encodeURIComponent(id)}`);
+const folderPath = (id: string) => '/folders/' + encodeURIComponent(id);
+export interface FolderPreview {
+  subfolders: number;
+  sessions: number;
+  revision: string;
+}
+export const folderPreview = (id: string, opts?: EndpointOptions): Promise<FolderPreview> =>
+  get(folderPath(id) + '/preview', opts);
+export interface FolderRelease {
+  subfolders: number;
+  session_ids: string[];
+  archive: ArchiveRecord | null;
+}
+export function releaseFolder(id: string, revision: string, archive: boolean): Promise<FolderRelease> {
+  const query = '?revision=' + encodeURIComponent(revision);
+  return archive
+    ? post(folderPath(id) + '/archive' + query, undefined, { timeoutMs: packageTimeout })
+    : del(folderPath(id) + query, { timeoutMs: packageTimeout });
+}
+
 export const entriesMove = (ids: string[], folder: string | null) => post('/conversations/move', { ids, folder });
 export const entriesPin = (ids: string[], pinned: boolean) => post('/conversations/pin', { ids, pinned });
 // Combines requests: the target provider's settings decide the effort and output limit.
@@ -489,8 +509,12 @@ export interface LibraryBatchResult {
   succeeded: LibraryBatchSuccess[];
   failed: BatchFailure[];
 }
-export const batchLibraryItems = (session: string, ids: string[], action: LibraryBatchAction, opts?: EndpointOptions) =>
-  post(`${path(session)}/library/batch`, { ids, action }, opts);
+export const batchLibraryItems = (
+  session: string,
+  ids: string[],
+  action: LibraryBatchAction,
+  opts?: EndpointOptions,
+): Promise<LibraryBatchResult> => post(`${path(session)}/library/batch`, { ids, action }, opts);
 const linkedFolderPath = (session: string, folder: string) =>
   `${path(session)}/library/folders/${encodeURIComponent(folder)}`;
 export const linkedFolderChildren = (
@@ -629,15 +653,27 @@ export const providerAccount = (id: string, opts?: EndpointOptions): Promise<unk
 export type BrowserLoginKind = 'chatgpt' | 'google';
 const browserLogin = (provider: string, kind: BrowserLoginKind) =>
   `/providers/${encodeURIComponent(provider)}/${kind}-login`;
-export const browserLoginStart = (provider: string, kind: BrowserLoginKind): Promise<{ authorization_url: string }> =>
-  post(browserLogin(provider, kind), {});
-export const browserLoginStatus = (provider: string, kind: BrowserLoginKind): Promise<BrowserLogin> =>
-  get(browserLogin(provider, kind));
-export const browserLoginComplete = (provider: string, kind: BrowserLoginKind, callbackUrl: string) =>
-  post(`${browserLogin(provider, kind)}/complete`, { callback_url: callbackUrl });
+export const browserLoginStart = (
+  provider: string,
+  kind: BrowserLoginKind,
+  opts?: EndpointOptions,
+): Promise<{ authorization_url: string }> => post(browserLogin(provider, kind), {}, opts);
+export const browserLoginStatus = (
+  provider: string,
+  kind: BrowserLoginKind,
+  opts?: EndpointOptions,
+): Promise<BrowserLogin> => get(browserLogin(provider, kind), opts);
+export const browserLoginComplete = (
+  provider: string,
+  kind: BrowserLoginKind,
+  callbackUrl: string,
+  opts?: EndpointOptions,
+) => post(`${browserLogin(provider, kind)}/complete`, { callback_url: callbackUrl }, opts);
 const copilotLogin = (provider: string) => `/providers/${encodeURIComponent(provider)}/copilot-login`;
-export const copilotLoginStart = (provider: string): Promise<CopilotDeviceCode> => post(copilotLogin(provider), {});
-export const copilotLoginStatus = (provider: string): Promise<CopilotLogin> => get(copilotLogin(provider));
+export const copilotLoginStart = (provider: string, opts?: EndpointOptions): Promise<CopilotDeviceCode> =>
+  post(copilotLogin(provider), {}, opts);
+export const copilotLoginStatus = (provider: string, opts?: EndpointOptions): Promise<CopilotLogin> =>
+  get(copilotLogin(provider), opts);
 
 // Configuration.
 export const configEffective = (opts?: EndpointOptions): Promise<EffectiveConfig> => get('/defaults', opts);
@@ -684,7 +720,8 @@ export const mcpCheck = (
   post(`/mcp/servers/${encodeURIComponent(id)}/check`, {}, { timeoutMs: 150_000 });
 
 // Web search.
-export const searchPresets = (): Promise<{ presets: SearchPreset[] }> => get('/search-presets');
+export const searchPresets = (): Promise<{ extension_account_pools?: boolean; presets: SearchPreset[] }> =>
+  get('/search-presets');
 export interface FetchPreset {
   id: string;
   name: string;
@@ -693,7 +730,8 @@ export interface FetchPreset {
   path?: string;
   account_preset?: string;
 }
-export const fetchPresets = (): Promise<{ presets: FetchPreset[] }> => get('/fetch-presets');
+export const fetchPresets = (): Promise<{ extension_account_pools?: boolean; presets: FetchPreset[] }> =>
+  get('/fetch-presets');
 export const searchProviders = (): Promise<{ providers: SearchProviderStatus[]; available: boolean }> =>
   get('/search/providers');
 // One test search on the saved provider.
@@ -865,11 +903,15 @@ export const sessionGenerationStructure = (
 export const sessionEntry = (id: string, entryId: number, opts?: EndpointOptions): Promise<GenerationEntry> =>
   get(`${path(id)}/entries/${entryId}`, opts);
 
-export const imagePresets = (): Promise<{ presets: import('../imageGeneration.ts').ImagePreset[] }> =>
-  get('/image-presets');
+export const imagePresets = (): Promise<{
+  extension_account_pools?: boolean;
+  presets: import('../imageGeneration.ts').ImagePreset[];
+}> => get('/image-presets');
 
-export const mediaPresets = (): Promise<{ presets: import('../mediaGeneration.ts').MediaPreset[] }> =>
-  get('/media-presets');
+export const mediaPresets = (): Promise<{
+  extension_account_pools?: boolean;
+  presets: import('../mediaGeneration.ts').MediaPreset[];
+}> => get('/media-presets');
 export const mediaJobStatus = (
   session: string,
   kind: 'video' | 'audio',

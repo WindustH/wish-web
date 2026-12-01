@@ -113,7 +113,11 @@ export function installShortcuts(commands: ShortcutCommands) {
     if (!event.composedPath().some((node) => node instanceof HTMLElement && node.hasAttribute('data-terminal-input')))
       return;
     const id = browserShortcut(event);
-    if ((id === 'closeTab' || id === 'newTab') && shortcuts.value.value.blockedBrowser[id]) event.preventDefault();
+    if (
+      (id === 'closeTab' || id === 'newTab' || id === 'reopenTab' || id === 'privateWindow') &&
+      shortcuts.value.value.blockedBrowser[id]
+    )
+      event.preventDefault();
   }
   window.addEventListener('keydown', terminalTabKey);
   window.addEventListener('keydown', capture, true);

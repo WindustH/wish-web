@@ -37,7 +37,7 @@ const emit = defineEmits<{
   retryCalendar: [];
   calendarColumns: [value: number];
 }>();
-const metric = ref<'tps' | 'tokens'>('tps');
+const metric = defineModel<'tps' | 'tokens'>('metric', { default: 'tps' });
 const hiddenModels = ref(new Set<string>());
 function toggleModel(key: string) {
   const next = new Set(hiddenModels.value);

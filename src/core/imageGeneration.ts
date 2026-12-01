@@ -1,3 +1,4 @@
+import type { CredentialBinding } from './provider-presets.ts';
 import type { PresetService } from './generationPresets.ts';
 
 export interface ImagePreset {
@@ -20,9 +21,8 @@ export interface ImagePreset {
   markup_editing?: boolean;
   image_required?: boolean;
 }
-export interface ImageService {
+export interface ImageService extends CredentialBinding {
   preset: string;
-  credential_id: string;
   model: string;
   base_url?: string | null;
   enabled: boolean;

@@ -385,6 +385,7 @@ function keydown(event: KeyboardEvent) {
     :open="true"
     compact
     body-scroll="content"
+    gesture-target="commandPalette"
     content-class="session-commands launcher"
     :dismissable="!busy"
     :title="tr('命令面板', 'Command palette')"

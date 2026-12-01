@@ -1,3 +1,4 @@
+import type { CredentialBinding } from './provider-presets.ts';
 // Editable server configuration, matching the serialized /config contract.
 import type { MediaService } from './mediaGeneration.ts';
 import type { ImageService } from './imageGeneration.ts';
@@ -15,9 +16,8 @@ export interface AccountConfig {
   credentials: Record<string, string>;
   credentials_env: Record<string, string>;
 }
-export interface WebProviderConfig {
+export interface WebProviderConfig extends CredentialBinding {
   preset: string;
-  credential_id?: string | null;
   enabled: boolean;
   proxy_enabled: boolean;
   base_url?: string | null;

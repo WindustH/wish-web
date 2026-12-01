@@ -2,9 +2,12 @@
 import { watch } from 'vue';
 import { ReorderGroup, ReorderItem, useDragControls } from 'motion-v';
 import { useIsMobile, useMedia } from '../../ui/composables/useMedia.ts';
+import { useReducedMotion } from '../../ui/motion/reducedMotion.ts';
+import { snapReorderDrag, snapReorderLayout } from '../../ui/motion/reorderMotion.ts';
 
 const order = defineModel<string[]>({ required: true });
 const emit = defineEmits<{ open: [id: string] }>();
+const reduced = useReducedMotion();
 const mobile = useIsMobile();
 const coarsePointer = useMedia('(pointer: coarse)');
 const controls = new Map<string, ReturnType<typeof useDragControls>>();
@@ -33,6 +36,9 @@ watch(order, (ids) => {
       :key="id"
       :value="id"
       as="div"
+      :layout="reduced ? snapReorderLayout : true"
+      :drag-momentum="!reduced"
+      :drag-transition="reduced ? snapReorderDrag : undefined"
       :drag-listener="!mobile && !coarsePointer"
       :drag-controls="controlsOf(id)"
       @drag-start="suppressOpenUntil = Infinity"

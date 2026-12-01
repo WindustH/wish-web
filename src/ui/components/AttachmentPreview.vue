@@ -287,7 +287,11 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .attachment-pop-enter-active,
   .attachment-pop-leave-active {
-    transition: none;
+    transition: opacity var(--dur-reduced) var(--ease-out);
+  }
+  .attachment-pop-enter-from,
+  .attachment-pop-leave-to {
+    transform: none;
   }
 }
 </style>

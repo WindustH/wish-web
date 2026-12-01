@@ -60,4 +60,15 @@ const mobile = useIsMobile();
     transform: translateY(var(--entry-offset, 6px));
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  :deep(.toast-enter-active),
+  :deep(.toast-leave-active) {
+    transition: opacity var(--dur-reduced) ease;
+  }
+  :deep(.toast-enter-from),
+  :deep(.toast-leave-to) {
+    opacity: 0;
+  }
+}
 </style>

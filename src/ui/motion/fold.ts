@@ -13,13 +13,14 @@ export function cancelFold(el: Element) {
 }
 function animate(el: Element, closing: boolean, done: () => void) {
   const node = el as HTMLElement;
-  const current = node.getBoundingClientRect().height;
-  const interrupted = animations.has(el);
-  cancelFold(el);
   if (prefersReducedMotion()) {
+    cancelFold(el);
     done();
     return;
   }
+  const current = node.getBoundingClientRect().height;
+  const interrupted = animations.has(el);
+  cancelFold(el);
   const full = node.getBoundingClientRect().height;
   node.style.overflow = 'hidden';
   const animation = node.animate(

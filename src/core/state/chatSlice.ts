@@ -10,7 +10,7 @@ import { createBoundedCache } from '../util/boundedCache.ts';
 import { createChatDeliveries } from './chatDeliveries.ts';
 import { createPendingMessages, type MessageDraft } from './pendingMessages.ts';
 import { userInputRequestId } from '../api/userContent.ts';
-import type { AttachmentInput } from '../attachments.ts';
+import { discardAttachmentDrafts, type AttachmentInput } from '../attachments.ts';
 import { sessionNaming } from './sessionNaming.ts';
 import * as api from '../api/endpoints.ts';
 import { createReconciliation } from './reconciliation.ts';
@@ -39,10 +39,12 @@ export const DRAFT_PERSIST_MS = 400;
 export interface DraftStorage {
   get(key: string): string | null;
   set(key: string, value: string): void;
+  remove(key: string): void;
 }
 export interface DraftWriter {
   read(id: string): string;
   write(id: string, text: string): void;
+  remove(id: string): void;
   /** Land one draft, or every draft waiting. */
   flush(id?: string): void;
   hasPending(id?: string): boolean;
@@ -73,6 +75,10 @@ export function createDraftWriter(store: DraftStorage, delayMs = DRAFT_PERSIST_M
   }
   return {
     read: (id) => pending.get(id) ?? store.get(key(id)) ?? '',
+    remove(id) {
+      pending.delete(id);
+      store.remove(key(id));
+    },
     write(id, text) {
       for (const other of [...pending.keys()]) if (other !== id) land(other);
       pending.set(id, text);
@@ -130,6 +136,7 @@ ${id}`;
   const drafts = createDraftWriter({
     get: (key) => platform('storage').get(key),
     set: (key, value) => platform('storage').set(key, value),
+    remove: (key) => platform('storage').remove(key),
   });
 
   const current = (e: number) => e === epoch;
@@ -317,7 +324,9 @@ ${id}`;
   }
 
   function forgetConversation(id: string) {
-    windows.set(windowKey(id), '');
+    windows.remove(windowKey(id));
+    drafts.remove(id);
+    discardAttachmentDrafts(id);
     pending.forget(id);
   }
 

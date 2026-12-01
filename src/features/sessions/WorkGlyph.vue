@@ -38,11 +38,6 @@ const icons: Record<Exclude<WorkGlyphKind, 'working'>, string> = {
 .work-glyph {
   flex: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  .glyph-working.spin {
-    animation: none;
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .glyph-recovery {
     animation: glyph-turn 1.7s linear infinite;

@@ -2,7 +2,7 @@
 // The first-run setup: a provider, its credentials, then the default model, each a page of its
 // own under one header that shows where the setup is. See useProviderSetup for what the steps do.
 import './setup.css';
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
 import Icon from '../../ui/components/Icon.vue';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
@@ -12,7 +12,7 @@ import SetupAuthStep from './SetupAuthStep.vue';
 import SetupModelStep from './SetupModelStep.vue';
 
 const props = defineProps<{ preview?: boolean }>();
-const emit = defineEmits<{ complete: [] }>();
+const emit = defineEmits<{ complete: []; editing: [active: boolean] }>();
 const setup = reactive(useProviderSetup({ preview: props.preview }));
 const isMobile = useIsMobile();
 const LABELS: Record<SetupStep, () => string> = {
@@ -27,6 +27,7 @@ const page = ref<HTMLElement>();
 watch(
   () => setup.step,
   (next, previous) => {
+    emit('editing', next !== 'provider');
     direction.value = SETUP_STEPS.indexOf(next) >= SETUP_STEPS.indexOf(previous) ? 'forward' : 'back';
     page.value?.scrollTo({ top: 0 });
   },
@@ -45,6 +46,7 @@ watch(
     if (!loading) void nextTick(focusStep);
   },
 );
+onBeforeUnmount(() => emit('editing', false));
 async function finish() {
   if (await setup.save()) emit('complete');
 }

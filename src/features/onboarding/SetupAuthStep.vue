@@ -2,7 +2,7 @@
 // Step 2: the credentials, in the form the provider takes them: a key, a ChatGPT or GitHub account,
 // AWS keys, or nothing for a service on the Wish machine. Moving on reads the provider's model list
 // with them, so a refused key shows here, before anything is saved.
-import { computed, reactive, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
 import { MODEL_PROTOCOLS } from '../../core/provider-presets.ts';
 import { protocolPresentation } from '../../domain/providers/protocolPresentation.ts';
@@ -11,8 +11,7 @@ import Icon from '../../ui/components/Icon.vue';
 import SelectField from '../../domain/providers/SelectField.vue';
 import AnimatedDetails from '../../ui/components/AnimatedDetails.vue';
 import { credentialTitle } from '../providers/preset-profile.ts';
-import { useBrowserLogin } from '../providers/useBrowserLogin.ts';
-import { useCopilotLogin } from '../providers/useCopilotLogin.ts';
+import SubscriptionSignIn from '../providers/SubscriptionSignIn.vue';
 import SetupChosen from './SetupChosen.vue';
 import type { SetupState } from './useProviderSetup.ts';
 
@@ -21,22 +20,6 @@ const setup = props.setup;
 const reveal = ref(false);
 // A ChatGPT account can also be given as a token by hand.
 const manualToken = ref(false);
-const login = reactive(
-  useBrowserLogin(
-    () => setup.id.trim(),
-    () => (setup.preset?.id === 'google_antigravity' ? 'google' : 'chatgpt'),
-    setup.saveForSignIn,
-    () => void setup.signedInWithAccount(),
-  ),
-);
-const copilotLogin = reactive(
-  useCopilotLogin(
-    () => setup.id.trim(),
-    setup.saveForSignIn,
-    () => void setup.signedInWithAccount(),
-  ),
-);
-
 const google = computed(() => setup.preset?.id === 'google_antigravity');
 const loginName = computed(() => (google.value ? 'Google' : 'ChatGPT'));
 const browser = computed(() => codex.value || google.value);
@@ -150,90 +133,24 @@ const placeholder = (field?: string) =>
         <SelectField v-model="setup.provider.auth" mobile-page :options="auths" />
       </label>
 
-      <div v-if="browser && !manualToken" class="setup-signin">
+      <div v-if="(browser && !manualToken) || copilot" class="setup-signin">
         <p v-if="setup.signedIn" class="setup-signed">
-          <Icon name="check" />{{ tr(`已登录 ${loginName}`, `Signed in to ${loginName}`) }}
+          <Icon name="check" />{{
+            tr(`已登录 ${copilot ? 'GitHub' : loginName}`, `Signed in to ${copilot ? 'GitHub' : loginName}`)
+          }}
         </p>
-        <template v-else>
-          <button
-            type="button"
-            class="btn primary setup-signin-button"
-            :disabled="setup.preview || login.submitting"
-            @click="login.start"
-          >
-            <Icon name="external-link" />{{
-              login.busy
-                ? tr(`重新打开 ${loginName} 登录`, `Restart ${loginName} sign-in`)
-                : tr(`通过 ${loginName} 登录`, `Sign in with ${loginName}`)
-            }}
-          </button>
-          <small class="setup-hint">{{
+        <SubscriptionSignIn
+          v-else
+          :provider="setup.id.trim()"
+          :kind="copilot ? 'copilot' : google ? 'google' : 'chatgpt'"
+          :disabled="setup.preview"
+          :save="setup.saveForSignIn"
+          @complete="setup.signedInWithAccount()"
+        >
+          <small v-if="setup.preview || (browser && setup.profile?.note)" class="setup-hint">{{
             setup.preview ? tr('预览中不会登录。', 'Sign-in is off in the preview.') : setup.profile?.note
           }}</small>
-          <a v-if="login.url" class="setup-link" :href="login.url" target="_blank" rel="noopener noreferrer"
-            >{{ tr('重新打开登录页面', 'Open the sign-in page again') }}<Icon name="external-link"
-          /></a>
-          <small v-if="login.message" class="setup-hint" role="status">{{ login.message }}</small>
-          <div v-if="login.busy" class="setup-callback">
-            <small class="setup-hint">{{
-              tr(
-                '授权后如果停在一个打不开的 localhost 页面，把地址栏里的完整链接粘贴到这里。',
-                'If authorization ends on a localhost page that does not load, paste its full address here.',
-              )
-            }}</small>
-            <div class="setup-callback-row">
-              <input
-                v-model.trim="login.callbackUrl"
-                class="input"
-                type="url"
-                :placeholder="tr('粘贴 localhost 链接', 'Paste the localhost address')"
-                autocomplete="off"
-                spellcheck="false"
-                @keydown.enter.prevent="login.complete"
-              />
-              <button
-                type="button"
-                class="btn"
-                :disabled="!login.callbackUrl || login.submitting"
-                @click="login.complete"
-              >
-                {{ login.submitting ? tr('验证中…', 'Checking…') : tr('完成登录', 'Finish') }}
-              </button>
-            </div>
-          </div>
-        </template>
-      </div>
-      <div v-if="copilot" class="setup-signin">
-        <p v-if="setup.signedIn" class="setup-signed">
-          <Icon name="check" />{{ tr('已登录 GitHub', 'Signed in to GitHub') }}
-        </p>
-        <template v-else>
-          <button
-            type="button"
-            class="btn primary setup-signin-button"
-            :disabled="setup.preview"
-            @click="copilotLogin.start"
-          >
-            <Icon name="external-link" />{{
-              copilotLogin.busy
-                ? tr('重新开始 GitHub 登录', 'Restart GitHub sign-in')
-                : tr('通过 GitHub 登录', 'Sign in with GitHub')
-            }}
-          </button>
-          <small v-if="setup.preview" class="setup-hint">{{
-            tr('预览中不会登录。', 'Sign-in is off in the preview.')
-          }}</small>
-          <a
-            v-if="copilotLogin.url"
-            class="setup-link"
-            :href="copilotLogin.url"
-            target="_blank"
-            rel="noopener noreferrer"
-            >{{ tr('重新打开登录页面', 'Open the sign-in page again') }}<Icon name="external-link"
-          /></a>
-          <small v-if="copilotLogin.message" class="setup-hint" role="status">{{ copilotLogin.message }}</small>
-          <code v-if="copilotLogin.code" class="setup-code">{{ copilotLogin.code }}</code>
-        </template>
+        </SubscriptionSignIn>
       </div>
       <button v-if="codex && !setup.signedIn" type="button" class="setup-switch" @click="manualToken = !manualToken">
         {{

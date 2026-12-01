@@ -93,30 +93,25 @@ function rowNodes(row: RailRow, nextIdealY: number, bottom: number): RailNode[] 
   return [...placed, gathered];
 }
 
-/** Nodes that would crowd merge into one: the first's face, the counts summed, the worst that
- *  happened kept, standing at the group's weighted middle. Repeated until no two stand close. */
-function thinOut(nodes: RailNode[]): RailNode[] {
-  let current = nodes;
-  let merged = true;
-  while (merged) {
-    merged = false;
-    const out: RailNode[] = [];
-    for (const next of current) {
-      const last = out.at(-1);
-      if (last && next.y - last.y < MIN_GAP) {
-        const weight = last.count + next.count;
-        last.y = (last.y * last.count + next.y * next.count) / weight;
-        last.count = weight;
-        last.failed = last.failed || next.failed;
-        last.warn = last.warn || next.warn;
-        last.event = null;
-        last.events.push(...next.events);
-        merged = true;
-      } else out.push({ ...next, events: [...next.events] });
+/** The nodes arrive in Y order. Merging moves the last node down, increasing its
+ *  distance from its predecessor, so each gap only needs to be checked once. */
+function mergeCloseNodes(nodes: RailNode[]): RailNode[] {
+  const placed: RailNode[] = [];
+  for (const next of nodes) {
+    const last = placed.at(-1);
+    if (!last || next.y - last.y >= MIN_GAP) {
+      placed.push(next);
+      continue;
     }
-    current = out;
+    const weight = last.count + next.count;
+    last.y = (last.y * last.count + next.y * next.count) / weight;
+    last.count = weight;
+    last.failed ||= next.failed;
+    last.warn ||= next.warn;
+    last.event = null;
+    for (const event of next.events) last.events.push(event);
   }
-  return current;
+  return placed;
 }
 
 /**
@@ -131,7 +126,7 @@ export function layoutRail(
   // The first ideal place of every row that holds events: where its first node would stand.
   const nextIdeals = rows.filter((row) => row.events.length).map((row) => row.top + TOP_PAD + RAIL_PITCH / 2);
   let next = 0;
-  const nodes = thinOut(
+  const nodes = mergeCloseNodes(
     rows
       .flatMap((row) => {
         if (!row.events.length) return [];

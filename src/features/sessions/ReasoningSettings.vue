@@ -39,8 +39,7 @@ const levelList = computed(() => {
   );
   const defaultLevel = metadata.value?.default_reasoning_effort;
   if (defaultLevel && !levels.includes(defaultLevel)) levels.push(defaultLevel);
-  // A catalog model names no levels and most presets claim none: the standard words stay
-  // selectable instead of leaving 'none' the only choice, unless reasoning is declared absent.
+  // Offer fallback choices only when the model and provider omit reasoning levels.
   const standard = !levels.length && metadata.value?.supports_reasoning !== false;
   if (standard) levels.push(...FALLBACK_EFFORT_LEVELS);
   const order = ['off', ...standardLevels];

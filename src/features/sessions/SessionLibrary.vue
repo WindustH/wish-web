@@ -3,7 +3,13 @@ import LibraryWebsiteDialog from './LibraryWebsiteDialog.vue';
 import SessionSidebarTitle from './SessionSidebarTitle.vue';
 import { bus } from '../../core/bus.ts';
 import type { LibraryTarget } from './libraryTarget.ts';
-import { forgetFileVisit, rememberFileVisit, shortLocalDir, updateRecentFile } from './libraryQuickSwitch.ts';
+import {
+  forgetFileVisit,
+  rememberFileVisit,
+  shortLocalDir,
+  updateRecentFile,
+  updateRecentFiles,
+} from './libraryQuickSwitch.ts';
 import { useShortcutHint } from '../../ui/composables/useShortcutHint.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { useWorkspaceState } from '../../ui/composables/useWorkspaceState.ts';
@@ -21,9 +27,11 @@ import {
   blobMetadata,
   updateBlobLibrary,
   deleteBlob,
-  batchLibraryItems,
   moveLibraryItems,
+  batchLibraryItems,
+  MAX_BATCH_IDS,
   type BatchFailure,
+  type LibraryBatchAction,
 } from '../../core/api/endpoints.ts';
 import type {
   DirectoryListing,
@@ -40,11 +48,13 @@ import { ApiError } from '../../core/api/client.ts';
 import { mapConcurrent } from '../../core/util/mapConcurrent.ts';
 import { fmtBytes, fmtDateTime } from '../../core/util/fmt.ts';
 import { requestId } from '../../core/util/requestId.ts';
+import { useVisitHistory } from '../../ui/composables/useVisitHistory.ts';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
 import { pageActivityKey, usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { saveApiFile } from '../../ui/download.ts';
 import InlineImagePreview from '../../domain/media/InlineImagePreview.vue';
-import type { InlineImage } from '../../domain/media/useOpenImage.ts';
+import { fileMentionKey, useFileMention } from '../../domain/references/useFileMention.ts';
+import { inlineImageKey, type InlineImage } from '../../domain/media/useOpenImage.ts';
 import IslandSidebar from '../../ui/components/IslandSidebar.vue';
 import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/components/menuTypes.ts';
@@ -84,7 +94,8 @@ async function openLocalChild(name: string, directory: boolean) {
   try {
     if (directory) {
       const listing = await directoriesList(path, true);
-      if (opening === request && active.value && localDirectory.value === parent) localTrail.value.push(listing);
+      if (opening === request && active.value && localDirectory.value === parent)
+        navigate(() => localTrail.value.push(listing));
     } else {
       const owner = props.session;
       const blob = await linkSessionFile(owner, path, true);
@@ -95,23 +106,33 @@ async function openLocalChild(name: string, directory: boolean) {
     if (opening === request && active.value) toast(describeError(cause).message, { tone: 'error' });
   }
 }
-async function openTarget(target: LibraryTarget['target'], childRequest?: number, view?: 'image') {
+async function openTarget(
+  target: LibraryTarget['target'],
+  childRequest?: number,
+  view?: 'image',
+  withinVisit = childRequest !== undefined,
+) {
+  const enter = (change: () => void) => (withinVisit ? navigate(change) : change());
   const owner = 'owner' in target ? target.owner : target.session;
   if ('image' in target) {
     if (owner !== props.session) return;
     opening++;
-    stopSelecting();
-    selectBlob(null);
-    localTrail.value = [];
-    inlineImage.value = target.image;
+    enter(() => {
+      stopSelecting();
+      selectBlob(null);
+      localTrail.value = [];
+      inlineImage.value = target.image;
+    });
     return;
   }
   if ('directory' in target) {
     if (owner !== props.session) return;
     opening++;
-    stopSelecting();
-    selectBlob(null);
-    localTrail.value = [target.directory];
+    enter(() => {
+      stopSelecting();
+      selectBlob(null);
+      localTrail.value = [target.directory];
+    });
     return;
   }
   const id = 'owner' in target ? target.id : target.blob;
@@ -139,17 +160,19 @@ async function openTarget(target: LibraryTarget['target'], childRequest?: number
   }
   if (request !== opening || owner !== props.session) return;
   const name = 'owner' in target ? target.name : (target.fileName ?? target.label);
-  if (childRequest === undefined) localTrail.value = [];
-  if (name) uploadedNames.value.set(blob.id, name);
-  selectBlob(
-    { ...blob, modified_at: 0 },
-    quickTarget?.linkedFolder && quickTarget.linkedPath
-      ? { linkedFolder: quickTarget.linkedFolder, linkedPath: quickTarget.linkedPath }
-      : undefined,
-  );
-  if (quickTarget?.linkedFolder && quickTarget.linkedPath) {
-    linkedSelection.value = { folder: quickTarget.linkedFolder, path: quickTarget.linkedPath };
-  }
+  enter(() => {
+    if (childRequest === undefined) localTrail.value = [];
+    if (name) uploadedNames.value.set(blob.id, name);
+    selectBlob(
+      { ...blob, modified_at: 0 },
+      quickTarget?.linkedFolder && quickTarget.linkedPath
+        ? { linkedFolder: quickTarget.linkedFolder, linkedPath: quickTarget.linkedPath }
+        : undefined,
+    );
+    if (quickTarget?.linkedFolder && quickTarget.linkedPath) {
+      linkedSelection.value = { folder: quickTarget.linkedFolder, path: quickTarget.linkedPath };
+    }
+  });
   await nextTick();
   if (request !== opening || owner !== props.session) return;
   if ('owner' in target) previewRef.value?.locateFile(target, view);
@@ -204,29 +227,45 @@ function setBlobEdit(id: string, owner: string, value: BlobEdit['value']) {
   return setBlobEdits([id], owner, value);
 }
 function inFolder(blob: LibraryBlob) {
-  return (
-    (!supportsFolders.value || (blob.folder ?? null) === folder.value) &&
-    (includeHidden.value || blob.visible !== false)
-  );
+  return (blob.folder ?? null) === folder.value && (includeHidden.value || blob.visible !== false);
 }
-function replaceBlob(owner: string, id: string, changed: Partial<LibraryBlob> | null) {
-  if (owner !== props.session) return;
+function applyCatalogChanges(owner: string, changes: Map<string, BlobEdit['value']>) {
+  if (owner !== props.session || !changes.size) return;
   controller?.abort();
-  const existing = items.value.find((item) => item.id === id);
-  if (existing) {
-    const updated = changed ? { ...existing, ...changed } : null;
-    if (!updated || !inFolder(updated)) {
-      items.value = items.value.filter((item) => item.id !== id);
-      if (next.value !== null) next.value = Math.max(0, next.value - 1);
-      total.value = Math.max(0, total.value - 1);
-    } else {
-      items.value = items.value.map((item) => (item.id === id ? updated : item));
-      if (updated.pinned !== existing.pinned) {
-        items.value.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.modified_at - a.modified_at);
+  const kept: LibraryBlob[] = [];
+  let pinsChanged = false;
+  for (const item of items.value) {
+    const patch = changes.get(item.id);
+    if (patch === undefined) {
+      kept.push(item);
+    } else if (patch) {
+      const updated = { ...item, ...patch };
+      if (inFolder(updated)) {
+        kept.push(updated);
+        if (updated.pinned !== item.pinned) pinsChanged = true;
       }
     }
   }
-  if (selected.value?.id === id && changed) selected.value = { ...selected.value, ...changed };
+  if (pinsChanged) kept.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.modified_at - a.modified_at);
+  const removed = items.value.length - kept.length;
+  if (next.value !== null) next.value = Math.max(0, next.value - removed);
+  total.value = Math.max(0, total.value - removed);
+  items.value = kept;
+  const preview = selected.value;
+  const patch = preview && changes.get(preview.id);
+  if (preview && patch) selected.value = { ...preview, ...patch };
+}
+
+function applyLibraryActions(owner: string, changes: Map<string, BlobEdit['value']>) {
+  applyCatalogChanges(owner, changes);
+  updateRecentFiles(
+    owner,
+    Array.from(changes, ([id, patch]) => {
+      if (!patch) return [id, null] as const;
+      const name = patch.display_name || patch.name;
+      return [id, { visible: patch.visible, pinned: patch.pinned, ...(name && { name }) }] as const;
+    }),
+  );
 }
 const saved = useWorkspaceState('library', () => props.session, {
   filter: 'all',
@@ -238,10 +277,9 @@ const saved = useWorkspaceState('library', () => props.session, {
 });
 const folder = computed(() => saved.value.folder || null);
 const folders = ref<LibraryFolder[]>([]);
-const supportsFolders = ref<boolean>();
 const folderAction = ref<LibraryFolderAction>();
 const linkedFolder = computed(() => folders.value.find((item) => item.id === folder.value && item.linked_path));
-const linkedBrowser = ref<InstanceType<typeof LibraryLinkedFolder>>();
+const linkedLocation = useWorkspaceState('linked-folder', () => `${props.session}/${folder.value ?? ''}`, { path: '' });
 const linkedRevision = ref(0);
 const renameTarget = ref<LibraryBlob>();
 const linkedSelection = ref<{ folder: string; path: string }>();
@@ -262,7 +300,7 @@ async function renameFile(name: string, signal: AbortSignal) {
   if (previous) selected.value = { ...previous, display_name: name };
   void updateBlobLibrary(`${owner}/${blob.id}`, { display_name: name })
     .then((state) => {
-      replaceBlob(owner, blob.id, state);
+      applyCatalogChanges(owner, new Map([[blob.id, state]]));
       updateRecentFile(owner, blob.id, { name: state.display_name || state.name || name });
     })
     .catch((cause) => {
@@ -296,11 +334,13 @@ async function openLinkedChild(child: LinkedFolderChild) {
       return;
     const childDir = shortLocalDir('/' + child.path);
     const folderLabel = [linkedFolder.value?.name, childDir].filter(Boolean).join(' / ');
-    selectBlob(
-      { ...metadata, linked: true, local_path: blob.path, modified_at: 0 },
-      { folderLabel, linkedFolder: folderId, linkedPath: child.path },
-    );
-    linkedSelection.value = { folder: folderId, path: child.path };
+    navigate(() => {
+      selectBlob(
+        { ...metadata, linked: true, local_path: blob.path, modified_at: 0 },
+        { folderLabel, linkedFolder: folderId, linkedPath: child.path },
+      );
+      linkedSelection.value = { folder: folderId, path: child.path };
+    });
   } catch (cause) {
     if (!controller.signal.aborted && request === opening && props.session === owner)
       toast(describeError(cause).message, { tone: 'error' });
@@ -318,16 +358,14 @@ const view = computed(() => (['compact', 'details'].includes(viewState.value.mod
 function openFolder(id: string | null) {
   saved.value = { ...saved.value, folder: id ?? '', selected: '', name: '', scroll: 0, loaded: 0 };
 }
-let moveController: AbortController | undefined;
 async function moveFiles(ids: string[], into: string | null) {
-  if (!supportsFolders.value || !ids.length || folders.value.some((item) => item.id === into && item.linked_path))
-    return;
+  if (!ids.length || folders.value.some((item) => item.id === into && item.linked_path)) return;
   const owner = props.session;
   const clear = setBlobEdits(ids, owner, { folder: into });
   stopSelecting();
   try {
     await moveLibraryItems(owner, ids, into);
-    for (const id of ids) replaceBlob(owner, id, { folder: into });
+    applyCatalogChanges(owner, new Map(ids.map((id) => [id, { folder: into }])));
   } catch (cause) {
     toast(describeError(cause).message, { tone: 'error' });
   } finally {
@@ -343,15 +381,10 @@ function dragIds(blob: LibraryBlob) {
   return chosen.value.has(blob.id) ? [...chosen.value] : [blob.id];
 }
 function dragFile(blob: LibraryBlob, event: DragEvent) {
-  if (!supportsFolders.value || batchBusy.value) {
-    event.preventDefault();
-    return;
-  }
   drag.start(event, dragIds(blob), folder.value);
 }
 function pressFile(blob: LibraryBlob, event: TouchEvent) {
-  if (!selecting.value && supportsFolders.value && !batchBusy.value)
-    drag.press(event, [blob.id], folder.value, filename(blob));
+  if (!selecting.value) drag.press(event, [blob.id], folder.value, filename(blob));
 }
 function folderMenu(item?: LibraryFolder) {
   return [
@@ -374,18 +407,67 @@ function folderChanged() {
   stopSelecting();
   void reload();
 }
-onBeforeUnmount(() => moveController?.abort());
 const filter = ref<BlobKind | 'all' | 'bookmarks'>('all');
 const includeHidden = ref(false);
 const updating = ref(new Set<string>());
 const selecting = ref(false);
 const chosen = ref(new Set<string>());
 let selectionAnchor: string | undefined;
-const batchBusy = ref(false);
-const batchProgress = ref('');
 const deleteTargets = ref<LibraryBlob[]>([]);
-let batchController: AbortController | undefined;
-onBeforeUnmount(() => batchController?.abort());
+let batchScope = new AbortController();
+onBeforeUnmount(() => batchScope.abort());
+const visit = useVisitHistory(
+  () => props.mobile && props.open && props.session,
+  () => [
+    folder.value,
+    linkedLocation.value.path,
+    localDirectory.value?.path,
+    saved.value.selected,
+    inlineImage.value,
+    filter.value === 'bookmarks',
+    selecting.value,
+  ],
+);
+function navigate(change: () => void) {
+  if (!props.mobile || !props.open) return change();
+  // Capture the actual source, not a computed parent: e.g. a breadcrumb can skip
+  // several folders and a quick switch can start from another preview.
+  const state = { ...saved.value },
+    path = linkedLocation.value.path,
+    local = [...localTrail.value];
+  const blob = selected.value,
+    image = inlineImage.value,
+    linked = linkedSelection.value;
+  const kind = filter.value,
+    multi = selecting.value,
+    checks = new Set(chosen.value),
+    anchor = selectionAnchor;
+  visit.go(change, () => {
+    opening++;
+    filter.value = kind;
+    saved.value = { ...state };
+    linkedLocation.value.path = path;
+    localTrail.value = local;
+    selected.value = blob;
+    inlineImage.value = image;
+    linkedSelection.value = linked;
+    selecting.value = multi;
+    chosen.value = checks;
+    selectionAnchor = anchor;
+  });
+}
+const openMention = useFileMention();
+if (openMention) provide(fileMentionKey, (file, view) => openMention(file, view, 'library'));
+// Images opened by Library content belong to this visit, unlike chat mentions.
+provide(inlineImageKey, (image) => {
+  void openTarget({ owner: props.session, image }, undefined, 'image', true);
+});
+function startSelecting() {
+  if (!selecting.value)
+    navigate(() => {
+      selecting.value = true;
+    });
+}
 function stopSelecting() {
   selecting.value = false;
   chosen.value = new Set();
@@ -428,7 +510,7 @@ const bookmarks = useLibraryBookmarks(
 );
 watch(active, (visible) => {
   if (!visible) {
-    inlineImage.value = undefined;
+    opening++;
     cancelOperations();
     drag.cancel();
     folderAction.value = undefined;
@@ -436,7 +518,6 @@ watch(active, (visible) => {
     renameTarget.value = undefined;
     linkOpen.value = false;
     deleteTargets.value = [];
-    stopSelecting();
   }
 });
 const uploadedNames = ref(new Map<string, string>());
@@ -519,10 +600,11 @@ onBeforeUnmount(() => {
 function cancelOperations() {
   linkedOpenController?.abort();
   linkedOpenController = undefined;
-  for (const request of [moveController, batchController, linkController, uploadController]) request?.abort();
-  moveController = batchController = linkController = uploadController = undefined;
-  batchBusy.value = linking.value = uploading.value = false;
-  batchProgress.value = '';
+  batchScope.abort();
+  batchScope = new AbortController();
+  for (const request of [linkController, uploadController]) request?.abort();
+  linkController = uploadController = undefined;
+  linking.value = uploading.value = false;
 }
 async function upload() {
   if (uploading.value) return;
@@ -660,9 +742,7 @@ const libraryActions = computed<MenuItem[]>(() =>
                     { key: 'link', label: i18n.t('library.linkFile'), icon: 'link', disabled: linking.value },
                     { key: 'website', label: tr('添加本地网站', 'Add local website'), icon: 'globe' },
                     { key: 'upload', label: i18n.t('library.upload'), icon: 'upload', disabled: uploading.value },
-                    ...(supportsFolders.value
-                      ? [{ key: 'new-folder', label: tr('新建文件夹', 'New folder'), icon: 'folder-plus' }]
-                      : []),
+                    { key: 'new-folder', label: tr('新建文件夹', 'New folder'), icon: 'folder-plus' },
                   ]),
               {
                 key: 'refresh',
@@ -697,14 +777,13 @@ const libraryActions = computed<MenuItem[]>(() =>
       ],
 );
 function libraryAction(key: string) {
-  if (batchBusy.value) return;
   if (key.startsWith('filter:')) return selectFilter(key.slice(7));
   if (linkedFolder.value && filter.value !== 'bookmarks') {
     if (key === 'refresh') linkedRevision.value++;
     else actFolder(key, linkedFolder.value);
     return;
   }
-  if (key === 'select') selecting.value ? stopSelecting() : (selecting.value = true);
+  if (key === 'select') selecting.value ? stopSelecting() : startSelecting();
   else if (key === 'include-hidden') includeHidden.value = !includeHidden.value;
   else if (key === 'website') addingWebsite.value = true;
   else if (key === 'link') {
@@ -722,7 +801,7 @@ const menuItems = (blob: LibraryBlob) => [
   { key: 'rename', label: tr('重命名', 'Rename'), icon: 'pencil' },
   { key: 'select', label: tr('多选文件', 'Select files'), icon: 'check' },
   { key: 'mention', label: i18n.t('library.mention'), icon: 'at-sign' },
-  ...(supportsFolders.value ? [{ key: 'move', label: tr('移动到…', 'Move to…'), icon: 'folder' }] : []),
+  { key: 'move', label: tr('移动到…', 'Move to…'), icon: 'folder' },
   {
     key: blob.visible === false ? 'show' : 'hide',
     label: blob.visible === false ? tr('在文件库中显示', 'Show in Library') : tr('从库中隐藏', 'Hide from Library'),
@@ -779,7 +858,7 @@ async function downloadPreview(blob: LibraryBlob) {
 }
 function previewAction(key: string) {
   const blob = selected.value;
-  if (!blob || batchBusy.value || previewBusy.value) return;
+  if (!blob || previewBusy.value) return;
   if (key === 'refresh') previewRef.value?.refresh();
   else if (key === 'copy')
     void previewRef.value?.copy().then((copied) => {
@@ -790,8 +869,7 @@ function previewAction(key: string) {
   else if (key === 'delete') deleteTargets.value = [blob];
   else void act(key, blob);
 }
-type LibraryAction = 'pin' | 'unpin' | 'show' | 'hide' | 'delete';
-async function changeBlob(key: LibraryAction, blob: LibraryBlob, owner: string, signal?: AbortSignal) {
+async function changeBlob(key: LibraryBatchAction, blob: LibraryBlob, owner: string) {
   const change =
     key === 'delete'
       ? null
@@ -803,29 +881,19 @@ async function changeBlob(key: LibraryAction, blob: LibraryBlob, owner: string, 
   if (preview) selectBlob(null);
   try {
     const updated = change
-      ? await updateBlobLibrary(`${owner}/${blob.id}`, change, { signal })
-      : (await deleteBlob(`${owner}/${blob.id}`, { signal }), null);
-    if (!signal?.aborted) {
-      replaceBlob(owner, blob.id, updated);
-      if (!updated) forgetFileVisit(owner, blob.id);
-      else
-        updateRecentFile(owner, blob.id, {
-          visible: updated.visible,
-          pinned: updated.pinned,
-          name: updated.display_name || updated.name || undefined,
-        });
-    }
+      ? await updateBlobLibrary(`${owner}/${blob.id}`, change)
+      : (await deleteBlob(`${owner}/${blob.id}`), null);
+    applyLibraryActions(owner, new Map([[blob.id, updated]]));
   } catch (cause) {
-    if (preview && !signal?.aborted && owner === props.session && !selected.value) selectBlob(preview);
+    if (preview && owner === props.session && !selected.value) selectBlob(preview);
     throw cause;
   } finally {
     clear();
   }
 }
 async function act(key: string, blob: LibraryBlob) {
-  if (batchBusy.value) return;
   if (key === 'select') {
-    selecting.value = true;
+    startSelecting();
     chosen.value = new Set([blob.id]);
     selectionAnchor = blob.id;
     return;
@@ -844,7 +912,7 @@ async function act(key: string, blob: LibraryBlob) {
   const owner = props.session;
   updating.value.add(blob.id);
   try {
-    await changeBlob(key as LibraryAction, blob, owner);
+    await changeBlob(key as LibraryBatchAction, blob, owner);
   } catch (cause) {
     toast(describeError(cause).message, { tone: 'error' });
   } finally {
@@ -914,9 +982,9 @@ const allHidden = computed(
   () => chosenFiles.value.length > 0 && chosenFiles.value.every((blob) => blob.visible === false),
 );
 function activateBlob(blob: LibraryBlob, event: MouseEvent) {
-  if (batchBusy.value || event.button !== 0) return;
-  if (!selecting.value && !event.shiftKey) return selectBlob(blob);
-  selecting.value = true;
+  if (event.button !== 0) return;
+  if (!selecting.value && !event.shiftKey) return navigate(() => selectBlob(blob));
+  startSelecting();
   (event.currentTarget as HTMLElement).focus({ preventScroll: true });
   if (event.shiftKey && selectionAnchor) {
     const ids = shown.value.map((item) => item.id);
@@ -942,14 +1010,16 @@ function mentionChosen() {
   stopSelecting();
   emit('mention', files);
 }
-watch([shown, batchBusy], () => {
-  // A batch refresh reloads all previously loaded pages before reconciling selection.
-  if (batchBusy.value) return;
+// A resumed catalog is briefly empty, then grows as its saved pages reload.
+// Reconcile checked IDs only after that listing is ready.
+const restoringListing = ref(false);
+watch([shown, restoringListing], () => {
+  if (!selecting.value || restoringListing.value || !active.value) return;
   const ids = new Set(shown.value.map((blob) => blob.id));
   chosen.value = new Set([...chosen.value].filter((id) => ids.has(id)));
   if (selectionAnchor && !ids.has(selectionAnchor)) selectionAnchor = undefined;
 });
-async function actOnChosen(key: LibraryAction, targets = [...chosenFiles.value]) {
+async function actOnChosen(key: LibraryBatchAction, targets = [...chosenFiles.value]) {
   if (!targets.length) return;
   const owner = props.session;
   const byId = new Map(targets.map((blob) => [blob.id, blob]));
@@ -966,67 +1036,28 @@ async function actOnChosen(key: LibraryAction, targets = [...chosenFiles.value])
   const preview = key === 'delete' && selected.value && byId.has(selected.value.id) ? selected.value : null;
   if (preview) selectBlob(null);
   const clear = setBlobEdits(ids, owner, optimistic);
+  const wasSelecting = selecting.value;
   stopSelecting();
-
+  const clearedSelection = chosen.value;
+  const signal = batchScope.signal;
   try {
-    let result: { succeeded: { id: string; entry?: Partial<LibraryBlob> | null }[]; failed: BatchFailure[] } = {
-      succeeded: [],
-      failed: [],
-    };
-    let usedBatch = false;
-    if (ids.length > 1) {
-      try {
-        const response = await batchLibraryItems(owner, ids, key);
-        if (response && Array.isArray(response.succeeded) && Array.isArray(response.failed)) {
-          result = response;
-          usedBatch = true;
-        }
-      } catch (cause) {
-        if (!(cause instanceof ApiError) || (cause.status !== 404 && cause.status !== 405)) throw cause;
-      }
+    const failed: BatchFailure[] = [];
+    for (let start = 0; start < ids.length; start += MAX_BATCH_IDS) {
+      const result = await batchLibraryItems(owner, ids.slice(start, start + MAX_BATCH_IDS), key, { signal });
+      if (signal.aborted) return;
+      failed.push(...result.failed);
+      applyLibraryActions(owner, new Map(result.succeeded.map((item) => [item.id, item.entry ?? optimistic])));
     }
-    if (!usedBatch) {
-      const succeeded: { id: string; entry?: Partial<LibraryBlob> | null }[] = [];
-      const failed: BatchFailure[] = [];
-      await mapConcurrent(ids, 4, async (id) => {
-        try {
-          if (key === 'delete') {
-            await deleteBlob(`${owner}/${id}`);
-            succeeded.push({ id, entry: null });
-          } else {
-            const patch = key === 'pin' || key === 'unpin' ? { pinned: key === 'pin' } : { visible: key === 'show' };
-            const entry = await updateBlobLibrary(`${owner}/${id}`, patch);
-            succeeded.push({ id, entry });
-          }
-        } catch (error) {
-          failed.push({
-            id,
-            status: error instanceof ApiError ? error.status : 0,
-            error: describeError(error).message,
-          });
-        }
-      });
-      result = { succeeded, failed };
-    }
-    for (const item of result.succeeded) {
-      if (key === 'delete') {
-        replaceBlob(owner, item.id, null);
-        forgetFileVisit(owner, item.id);
-      } else {
-        const updated = item.entry ?? (optimistic as Partial<LibraryBlob>);
-        replaceBlob(owner, item.id, updated);
-        updateRecentFile(owner, item.id, {
-          visible: updated.visible,
-          pinned: updated.pinned,
-          name: updated.display_name || updated.name || undefined,
-        });
-      }
-    }
-    if (preview && result.failed.some((item) => item.id === preview.id) && owner === props.session && !selected.value) {
+    if (preview && failed.some((item) => item.id === preview.id) && owner === props.session && !selected.value) {
       selectBlob(preview);
     }
-    if (result.failed.length) {
-      const lines = result.failed.map((item) => {
+    if (failed.length) {
+      if (wasSelecting && chosen.value === clearedSelection && !selecting.value && !selected.value) {
+        selecting.value = true;
+        chosen.value = new Set(failed.map((item) => item.id));
+      }
+
+      const lines = failed.map((item) => {
         const blob = byId.get(item.id);
         return `${blob ? filename(blob) : item.id}: ${describeError(item.error).message}`;
       });
@@ -1041,6 +1072,7 @@ async function actOnChosen(key: LibraryAction, targets = [...chosenFiles.value])
       );
     }
   } catch (cause) {
+    if (signal.aborted) return;
     if (preview && owner === props.session && !selected.value) selectBlob(preview);
     toast(describeError(cause).message, { tone: 'error' });
   } finally {
@@ -1053,13 +1085,7 @@ const grid = useVirtualGrid(
   computed(() => catalogItems.value.length + gridFolders.value.length),
   view,
 );
-useTouchRangeSelection(
-  gridViewport,
-  computed(() => selecting.value && !batchBusy.value),
-  () => shown.value.map((item) => item.id),
-  chosen,
-  'data-blob-id',
-);
+useTouchRangeSelection(gridViewport, selecting, () => shown.value.map((item) => item.id), chosen, 'data-blob-id');
 const visibleFolders = computed(() => gridFolders.value.slice(grid.start.value, grid.end.value));
 const visibleItems = computed(() =>
   catalogItems.value.slice(
@@ -1067,17 +1093,26 @@ const visibleItems = computed(() =>
     Math.max(0, grid.end.value - gridFolders.value.length),
   ),
 );
-watch(filter, (value) => {
-  stopSelecting();
-  grid.reset();
-  saved.value.filter = value;
-  saved.value.scroll = 0;
-});
-watch([() => props.session, folder], () => {
-  grid.reset();
-  renameTarget.value = undefined;
-  opening++;
-});
+watch(
+  filter,
+  (value) => {
+    stopSelecting();
+    grid.reset();
+    saved.value.filter = value;
+    saved.value.scroll = 0;
+  },
+  { flush: 'sync' },
+);
+watch(
+  [() => props.session, folder],
+  () => {
+    grid.reset();
+    stopSelecting();
+    renameTarget.value = undefined;
+    opening++;
+  },
+  { flush: 'sync' },
+);
 watch(includeHidden, () => {
   stopSelecting();
   controller?.abort();
@@ -1114,13 +1149,21 @@ const filterOptions = computed(() =>
 );
 function selectFilter(value: string) {
   const kind = filters.find((kind) => kind === value);
-  if (kind) filter.value = kind;
+  if (kind === 'bookmarks')
+    navigate(() => {
+      filter.value = kind;
+    });
+  else if (kind) filter.value = kind;
 }
 function parentFolder() {
-  if (linkedBrowser.value?.back()) return;
+  if (linkedFolder.value && linkedLocation.value.path) {
+    linkedLocation.value.path = linkedLocation.value.path.split('/').slice(0, -1).join('/');
+    return;
+  }
   if (folder.value) openFolder(trail.value.at(-1)?.parent ?? null);
 }
 function back() {
+  if (visit.back()) return;
   if (selecting.value) stopSelecting();
   else if (selected.value || inlineImage.value) selectBlob(null);
   else if (localDirectory.value) {
@@ -1130,31 +1173,18 @@ function back() {
   else if (folder.value) parentFolder();
   else emit('close');
 }
-useBackLayer(
-  () => props.open && props.mobile && selecting.value,
-  stopSelecting,
-  () => 48,
-);
+// Native Back never invents a parent for a direct chat target.
 useBackLayer(
   () => props.open && props.mobile,
-  back,
-  () => 45,
-);
-useBackLayer(
-  () => props.open && props.mobile && (!!selected.value || !!inlineImage.value),
   () => {
-    selectBlob(null);
+    if (!visit.back()) emit('close');
   },
-  () => 47,
-);
-useBackLayer(
-  () => props.open && props.mobile && (!!folder.value || filter.value === 'bookmarks'),
-  back,
-  () => 46,
+  () => 45,
 );
 watch(
   () => props.libraryRevision,
   () => {
+    visit.reset();
     localTrail.value = [];
     selectBlob(null);
   },
@@ -1162,6 +1192,7 @@ watch(
 watch(
   () => props.session,
   () => {
+    inlineImage.value = undefined;
     localTrail.value = [];
   },
 );
@@ -1185,47 +1216,23 @@ async function load(more = false, quiet = false) {
   loading.value = true;
   if (!quiet) error.value = '';
   try {
-    const readPage = (scoped: boolean) =>
-      sessionBlobs(owner, more ? (next.value ?? 0) : 0, {
-        signal: request.signal,
-        query: { include_hidden: includeHidden.value, ...(scoped ? { folder: origin ?? '/' } : {}) },
-      });
-    let page;
-    try {
-      page = await readPage(supportsFolders.value !== false);
-    } catch (cause) {
-      // Older servers reject unknown query fields. Only that compatibility path needs
-      // a second request; current servers receive the desired folder on the first read.
-      if (supportsFolders.value === undefined && cause instanceof ApiError && cause.status === 400) {
-        page = await readPage(false);
-      } else if (origin && cause instanceof ApiError && cause.status === 404) {
-        // Verify the owner still exists and the saved folder was removed elsewhere.
-        page = await readPage(false);
-        if (
-          !request.signal.aborted &&
-          owner === props.session &&
-          origin === folder.value &&
-          Array.isArray(page.folders) &&
-          !page.folders.some((item) => item.id === origin)
-        ) {
-          openFolder(null);
-          return;
-        }
-        throw cause;
-      } else throw cause;
-    }
+    const page = await sessionBlobs(owner, more ? (next.value ?? 0) : 0, {
+      signal: request.signal,
+      query: { include_hidden: includeHidden.value, folder: origin ?? '/' },
+    });
     if (request.signal.aborted || owner !== props.session || origin !== folder.value) return;
-    supportsFolders.value = Array.isArray(page.folders);
     const known = new Map((more ? items.value : []).map((blob) => [blob.id, blob]));
     for (const blob of page.items) known.set(blob.id, blob);
     items.value = [...known.values()];
     next.value = page.next;
     total.value = page.total;
-    folders.value = page.folders ?? [];
+    folders.value = page.folders;
     saved.value.loaded = items.value.length;
     error.value = '';
   } catch (cause) {
-    if (!request.signal.aborted && !quiet) error.value = describeError(cause).message;
+    if (request.signal.aborted || owner !== props.session || origin !== folder.value) return;
+    if (origin && cause instanceof ApiError && cause.status === 404) openFolder(null);
+    else if (!quiet) error.value = describeError(cause).message;
   } finally {
     if (controller === request) {
       controller = undefined;
@@ -1242,6 +1249,7 @@ watch(
     controller?.abort();
     cancelOperations();
     loading.value = false;
+
     if (!active.value) return;
     drag.cancel();
     folderAction.value = undefined;
@@ -1251,7 +1259,7 @@ watch(
       uploadedNames.value.clear();
     }
     deleteTargets.value = [];
-    stopSelecting();
+    restoringListing.value = true;
     linkOpen.value = false;
     localPath.value = '';
     linkError.value = '';
@@ -1279,6 +1287,7 @@ watch(
         if (items.value.length === before) break;
       }
       if (disposed || props.session !== owner) return;
+      restoringListing.value = false;
       saved.value.scroll = restored.scroll;
       if (restored.selected) {
         try {
@@ -1303,7 +1312,6 @@ watch(
         document.visibilityState !== 'hidden' &&
         !selected.value &&
         !selecting.value &&
-        !batchBusy.value &&
         next.value === null
       ) {
         void load(false, true);
@@ -1328,7 +1336,8 @@ watch(
       opening++;
     });
     try {
-      await openTarget(pending.target, undefined, pending.view);
+      if (!pending.withinVisit) visit.reset();
+      await openTarget(pending.target, undefined, pending.view, !!pending.withinVisit);
     } catch (cause) {
       if (current) toast(describeError(cause).message, { tone: 'error' });
     } finally {
@@ -1353,7 +1362,12 @@ watch(
   >
     <template #leading>
       <button
-        v-if="selected || inlineImage || localDirectory"
+        v-if="
+          selected ||
+          inlineImage ||
+          localDirectory ||
+          (mobile && (visit.canBack.value || selecting || folder || filter === 'bookmarks'))
+        "
         class="btn ghost icon-only"
         :aria-label="i18n.t('library.back')"
         @click="back"
@@ -1400,7 +1414,6 @@ watch(
       <Menu
         v-if="!selected && !inlineImage && !localDirectory"
         :items="libraryActions"
-        :disabled="batchBusy"
         content-class="library-menu"
         @select="libraryAction"
       >
@@ -1411,19 +1424,16 @@ watch(
             :class="{ active: selecting || filterSummary }"
             :aria-label="tr('文件库操作', 'Library actions')"
             :title="tr('文件库操作', 'Library actions')"
-            :aria-busy="uploading || batchBusy"
+            :aria-busy="uploading"
           >
-            <Icon
-              :name="uploading || batchBusy ? 'loader-circle' : 'ellipsis-vertical'"
-              :class="{ spin: uploading || batchBusy }"
-            />
+            <Icon :name="uploading ? 'loader-circle' : 'ellipsis-vertical'" :class="{ spin: uploading }" />
           </button>
         </template>
       </Menu>
       <Menu
         v-if="selected"
         :items="previewActions"
-        :disabled="batchBusy || previewBusy"
+        :disabled="previewBusy"
         content-class="library-preview-menu"
         @select="previewAction"
       >
@@ -1482,18 +1492,14 @@ watch(
           <Icon name="x" :size="14" />
         </button>
       </div>
-      <nav
-        v-if="supportsFolders && (folder || drag.dragging.value)"
-        class="library-path"
-        :aria-label="tr('文件夹路径', 'Folder path')"
-      >
+      <nav v-if="folder || drag.dragging.value" class="library-path" :aria-label="tr('文件夹路径', 'Folder path')">
         <button
           v-if="folder"
           type="button"
           class="btn ghost icon-only sm library-parent"
           :aria-label="tr('到父目录', 'Go to parent folder')"
           :title="tr('到父目录', 'Go to parent folder')"
-          @click="parentFolder"
+          @click="navigate(parentFolder)"
         >
           <Icon name="arrow-left" />
         </button>
@@ -1502,7 +1508,7 @@ watch(
           class="btn ghost sm"
           data-drop-place="/"
           :class="{ 'drop-target': drag.over.value === null }"
-          @click="openFolder(null)"
+          @click="navigate(() => openFolder(null))"
           @dragenter="drag.hover($event, null)"
           @dragover="drag.hover($event, null)"
           @dragleave="drag.leave($event, null)"
@@ -1517,7 +1523,7 @@ watch(
             class="btn ghost sm"
             :data-drop-place="part.id"
             :class="{ 'drop-target': drag.over.value === part.id }"
-            @click="openFolder(part.id)"
+            @click="navigate(() => openFolder(part.id))"
             @dragenter="drag.hover($event, part.id)"
             @dragover="drag.hover($event, part.id)"
             @dragleave="drag.leave($event, part.id)"
@@ -1529,7 +1535,13 @@ watch(
       </nav>
       <LibraryLinkedFolder
         v-if="linkedFolder"
-        ref="linkedBrowser"
+        :path="linkedLocation.path"
+        @browse="
+          (path) =>
+            navigate(() => {
+              linkedLocation.path = path;
+            })
+        "
         :session="session"
         :folder="linkedFolder"
         :filter="filter"
@@ -1570,7 +1582,7 @@ watch(
             :key="item.id"
             context
             :items="folderMenu(item)"
-            :disabled="batchBusy || selecting"
+            :disabled="selecting"
             @select="actFolder($event, item)"
           >
             <div
@@ -1587,11 +1599,10 @@ watch(
                 type="button"
                 class="library-item"
                 :data-folder-id="item.id"
-                :disabled="batchBusy"
-                :draggable="!batchBusy"
-                @click="openFolder(item.id)"
+                draggable="true"
+                @click="navigate(() => openFolder(item.id))"
                 @dragstart="drag.start($event, [item.id], folder)"
-                @touchstart.passive="!selecting && !batchBusy && drag.press($event, [item.id], folder, item.name)"
+                @touchstart.passive="!selecting && drag.press($event, [item.id], folder, item.name)"
               >
                 <LibraryFolderThumbnail v-if="view === 'icons'" />
                 <Icon v-else name="folder" class="library-file-icon" :size="view === 'compact' ? 22 : 32" />
@@ -1600,7 +1611,7 @@ watch(
                   ><Icon v-if="item.linked_path" name="link" :size="12" />{{ tr('文件夹', 'Folder') }}</span
                 >
               </button>
-              <Menu :items="folderMenu(item)" :disabled="batchBusy" @select="actFolder($event, item)">
+              <Menu :items="folderMenu(item)" @select="actFolder($event, item)">
                 <template #trigger
                   ><button
                     type="button"
@@ -1625,7 +1636,7 @@ watch(
               v-else-if="isBookmark(blob)"
               context
               :items="bookmarks.actions()"
-              :disabled="selecting || batchBusy || bookmarks.busy.value.has(blob.id) || bookmarks.pending(blob.id)"
+              :disabled="selecting || bookmarks.busy.value.has(blob.id) || bookmarks.pending(blob.id)"
               @select="bookmarks.action($event, blob)"
             >
               <div class="library-card library-bookmark">
@@ -1634,7 +1645,7 @@ watch(
                   class="library-item bookmark-open"
                   :data-bookmark-id="blob.id"
                   :aria-label="blob.name"
-                  :disabled="selecting || batchBusy || bookmarks.busy.value.has(blob.id) || bookmarks.pending(blob.id)"
+                  :disabled="selecting || bookmarks.busy.value.has(blob.id) || bookmarks.pending(blob.id)"
                   @click="bookmarks.locate(blob)"
                 >
                   <LibraryDocumentThumbnail v-if="view === 'icons'" :text="blob.text" bookmark />
@@ -1652,7 +1663,7 @@ watch(
                 <Menu
                   v-if="!selecting && !bookmarks.pending(blob.id)"
                   :items="bookmarks.actions()"
-                  :disabled="batchBusy || bookmarks.busy.value.has(blob.id)"
+                  :disabled="bookmarks.busy.value.has(blob.id)"
                   @select="bookmarks.action($event, blob)"
                 >
                   <template #trigger
@@ -1669,7 +1680,7 @@ watch(
               v-else
               context
               :items="menuItems(blob)"
-              :disabled="selecting || batchBusy || updating.has(blob.id)"
+              :disabled="selecting || updating.has(blob.id)"
               @select="act($event, blob)"
             >
               <div
@@ -1686,8 +1697,7 @@ watch(
                   type="button"
                   class="library-item"
                   :data-blob-id="blob.id"
-                  :draggable="supportsFolders && !batchBusy"
-                  :disabled="batchBusy"
+                  draggable="true"
                   :aria-pressed="selecting ? chosen.has(blob.id) : undefined"
                   :aria-label="filename(blob)"
                   :title="blob.local_path || undefined"
@@ -1723,7 +1733,7 @@ watch(
                 <Menu
                   v-if="!selecting"
                   :items="menuItems(blob)"
-                  :disabled="batchBusy || updating.has(blob.id)"
+                  :disabled="updating.has(blob.id)"
                   :label="i18n.t('library.fileActions')"
                   @select="act($event, blob)"
                 >
@@ -1745,7 +1755,7 @@ watch(
           v-if="next !== null && filter !== 'bookmarks'"
           type="button"
           class="btn library-more"
-          :disabled="loading || batchBusy"
+          :disabled="loading"
           @click="load(true)"
         >
           {{ i18n.t(loading ? 'common.loading' : 'library.more') }}
@@ -1766,16 +1776,9 @@ watch(
               <Icon name="x" />
             </button>
             <span role="status">{{
-              batchBusy
-                ? tr(`处理中 ${batchProgress}`, `Processing ${batchProgress}`)
-                : tr(`已选 ${chosenFiles.length} 个文件`, `${chosenFiles.length} files selected`)
+              tr(`已选 ${chosenFiles.length} 个文件`, `${chosenFiles.length} files selected`)
             }}</span>
-            <button
-              type="button"
-              class="btn ghost library-select-all"
-              :disabled="batchBusy || !shown.length"
-              @click="chooseAll"
-            >
+            <button type="button" class="btn ghost library-select-all" :disabled="!shown.length" @click="chooseAll">
               {{
                 allChosen
                   ? tr('取消全选', 'Clear all')
@@ -1787,10 +1790,9 @@ watch(
           </div>
           <div class="library-selection-actions">
             <button
-              v-if="supportsFolders"
               type="button"
               class="btn library-batch-move"
-              :disabled="batchBusy || !chosenFiles.length"
+              :disabled="!chosenFiles.length"
               @click="folderAction = { kind: 'move', ids: [...chosen], from: folder }"
             >
               <Icon name="folder" />{{ tr('移动', 'Move') }}
@@ -1798,7 +1800,7 @@ watch(
             <button
               type="button"
               class="btn library-batch-mention"
-              :disabled="batchBusy || !chosenFiles.length"
+              :disabled="!chosenFiles.length"
               :title="i18n.t('library.mention')"
               @click="mentionChosen"
             >
@@ -1807,7 +1809,7 @@ watch(
             <button
               type="button"
               class="btn library-batch-pin"
-              :disabled="batchBusy || !chosenFiles.length"
+              :disabled="!chosenFiles.length"
               @click="actOnChosen(allPinned ? 'unpin' : 'pin')"
             >
               <Icon name="pin" />{{ allPinned ? tr('取消置顶', 'Unpin') : tr('置顶', 'Pin') }}
@@ -1815,7 +1817,7 @@ watch(
             <button
               type="button"
               class="btn library-batch-visible"
-              :disabled="batchBusy || !chosenFiles.length"
+              :disabled="!chosenFiles.length"
               @click="actOnChosen(allHidden ? 'show' : 'hide')"
             >
               <Icon :name="allHidden ? 'eye' : 'eye-off'" />{{ allHidden ? tr('显示', 'Show') : tr('隐藏', 'Hide') }}
@@ -1823,7 +1825,7 @@ watch(
             <button
               type="button"
               class="btn danger library-batch-delete"
-              :disabled="batchBusy || !chosenFiles.length"
+              :disabled="!chosenFiles.length"
               @click="deleteTargets = [...chosenFiles]"
             >
               <Icon name="trash-2" />{{ tr('删除', 'Delete') }}
@@ -1884,7 +1886,6 @@ watch(
   <Modal
     compact
     :open="deleteTargets.length > 0"
-    :dismissable="!batchBusy"
     :title="tr(`删除 ${deleteTargets.length} 个文件？`, `Delete ${deleteTargets.length} files?`)"
     @close="deleteTargets = []"
   >
@@ -1897,16 +1898,15 @@ watch(
       }}
     </p>
     <template #footer>
-      <button type="button" class="btn ghost" :disabled="batchBusy" @click="deleteTargets = []">
+      <button type="button" class="btn ghost" @click="deleteTargets = []">
         {{ tr('取消', 'Cancel') }}
       </button>
       <button
         type="button"
         class="btn danger solid library-confirm-delete"
-        :disabled="batchBusy"
         @click="actOnChosen('delete', [...deleteTargets])"
       >
-        <Icon v-if="batchBusy" name="loader-circle" class="spin" />{{ tr('删除', 'Delete') }}
+        {{ tr('删除', 'Delete') }}
       </button>
     </template>
   </Modal>

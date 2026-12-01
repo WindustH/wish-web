@@ -4,6 +4,7 @@ import { shallowRef } from 'vue';
 import { cfg } from '../config.ts';
 import { platform } from '../../platform/index.ts';
 import { shortcuts } from './shortcutsSlice.ts';
+import { gestures } from './gesturesSlice.ts';
 import { getConnectionScope } from '../api/client.ts';
 import { readWorkspaceState, writeWorkspaceState } from '../util/workspaceState.ts';
 
@@ -138,6 +139,7 @@ export const prefs = (() => {
 
   function load() {
     shortcuts.load();
+    gestures.load();
     const engine = platform('storage').get('pref.terminalEngine');
     terminalEngine.value = engine === 'xterm' || engine === 'wraith' ? engine : 'restty';
     const savedList = Number(platform('storage').get(LIST_WIDTH));

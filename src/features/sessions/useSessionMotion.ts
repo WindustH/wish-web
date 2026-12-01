@@ -2,7 +2,6 @@ import { nextTick, onBeforeUnmount } from 'vue';
 import { useRouter, type RouteLocationNormalized } from 'vue-router';
 import { navigationDeadline } from '../../ui/motion/navDeadline.ts';
 import { MOBILE_QUERY } from '../../ui/composables/useMedia.ts';
-import { prefersReducedMotion } from '../../ui/motion/reducedMotion.ts';
 
 export function useSessionMotion() {
   const router = useRouter();
@@ -54,14 +53,7 @@ export function useSessionMotion() {
     const current = ++revision;
     pending = undefined;
     stop();
-    if (
-      matchMedia(MOBILE_QUERY).matches ||
-      !page(to) ||
-      !page(from) ||
-      page(to) === page(from) ||
-      prefersReducedMotion()
-    )
-      return;
+    if (matchMedia(MOBILE_QUERY).matches || !page(to) || !page(from) || page(to) === page(from)) return;
     const chatOnly = !!to.params.id && !!from.params.id;
     pending = { path: to.fullPath, revision: current, chatOnly };
     await navigationDeadline(fade(elements(chatOnly), 0, 50));

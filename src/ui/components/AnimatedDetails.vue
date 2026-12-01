@@ -29,6 +29,10 @@ function toggle(event: MouseEvent) {
   if ((event.target as Element).closest('summary')?.parentElement !== el) return;
   event.preventDefault();
   target = animation ? !target : !el.open;
+  if (prefersReducedMotion()) {
+    settle();
+    return;
+  }
   const from = el.getBoundingClientRect().height;
   cancelAnimation();
   el.open = true;
@@ -42,10 +46,6 @@ function toggle(event: MouseEvent) {
       parseFloat(style.paddingBottom) +
       parseFloat(style.borderTopWidth) +
       parseFloat(style.borderBottomWidth);
-  if (prefersReducedMotion()) {
-    settle();
-    return;
-  }
   el.style.overflow = 'hidden';
   animation = el.animate(
     [

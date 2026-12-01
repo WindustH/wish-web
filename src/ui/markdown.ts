@@ -12,6 +12,7 @@ import {
   type SourceMapping,
 } from './markdownSourceMap.ts';
 import { cjkEmphasis } from './markdownEmphasis.ts';
+import { markdownFence } from './markdownFence.ts';
 import { markdownBreaks } from './markdownBreaks.ts';
 import { parseFileMention } from '../core/blobMentions.ts';
 
@@ -67,13 +68,7 @@ markdown.renderer.rules.image = (tokens, index, options, env, renderer) => {
   if (env?.plainFileMentions) return markdown.utils.escapeHtml(label);
   return `<a href="#" class="file-mention" data-file-mention="${markdown.utils.escapeHtml(href)}">${fileIcon}${markdown.utils.escapeHtml(label)}</a>`;
 };
-const fence = markdown.renderer.rules.fence!;
-// A fenced block gets a head: the language it names, and a button that copies it.
-markdown.renderer.rules.fence = (tokens, index, options, env, renderer) => {
-  const label = markdown.utils.escapeHtml((env as { copyLabel: string }).copyLabel);
-  const language = markdown.utils.escapeHtml(tokens[index]!.info.trim().split(/\s+/)[0] ?? '');
-  return `<div class="code-block"><div class="code-head"><span class="code-lang">${language}</span><button class="code-copy btn ghost sm" type="button" aria-label="${label}" title="${label}"><svg class="icon sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15.5 8.5v-2A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" fill="currentColor" fill-opacity=".18"/></svg></button></div>${fence(tokens, index, options, env, renderer)}</div>`;
-};
+markdown.use(markdownFence);
 
 markdown.use(markdownSourceMap);
 // A message has no document base URL. Resolving project-relative links against
@@ -131,6 +126,7 @@ export function createMarkdownBlocks(plainFileMentions = false) {
   const renderTail = (
     text: string,
     copyLabel: string,
+    wrapLabel: string,
     streaming: boolean,
     offset: number,
     lineOffset: number,
@@ -153,6 +149,7 @@ export function createMarkdownBlocks(plainFileMentions = false) {
     sourceCache.next = new Map();
     const environment = {
       copyLabel,
+      wrapLabel,
       plainFileMentions,
       originalAt,
       sourceOffset: normalizedOffset,
@@ -199,6 +196,7 @@ export function createMarkdownBlocks(plainFileMentions = false) {
       const children = group.map((token) => token.children);
       const fingerprint = JSON.stringify([
         copyLabel,
+        wrapLabel,
         unclosedFence,
         start,
         end,
@@ -246,13 +244,19 @@ export function createMarkdownBlocks(plainFileMentions = false) {
     | {
         text: string;
         copyLabel: string;
+        wrapLabel: string;
         streaming: boolean;
         blocks: MarkdownBlock[];
         hasReferences: boolean;
       }
     | undefined;
-  return (text: string, copyLabel: string, streaming = false): MarkdownBlock[] => {
-    if (snapshot?.text === text && snapshot.copyLabel === copyLabel && snapshot.streaming === streaming)
+  return (text: string, copyLabel: string, streaming = false, wrapLabel = 'Wrap code lines'): MarkdownBlock[] => {
+    if (
+      snapshot?.text === text &&
+      snapshot.copyLabel === copyLabel &&
+      snapshot.wrapLabel === wrapLabel &&
+      snapshot.streaming === streaming
+    )
       return snapshot.blocks;
 
     // A top-level list, quote, table, paragraph or open fence can still grow.
@@ -263,6 +267,7 @@ export function createMarkdownBlocks(plainFileMentions = false) {
       streaming &&
       snapshot?.streaming &&
       snapshot.copyLabel === copyLabel &&
+      snapshot.wrapLabel === wrapLabel &&
       !snapshot.hasReferences &&
       // Unlike an open $$ block, the TeX plugin treats an unclosed \[ block
       // as ordinary paragraphs. A later \] can change any of those blocks.
@@ -275,6 +280,7 @@ export function createMarkdownBlocks(plainFileMentions = false) {
     let parsed = renderTail(
       text.slice(offset),
       copyLabel,
+      wrapLabel,
       streaming,
       offset,
       origin?.line ?? 0,
@@ -284,21 +290,21 @@ export function createMarkdownBlocks(plainFileMentions = false) {
     // arrive after a link in the frozen prefix. Fall back for these documents.
     if (offset && parsed.hasReferences) {
       offset = 0;
-      parsed = renderTail(text, copyLabel, streaming, 0, 0, 0);
+      parsed = renderTail(text, copyLabel, wrapLabel, streaming, 0, 0, 0);
     }
     const blocks = offset ? [...snapshot!.blocks.slice(0, stableCount), ...parsed.blocks] : parsed.blocks;
-    snapshot = { text, copyLabel, streaming, ...parsed, blocks };
+    snapshot = { text, copyLabel, wrapLabel, streaming, ...parsed, blocks };
     return blocks;
   };
 }
 
 /** Whole-document renderer for browser review fixtures; views use createMarkdownBlocks. */
-export function renderMarkdown(text: string, copyLabel: string): string {
-  const cacheKey = `${copyLabel}\0${text}`;
+export function renderMarkdown(text: string, copyLabel: string, wrapLabel = 'Wrap code lines'): string {
+  const cacheKey = `${copyLabel}\0${wrapLabel}\0${text}`;
   const cached = RENDER_CACHE.get(cacheKey);
   if (cached !== undefined) return cached;
 
-  const html = sanitize(markdown.render(text, { copyLabel }));
+  const html = sanitize(markdown.render(text, { copyLabel, wrapLabel }));
 
   RENDER_CACHE.set(cacheKey, html);
   return html;

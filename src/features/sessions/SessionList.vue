@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { prefersReducedMotion } from '../../ui/motion/reducedMotion.ts';
 import { confirmArchive, exportSessions, sessionPackageActions } from './sessionPackages.ts';
 import { useTouchRangeSelection } from './useTouchRangeSelection.ts';
 import { useSearchFocus } from './searchFocus.ts';
+import { useVisitHistory } from '../../ui/composables/useVisitHistory.ts';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
 import { useKeyboardScope } from '../../ui/composables/useKeyboardScope.ts';
 import { sessionNaming } from '../../core/state/sessionNaming.ts';
@@ -42,6 +44,8 @@ import { platform } from '../../platform/index.ts';
 import { prefs } from '../../core/state/prefsSlice.ts';
 
 const SessionListAction = defineAsyncComponent(() => import('./SessionListAction.vue'));
+const FolderReleaseDialog = defineAsyncComponent(() => import('./FolderReleaseDialog.vue'));
+const folderRelease = ref<{ target: FolderRow; archive: boolean } | null>(null);
 const MoveDialog = defineAsyncComponent(() => import('./MoveDialog.vue'));
 const NewFolderDialog = defineAsyncComponent(() => import('./NewFolderDialog.vue'));
 const DeleteSessionsDialog = defineAsyncComponent(() => import('./DeleteSessionsDialog.vue'));
@@ -66,8 +70,25 @@ const rows = computed(() => sessions.items.value);
 // them. Only rows the list shows count, so a search never hides one that would go.
 const keyboardRoot = ref<HTMLElement | null>(null);
 const selecting = ref(false);
+const mobileList = computed(() => isMobile.value && router.currentRoute.value.name === 'all-sessions');
+const folderVisit = useVisitHistory(
+  () => mobileList.value && 'list',
+  () => [sessions.folder.value],
+);
+function browseFolder(id: string | null) {
+  const before = sessions.folder.value;
+  folderVisit.go(
+    () => sessions.open(id),
+    () => sessions.open(before),
+  );
+}
 useBackLayer(
-  () => isMobile.value && route.name === 'sessions' && selecting.value,
+  () => folderVisit.canBack.value,
+  folderVisit.back,
+  () => 45,
+);
+useBackLayer(
+  () => mobileList.value && selecting.value,
   stopSelecting,
   () => 48,
 );
@@ -190,6 +211,7 @@ function onFolderAction(row: FolderRow, kind: FolderAction) {
       title: tr(`移动文件夹「${row.name}」`, `Move folder “${row.name}”`),
       from: row.parent,
     };
+  else if (kind === 'archive' || kind === 'delete') folderRelease.value = { target: row, archive: kind === 'archive' };
   else action.value = { target: { id: row.id, name: row.name, kind: 'folder' }, kind };
 }
 function pin(ids: string[], pinned: boolean) {
@@ -359,7 +381,7 @@ watch([sessions.folder, rowFingerprint, sessions.loading], ([folder, ids, loadin
     awaitingFolderRows.value = loading;
     return;
   }
-  if (ids === previousIds) return;
+  if (ids === previousIds || prefersReducedMotion()) return;
   rearranging.value = true;
   clearTimeout(motionTimer);
   motionTimer = setTimeout(() => {
@@ -463,7 +485,7 @@ onMounted(() => {
           type="button"
           class="btn ghost icon-only sl-up"
           :aria-label="tr('返回上一级', 'Up one level')"
-          @click="sessions.open(upward)"
+          @click="browseFolder(upward)"
         >
           <Icon name="arrow-left" /></button
       ></Hint>
@@ -475,7 +497,7 @@ onMounted(() => {
             :class="{ 'sl-drop': drag.over.value === null }"
             data-drop-place="/"
             :aria-label="tr('根目录', 'Top level')"
-            @click="sessions.open(null)"
+            @click="browseFolder(null)"
             @dragenter="drag.hover($event, null)"
             @dragover="drag.hover($event, null)"
             @dragleave="drag.leave($event, null)"
@@ -491,7 +513,7 @@ onMounted(() => {
             :class="{ 'sl-drop': drag.over.value === folder.id }"
             :data-drop-place="folder.id"
             :aria-current="index === sessions.path.value.length - 1 ? 'location' : undefined"
-            @click="sessions.open(folder.id)"
+            @click="browseFolder(folder.id)"
             @dragenter="drag.hover($event, folder.id)"
             @dragover="drag.hover($event, folder.id)"
             @dragleave="drag.leave($event, folder.id)"
@@ -595,7 +617,7 @@ onMounted(() => {
                   v-if="line.row.kind === 'folder'"
                   :row="line.row"
                   :selecting="selecting"
-                  @open="sessions.open(line.row.id)"
+                  @open="browseFolder(line.row.id)"
                   @action="(kind) => onFolderAction(line.row as FolderRow, kind)"
                 />
                 <SessionListRow
@@ -698,6 +720,12 @@ onMounted(() => {
       </div>
     </Transition>
     <footer v-if="!selecting && !isMobile" class="sl-foot"><AppMenu placement="sidebar" /></footer>
+    <FolderReleaseDialog
+      v-if="folderRelease"
+      :target="folderRelease.target"
+      :archive="folderRelease.archive"
+      @close="folderRelease = null"
+    />
     <SessionListAction
       v-if="action"
       :key="`${action.target.id}:${action.kind}`"
@@ -773,11 +801,9 @@ onMounted(() => {
   transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 @media (prefers-reduced-motion: reduce) {
-  .sl-folder-enter-active,
-  .sl-folder-leave-active,
   .rearranging,
   .rearranging > div {
-    transition: none !important;
+    transition: none;
   }
 }
 .sl-brand {
@@ -1066,6 +1092,13 @@ onMounted(() => {
 @media (prefers-reduced-motion: reduce) {
   .sl-dock-enter-active,
   .sl-dock-leave-active {
+    transition: opacity var(--dur-reduced) var(--ease-out);
+  }
+  .sl-dock-enter-from,
+  .sl-dock-leave-to {
+    translate: none;
+  }
+  .sl-heading .icon {
     transition: none;
   }
 }

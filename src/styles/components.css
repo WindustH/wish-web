@@ -106,7 +106,8 @@
 }
 .input,
 .textarea,
-.control-select {
+.control-select,
+.control-surface {
   width: 100%;
   min-width: 0;
   background: var(--bg-control);
@@ -221,6 +222,20 @@ select.input {
   overflow: hidden;
   box-shadow: var(--shadow-pop);
   animation: modal-show var(--dur) var(--ease-out);
+}
+.modal-overlay.gesture-driven,
+.modal-card.gesture-driven {
+  animation: none !important;
+  transition: none !important;
+  will-change: transform, opacity;
+}
+.modal-overlay.gesture-opened:not([data-state='closed']),
+.modal-card.gesture-opened:not([data-state='closed']) {
+  animation: none;
+}
+.modal-overlay.gesture-driven,
+.modal-card.gesture-driven.gesture-inactive {
+  pointer-events: none;
 }
 .modal-card.wide {
   width: min(94vw, 58rem);
@@ -531,7 +546,7 @@ select.input {
   box-decoration-break: slice;
   -webkit-box-decoration-break: slice;
 }
-/* A fenced block: a slim head with its language and the copy button, over the code. */
+/* A fenced block: a slim head with its language, wrap and copy buttons, over the code. */
 .markdown .code-block {
   margin: 0 0 0.9em;
   border: 1px solid var(--line);
@@ -551,19 +566,42 @@ select.input {
   font: 500 11.5px/1 var(--font);
   letter-spacing: 0.02em;
 }
+.markdown .code-lang {
+  margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .markdown .code-block pre {
   margin: 0;
   border: 0;
   border-radius: 0;
   background: none;
 }
-.markdown .code-copy {
+.markdown .code-block.wrapped pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.markdown .code-wrap[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.markdown :is(.code-wrap, .code-copy) {
+  flex: none;
   width: 24px;
   min-height: 24px;
   height: 24px;
   padding: 0;
   display: inline-grid;
   place-items: center;
+}
+@media (pointer: coarse), (max-width: 899px) {
+  .markdown :is(.code-wrap, .code-copy) {
+    width: 36px;
+    height: 36px;
+  }
 }
 .markdown blockquote {
   margin: 0.9em 0;
@@ -1006,6 +1044,27 @@ select.input {
   animation: popup-fade-out 120ms ease-in;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition:
+      background-color var(--dur-fast),
+      color var(--dur-fast),
+      border-color var(--dur-fast);
+  }
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+  .menu-pop:not([data-state='closed']),
+  .attach-thumb,
+  .modal-overlay:not([data-state='closed']):not(.gesture-opened),
+  .modal-card:not([data-state='closed']):not(.gesture-opened) {
+    animation: fade-in var(--dur-reduced) var(--ease-out);
+  }
+  .control-select-popover[data-state='closed'] {
+    animation: popup-fade-out var(--dur-reduced) ease-in;
+  }
+}
+
 .modal-card.date-range-dialog {
   width: min(440px, calc(100vw - 32px));
 }
@@ -1073,6 +1132,12 @@ html.keyboard-open .modal-card.modal-sheet {
   to {
     opacity: 0;
     transform: translateX(20px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-card:is(.modal-page, .modal-sheet, .anchored-modal, .session-window)[data-state='closed'] {
+    animation: popup-fade-out var(--dur-reduced) ease-in;
   }
 }
 

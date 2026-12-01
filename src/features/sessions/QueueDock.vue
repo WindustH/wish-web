@@ -20,7 +20,8 @@ import BubbleSurface from '../../ui/components/BubbleSurface.vue';
 import MenuBackdrop from '../../ui/components/MenuBackdrop.vue';
 import { AnimatePresence, ReorderGroup, ReorderItem, useDragControls } from 'motion-v';
 import { tr } from '../../core/i18n/tr.ts';
-import { prefersReducedMotion } from '../../ui/motion/reducedMotion.ts';
+import { prefersReducedMotion, REDUCED_FADE_MS, useReducedMotion } from '../../ui/motion/reducedMotion.ts';
+import { snapReorderDrag } from '../../ui/motion/reorderMotion.ts';
 import { awaitsAnswer } from '../../core/questionWatch.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
@@ -96,12 +97,14 @@ async function signalArrival() {
   arrivalAnimation?.cancel();
   const reduced = prefersReducedMotion();
   arrivalAnimation = trigger.value.animate(
-    [
-      { transform: 'translateY(0)', color: 'var(--fg-subtle)' },
-      { transform: reduced ? 'translateY(0)' : 'translateY(-3px)', color: 'var(--accent)', offset: 0.4 },
-      { transform: 'translateY(0)', color: 'var(--fg-subtle)' },
-    ],
-    { duration: reduced ? 240 : 360, easing: 'ease-out' },
+    reduced
+      ? [{ color: 'var(--fg-subtle)' }, { color: 'var(--accent)', offset: 0.4 }, { color: 'var(--fg-subtle)' }]
+      : [
+          { transform: 'translateY(0)', color: 'var(--fg-subtle)' },
+          { transform: 'translateY(-3px)', color: 'var(--accent)', offset: 0.4 },
+          { transform: 'translateY(0)', color: 'var(--fg-subtle)' },
+        ],
+    { duration: reduced ? REDUCED_FADE_MS : 360, easing: 'ease-out' },
   );
 }
 let pendingScroll = false;
@@ -139,7 +142,8 @@ const order = ref<string[]>([]);
 const moving = ref<string | null>(null);
 const busy = ref(false);
 const ordered = computed(() => order.value.map((id) => props.items.find((item) => item.id === id)).filter(Boolean));
-const reduced = prefersReducedMotion();
+const reduced = useReducedMotion();
+watch(reduced, () => arrivalAnimation?.cancel());
 const controls = new Map<string, ReturnType<typeof useDragControls>>();
 const controlsOf = (id: string) => controls.get(id) ?? controls.set(id, useDragControls()).get(id)!;
 let before: string[] = [];
@@ -298,10 +302,12 @@ async function edit(item: any) {
                 :layout="false as unknown as undefined"
                 :drag-listener="false"
                 :drag-controls="controlsOf(item.id)"
-                :initial="reduced || item.client_request_id ? false : { opacity: 0 }"
+                :drag-momentum="!reduced"
+                :drag-transition="reduced ? snapReorderDrag : undefined"
+                :initial="item.client_request_id ? false : { opacity: 0 }"
                 :animate="{ opacity: 1 }"
-                :exit="reduced ? undefined : { opacity: 0 }"
-                :transition="{ duration: reduced ? 0 : 0.14, ease: 'easeOut' }"
+                :exit="{ opacity: 0 }"
+                :transition="{ duration: reduced ? REDUCED_FADE_MS / 1000 : 0.14, ease: 'easeOut' }"
                 @pointerdown="press($event, item)"
                 @keydown="keyboardMove($event, item)"
                 @drag-start="dragStart(item.id)"
@@ -432,10 +438,11 @@ async function edit(item: any) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .queue-bubble[data-state='open'],
-  .queue-bubble[data-state='closed'],
-  .queue-item.queue-pending {
-    animation: none;
+  .queue-bubble[data-state='open'] {
+    animation: fade-in var(--dur-reduced) var(--ease-out);
+  }
+  .queue-bubble[data-state='closed'] {
+    animation: popup-fade-out var(--dur-reduced) ease-in forwards;
   }
 }
 .queue-tail-anchor {

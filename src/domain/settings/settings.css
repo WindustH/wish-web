@@ -65,7 +65,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .cfg-switch-thumb {
-    transition: none;
+    transition: background-color 160ms ease;
   }
 }
 
@@ -420,7 +420,8 @@
 .set-row + .set-row {
   border-top: 1px solid var(--line);
 }
-.set-row.toggle-row {
+.set-row.toggle-row,
+.set-row.inline:has(> .btn) {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 .set-row.stacked {

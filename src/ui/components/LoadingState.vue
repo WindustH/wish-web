@@ -35,9 +35,4 @@ defineProps<{ label: string; variant?: 'center' | 'overlay' | 'inline' }>();
   margin-block: 1em;
   font-size: 13px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .spin {
-    animation: none;
-  }
-}
 </style>

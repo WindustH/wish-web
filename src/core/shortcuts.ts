@@ -25,7 +25,8 @@ export interface KeyBinding {
 export type NavigationKey = string | KeyBinding;
 export type Bindings = Record<ShortcutId, KeyBinding | null>;
 export const shortcutIds = Object.keys(defaultBindings) as ShortcutId[];
-export type BrowserShortcut = 'find' | 'print' | 'save' | 'devTools' | 'caretBrowsing' | 'closeTab' | 'newTab';
+export type BrowserShortcut =
+  'find' | 'print' | 'save' | 'devTools' | 'caretBrowsing' | 'closeTab' | 'newTab' | 'reopenTab' | 'privateWindow';
 export const browserShortcutKeys: Record<BrowserShortcut, string> = {
   find: 'f',
   print: 'p',
@@ -34,6 +35,8 @@ export const browserShortcutKeys: Record<BrowserShortcut, string> = {
   caretBrowsing: 'F7',
   closeTab: 'w',
   newTab: 't',
+  reopenTab: 't',
+  privateWindow: 'n',
 };
 export const navigationDefaults = {
   focus: 'i',
@@ -106,6 +109,8 @@ export const defaultShortcuts = (): ShortcutPreferences => ({
     caretBrowsing: true,
     closeTab: true,
     newTab: true,
+    reopenTab: true,
+    privateWindow: true,
   },
 });
 export function browserShortcut(
@@ -122,10 +127,11 @@ export function browserShortcut(
     }
   }
   const letter = key.toLowerCase();
-  if (letter === 'w' || letter === 't') {
-    if (event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey)
-      return letter === 'w' ? 'closeTab' : 'newTab';
-    return;
+  if (letter === 'w' || letter === 't' || letter === 'n') {
+    if (!event.ctrlKey || event.metaKey || event.altKey) return;
+    if (letter === 't') return event.shiftKey ? 'reopenTab' : 'newTab';
+    if (letter === 'n') return event.shiftKey ? 'privateWindow' : undefined;
+    return event.shiftKey ? undefined : 'closeTab';
   }
   const devToolsModifier =
     (event.ctrlKey && event.shiftKey && !event.metaKey && !event.altKey) ||

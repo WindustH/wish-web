@@ -137,12 +137,12 @@ export function useAttachmentTokenDrag(
     const drag = active,
       editor = root.value;
     if (!drag?.gap || !editor || index === drag.index) return;
-    const before = drag.items.map((item) => item.node.getBoundingClientRect());
+    const before = prefersReducedMotion() ? null : drag.items.map((item) => item.node.getBoundingClientRect());
     stopAnimations();
     editor.insertBefore(drag.gap, drag.items[index]?.node ?? null);
     drag.index = index;
     measure();
-    if (prefersReducedMotion()) return;
+    if (!before) return;
     drag.items.forEach((item, i) => {
       const old = before[i]!;
       const dx = old.left - item.box.left,

@@ -5,6 +5,9 @@ import { tr } from '../../core/i18n/tr.ts';
 
 import { prefs } from '../../core/state/prefsSlice.ts';
 import { shortcuts } from '../../core/state/shortcutsSlice.ts';
+import { gestures } from '../../core/state/gesturesSlice.ts';
+import type { TouchGestureAction, TouchGestureId } from '../../core/gestures.ts';
+import SelectField from '../../domain/providers/SelectField.vue';
 import { browserShortcutKeys, shortcutLabel, type BrowserShortcut } from '../../core/shortcuts.ts';
 import { canCaptureTabKeys, capturingTabKeys, enterTabCapture } from '../../ui/tabShortcutCapture.ts';
 import Icon from '../../ui/components/Icon.vue';
@@ -17,13 +20,29 @@ const browserCommands = computed(() => [
   { id: 'caretBrowsing' as const, label: tr('光标浏览', 'Caret browsing') },
   { id: 'closeTab' as const, label: tr('关闭标签页', 'Close tab') },
   { id: 'newTab' as const, label: tr('新建标签页', 'New tab') },
+  { id: 'reopenTab' as const, label: tr('恢复已关闭的标签页', 'Reopen closed tab') },
+  { id: 'privateWindow' as const, label: tr('打开隐私窗口', 'Open private window') },
   { id: 'print' as const, label: tr('打印', 'Print') },
   { id: 'save' as const, label: tr('保存网页', 'Save page') },
   { id: 'devTools' as const, label: tr('开发者工具', 'Developer tools') },
 ]);
 const blocked = computed(() => shortcuts.value.value.blockedBrowser);
+const gesturePrefs = computed(() => gestures.value.value);
+const gestureRows = computed(() => [
+  { id: 'twoFingerSwipeDown' as TouchGestureId, label: tr('双指下滑', 'Two-finger swipe down') },
+  { id: 'twoFingerSwipeUp' as TouchGestureId, label: tr('双指上滑', 'Two-finger swipe up') },
+]);
+const gestureActionOptions = computed(() => [
+  { value: 'commandPalette', label: tr('命令面板', 'Command palette') },
+  { value: 'quickSwitchSessions', label: tr('快速切换会话', 'Quick switch sessions') },
+  { value: 'quickSwitchFiles', label: tr('快速切换文件', 'Quick switch files') },
+  { value: 'newSession', label: tr('新建会话', 'New session') },
+  { value: 'none', label: tr('关闭', 'Off') },
+]);
 function browserLabel(id: BrowserShortcut) {
   if (id === 'closeTab' || id === 'newTab') return shortcutLabel({ key: browserShortcutKeys[id], ctrl: true });
+  if (id === 'reopenTab' || id === 'privateWindow')
+    return shortcutLabel({ key: browserShortcutKeys[id], ctrl: true, shift: true });
   if (id === 'find') return 'Ctrl / ⌘ + F · F3 / Shift + F3 · Ctrl / ⌘ + G / Ctrl / ⌘ + Shift + G';
   if (id === 'caretBrowsing') return 'F7';
   if (id === 'devTools') return 'F12 · Ctrl + Shift + I / J / C · ⌘ + Alt + I / J / C';
@@ -69,6 +88,46 @@ function browserLabel(id: BrowserShortcut) {
         </div>
       </section>
       <section class="set-section">
+        <header class="set-section-head">
+          <h3>{{ tr('触摸手势', 'Touch gestures') }}</h3>
+        </header>
+        <div class="set-card">
+          <div class="set-row inline toggle-row shortcut-row">
+            <div class="set-label shortcut-name">
+              <label for="touch-gestures-enabled">{{ tr('启用触摸手势', 'Enable touch gestures') }}</label>
+              <small>{{
+                tr(
+                  '在触屏设备上通过双指滑动快速打开面板，不影响图片与 PDF 缩放。',
+                  'Use two-finger swipes on touchscreens without interfering with image or PDF pinch zoom.',
+                )
+              }}</small>
+            </div>
+            <SwitchRoot
+              id="touch-gestures-enabled"
+              class="cfg-switch"
+              :model-value="gesturePrefs.enabled"
+              @update:model-value="gestures.setEnabled"
+              ><SwitchThumb class="cfg-switch-thumb"
+            /></SwitchRoot>
+          </div>
+          <template v-if="gesturePrefs.enabled">
+            <div v-for="gesture in gestureRows" :key="gesture.id" class="set-row inline toggle-row shortcut-row">
+              <div class="set-label shortcut-name">
+                <label :for="`gesture-${gesture.id}`">{{ gesture.label }}</label>
+              </div>
+              <SelectField
+                :id="`gesture-${gesture.id}`"
+                :aria-label="gesture.label"
+                mobile-page
+                :model-value="gesturePrefs.bindings[gesture.id]"
+                :options="gestureActionOptions"
+                @update:model-value="(value) => gestures.setBinding(gesture.id, value as TouchGestureAction)"
+              />
+            </div>
+          </template>
+        </div>
+      </section>
+      <section class="set-section">
         <div class="set-card">
           <div class="set-row inline">
             <span class="settings-link-label"><Icon name="globe" />{{ tr('浏览器快捷键', 'Browser shortcuts') }}</span>
@@ -105,11 +164,11 @@ function browserLabel(id: BrowserShortcut) {
           /></SwitchRoot>
         </div>
       </div>
-      <div v-if="blocked.closeTab || blocked.newTab" class="tab-capture">
+      <div v-if="blocked.closeTab || blocked.newTab || blocked.reopenTab || blocked.privateWindow" class="tab-capture">
         <small>{{
           tr(
-            '浏览器可能保留标签页快捷键。支持键盘锁定的浏览器可在全屏下拦截。',
-            'Browsers may reserve tab shortcuts. Fullscreen capture is available in browsers that support keyboard lock.',
+            '浏览器可能保留标签页或窗口快捷键。支持键盘锁定的浏览器可在全屏下拦截。',
+            'Browsers may reserve tab and window shortcuts. Fullscreen capture is available in browsers that support keyboard lock.',
           )
         }}</small>
         <button

@@ -441,10 +441,6 @@ export const sessions = (() => {
       },
     );
   }
-  /** Deletes a folder; what it held goes up to the folder it was in. */
-  async function deleteFolder(id: string): Promise<void> {
-    await removeRow(id, () => api.folderDelete(id));
-  }
   /** Moves sessions and folders into `into` (null for the root). What leaves the folder
    *  shown leaves the list at once, and the folder it goes into counts it; the server's reading
    *  follows and settles both. */
@@ -528,7 +524,6 @@ export const sessions = (() => {
     removeRows,
     removing,
     renameFolder,
-    deleteFolder,
     move,
     pin,
   };

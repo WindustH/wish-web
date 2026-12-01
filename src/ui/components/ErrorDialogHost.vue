@@ -137,4 +137,10 @@ async function act() {
     min-height: 42px;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .error-dialog-original > summary .icon {
+    transition: none;
+  }
+}
 </style>

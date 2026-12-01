@@ -715,7 +715,9 @@ onBeforeUnmount(() => {
     <div v-if="error" class="terminal-message" role="alert">
       {{ error }} <button class="btn ghost sm" @click="reconnect">{{ tr('重试', 'Retry') }}</button>
     </div>
-    <div class="terminal-stage" data-sheet-drag-ignore><div ref="host" class="terminal-host" /></div>
+    <div class="terminal-stage" data-sheet-drag-ignore data-gesture-ignore>
+      <div ref="host" class="terminal-host" />
+    </div>
     <div
       v-if="(mobile || coarsePointer) && state?.running"
       class="terminal-keys"

@@ -139,7 +139,7 @@ export interface BlobPage {
   items: LibraryBlob[];
   next: number | null;
   total: number;
-  folders?: LibraryFolder[];
+  folders: LibraryFolder[];
 }
 export interface LibraryCleanup {
   archive?: ArchiveRecord | null;
@@ -298,7 +298,22 @@ export interface SearchPreset {
   region?: 'global' | 'cn';
 }
 /** A configured search provider and whether it can search now. */
-export interface SearchProviderStatus {
+export interface ExtensionPoolAccount {
+  account_id: string;
+  name: string;
+  cooldown_until: number | null;
+  cooldowns: {
+    scope: string;
+    until_ms: number;
+    reason: 'quota_exhausted' | 'rate_limited' | 'auth_failed' | 'renewal_failed';
+  }[];
+}
+export interface ExtensionPoolStatus {
+  id: string;
+  credential_ids?: string[];
+  accounts?: ExtensionPoolAccount[];
+}
+export interface SearchProviderStatus extends ExtensionPoolStatus {
   id: string;
   preset: string;
   name: string;
@@ -334,9 +349,10 @@ export interface UsageSnapshot {
     by_provider_model: { provider: string | null; model: string | null; totals: UsageTotals }[];
   };
 }
-export type ArchiveKind = 'session' | 'history_prune' | 'library_cleanup' | 'usage_prune';
+export type ArchiveKind = 'session' | 'folder' | 'history_prune' | 'library_cleanup' | 'usage_prune';
 export interface ArchiveRecord {
   archive_id: string;
+  folder_id?: string;
   kind: ArchiveKind;
   session_id: string | null;
   batch_id: string | null;

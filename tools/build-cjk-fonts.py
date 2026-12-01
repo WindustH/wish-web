@@ -84,6 +84,16 @@ def build(job):
     worker = subset.Subsetter(options=options)
     worker.populate(unicodes=points)
     worker.subset(font)
+    # Unhinted outlines still use the glyph zone (zone 1); only the twilight
+    # zone can be omitted. Firefox warns about and repairs maxZones=0.
+    if font['maxp'].maxZones == 0:
+        font['maxp'].maxZones = 1
+    # The final gasp range must cover all remaining PPEM sizes. Extend the
+    # existing range without changing its smoothing flags.
+    if 'gasp' in font:
+        ranges = font['gasp'].gaspRange
+        if ranges and (last := max(ranges)) < 0xFFFF:
+            ranges[0xFFFF] = ranges.pop(last)
     font.flavor = 'woff2'
     name = f'{prefix}-{weight}-{index}.woff2'
     font.save(Path(out) / name)

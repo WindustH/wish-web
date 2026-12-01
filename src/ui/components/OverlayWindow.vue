@@ -180,4 +180,15 @@ const close = inject(closeOverlayKey)!;
     opacity: 0;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay-window,
+  .overlay-window-scrim {
+    animation: fade-in var(--dur-reduced) var(--ease-out);
+  }
+  .overlay-window[data-state='closed'],
+  .overlay-window-scrim[data-state='closed'] {
+    animation: popup-fade-out var(--dur-reduced) ease-in forwards;
+  }
+}
 </style>

@@ -9,6 +9,7 @@ export function createBoundedCache(maxEntries: number, maxSize: number) {
     entries.delete(key);
   }
   return {
+    remove,
     get(key: string) {
       const value = entries.get(key);
       if (value !== undefined) {

@@ -58,7 +58,7 @@ import { useFreshRows } from './useFreshRows.ts';
 import { awaitsAnswer } from '../../core/questionWatch.ts';
 import { toolResultsKey } from './entries/processDetails.ts';
 
-const props = defineProps<{ sessionId: string; mobile: boolean }>();
+const props = defineProps<{ sessionId: string; mobile: boolean; toggleHost?: HTMLElement }>();
 
 const pageActive = usePageActivity();
 let epoch = 0;
@@ -234,8 +234,8 @@ const railDrawer = computed(() => {
   const margin = (scroll.clientWidth - inner.offsetWidth) / 2;
   return margin < 64; // 24px outer gutter plus 40px for the rail and separation.
 });
-// Drawer preference survives session switches. Desktop mouse users get a button so
-// horizontal text selection remains available; touch uses the same swipe as a phone.
+// Drawer preference survives session switches. Touch can swipe from inside the
+// transcript or use its toolbar button. Desktop mouse drags still select text.
 const railSwipe = useRailSwipe({
   wrap: wrapEl,
   scroll: scrollEl,
@@ -705,18 +705,21 @@ watch(
         />
       </div>
     </div>
-    <Hint v-if="railDrawer && !mobile && activityChips.length" :text="railToggleLabel">
-      <button
-        ref="railToggle"
-        type="button"
-        class="rail-drawer-toggle btn ghost icon-only"
-        :aria-label="railToggleLabel"
-        :aria-expanded="railSwipe.open.value"
-        @click="railSwipe.toggle"
-      >
-        <Icon :name="railSwipe.open.value ? 'chevron-left' : 'chevron-right'" :size="16" />
-      </button>
-    </Hint>
+    <Teleport :to="toggleHost ?? 'body'" :disabled="!mobile || !toggleHost">
+      <Hint v-if="railDrawer && activityChips.length" :text="railToggleLabel">
+        <button
+          ref="railToggle"
+          type="button"
+          class="rail-drawer-toggle btn ghost icon-only"
+          :class="{ 'rail-toolbar-toggle': mobile && toggleHost }"
+          :aria-label="railToggleLabel"
+          :aria-expanded="railSwipe.open.value"
+          @click="railSwipe.toggle"
+        >
+          <Icon :name="mobile ? 'history-query' : railSwipe.open.value ? 'chevron-left' : 'chevron-right'" :size="16" />
+        </button>
+      </Hint>
+    </Teleport>
     <ActivityDialogs
       :key="sessionId"
       :chips="activityChips"
@@ -754,6 +757,15 @@ watch(
   transition:
     color var(--dur-fast),
     opacity 100ms linear;
+}
+.rail-toolbar-toggle.btn {
+  position: static;
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.rail-toolbar-toggle[aria-expanded='true'] {
+  color: var(--accent);
 }
 .rail-drawer-toggle.rail-proximity {
   opacity: var(--rail-proximity, 0);
@@ -809,6 +821,12 @@ watch(
   from {
     opacity: 0;
     translate: 0 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-virtual-row.row-enter > :deep(*) {
+    animation: fade-in var(--dur-reduced) var(--ease-out) both;
   }
 }
 </style>

@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, ref, watch } from 'vue';
+import { computed, shallowRef, onScopeDispose, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import { useQuickSwitchList } from '../../ui/composables/useQuickSwitchList.ts';
+import { folderPathLabels } from '../../core/util/folderPaths.ts';
 import Modal from '../../ui/components/Modal.vue';
 import Icon from '../../ui/components/Icon.vue';
 import { conversationsList, foldersList } from '../../core/api/endpoints.ts';
@@ -14,31 +16,12 @@ import { quickSwitchOpen as open, sessionVisits } from './quickSwitch.ts';
 const router = useRouter();
 const navigated = ref(false);
 const query = ref('');
-const rows = ref<SessionRow[]>([]);
+const rows = shallowRef<SessionRow[]>([]);
 const visits = ref<Record<string, number>>({});
 const loading = ref(false);
 const failed = ref(false);
-const active = ref(0);
-const limit = ref(60);
-const input = ref<HTMLInputElement>();
-const results = ref<HTMLElement>();
-const folders = ref<FolderView[]>([]);
-const paths = computed(() => {
-  const index = new Map(folders.value.map((folder) => [folder.id, folder]));
-  const result = new Map<string, string>();
-  for (const folder of folders.value) {
-    const names: string[] = [];
-    const seen = new Set<string>();
-    let item: FolderView | undefined = folder;
-    while (item && !seen.has(item.id)) {
-      seen.add(item.id);
-      names.unshift(item.name);
-      item = item.parent ? index.get(item.parent) : undefined;
-    }
-    result.set(folder.id, names.join(' / '));
-  }
-  return result;
-});
+const folders = shallowRef<FolderView[]>([]);
+const paths = computed(() => folderPathLabels(folders.value));
 function folderPath(row: SessionRow) {
   return row.parent ? (paths.value.get(row.parent) ?? '') : '';
 }
@@ -82,7 +65,7 @@ function workLabel(row: SessionRow) {
       ? tr('回复失败', 'Reply failed')
       : i18n.t(`phase.${state}`);
 }
-const visible = computed(() => matches.value.slice(0, limit.value));
+const { active, visible, reset, showMore, keyboard } = useQuickSwitchList(query, matches, choose);
 const cacheKey = 'quick-switch';
 type QuickSwitchSnapshot = { rows: SessionRow[]; folders: FolderView[] };
 let controller: AbortController | undefined;
@@ -131,28 +114,19 @@ async function load() {
     if (!request.signal.aborted) loading.value = false;
   }
 }
-watch(open, async (value) => {
-  controller?.abort();
-  if (!value) return;
-  navigated.value = false;
-  query.value = '';
-  active.value = 0;
-  limit.value = 60;
-  visits.value = sessionVisits();
-  void load();
-  await nextTick();
-  input.value?.focus();
-});
-watch(input, (element) => element?.focus());
-watch(query, () => {
-  active.value = 0;
-  limit.value = 60;
-  results.value?.scrollTo(0, 0);
-});
-watch(active, async () => {
-  await nextTick();
-  results.value?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-});
+watch(
+  open,
+  (value) => {
+    controller?.abort();
+    if (!value) return;
+    navigated.value = false;
+    query.value = '';
+    reset();
+    visits.value = sessionVisits();
+    void load();
+  },
+  { immediate: true },
+);
 onScopeDispose(() => controller?.abort());
 async function choose(row?: SessionRow) {
   if (!row) return;
@@ -160,21 +134,12 @@ async function choose(row?: SessionRow) {
   open.value = false;
   await router.push({ name: 'chat', params: { id: row.id } });
 }
-function keyboard(event: KeyboardEvent) {
-  if (event.isComposing || event.keyCode === 229) return;
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault();
-    active.value = Math.max(0, Math.min(visible.value.length - 1, active.value + (event.key === 'ArrowDown' ? 1 : -1)));
-  } else if (event.key === 'Enter') {
-    event.preventDefault();
-    void choose(visible.value[active.value]);
-  }
-}
 </script>
 <template>
   <Modal
     :open="open"
     :title="tr('快速切换会话', 'Quick switch sessions')"
+    gesture-target="quickSwitchSessions"
     content-class="session-quick-switch launcher"
     compact
     body-scroll="content"
@@ -186,7 +151,7 @@ function keyboard(event: KeyboardEvent) {
       <div class="quick-search launcher-search">
         <Icon name="search" />
         <input
-          ref="input"
+          data-initial-focus
           v-model="query"
           role="combobox"
           aria-autocomplete="list"
@@ -248,7 +213,7 @@ function keyboard(event: KeyboardEvent) {
               : tr('没有匹配的会话', 'No matching sessions')
         }}
       </div>
-      <button v-if="matches.length > visible.length" class="quick-more" @click="limit += 60">
+      <button v-if="matches.length > visible.length" class="quick-more" @click="showMore">
         {{ tr('显示更多', 'Show more') }}
       </button>
     </div>
@@ -313,11 +278,6 @@ function keyboard(event: KeyboardEvent) {
 }
 .quick-kind.error {
   color: var(--danger);
-}
-@media (prefers-reduced-motion: reduce) {
-  .quick-kind .spin {
-    animation: none;
-  }
 }
 .quick-empty {
   padding: 28px 12px;

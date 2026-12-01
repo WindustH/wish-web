@@ -13,6 +13,11 @@ export interface AccountPreset {
   fields: string[];
 }
 
+// Use the catalog's brand before inferring one from the account preset's ID.
+export function accountPresetBrand(catalog: readonly AccountPreset[], preset?: string | null) {
+  return catalog.find((p) => p.id === preset)?.brand || presetBrand(preset ?? '');
+}
+
 // Account types describe credentials, not model endpoints. Services using the same
 // platform reuse its type; keyless services do not introduce an account.
 export const searchAccountPreset = (id: string) => (id === 'jina' ? 'jina_reader' : id);

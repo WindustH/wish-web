@@ -24,6 +24,8 @@ Sending your first message creates the session, generates a suggested title in t
 
 Replies stream in real time alongside a live status indicator (**Thinking…**, **Writing response…**, the active tool, or **Compacting context**). Reasoning steps and tool calls fold neatly into a collapsible **Process** block; click any step to view the command, exit code, output (with the server path to full captures), file edit diffs, or viewed images.
 
+When a conversation has tool activity, its **timeline** runs beside the messages. Tap a marker to inspect that step or group of steps. On phones and portrait tablets, tap **Show timeline** in the conversation header, or swipe right from inside the transcript. You do not need to start at the screen edge. Tap the button again or swipe left to hide the timeline.
+
 **File changes** lists filenames, relative directories, and added/removed line counts, with a shared directory shown once above the list. Expand a file to read its full path and diff; large diffs are paged.
 
 Background shell commands post status chips (**Background shell completed**, **failed**, or **terminated**) into the transcript when they finish—click any chip to inspect what ran and its output.
@@ -73,6 +75,8 @@ In any session, press `↑`/`↓` on the first or last line of the composer to c
 Attach images (up to 4 images per message) or files (up to 16 files), or paste/drop them directly at the cursor. Long text pastes (over 128 lines or 1,024 characters) collapse into an editable **Pasted Text** chip so they don't flood the composer.
 
 ### Quote-replying from messages, code, images, and PDFs
+
+Use **Wrap code lines** beside **Copy** in a Markdown code block to fit long lines to the available width. Wrapping is off by default. You can toggle each block separately. Identical code shares the same in-memory choice when shown again; reloading the page clears it. Wrapping changes only the display: **Copy** keeps the original line breaks. The source-file viewer has its own wrap setting.
 
 Select text inside any message, code block, or PDF page to quote it directly into your reply. On images and PDFs, you can also drag a rectangle over a specific region to attach that crop and its coordinates. Sent quotes show clickable chips, and source messages display reply backlinks so you can jump back and forth.
 
@@ -133,6 +137,10 @@ From the app menu:
 
 Below 900 px width, Wish switches to a full-screen mobile layout integrated with your browser or Android Back gesture. Over HTTPS (or `localhost`), you can install Wish as a standalone app from **Settings → Interface → Install Wish**, enable background notifications for failures or `ask_user` prompts, and turn on **Keep screen awake while running**.
 
+On a phone, system Back retraces the places you actually visited. If you enter a Library folder and then open a file, Back returns to the folder, then to the previous list, then to the conversation. If you open the same file directly from a chat mention, one Back returns to the conversation. Reopening a sidebar starts a new visit at its remembered position. With no earlier position in this visit, the sidebar’s back arrow can still go up one level without adding that level to your history.
+
+The same rule applies when browsing folders in the session list or in a directory picker. Back retraces directory jumps before leaving the list or closing the picker. An open dialog or settings subpage takes precedence over the sidebar beneath it. Switching sidebar panels or changing tabs within Session, Statistics, or Data is a mode change, not a Back step.
+
 Session panels open as compact bottom sheets. Pull the top handle upward (or tap it) to expand a panel to nearly the full visible height; pull it down to return to the smaller height. A further downward pull dismisses it. Scrolling, selecting text, and zooming inside the panel do not change its height.
 
 The left session sidebar remembers its expanded or collapsed state separately for each session, just like the right sidebar. These choices are stored in this browser and isolated by server. The home page keeps its own default; sessions without a saved choice inherit that default.
@@ -151,7 +159,7 @@ Default keyboard shortcuts (customizable in **Settings → Keyboard shortcuts**)
 
 In **Settings → Keyboard shortcuts → Open keymap**, filter by action or keystroke. Select a binding to change it or use **Add binding** to assign another key to the same action. Search sessions starts unbound.
 
-Wish blocks **Ctrl + W** and **Ctrl + T** when the browser delivers them. In Chrome, open **Settings → Keyboard shortcuts → Browser shortcuts → Capture in fullscreen** and grant keyboard lock to capture these reserved shortcuts. This requires HTTPS or localhost. Leave fullscreen to release the lock.
+By default, Wish blocks **Ctrl + W** (close tab), **Ctrl + T** (new tab), **Ctrl + Shift + T** (reopen closed tab), and **Ctrl + Shift + N** (open private window) when the browser delivers them. Each has its own switch; **Ctrl + N** is unchanged. In Chrome, open **Settings → Keyboard shortcuts → Browser shortcuts → Capture in fullscreen** and grant keyboard lock to capture these reserved shortcuts. This requires HTTPS or localhost. Leave fullscreen to release the lock.
 
 ## Quick session switching
 

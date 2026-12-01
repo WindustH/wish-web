@@ -32,6 +32,7 @@ const AccountDialog = defineAsyncComponent(() => import('./features/account/Acco
 // token this browser does not have shows that page too.
 const signedOut = isSignedOut();
 const gate = signedOut ? null : useProviderGate();
+const editingSetup = ref(false);
 const route = useRoute();
 const router = useRouter();
 watch(
@@ -88,11 +89,13 @@ const overlayOpen = computed(() => isOverlay(route));
       /></RouterView>
     </template>
     <ProviderSetup
-      v-else-if="gate.state.value === 'required'"
+      v-else-if="gate.state.value === 'required' || editingSetup"
+      @editing="editingSetup = $event"
       @complete="
         async () => {
           await router.replace('/new');
           await gate!.refresh();
+          editingSetup = false;
         }
       "
     />

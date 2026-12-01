@@ -126,4 +126,10 @@ const option = computed(
 .usage-calendar :deep(.usage-canvas) {
   min-width: 0;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .usage-plot {
+    transition-duration: var(--dur-reduced);
+  }
+}
 </style>

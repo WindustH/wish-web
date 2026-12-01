@@ -361,7 +361,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </nav>
-      <div ref="viewport" class="pdf-viewport" @scroll.passive="scroll" @wheel="wheel">
+      <div ref="viewport" class="pdf-viewport" data-gesture-ignore @scroll.passive="scroll" @wheel="wheel">
         <div v-if="document" class="pdf-scroll" :style="{ height: `${layout.total}px`, width: `${pageWidth}px` }">
           <div
             v-for="index in visible"

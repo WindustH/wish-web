@@ -10,7 +10,8 @@ import PickerDialog from '../../domain/providers/PickerDialog.vue';
 import ProviderIcon from '../../domain/providers/ProviderIcon.vue';
 import Icon from '../../ui/components/Icon.vue';
 import SettingsItemCard from './SettingsItemCard.vue';
-import AccountPicker from './AccountPicker.vue';
+import ProviderAccounts from './ProviderAccounts.vue';
+import { useExtensionSummary } from './useExtensionSummary.ts';
 import SwitchRow from '../../domain/settings/SwitchRow.vue';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { configDraftKey } from './useConfigDraft.ts';
@@ -86,6 +87,7 @@ async function check(id: string) {
     checking.value = '';
   }
 }
+const summary = useExtensionSummary('fetch', () => 'fetch');
 </script>
 <template>
   <section class="set-section">
@@ -112,9 +114,7 @@ async function check(id: string) {
         <SettingsItemCard
           draggable
           :title="name(config.providers[id].preset)"
-          :summary="
-            draft.accounts?.[config.providers[id].credential_id ?? '']?.name || tr('未关联账户', 'No linked account')
-          "
+          :summary="summary(id, config.providers[id], tr('未关联账户', 'No linked account'))"
           :position="Number(index) + 1"
           :state="{
             kind: config.providers[id].enabled ? 'ok' : 'disabled',
@@ -165,8 +165,9 @@ async function check(id: string) {
         <div class="set-card">
           <div class="set-row stacked">
             <span class="set-label">{{ tr('账户', 'Account') }}</span
-            ><AccountPicker
-              v-model="current.credential_id"
+            ><ProviderAccounts
+              family="fetch"
+              :value="current"
               :preset="allowedAccounts(current.preset)[0]"
               :allowed="allowedAccounts(current.preset)"
             />

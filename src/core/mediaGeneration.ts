@@ -1,3 +1,4 @@
+import type { CredentialBinding } from './provider-presets.ts';
 export type MediaKind = 'video' | 'speech' | 'music' | 'sound_effect' | 'transcription';
 export interface MediaOptions {
   duration?: number | null;
@@ -18,9 +19,8 @@ export interface MediaOptions {
   resolution?: string | null;
   instrumental?: boolean | null;
 }
-export interface MediaService {
+export interface MediaService extends CredentialBinding {
   preset: string;
-  credential_id: string;
   model: string;
   base_url?: string | null;
   enabled: boolean;

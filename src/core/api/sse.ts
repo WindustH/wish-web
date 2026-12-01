@@ -118,7 +118,6 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
         void res.body?.cancel().catch(() => {});
         return;
       }
-      clearTimeout(connectTimer);
       if (GONE_STATUSES.has(res.status) || DENIED_STATUSES.has(res.status)) {
         // The stream resource is gone (404/410) or auth failed (401/403).
         // Reconnecting forever would be dishonest — surface the terminal
@@ -138,7 +137,7 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
         }
       }
       if (!res.ok || !res.body) throw Object.assign(new Error(`SSE ${res.status}`), { status: res.status });
-      attempt = 0;
+      clearTimeout(connectTimer);
       emitState('open');
       if (!current()) return;
       armHeartbeat();
@@ -150,6 +149,7 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
       while (true) {
         const { done, value } = await reader.read();
         if (done || !current()) break;
+        attempt = 0;
         armHeartbeat(); // bytes = alive (frames, partials, comments)
         for (const frame of splitter.push(dec.decode(value, { stream: true }))) {
           if (!current()) break;
@@ -167,6 +167,9 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
     } catch (err) {
       if (!current() || terminal) return;
       scheduleReconnect((internalAbort ?? err) as SseError);
+    } finally {
+      active.abort();
+      if (current()) clearTimeout(connectTimer);
     }
   }
 
@@ -209,29 +212,35 @@ export interface SseFrameSplitter {
 }
 
 export function createFrameSplitter(): SseFrameSplitter {
-  let buf = '';
+  let pending = '';
+  let trailingCr = false;
+  let trailingNewline = false;
+  function append(fragment: string) {
+    if (pending.length + fragment.length > MAX_FRAME_CHARS) throw new SseInternalError('SSE frame exceeded 16MiB');
+    pending += fragment;
+  }
   return {
     push(text) {
-      buf += text;
-      let heldCr = false;
-      if (buf.endsWith('\r')) {
-        buf = buf.slice(0, -1);
-        heldCr = true;
-      }
-      buf = buf.replace(/\r\n?/g, '\n');
+      // Only these two characters can change how the next chunk is framed.
+      if (trailingCr) text = '\r' + text;
+      trailingCr = text.endsWith('\r');
+      if (trailingCr) text = text.slice(0, -1);
+      text = text.replace(/\r\n?/g, '\n');
+      if (trailingNewline) text = '\n' + text;
+
       const frames: SseFrame[] = [];
-      let idx;
-      while ((idx = buf.indexOf('\n\n')) >= 0) {
-        const chunk = buf.slice(0, idx);
-        buf = buf.slice(idx + 2);
-        const frame = parseFrame(chunk);
-        if (frame) frames.push(frame); // a keepalive comment or blank block is no frame
+      let start = 0;
+      let boundary: number;
+      while ((boundary = text.indexOf('\n\n', start)) !== -1) {
+        append(text.slice(start, boundary));
+        const frame = parseFrame(pending);
+        if (frame) frames.push(frame);
+        pending = '';
+        start = boundary + 2;
       }
-      if (heldCr) buf += '\r';
-      // A stream that keeps sending bytes but never a blank-line frame boundary would grow
-      // `buf` without limit; treat it as a broken connection and reconnect instead of
-      // buffering forever.
-      if (buf.length > MAX_FRAME_CHARS) throw new SseInternalError('SSE frame exceeded 16MiB');
+      const tail = text.slice(start);
+      trailingNewline = tail.endsWith('\n');
+      append(trailingNewline ? tail.slice(0, -1) : tail);
       return frames;
     },
   };

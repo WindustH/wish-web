@@ -75,6 +75,12 @@ export function attachmentDraftsFor<T extends AttachmentInput = AttachmentInput>
   }
   return (items ?? []) as T[];
 }
+export function discardAttachmentDrafts(sessionId: string) {
+  for (const item of attachmentDrafts.get(sessionId) ?? []) {
+    if (item.localUrl) URL.revokeObjectURL(item.localUrl);
+  }
+  attachmentDrafts.delete(sessionId);
+}
 export function saveAttachmentDrafts<T extends AttachmentInput>(
   sessionId: string,
   attachments: readonly T[],

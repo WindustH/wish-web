@@ -392,14 +392,15 @@ export function useProviderSetup({ preview = false } = {}) {
   }
   /** After a subscription sign-in: takes the provider as saved, with its tokens, and reads its catalog. */
   async function signedInWithAccount() {
+    const signal = controller?.signal;
     try {
-      snapshot.value = await configSnapshot({ signal: controller?.signal });
+      snapshot.value = await configSnapshot({ signal });
       const saved = snapshot.value.config.providers[id.value.trim()];
       if (saved) provider.value = { ...structuredClone(saved), enabled: true };
       signedIn.value = true;
       await verify();
     } catch (cause) {
-      showError({ title: tr('无法读取配置', 'Could not read the configuration'), error: cause });
+      if (!signal?.aborted) showError({ title: tr('无法读取配置', 'Could not read the configuration'), error: cause });
     }
   }
 

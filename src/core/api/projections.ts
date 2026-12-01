@@ -144,6 +144,7 @@ export interface EntryView {
 }
 // A configured provider as the pickers read it; the remaining settings pass through.
 export interface ProviderView {
+  credential_ids?: string[];
   id: string;
   display_name?: string | null;
   preset: string;

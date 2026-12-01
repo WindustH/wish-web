@@ -165,6 +165,7 @@ onBeforeUnmount(() => {
     <div
       ref="surface"
       class="image-viewport"
+      data-gesture-ignore
       :class="{ zoomed: zoom > 1, selecting: !!reference }"
       @wheel="wheel"
       @pointerdown="start"

@@ -8,7 +8,6 @@ import { i18n } from '../../core/i18n/index.ts';
 import { useDialogNesting } from '../composables/useDialogNesting.ts';
 import { useDialogLayer } from '../composables/useDialogLayer.ts';
 import { useDialogFocus } from '../composables/useDialogFocus.ts';
-import { prefersReducedMotion } from '../motion/reducedMotion.ts';
 import { useBackLayer } from '../composables/useBackLayer.ts';
 
 const props = defineProps<{ title: string; busy?: boolean }>();
@@ -36,13 +35,10 @@ function finishClose() {
 }
 function close() {
   if (props.busy || closing.value) return;
-  if (prefersReducedMotion()) emit('close');
-  else {
-    closeCompleted = false;
-    closing.value = true;
-    // An interrupted CSS animation must never leave an invisible modal mounted.
-    closeTimer = setTimeout(finishClose, 300);
-  }
+  closeCompleted = false;
+  closing.value = true;
+  // An interrupted CSS animation must never leave an invisible modal mounted.
+  closeTimer = setTimeout(finishClose, 300);
 }
 function finished(event: AnimationEvent) {
   if (event.target === event.currentTarget && event.animationName === 'popup-fade-out') finishClose();
@@ -188,6 +184,12 @@ defineExpose({ close });
   to {
     opacity: 1;
     transform: translate(-50%, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .command-panel[data-state='open'] {
+    animation: fade-in var(--dur-reduced) var(--ease-out);
   }
 }
 </style>

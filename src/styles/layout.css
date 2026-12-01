@@ -82,11 +82,17 @@
 .shell.mobile .main-col {
   flex-direction: column;
 }
-.shell.mobile {
-  padding-bottom: env(safe-area-inset-bottom);
+/* Shared viewport inset; the shell consumes it when present. Device-only
+   settings can also open before a shell is mounted. */
+:root {
+  --viewport-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
-html.keyboard-open .shell.mobile {
-  padding-bottom: 0;
+html.keyboard-open {
+  --viewport-safe-bottom: 0px;
+}
+.shell.mobile {
+  --shell-bottom-inset: var(--viewport-safe-bottom);
+  padding-bottom: var(--shell-bottom-inset);
 }
 .session-list-edge {
   position: relative;
@@ -153,6 +159,14 @@ html.resizing * {
     width var(--dur) var(--ease-out),
     opacity var(--dur) var(--ease-out),
     visibility 0s var(--dur);
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell.desktop .sessions-pane {
+    transition: opacity var(--dur-reduced) var(--ease-out);
+  }
+  .shell.desktop .sessions-pane.is-collapsed {
+    transition: none;
+  }
 }
 .shell:has(.list-resize.is-resizing) .sessions-pane {
   transition: none;

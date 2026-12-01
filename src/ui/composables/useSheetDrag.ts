@@ -1,5 +1,6 @@
 import { onBeforeUnmount, watch } from 'vue';
 import { animate, motionValue } from 'motion-v';
+import { observeReducedMotion, prefersReducedMotion } from '../motion/reducedMotion.ts';
 
 const SPRING = { type: 'spring', bounce: 0, visualDuration: 0.28 } as const;
 // A pull down this fast (px/s) lets go whatever the distance.
@@ -13,7 +14,10 @@ const FLICK = 600;
  */
 export function useSheetDrag(element: () => HTMLElement | null | undefined, enabled: () => boolean, close: () => void) {
   const offset = motionValue(0);
+  let reduced = false;
   offset.on('change', (value) => {
+    // Still measure the pull and release speed in reduce mode, without moving the card.
+    if (reduced) return;
     const el = element();
     if (el) el.style.translate = value > 0 ? `0 ${value}px` : '';
   });
@@ -74,22 +78,32 @@ export function useSheetDrag(element: () => HTMLElement | null | undefined, enab
     const el = element();
     const pulled = offset.get();
     if (el && (pulled > el.offsetHeight / 3 || offset.getVelocity() > FLICK)) {
-      el.style.setProperty('--sheet-drag', `${pulled}px`);
+      if (!reduced) el.style.setProperty('--sheet-drag', `${pulled}px`);
       offset.jump(0);
       close();
-    } else {
-      animate(offset, 0, SPRING);
-    }
+    } else resetOffset();
+  }
+  function resetOffset() {
+    if (reduced) offset.jump(0);
+    else animate(offset, 0, SPRING);
   }
   function cancelPull() {
     start = undefined;
     pulling = false;
-    animate(offset, 0, SPRING);
+    resetOffset();
   }
   watch(
     element,
     (el, _, cleanup) => {
       if (!el) return;
+      reduced = prefersReducedMotion();
+      const stopObserving = observeReducedMotion((matches) => {
+        reduced = matches;
+        if (!matches) return;
+        el.style.translate = '';
+        el.style.removeProperty('--sheet-drag');
+        if (!pulling) offset.jump(0);
+      });
       offset.jump(0);
       start = undefined;
       pulling = false;
@@ -100,6 +114,7 @@ export function useSheetDrag(element: () => HTMLElement | null | undefined, enab
       el.addEventListener('touchend', onEnd);
       el.addEventListener('touchcancel', cancelPull);
       cleanup(() => {
+        stopObserving();
         offset.stop();
         start = undefined;
         pulling = false;

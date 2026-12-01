@@ -801,4 +801,15 @@ function deleted() {
     height: calc(var(--selection-bar-height, 96px) + 12px + env(safe-area-inset-bottom));
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .data-float-enter-active,
+  .data-float-leave-active {
+    transition: opacity var(--dur-reduced) var(--ease-out);
+  }
+  .data-float-enter-from,
+  .data-float-leave-to {
+    transform: none;
+  }
+}
 </style>

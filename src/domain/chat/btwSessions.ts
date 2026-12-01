@@ -4,6 +4,7 @@ import { uploadSessionBlob } from '../../core/api/endpoints.ts';
 import { bus } from '../../core/bus.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
+import { randomUuid } from '../../core/util/uuid.ts';
 import { readAskResponse } from './readAskResponse.ts';
 import { streamingText } from '../../ui/streamingText.ts';
 export interface BtwTurn {
@@ -72,7 +73,7 @@ export function askBtw(id: string, question: string): boolean {
   const encoder = new TextEncoder();
   while (history.length && encoder.encode(JSON.stringify(history)).length > 120_000) history.shift();
   const turn = reactive<BtwTurn>({
-    id: crypto.randomUUID(),
+    id: randomUuid(),
     created: new Date().toISOString(),
     question,
     answer: '',

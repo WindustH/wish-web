@@ -19,6 +19,8 @@ import { tr } from '../../core/i18n/tr.ts';
 
 const UsagePlot = defineAsyncComponent(() => import('../usage/UsagePlot.vue'));
 const UsageCharts = defineAsyncComponent(() => import('../usage/UsageCharts.vue'));
+// The responsive dialog replaces its contents at the desktop breakpoint.
+const metric = ref<'tps' | 'tokens'>('tps');
 const charts = ref<{ refresh: () => void }>();
 function refresh() {
   void stats.refresh();
@@ -117,7 +119,13 @@ onDeactivated(stats.stopAuto);
         }}</span>
       </p>
       <Spinner v-if="loading && !updatedAt" />
-      <UsageCharts ref="charts" :shared-range="usageRange" :hidden-models="hiddenModels" v-slot="{ speeds }">
+      <UsageCharts
+        ref="charts"
+        v-model:metric="metric"
+        :shared-range="usageRange"
+        :hidden-models="hiddenModels"
+        v-slot="{ speeds }"
+      >
         <section v-if="totals && usage" class="card statistics-usage" :class="{ switching: usageSwitching }">
           <header class="statistics-usage-head">
             <h3>{{ tr('用量概览', 'Usage overview') }}</h3>

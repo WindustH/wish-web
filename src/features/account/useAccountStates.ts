@@ -71,7 +71,7 @@ export function useAccountStates() {
         .map((item) => ({
           id: item.id,
           brand: item.brand,
-          readable: !!item.account_state,
+          readable: !!item.account_state || (item.credential_ids?.length ?? 0) > 1,
         }));
       writeCached(PROVIDERS_KEY, summary);
       show(summary);

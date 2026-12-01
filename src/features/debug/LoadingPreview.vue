@@ -119,9 +119,4 @@ figcaption {
   display: flex;
   gap: 8px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .spin {
-    animation: none;
-  }
-}
 </style>

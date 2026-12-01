@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Picks a search service to add: the searches that come with a configured subscription first,
 // then the services that take a key of their own. The same picker as adding a model provider.
+import { providerCredentialIds, type CredentialBinding } from '../../core/provider-presets.ts';
 import { computed } from 'vue';
 import PickerDialog from '../../domain/providers/PickerDialog.vue';
 import type { SearchPreset } from '../../core/api/endpoints.ts';
@@ -13,7 +14,7 @@ const props = defineProps<{
   presets: SearchPreset[];
   models: { value: string; label: string; preset?: string }[];
   // What is configured already: a borrowed search once per account.
-  taken: { preset: string; credential_id?: string | null }[];
+  taken: (CredentialBinding & { preset: string })[];
 }>();
 const emit = defineEmits<{ close: []; select: [choice: SearchChoice] }>();
 
@@ -24,7 +25,8 @@ const choices = computed(() => {
   for (const preset of props.presets.filter((preset) => preset.borrows_from?.length)) {
     const lenders = props.models.filter((model) => model.preset && preset.borrows_from!.includes(model.preset));
     const free = lenders.filter(
-      (model) => !props.taken.some((item) => item.preset === preset.id && item.credential_id === model.value),
+      (model) =>
+        !props.taken.some((item) => item.preset === preset.id && providerCredentialIds(item).includes(model.value)),
     );
     for (const model of free) {
       list.push({

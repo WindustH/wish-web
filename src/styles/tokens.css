@@ -73,6 +73,8 @@
   --dur-fast: 140ms;
   --dur: 240ms;
   --dur-slow: 400ms;
+  /* Reduced-motion equivalents animate alpha or colour, never position or size. */
+  --dur-reduced: 120ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   color-scheme: light;
 }

@@ -5,6 +5,8 @@ import { serviceOrder } from './serviceOrder.ts';
 // The search providers web_search asks, in order, edited in the settings draft.
 import { computed, ref, watch } from 'vue';
 import { ReorderGroup, ReorderItem, useDragControls } from 'motion-v';
+import { useReducedMotion } from '../../ui/motion/reducedMotion.ts';
+import { snapReorderDrag, snapReorderLayout } from '../../ui/motion/reorderMotion.ts';
 import Icon from '../../ui/components/Icon.vue';
 import AddSearchProvider, { type SearchChoice } from './AddSearchProvider.vue';
 import SearchProvider, { type SearchProviderConfig } from './SearchProvider.vue';
@@ -83,6 +85,7 @@ function preventDragClick(event: MouseEvent) {
     event.stopPropagation();
   }
 }
+const reduced = useReducedMotion();
 const controls = new Map<string, ReturnType<typeof useDragControls>>();
 watch(order, (ids) => {
   for (const id of controls.keys()) if (!ids.includes(id)) controls.delete(id);
@@ -112,6 +115,9 @@ const controlsOf = (id: string) => controls.get(id) ?? controls.set(id, useDragC
           :key="id"
           :value="id"
           as="div"
+          :layout="reduced ? snapReorderLayout : true"
+          :drag-momentum="!reduced"
+          :drag-transition="reduced ? snapReorderDrag : undefined"
           :drag-listener="!isMobile"
           :drag-controls="controlsOf(id)"
           @drag-start="suppressClickUntil = Infinity"

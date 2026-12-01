@@ -432,7 +432,7 @@ onActivated(() => {
               </template>
               <div v-else-if="!busy && !deviceOnly" class="settings-empty">
                 <p>{{ tr('设置尚未载入。', 'Settings are not loaded.') }}</p>
-                <button class="btn" @click="load"><Icon name="refresh-cw" />{{ tr('重新载入', 'Reload') }}</button>
+                <button class="btn" @click="load()"><Icon name="refresh-cw" />{{ tr('重新载入', 'Reload') }}</button>
               </div>
             </div>
             <div :ref="setPageHost" class="settings-page-host" />
@@ -771,7 +771,16 @@ onActivated(() => {
 }
 @media (prefers-reduced-motion: reduce) {
   .settings-save-enter-active {
-    transition: none;
+    transition: opacity var(--dur-reduced) ease;
+  }
+  .settings-save-enter-from {
+    transform: none;
+  }
+  .settings-sidebar-body {
+    transition-duration: var(--dur-reduced);
+  }
+  .settings-sidebar-body::-webkit-scrollbar-thumb {
+    transition-duration: var(--dur-reduced);
   }
 }
 .settings-footer .btn {
@@ -881,7 +890,8 @@ onActivated(() => {
   }
   .settings-sidebar-body {
     overflow: auto;
-    padding: 20px max(16px, calc((100% - 640px) / 2)) max(20px, env(safe-area-inset-bottom));
+    padding: 20px max(16px, calc((100% - 640px) / 2))
+      calc(max(20px, var(--viewport-safe-bottom, 0px)) - var(--shell-bottom-inset, 0px));
   }
   .settings-group-rows {
     border-radius: 16px;
@@ -889,7 +899,7 @@ onActivated(() => {
     background: var(--bg-group);
   }
   .settings-footer {
-    padding: 8px 14px max(8px, env(safe-area-inset-bottom));
+    padding: 8px 14px calc(max(8px, var(--viewport-safe-bottom, 0px)) - var(--shell-bottom-inset, 0px));
     background: var(--bg-group);
     gap: 6px;
   }
@@ -949,7 +959,8 @@ onActivated(() => {
     margin: 0;
   }
   .settings-content {
-    padding: 20px max(16px, calc((100% - 640px) / 2)) max(32px, env(safe-area-inset-bottom));
+    padding: 20px max(16px, calc((100% - 640px) / 2))
+      calc(max(32px, var(--viewport-safe-bottom, 0px)) - var(--shell-bottom-inset, 0px));
   }
   .native-settings[data-state='closed'] {
     animation: settings-page-out 180ms ease-in forwards;
@@ -984,6 +995,17 @@ onActivated(() => {
   to {
     opacity: 0;
     transform: translateX(24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .native-settings,
+  .settings-overlay {
+    animation: fade-in var(--dur-reduced) var(--ease-out);
+  }
+  .native-settings[data-state='closed'],
+  .settings-overlay[data-state='closed'] {
+    animation: popup-fade-out var(--dur-reduced) ease-in forwards;
   }
 }
 </style>

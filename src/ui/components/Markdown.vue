@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watchEffect, type ObjectDirective } from 'vue';
+import { computed, ref, watch, type ObjectDirective } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
+import { isWrapped, setWrapped } from '../codeWrapState.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { frameSize, rememberImage } from '../imageFrame.ts';
 import { createMarkdownBlocks } from '../markdown.ts';
@@ -11,11 +12,13 @@ import { copyText } from '../clipboard.ts';
 const props = defineProps<{ text: string; streaming?: boolean; plainFileMentions?: boolean }>();
 const emit = defineEmits<{ linkClick: [anchor: HTMLAnchorElement, event: MouseEvent] }>();
 const root = ref<HTMLElement>();
-watchEffect(() => {
-  if (root.value) registerMarkdownSource(root.value, props.text, blocks.value);
-});
 const renderBlocks = computed(() => createMarkdownBlocks(props.plainFileMentions));
-const blocks = computed(() => renderBlocks.value(props.text, i18n.t('common.copy'), props.streaming));
+const blocks = computed(() =>
+  renderBlocks.value(props.text, i18n.t('common.copy'), props.streaming, tr('代码自动折行', 'Wrap code lines')),
+);
+watch([root, () => props.text, blocks], ([el, source, rendered]) => {
+  if (el) registerMarkdownSource(el, source, rendered);
+});
 function imageState(event: Event) {
   const img = event.target;
   if (!(img instanceof HTMLImageElement) || !img.parentElement?.classList.contains('markdown-image')) return;
@@ -27,17 +30,60 @@ function imageState(event: Event) {
     img.parentElement.dataset.errorLabel = img.alt || tr('图片加载失败', 'Image unavailable');
   }
 }
-function sizeImages(block: HTMLElement) {
-  for (const img of block.querySelectorAll<HTMLImageElement>('.markdown-image > img')) {
-    for (const [name, value] of Object.entries(frameSize(img.src))) {
-      img.parentElement!.style.setProperty(name, value!);
+function showWrap(block: HTMLElement, button: HTMLElement, enabled: boolean) {
+  block.classList.toggle('wrapped', enabled);
+  button.setAttribute('aria-pressed', String(enabled));
+}
+// A growing fence changes its content key. Keep the last DOM node only for a
+// wrapped streaming fence so its next append can inherit the choice. Never scan
+// other blocks or retain prior versions of the document.
+const liveFences = new WeakMap<HTMLElement, Map<number, HTMLElement>>();
+function rememberLive(host: HTMLElement, index: number, fence: HTMLElement, enabled: boolean) {
+  if (!props.streaming || !enabled) {
+    liveFences.get(host)?.delete(index);
+    return;
+  }
+  let entries = liveFences.get(host);
+  if (!entries) liveFences.set(host, (entries = new Map()));
+  entries.set(index, fence);
+}
+function initBlock(el: HTMLElement) {
+  const previous = liveFences.get(el);
+  liveFences.delete(el);
+  let index = 0;
+  for (const node of el.querySelectorAll<HTMLElement>('.markdown-image > img, .code-block[data-code-key]')) {
+    if (node instanceof HTMLImageElement) {
+      for (const [name, value] of Object.entries(frameSize(node.src)))
+        node.parentElement!.style.setProperty(name, value!);
+      continue;
     }
+    const key = node.dataset.codeKey!;
+    const old = previous?.get(index);
+    if (old && old.dataset.codeKey !== key && isWrapped(old.dataset.codeKey!)) {
+      // markdown-it terminates even an unfinished final line with a newline.
+      const prefix = old.querySelector('pre code')!.textContent.replace(/\n$/, '');
+      const current = node.querySelector('pre code')!.textContent;
+      // A partial closing delimiter is rendered as code until its final character arrives.
+      if (
+        current.startsWith(prefix) ||
+        (prefix.startsWith(current) && /^ {0,3}(?:`+|~+)[ \t]*$/.test(prefix.slice(current.length)))
+      ) {
+        // Transfer before insertion so a full FIFO won't evict an unrelated fence.
+        if (!old.isConnected) setWrapped(old.dataset.codeKey!, false);
+        setWrapped(key, true);
+      }
+    }
+    if (isWrapped(key)) {
+      showWrap(node, node.querySelector('[data-code-wrap]')!, true);
+      rememberLive(el, index, node, true);
+    }
+    index++;
   }
 }
-const vImageSlots: ObjectDirective<HTMLElement, string> = {
-  mounted: sizeImages,
+const vBlock: ObjectDirective<HTMLElement, string> = {
+  mounted: initBlock,
   updated(el, binding) {
-    if (binding.value !== binding.oldValue) sizeImages(el);
+    if (binding.value !== binding.oldValue) initBlock(el);
   },
 };
 async function handleClick(event: MouseEvent) {
@@ -46,6 +92,20 @@ async function handleClick(event: MouseEvent) {
   const anchor = target.closest<HTMLAnchorElement>('a');
   if (anchor && root.value?.contains(anchor)) {
     emit('linkClick', anchor, event);
+    return;
+  }
+  const wrap = target.closest<HTMLElement>('button.code-wrap');
+  if (wrap) {
+    const fence = wrap.closest<HTMLElement>('.code-block[data-code-key]')!;
+    const enabled = !fence.classList.contains('wrapped');
+    setWrapped(fence.dataset.codeKey!, enabled);
+    showWrap(fence, wrap, enabled);
+    if (props.streaming) {
+      const host = fence.closest<HTMLElement>('.markdown-block')!;
+      const index =
+        host.firstElementChild === fence ? 0 : Array.from(host.querySelectorAll('.code-block')).indexOf(fence);
+      rememberLive(host, index, fence, enabled);
+    }
     return;
   }
   const button = target.closest<HTMLButtonElement>('button.code-copy');
@@ -64,7 +124,7 @@ async function handleClick(event: MouseEvent) {
       :data-source-key="block.key"
       :data-source-start="block.start"
       :data-source-end="block.end"
-      v-image-slots="block.html"
+      v-block="block.html"
       v-html="block.html"
     />
   </div>

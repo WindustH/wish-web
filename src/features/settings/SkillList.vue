@@ -7,7 +7,7 @@ import { AnimatePresence, motion } from 'motion-v';
 import { tr } from '../../core/i18n/tr.ts';
 import type { SkillEntry } from '../../core/api/types.ts';
 import Icon from '../../ui/components/Icon.vue';
-import { prefersReducedMotion } from '../../ui/motion/reducedMotion.ts';
+import { REDUCED_FADE_MS, useReducedMotion } from '../../ui/motion/reducedMotion.ts';
 import type { SkillFolder } from './skillTree.ts';
 
 export interface FolderState {
@@ -29,7 +29,7 @@ const emit = defineEmits<{
   setFolder: [skills: SkillEntry[], on: boolean];
   setSkill: [name: string, on: boolean];
 }>();
-const reduced = prefersReducedMotion();
+const reduced = useReducedMotion();
 </script>
 
 <template>
@@ -38,10 +38,14 @@ const reduced = prefersReducedMotion();
       v-for="row in rows"
       :key="row.key"
       class="skill-line"
-      :initial="reduced ? false : { height: 0, opacity: 0 }"
+      :initial="reduced ? { opacity: 0 } : { height: 0, opacity: 0 }"
       :animate="{ height: 'auto', opacity: 1 }"
-      :exit="reduced ? undefined : { height: 0, opacity: 0 }"
-      :transition="{ duration: 0.18, ease: 'easeOut' }"
+      :exit="reduced ? { opacity: 0 } : { height: 0, opacity: 0 }"
+      :transition="
+        reduced
+          ? { duration: REDUCED_FADE_MS / 1000, ease: 'easeOut', height: { duration: 0 } }
+          : { duration: 0.18, ease: 'easeOut' }
+      "
     >
       <div v-if="row.folder" class="skill-row skill-folder-row">
         <button type="button" class="skill-fold" :title="row.folder.name" @click="emit('open', row.folder)">

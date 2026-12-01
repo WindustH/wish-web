@@ -49,6 +49,21 @@ impl Bridge {
     });
     Ok(bridge)
   }
+  fn preview_host(&self, host: &str) -> bool {
+    host.split_once(".localhost:").is_some_and(|(label, port)| {
+      label
+        .strip_prefix("ws-")
+        .is_some_and(|id| id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()))
+        && self
+          .authority
+          .rsplit_once(':')
+          .is_some_and(|(_, p)| p == port)
+    })
+  }
+  pub fn owns_url(&self, url: &url::Url) -> bool {
+    let host = &url[url::Position::BeforeHost..url::Position::AfterPort];
+    url.scheme() == "http" && (host == self.authority || self.preview_host(host))
+  }
   pub fn base(&self) -> Option<String> {
     self
       .current
@@ -110,17 +125,7 @@ async fn dispatch(State(bridge): State<Bridge>, req: Request) -> Response {
     .get(header::HOST)
     .and_then(|h| h.to_str().ok())
     .unwrap_or("");
-  let preview = request_host
-    .split_once(".localhost:")
-    .is_some_and(|(label, port)| {
-      label
-        .strip_prefix("ws-")
-        .is_some_and(|id| id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()))
-        && bridge
-          .authority
-          .rsplit_once(':')
-          .is_some_and(|(_, p)| p == port)
-    });
+  let preview = bridge.preview_host(request_host);
   if preview {
     let Some(session) = bridge.current.read().unwrap().clone() else {
       return StatusCode::UNAUTHORIZED.into_response();

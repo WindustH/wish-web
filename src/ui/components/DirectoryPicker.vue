@@ -10,6 +10,8 @@ import Icon from './Icon.vue';
 import BubbleSurface from './BubbleSurface.vue';
 import { tr } from '../../core/i18n/tr.ts';
 import { useDialogLayer } from '../composables/useDialogLayer.ts';
+import { useVisitHistory } from '../composables/useVisitHistory.ts';
+import { useIsMobile } from '../composables/useMedia.ts';
 import { useBackLayer } from '../composables/useBackLayer.ts';
 
 const props = withDefaults(
@@ -57,14 +59,19 @@ const open = ref(false),
   pending = ref(false),
   error = ref(''),
   path = ref('');
+const listing = ref<DirectoryListing>();
+const mobile = useIsMobile();
+const visit = useVisitHistory(
+  () => open.value && active.value && mobile.value && 'picker',
+  () => [listing.value?.path],
+);
 useBackLayer(
   () => open.value && active.value,
   () => {
-    open.value = false;
+    if (!visit.back()) open.value = false;
   },
   () => layer.value,
 );
-const listing = ref<DirectoryListing>();
 const sidebarListing = ref<DirectoryListing>();
 const sidebarPending = ref(false),
   sidebarError = ref('');
@@ -122,7 +129,21 @@ async function loadSidebar(parent: string, current: number) {
     if (current === generation) sidebarPending.value = false;
   }
 }
-async function browse(target: string) {
+function show(result: DirectoryListing, current: number) {
+  pending.value = false;
+  error.value = '';
+  listing.value = result;
+  path.value = result.path;
+  if (result.parent && sidebarListing.value?.path !== result.parent) {
+    sidebarListing.value = undefined;
+    void loadSidebar(result.parent, current);
+  } else {
+    sidebarPending.value = false;
+    sidebarError.value = '';
+    revealCurrent();
+  }
+}
+async function browse(target: string, record = true) {
   const current = ++generation;
   path.value = target;
   pending.value = true;
@@ -130,16 +151,13 @@ async function browse(target: string) {
   try {
     const result = await directoriesList(target, props.mode !== 'directory');
     if (current !== generation) return;
-    listing.value = result;
-    path.value = result.path;
-    if (result.parent && sidebarListing.value?.path !== result.parent) {
-      sidebarListing.value = undefined;
-      void loadSidebar(result.parent, current);
-    } else {
-      sidebarPending.value = false;
-      sidebarError.value = '';
-      revealCurrent();
-    }
+    const previous = listing.value;
+    if (record && previous)
+      visit.go(
+        () => show(result, current),
+        () => show(previous, ++generation),
+      );
+    else show(result, current);
   } catch (reason) {
     if (current === generation) error.value = errorText(reason);
   } finally {
@@ -151,7 +169,7 @@ watch(open, (value) => {
     selection.value = [...(props.selectedPaths ?? [])];
     listing.value = undefined;
     sidebarListing.value = undefined;
-    void browse(initialPath());
+    void browse(initialPath(), false);
   } else {
     ++generation;
     pending.value = false;
@@ -656,8 +674,11 @@ function select() {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :global(.directory-picker) {
-    animation: none !important;
+  :global(.directory-picker[data-state='open']) {
+    animation: fade-in var(--dur-reduced) ease-out;
+  }
+  :global(.directory-picker[data-state='closed']) {
+    animation: popup-fade-out var(--dur-reduced) ease-in;
   }
 }
 </style>

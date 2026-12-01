@@ -1,34 +1,28 @@
 <script setup lang="ts">
-import { computed, inject, ref, onMounted } from 'vue';
+import { computed, inject, onMounted } from 'vue';
 import Icon from '../../ui/components/Icon.vue';
 import Hint from '../../ui/components/Hint.vue';
 import SelectField from '../../domain/providers/SelectField.vue';
-import AccountEditor from './AccountEditor.vue';
 import { configDraftKey } from './useConfigDraft.ts';
-import { presetBrand } from '../../domain/providers/providerPresentation.ts';
-import { uniqueId } from '../../core/util/uniqueId.ts';
 import { compatibleAccounts, defaultAccount } from '../../domain/settings/accountCompatibility.ts';
-import { useAccountCatalog } from './useAccountCatalog.ts';
+import { accountPresetBrand, useAccountCatalog } from './useAccountCatalog.ts';
 import { tr } from '../../core/i18n/tr.ts';
 const props = defineProps<{
   modelValue?: string | null;
   preset?: string;
-  creationPreset?: string;
   allowed?: string[];
   required?: boolean;
   requiredCredentials?: string[];
 }>();
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>();
 const { draft } = inject(configDraftKey)!;
-const editing = ref('');
-const created = ref('');
 const accountCatalog = useAccountCatalog();
 const options = computed(() =>
   compatibleAccounts(draft.value.accounts ?? {}, props.allowed ?? (props.preset ? [props.preset] : undefined)).map(
     ([id, a]) => ({
       value: id,
       label: a.name || id,
-      brand: accountCatalog.value.find((p) => p.id === a.preset)?.brand || presetBrand(a.preset || ''),
+      brand: accountPresetBrand(accountCatalog.value, a.preset),
     }),
   ),
 );
@@ -42,35 +36,21 @@ onMounted(() => {
     if (id) emit('update:modelValue', id);
   }
 });
-function add() {
-  draft.value.accounts ??= {};
-  const preset = props.creationPreset || props.preset;
-  const id = uniqueId(preset || 'account', (id) => id in draft.value.accounts);
-  draft.value.accounts[id] = {
-    name: accountCatalog.value.find((p) => p.id === preset)?.name || preset || tr('新账户', 'New account'),
-    preset: preset || 'custom',
-    credentials: {},
-    credentials_env: {},
-    proxy_enabled: true,
-  };
-  emit('update:modelValue', id);
-  editing.value = id;
-  created.value = id;
-}
 </script>
 <template>
   <div class="account-picker">
     <SelectField
       :model-value="modelValue || ''"
-      :placeholder="options.length ? tr('选择账户', 'Select account') : tr('暂无可用账户', 'No accounts available')"
+      :placeholder="
+        options.length
+          ? tr('选择账户', 'Select account')
+          : tr('请先在“账户”页添加账户', 'Add an account in Accounts first')
+      "
       :options="options"
       :aria-label="tr('账户', 'Account')"
       @update:model-value="emit('update:modelValue', $event)"
-    /><button class="btn sm" @click="add">{{ tr('新增账户', 'New account') }}</button
-    ><Hint v-if="modelValue" :text="tr('编辑账户', 'Edit account')"
-      ><button class="btn ghost icon-only" :aria-label="tr('编辑账户', 'Edit account')" @click="editing = modelValue!">
-        <Icon name="pencil" /></button></Hint
-    ><Hint v-if="modelValue && !required" :text="tr('解除关联', 'Unlink account')"
+    />
+    <Hint v-if="modelValue && !required" :text="tr('解除关联', 'Unlink account')"
       ><button
         class="btn ghost icon-only"
         :aria-label="tr('解除关联', 'Unlink account')"
@@ -79,15 +59,6 @@ function add() {
         <Icon name="x" /></button
     ></Hint>
   </div>
-  <AccountEditor
-    v-if="editing"
-    :id="editing"
-    :suggest-services="editing === created"
-    @close="
-      editing = '';
-      created = '';
-    "
-  />
 </template>
 <style scoped>
 .account-picker {

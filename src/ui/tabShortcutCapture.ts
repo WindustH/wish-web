@@ -1,4 +1,5 @@
 import { ref, watch } from 'vue';
+import type { BrowserShortcut } from '../core/shortcuts.ts';
 import { shortcuts } from '../core/state/shortcutsSlice.ts';
 import { tr } from '../core/i18n/tr.ts';
 import { toast } from './toast.ts';
@@ -12,10 +13,17 @@ export const capturingTabKeys = ref(false);
 let requested = false;
 let generation = 0;
 
+export function captureCodes(prefs: Record<BrowserShortcut, boolean>): string[] {
+  const codes: string[] = [];
+  if (prefs.closeTab) codes.push('KeyW');
+  if (prefs.newTab || prefs.reopenTab) codes.push('KeyT');
+  if (prefs.privateWindow) codes.push('KeyN');
+  return codes;
+}
+
 async function updateLock() {
   if (!requested || document.fullscreenElement !== document.documentElement) return;
-  const prefs = shortcuts.value.value.blockedBrowser;
-  const codes = [...(prefs.closeTab ? ['KeyW'] : []), ...(prefs.newTab ? ['KeyT'] : [])];
+  const codes = captureCodes(shortcuts.value.value.blockedBrowser);
   const current = ++generation;
   if (!codes.length) {
     release();
@@ -51,10 +59,8 @@ export function trackTabCapture() {
   };
   document.addEventListener('fullscreenchange', changed);
   const stop = watch(
-    () => [shortcuts.value.value.blockedBrowser.closeTab, shortcuts.value.value.blockedBrowser.newTab] as const,
-    (next, prev) => {
-      if (next[0] !== prev[0] || next[1] !== prev[1]) void updateLock();
-    },
+    () => captureCodes(shortcuts.value.value.blockedBrowser).join(','),
+    () => void updateLock(),
   );
   return () => {
     stop();

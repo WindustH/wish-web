@@ -1,4 +1,5 @@
 // Server configuration draft and provider management.
+import { ApiError } from '../../core/api/client.ts';
 import type { ConfigSnapshot } from '../../core/api/types.ts';
 import type { SettingsConfig } from '../../core/configTypes.ts';
 import { bus } from '../../core/bus.ts';
@@ -22,7 +23,7 @@ import { tr } from '../../core/i18n/tr.ts';
 import { providerTitles } from '../../domain/providers/providerPresentation.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import { toast } from '../../ui/toast.ts';
-import type { ConfigCatalog, ProviderPreset } from '../../core/provider-presets.ts';
+import type { ConfigCatalog, ProviderPreset, ExtensionPoolFeatures } from '../../core/provider-presets.ts';
 import type { ShellCatalog } from '../../core/api/endpoints.ts';
 import { uniqueId } from '../../core/util/uniqueId.ts';
 import { MODEL_PROTOCOLS } from '../../core/provider-presets.ts';
@@ -53,6 +54,7 @@ export function useConfigDraft() {
 
   const catalog = ref<ConfigCatalog>({ presets: [] });
   // Read with the configuration, so a search provider shows its name from the start.
+  const extensionPools = ref<ExtensionPoolFeatures>({});
   const searchCatalog = ref<SearchPreset[]>([]);
   const fetchCatalog = ref<FetchPreset[]>([]);
   const mediaCatalog = ref<import('../../core/mediaGeneration.ts').MediaPreset[]>([]);
@@ -125,7 +127,10 @@ export function useConfigDraft() {
     loadGeneration++;
     resolveShellProxy(null);
   });
-  async function load() {
+  async function load({
+    retry,
+    retryTransient = false,
+  }: { retry?: () => unknown; retryTransient?: boolean } = {}): Promise<boolean> {
     const own = ++loadGeneration;
     busy.value = true;
     try {
@@ -133,15 +138,21 @@ export function useConfigDraft() {
         configSnapshot(),
         providerPresets(),
         // Without them, search providers show by their ids; the rest of settings still loads.
-        searchPresets().catch(() => ({ presets: [] })),
-        fetchPresets().catch(() => ({ presets: [] })),
+        searchPresets().catch(() => ({ presets: [], extension_account_pools: false })),
+        fetchPresets().catch(() => ({ presets: [], extension_account_pools: false })),
         readProxyEnvironment(),
         // Only the picker needs it; the shell stays editable as a path without it.
         shellCatalog().catch(() => null),
-        imagePresets().catch(() => ({ presets: [] })),
-        mediaPresets().catch(() => ({ presets: [] })),
+        imagePresets().catch(() => ({ presets: [], extension_account_pools: false })),
+        mediaPresets().catch(() => ({ presets: [], extension_account_pools: false })),
       ]);
-      if (own !== loadGeneration) return;
+      if (own !== loadGeneration) return false;
+      extensionPools.value = {
+        search: searches.extension_account_pools === true,
+        fetch: readers.extension_account_pools === true,
+        image: images.extension_account_pools === true,
+        media: media.extension_account_pools === true,
+      };
       catalog.value = presets;
       searchCatalog.value = searches.presets;
       fetchCatalog.value = readers.presets;
@@ -150,13 +161,20 @@ export function useConfigDraft() {
       proxyEnvironment.value = environment.variables;
       shells.value = installed;
       accept(configuration);
+      return true;
     } catch (e) {
-      if (own !== loadGeneration) return;
+      if (own !== loadGeneration) return false;
+      if (retryTransient && e instanceof ApiError && e.retryable) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        if (own !== loadGeneration) return false;
+        return load({ retry });
+      }
       showError({
         title: tr('无法载入设置', 'Could not load settings'),
         error: e,
-        action: { label: tr('重试', 'Retry'), run: load },
+        action: { label: tr('重试', 'Retry'), run: retry ?? load },
       });
+      return false;
     } finally {
       if (own === loadGeneration) busy.value = false;
     }
@@ -358,6 +376,7 @@ export function useConfigDraft() {
     shellProxyPrompt,
     resolveShellProxy,
     catalog,
+    extensionPools,
     searchCatalog,
     fetchCatalog,
     imageCatalog,

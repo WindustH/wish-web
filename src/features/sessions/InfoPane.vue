@@ -542,6 +542,15 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
     border-left: 0;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .info-phase.running i {
+    animation: none;
+  }
+  .context-fill {
+    transition: none;
+  }
+}
 </style>
 
 <style>

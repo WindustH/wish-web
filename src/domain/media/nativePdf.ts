@@ -1,3 +1,4 @@
+import { installLegacyBuiltins } from '../../core/util/legacyBuiltins.ts';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { RenderTask, TextLayer } from 'pdfjs-dist';
 
@@ -5,6 +6,7 @@ import type { RenderTask, TextLayer } from 'pdfjs-dist';
 // document URL, so it cannot turn a range request into a whole-book download.
 export async function renderPdfPage(bytes: Blob, width: number, signal: AbortSignal, text = false) {
   signal.throwIfAborted();
+  installLegacyBuiltins();
   const pdfjs = await import('pdfjs-dist');
   signal.throwIfAborted();
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;

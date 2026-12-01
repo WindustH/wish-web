@@ -68,19 +68,12 @@ const groups = computed(() => {
   min-width: 0;
 }
 .file-group :deep(.message-context) {
-  flex: 0 1 auto;
-  width: auto;
-  max-width: 100%;
-  min-width: 0;
+  width: max-content;
+  min-width: min(180px, 100%);
+  max-width: min(340px, 100%);
 }
 .file-group :deep(.entry.user .bubble) {
-  width: auto;
+  width: 100%;
   max-width: 100%;
-}
-.file-group :deep(.message-file) {
-  width: max-content;
-  min-width: min(180px, calc(100vw - 48px));
-  max-width: min(340px, 100%);
-  box-sizing: border-box;
 }
 </style>

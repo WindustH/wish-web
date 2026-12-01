@@ -1,4 +1,6 @@
 mod bridge;
+mod external_links;
+mod oauth_relay;
 #[cfg(desktop)]
 mod package_download;
 #[cfg(desktop)]
@@ -27,9 +29,11 @@ async fn native_logout(
   _app: tauri::AppHandle,
   bridge: tauri::State<'_, Bridge>,
   login: tauri::State<'_, ssh::Login>,
+  relay: tauri::State<'_, oauth_relay::OAuthRelay>,
 ) -> Result<(), String> {
   #[cfg(desktop)]
   device_browser::close_guests(&_app);
+  relay.stop(None).await;
   login.disconnect(&bridge).await;
   Ok(())
 }
@@ -41,6 +45,11 @@ pub fn run() {
     device_proxy::device_browser_proxy,
     #[cfg(desktop)]
     package_download::save_session_package,
+    external_links::open_external_url,
+    #[cfg(desktop)]
+    external_links::focus_main_window,
+    oauth_relay::start_oauth_callback_relay,
+    oauth_relay::stop_oauth_callback_relay,
     native_session,
     native_http,
     native_logout,
@@ -59,6 +68,8 @@ pub fn run() {
       }
     });
   builder
+    .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
+    .manage(oauth_relay::OAuthRelay::default())
     .manage(ssh::Login::default())
     .setup(|app| {
       let proxy = device_proxy::DeviceProxy::open(app.path().app_config_dir()?)?;
@@ -66,6 +77,7 @@ pub fn run() {
         proxy.backend.clone(),
       ))?);
       app.manage(proxy);
+      external_links::create_main_window(app)?;
       Ok(())
     })
     .invoke_handler(move |invoke| {

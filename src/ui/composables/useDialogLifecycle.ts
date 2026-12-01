@@ -5,7 +5,7 @@ export interface DialogLifecycleOptions {
   active: () => boolean;
   dismissable: () => boolean;
   beforeClose: () => boolean | Promise<boolean> | undefined;
-  reducedMotion: () => boolean;
+  skipExit?: () => boolean;
   closed: () => void;
 }
 
@@ -30,7 +30,7 @@ export function useDialogLifecycle(options: DialogLifecycleOptions) {
   }
   function beginClose() {
     phase.value = 'closing';
-    if (!options.active() || options.reducedMotion()) finishClose();
+    if (!options.active() || options.skipExit?.()) finishClose();
     else closeTimer = setTimeout(finishClose, 300);
   }
   watch(

@@ -522,15 +522,6 @@ p.setup-status {
   border-radius: 14px;
   background: var(--bg-raised);
 }
-.setup-signin-button {
-  gap: 8px;
-  min-height: 44px;
-  padding-inline: 18px;
-}
-.setup-signin-button .icon {
-  width: 16px;
-  height: 16px;
-}
 .setup-signed {
   display: inline-flex;
   align-items: center;
@@ -543,25 +534,6 @@ p.setup-status {
   width: 17px;
   height: 17px;
 }
-.setup-code {
-  font: 600 20px/1.4 var(--mono);
-  letter-spacing: 0.12em;
-  user-select: all;
-}
-.setup-callback {
-  display: grid;
-  gap: 8px;
-  width: 100%;
-}
-.setup-callback-row {
-  display: flex;
-  gap: 8px;
-}
-.setup-callback-row .input {
-  flex: 1;
-  min-width: 0;
-}
-
 .setup-advanced > summary {
   display: inline-flex;
   align-items: center;
@@ -659,8 +631,15 @@ p.setup-status {
   .setup-forward-enter-from,
   .setup-forward-leave-to,
   .setup-back-enter-from,
-  .setup-back-leave-to {
+  .setup-back-leave-to,
+  .setup-row:hover .setup-row-go {
     transform: none;
+  }
+  .setup-row-go {
+    transition: color var(--dur-fast);
+  }
+  .setup-advanced > summary .icon {
+    transition: none;
   }
 }
 
@@ -767,9 +746,6 @@ p.setup-status {
   }
   .setup-step > .setup-footnote {
     padding-bottom: 24px;
-  }
-  .setup-callback-row {
-    flex-direction: column;
   }
 }
 

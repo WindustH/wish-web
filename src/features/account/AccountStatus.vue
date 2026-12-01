@@ -9,6 +9,8 @@ import Icon from '../../ui/components/Icon.vue';
 import ProviderIcon from '../../domain/providers/ProviderIcon.vue';
 import Spinner from '../../ui/components/Spinner.vue';
 import {
+  activeCooldowns,
+  cooldownLabel,
   balanceParts,
   failureLabel,
   formatAmount,
@@ -36,20 +38,49 @@ function locate(id: string) {
   card?.scrollIntoView({ block: 'nearest' });
   card?.focus({ preventScroll: true });
 }
+// Keep each member inside the service group, with an independent focus target for issue shortcuts.
+type Card = AccountRow & { title: string; cooldowns?: AccountState['cooldowns'] };
+const groups = computed<{ service: AccountRow; members: Card[] }[]>(() =>
+  props.rows.map((service) => ({
+    service,
+    members: service.state?.accounts?.length
+      ? service.state.accounts.map((a) => ({
+          id: JSON.stringify([service.id, a.account_id]),
+          title: a.name || a.account_id,
+          brand: service.brand,
+          error: a.error || service.error,
+          state: a.state ?? undefined,
+          cooldowns: a.cooldowns,
+          loading: service.loading,
+        }))
+      : [
+          {
+            ...service,
+            id: JSON.stringify([service.id]),
+            title: providerTitle(service.id),
+            cooldowns: service.state?.cooldowns,
+          },
+        ],
+  })),
+);
 const issues = computed(() =>
-  props.rows.flatMap((row) => {
-    const state = row.state;
-    const problem = row.error || state?.failure || (state && availability(state));
-    const low = state?.quotas.find((quota) => !quota.unlimited && quotaLevel(quota) === 'high');
-    const label = problem
-      ? tr('异常', 'Issue')
-      : low
-        ? tr('额度紧张', 'Low allowance')
-        : state?.warnings?.length
-          ? tr('有提醒', 'Warning')
-          : '';
-    return label ? [{ id: row.id, label, problem: !!problem }] : [];
-  }),
+  groups.value
+    .flatMap((g) => g.members)
+    .flatMap((row) => {
+      const state = row.state;
+      const problem = row.error || state?.failure || (state && availability(state));
+      const low = state?.quotas?.find((quota) => !quota.unlimited && quotaLevel(quota) === 'high');
+      const label = problem
+        ? tr('异常', 'Issue')
+        : activeCooldowns(row.cooldowns, now.value).length
+          ? tr('冷却中', 'Cooling down')
+          : low
+            ? tr('额度紧张', 'Low allowance')
+            : state?.warnings?.length
+              ? tr('有提醒', 'Warning')
+              : '';
+      return label ? [{ id: row.id, title: row.title, label, problem: !!problem }] : [];
+    }),
 );
 
 // Relative times tick while the list stays open.
@@ -78,7 +109,6 @@ const availability = (state: AccountState) => {
 };
 // The same names as everywhere else: two instances of one vendor keep their IDs apart.
 const providerTitle = useProviderTitles();
-const title = (item: { id: string }) => providerTitle(item.id);
 const plan = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 const empty = (state: AccountState) => !state.balances.length && !state.quotas.length && !state.failure;
 const percentText = (value: number | null) => (value == null ? '' : `${Math.round(value)}%`);
@@ -89,114 +119,129 @@ const percentText = (value: number | null) => (value == null ? '' : `${Math.roun
     <p v-if="error" class="account-problem" role="alert"><Icon name="triangle-alert" />{{ error }}</p>
 
     <nav
-      v-if="rows.length > 1 && issues.length"
+      v-if="(rows.length > 1 || groups.some((g) => g.members.length > 1)) && issues.length"
       class="account-summary"
       :aria-label="tr('需留意的账户', 'Accounts needing attention')"
     >
       <button v-for="issue in issues" :key="issue.id" class="btn sm ghost" @click="locate(issue.id)">
-        <i aria-hidden="true" :class="{ problem: issue.problem }" />{{ title(issue) }} · {{ issue.label }}
+        <i aria-hidden="true" :class="{ problem: issue.problem }" />{{ issue.title }} · {{ issue.label }}
       </button>
     </nav>
-    <article
-      v-for="row in rows"
-      :key="row.id"
-      :ref="(node) => register(row.id, node)"
-      tabindex="-1"
-      class="account-card"
+    <div
+      v-for="group in groups"
+      :key="group.service.id"
+      :class="{ 'account-pool': group.service.state?.accounts?.length }"
     >
-      <header class="account-card-head">
-        <span class="account-mark"><ProviderIcon :brand="row.brand ?? undefined" /></span>
-        <div class="account-card-title">
-          <strong>{{ title(row) }}</strong>
-          <small v-if="row.state && availability(row.state)">{{ availability(row.state) }}</small>
-        </div>
-        <span v-if="row.state?.plan_type" class="account-plan">{{ plan(row.state.plan_type) }}</span>
-        <Spinner v-if="row.loading" class="account-spinner" />
-      </header>
+      <h3 v-if="group.service.state?.accounts?.length">{{ providerTitle(group.service.id) }}</h3>
+      <article
+        v-for="row in group.members"
+        :key="row.id"
+        :ref="(node) => register(row.id, node)"
+        tabindex="-1"
+        class="account-card"
+      >
+        <header class="account-card-head">
+          <span class="account-mark"><ProviderIcon :brand="row.brand ?? undefined" /></span>
+          <div class="account-card-title">
+            <strong>{{ row.title }}</strong>
+            <small v-if="row.state && availability(row.state)">{{ availability(row.state) }}</small>
+          </div>
+          <span v-if="row.state?.plan_type" class="account-plan">{{ plan(row.state.plan_type) }}</span>
+          <Spinner v-if="row.loading" class="account-spinner" />
+        </header>
 
-      <p v-if="row.error" class="account-problem">
-        <Icon name="triangle-alert" /><span>{{ row.error }}</span
-        ><button class="btn ghost sm" :disabled="row.loading" @click="emit('retry', row.id)">
-          {{ tr('重试', 'Retry') }}
-        </button>
-      </p>
-      <template v-if="row.state">
-        <p v-if="row.state.failure" class="account-problem">
-          <Icon name="triangle-alert" />
-          <span
-            >{{ failureLabel(row.state.failure.kind)
-            }}<small
-              >{{ row.state.failure.message
-              }}<template v-if="row.state.failure.code"> ({{ row.state.failure.code }})</template></small
-            ></span
-          >
-          <RouterLink
-            v-if="row.state.failure.kind === 'Unauthorized'"
-            class="btn ghost sm"
-            to="/settings?section=accounts"
-            @click="emit('settings')"
-            >{{ tr('检查凭据', 'Check credentials') }}</RouterLink
-          >
-          <button v-if="!row.error" class="btn ghost sm" :disabled="row.loading" @click="emit('retry', row.id)">
+        <p v-for="cd in activeCooldowns(row.cooldowns, now)" :key="cd.scope" class="account-cooldown">
+          {{ tr('冷却中', 'Cooling down') }} · {{ cooldownLabel(cd, now) }}
+        </p>
+        <p v-if="row.error" class="account-problem">
+          <Icon name="triangle-alert" /><span>{{ row.error }}</span
+          ><button class="btn ghost sm" :disabled="row.loading" @click="emit('retry', group.service.id)">
             {{ tr('重试', 'Retry') }}
           </button>
         </p>
-        <ul v-if="row.state.warnings?.length" class="account-warnings">
-          <li v-for="(warning, index) in row.state.warnings" :key="index">{{ warning }}</li>
-        </ul>
-        <div v-for="(balance, index) in row.state.balances" :key="`balance-${index}`" class="account-balance">
-          <span class="account-label">{{
-            balance.available != null ? tr('可用余额', 'Available balance') : tr('余额', 'Balance')
-          }}</span>
-          <strong class="account-amount">{{
-            formatAmount(balance.available ?? balance.total, balance.currency, balance.minor_unit) ?? '—'
-          }}</strong>
-          <div v-if="balanceParts(balance).length" class="account-parts">
-            <span v-for="part in balanceParts(balance)" :key="part.label"
-              >{{ part.label }} <b>{{ part.value }}</b></span
+        <template v-if="row.state">
+          <p v-if="row.state.failure" class="account-problem">
+            <Icon name="triangle-alert" />
+            <span
+              >{{ failureLabel(row.state.failure.kind)
+              }}<small
+                >{{ row.state.failure.message
+                }}<template v-if="row.state.failure.code"> ({{ row.state.failure.code }})</template></small
+              ></span
             >
-          </div>
-        </div>
-        <div v-for="quota in row.state.quotas" :key="quota.id" class="account-quota" :class="quotaLevel(quota)">
-          <div class="account-quota-head">
-            <span>{{ quotaTitle(quota, row.state.protocol) }}</span>
-            <b>{{ quota.unlimited ? tr('不限量', 'Unlimited') : percentText(quotaRemainingPercent(quota)) }}</b>
-          </div>
-          <div
-            v-if="quotaRemainingPercent(quota) != null"
-            class="account-meter"
-            role="meter"
-            :aria-valuenow="Math.round(quotaRemainingPercent(quota)!)"
-            :aria-valuetext="
-              tr(
-                `剩余 ${percentText(quotaRemainingPercent(quota))}`,
-                `${percentText(quotaRemainingPercent(quota))} remaining`,
-              )
-            "
-            aria-valuemin="0"
-            aria-valuemax="100"
-            :aria-label="quotaTitle(quota, row.state.protocol)"
-          >
-            <i :style="{ width: `${quotaRemainingPercent(quota)}%` }" />
-          </div>
-          <small class="quota-note"
-            ><span v-if="quotaAmounts(quota)">{{ quotaAmounts(quota) }}</span>
-            <span v-else-if="!quota.unlimited && quotaRemainingPercent(quota) == null">{{
-              tr('未提供', 'Not reported')
+            <RouterLink
+              v-if="row.state.failure.kind === 'Unauthorized'"
+              class="btn ghost sm"
+              to="/settings?section=accounts"
+              @click="emit('settings')"
+              >{{ tr('检查凭据', 'Check credentials') }}</RouterLink
+            >
+            <button
+              v-if="!row.error"
+              class="btn ghost sm"
+              :disabled="row.loading"
+              @click="emit('retry', group.service.id)"
+            >
+              {{ tr('重试', 'Retry') }}
+            </button>
+          </p>
+          <ul v-if="row.state.warnings?.length" class="account-warnings">
+            <li v-for="(warning, index) in row.state.warnings" :key="index">{{ warning }}</li>
+          </ul>
+          <div v-for="(balance, index) in row.state.balances" :key="`balance-${index}`" class="account-balance">
+            <span class="account-label">{{
+              balance.available != null ? tr('可用余额', 'Available balance') : tr('余额', 'Balance')
             }}</span>
-            <Hint v-if="parseInstant(quota.resets_at)" :text="fmtDateTime(parseInstant(quota.resets_at))"
-              ><time :datetime="parseInstant(quota.resets_at)?.toISOString()">{{
-                resetLabel(quota.resets_at, now)
-              }}</time></Hint
+            <strong class="account-amount">{{
+              formatAmount(balance.available ?? balance.total, balance.currency, balance.minor_unit) ?? '—'
+            }}</strong>
+            <div v-if="balanceParts(balance).length" class="account-parts">
+              <span v-for="part in balanceParts(balance)" :key="part.label"
+                >{{ part.label }} <b>{{ part.value }}</b></span
+              >
+            </div>
+          </div>
+          <div v-for="quota in row.state.quotas" :key="quota.id" class="account-quota" :class="quotaLevel(quota)">
+            <div class="account-quota-head">
+              <span>{{ quotaTitle(quota, row.state.protocol) }}</span>
+              <b>{{ quota.unlimited ? tr('不限量', 'Unlimited') : percentText(quotaRemainingPercent(quota)) }}</b>
+            </div>
+            <div
+              v-if="quotaRemainingPercent(quota) != null"
+              class="account-meter"
+              role="meter"
+              :aria-valuenow="Math.round(quotaRemainingPercent(quota)!)"
+              :aria-valuetext="
+                tr(
+                  `剩余 ${percentText(quotaRemainingPercent(quota))}`,
+                  `${percentText(quotaRemainingPercent(quota))} remaining`,
+                )
+              "
+              aria-valuemin="0"
+              aria-valuemax="100"
+              :aria-label="quotaTitle(quota, row.state.protocol)"
             >
-          </small>
-          <small v-if="quotaParts(quota)" class="quota-parts">{{ quotaParts(quota) }}</small>
-        </div>
-        <p v-if="empty(row.state)" class="account-note">
-          {{ tr('服务没有报告余额或额度。', 'The service reported no balance or allowance.') }}
-        </p>
-      </template>
-    </article>
+              <i :style="{ width: `${quotaRemainingPercent(quota)}%` }" />
+            </div>
+            <small class="quota-note"
+              ><span v-if="quotaAmounts(quota)">{{ quotaAmounts(quota) }}</span>
+              <span v-else-if="!quota.unlimited && quotaRemainingPercent(quota) == null">{{
+                tr('未提供', 'Not reported')
+              }}</span>
+              <Hint v-if="parseInstant(quota.resets_at)" :text="fmtDateTime(parseInstant(quota.resets_at))"
+                ><time :datetime="parseInstant(quota.resets_at)?.toISOString()">{{
+                  resetLabel(quota.resets_at, now)
+                }}</time></Hint
+              >
+            </small>
+            <small v-if="quotaParts(quota)" class="quota-parts">{{ quotaParts(quota) }}</small>
+          </div>
+          <p v-if="empty(row.state)" class="account-note">
+            {{ tr('服务没有报告余额或额度。', 'The service reported no balance or allowance.') }}
+          </p>
+        </template>
+      </article>
+    </div>
 
     <div v-if="!rows.length && !loading && !error" class="account-empty">
       <Icon name="account" />
@@ -206,6 +251,24 @@ const percentText = (value: number | null) => (value == null ? '' : `${Math.roun
 </template>
 
 <style scoped>
+.account-pool {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.account-pool h3,
+.account-cooldown {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.account-cooldown {
+  color: var(--warn);
+  font-size: 12px;
+}
+.account-pool .account-card {
+  min-width: 0;
+}
+
 .account-status {
   display: flex;
   flex-direction: column;
@@ -449,5 +512,11 @@ const percentText = (value: number | null) => (value == null ? '' : `${Math.roun
 .quota-parts {
   color: var(--fg-subtle);
   font-size: 11.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-meter i {
+    transition: none;
+  }
 }
 </style>

@@ -65,7 +65,9 @@ div.chat-pane > .composer.mobile:focus-within {
 @media (prefers-reduced-motion: reduce) {
   div.chat-pane > .composer.desktop,
   div.chat-pane > .composer.mobile {
-    transition: none;
+    transition:
+      background-color var(--dur-reduced) var(--ease-out),
+      border-color var(--dur-reduced) var(--ease-out);
   }
 }
 

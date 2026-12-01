@@ -8,7 +8,7 @@ import { presetProfile } from '../providers/preset-profile.ts';
 import { presetDescription, providerName } from '../../domain/providers/providerPresentation.ts';
 import { protocolPresentation } from '../../domain/providers/protocolPresentation.ts';
 import ProviderIcon from '../../domain/providers/ProviderIcon.vue';
-import AccountPicker from './AccountPicker.vue';
+import ProviderAccounts from './ProviderAccounts.vue';
 import SelectField from '../../domain/providers/SelectField.vue';
 import AnimatedDetails from '../../ui/components/AnimatedDetails.vue';
 import Hint from '../../ui/components/Hint.vue';
@@ -260,7 +260,7 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
           </div>
           <p v-if="profile?.note" class="hint">{{ profile.note }}</p>
         </section>
-        <section v-show="!isMobile || mobilePanel === 'auth'" class="preset-section">
+        <section v-show="!isMobile || mobilePanel === 'auth'" class="preset-section provider-auth">
           <h3>{{ tr('身份验证', 'Authentication') }}</h3>
           <label
             >{{ tr('认证方式', 'Authentication method')
@@ -276,9 +276,8 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
           /></label>
           <div v-if="value.auth !== 'none'" class="provider-account">
             <span>{{ tr('账户', 'Account') }}</span
-            ><AccountPicker
-              v-model="value.credential_id"
-              :preset="value.preset ?? undefined"
+            ><ProviderAccounts
+              :value="value"
               :allowed="profile?.codex ? ['openai_codex'] : copilot ? ['github_copilot'] : undefined"
             />
           </div>
@@ -395,6 +394,10 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
   </SettingsItemCard>
 </template>
 <style scoped>
+.provider-auth {
+  container: provider-auth / inline-size;
+  min-width: 0;
+}
 .provider-account {
   display: grid;
   grid-template-columns: 170px minmax(0, 1fr);
@@ -404,7 +407,11 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
   padding: 10px 16px;
   border-top: 1px solid var(--line);
 }
+/* Keep the label beside the first control, not halfway down a long pool. */
 .provider-account > span {
+  align-self: start;
+  align-content: center;
+  min-height: 38px;
   font-weight: 500;
 }
 @media (max-width: 899px) {
@@ -414,7 +421,19 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
     border-top: 2px solid var(--bg-sunken);
   }
   .provider-account > span {
+    min-height: auto;
     font-size: 13.5px;
+  }
+}
+
+/* A settings sidebar can be narrow even when the viewport is desktop-sized. */
+@container provider-auth (max-width: 450px) {
+  .preset-section.provider-auth > label,
+  .provider-account {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .provider-account > span {
+    min-height: auto;
   }
 }
 
@@ -795,6 +814,18 @@ a,
   .advanced-fields :deep(.provider-json) {
     margin: 0;
     padding: 4px 16px 12px;
+  }
+}
+
+@media (max-width: 899px) and (prefers-reduced-motion: reduce) {
+  .provider-form.mobile-fields,
+  .provider-form.mobile-fields.returning {
+    animation: fade-in var(--dur-reduced) var(--ease-out);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .preset-section > summary .icon {
+    transition: none;
   }
 }
 </style>

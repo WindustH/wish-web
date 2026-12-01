@@ -11,7 +11,7 @@ const selected = ref<string[]>([]);
 watch(
   () => props.open,
   (open) => {
-    if (open) selected.value = props.options.map((option) => option.key);
+    if (open) selected.value = props.options.filter((o) => o.initiallySelected !== false).map((option) => option.key);
   },
   { immediate: true },
 );
@@ -53,8 +53,8 @@ watch(
       <p class="hint">
         {{
           tr(
-            '将加入待保存配置，并关联此账户。现有服务和默认模型保持不变。',
-            'Adds services to your pending configuration and links this account. Existing services and the default model stay unchanged.',
+            '所选变更将加入待保存配置，不会更改默认模型。',
+            'Adds the selected changes to your pending configuration without changing the default model.',
           )
         }}
       </p>

@@ -4,7 +4,8 @@ import { watch } from 'vue';
 import { serviceOrder } from './serviceOrder.ts';
 import { computed, inject, ref } from 'vue';
 import { configDraftKey } from './useConfigDraft.ts';
-import AccountPicker from './AccountPicker.vue';
+import ProviderAccounts from './ProviderAccounts.vue';
+import { useExtensionSummary } from './useExtensionSummary.ts';
 import SettingsItemCard from './SettingsItemCard.vue';
 import OrderedSettingsList from './OrderedSettingsList.vue';
 import PickerDialog from '../../domain/providers/PickerDialog.vue';
@@ -93,6 +94,7 @@ function parameters(event: Event) {
     input.value = JSON.stringify(current.value.parameters, null, 2);
   }
 }
+const summary = useExtensionSummary('image', () => 'image-generation');
 </script>
 <template>
   <section class="set-section image-generation-settings">
@@ -126,6 +128,7 @@ function parameters(event: Event) {
           draggable
           :title="generationServiceName(spec(config.providers[id].preset)) || id"
           :position="index + 1"
+          :summary="summary(id, config.providers[id], tr('未关联账户', 'No account'), config.providers[id].model)"
           :state="{
             kind: config.providers[id].enabled ? 'ok' : 'disabled',
             text: config.providers[id].enabled ? tr('已启用', 'Enabled') : tr('已停用', 'Disabled'),
@@ -170,9 +173,10 @@ function parameters(event: Event) {
           <SwitchRow v-model="current.enabled" :name="tr('启用', 'Enabled')" />
           <div class="set-row stacked">
             <span class="set-label">{{ tr('账户', 'Account') }}</span
-            ><AccountPicker
+            ><ProviderAccounts
+              family="image"
               required
-              v-model="current.credential_id"
+              :value="current"
               :allowed="spec(current.preset)?.account_presets"
               :required-credentials="spec(current.preset)?.required_credentials"
               :preset="spec(current.preset)?.account_presets[0]"

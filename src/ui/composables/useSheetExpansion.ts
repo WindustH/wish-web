@@ -1,4 +1,5 @@
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue';
+import { useReducedMotion } from '../motion/reducedMotion.ts';
 
 /** Two reading heights, controlled only by the sheet's handle, never its content. */
 export function useSheetExpansion(
@@ -9,6 +10,7 @@ export function useSheetExpansion(
 ) {
   const height = ref<number>();
   const dragging = ref(false);
+  const reduced = useReducedMotion();
   let gesture:
     { id: number; y: number; start: number; min: number; max: number; dy: number; handle: HTMLElement } | undefined;
   let suppressClick = false;
@@ -47,6 +49,7 @@ export function useSheetExpansion(
     if (!dragging.value && Math.abs(gesture.dy) < 8) return;
     dragging.value = true;
     suppressClick = true;
+    if (reduced.value) return;
     const requested = gesture.start - gesture.dy;
     height.value = Math.min(gesture.max, Math.max(gesture.min, requested));
     const el = element();
@@ -58,7 +61,8 @@ export function useSheetExpansion(
     const current = gesture;
     const dismiss = dragging.value && current.start - current.dy < current.min - 80;
     if (dragging.value && Math.abs(current.dy) >= 24) expanded.value = current.dy < 0;
-    if (dismiss) element()?.style.setProperty('--sheet-drag', `${current.min - current.start + current.dy}px`);
+    if (dismiss && !reduced.value)
+      element()?.style.setProperty('--sheet-drag', `${current.min - current.start + current.dy}px`);
     release();
     if (dismiss) close();
   }
@@ -81,6 +85,12 @@ export function useSheetExpansion(
       release();
     }
   }
+  watch(reduced, (matches) => {
+    if (!matches || !gesture) return;
+    height.value = undefined;
+    const el = element();
+    if (el) el.style.translate = '';
+  });
   watch(enabled, (active) => {
     if (!active) release();
   });

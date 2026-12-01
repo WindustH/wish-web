@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // One search provider: a card with whether it can search now, and its editor.
-import { computed, inject, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { SwitchRoot, SwitchThumb } from 'reka-ui';
 import Icon from '../../ui/components/Icon.vue';
 import SettingsPage from '../../ui/components/SettingsPage.vue';
-import AccountPicker from './AccountPicker.vue';
-import { searchAccountPreset } from './useAccountCatalog.ts';
+import ProviderAccounts from './ProviderAccounts.vue';
+import { useExtensionSummary } from './useExtensionSummary.ts';
 import ProviderIcon from '../../domain/providers/ProviderIcon.vue';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { searchCheck, type SearchPreset, type SearchProviderStatus } from '../../core/api/endpoints.ts';
@@ -13,21 +13,11 @@ import { showError } from '../../ui/errorDialog.ts';
 import { toast } from '../../ui/toast.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
-import { configDraftKey } from './useConfigDraft.ts';
+
 import SettingsItemCard, { type ItemState } from './SettingsItemCard.vue';
 
-export interface SearchProviderConfig {
-  preset: string;
-  credential_id?: string | null;
-  enabled: boolean;
-  base_url?: string | null;
-  auth_provider?: string | null;
-  api_key?: string | null;
-  api_key_env?: string | null;
-  proxy_enabled: boolean;
-  headers?: Record<string, string>;
-}
-
+import type { WebProviderConfig } from '../../core/configTypes.ts';
+export type SearchProviderConfig = WebProviderConfig;
 const props = defineProps<{
   id: string;
   position: number;
@@ -44,7 +34,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ remove: []; checked: []; grab: [event: PointerEvent]; move: [delta: number] }>();
 const isMobile = useIsMobile();
-const configDraft = inject(configDraftKey);
+
 const editing = ref(props.initiallyOpen ?? false);
 const creating = ref(editing.value);
 const checking = ref(false);
@@ -56,17 +46,19 @@ const lenderName = computed(
     props.lenders.find((item) => item.value === props.value.auth_provider)?.label ?? props.value.auth_provider ?? '',
 );
 const address = computed(() => props.value.base_url || props.status?.base_url || '');
+const summary = useExtensionSummary('search');
 const subtitle = computed(() =>
-  props.value.credential_id
-    ? (configDraft?.draft.value.accounts?.[props.value.credential_id]?.name || props.value.credential_id).replace(
-        /^model-/,
-        '',
-      )
-    : borrowed.value
+  summary(
+    props.id,
+    props.value,
+    borrowed.value
       ? tr(`借用 ${lenderName.value} 的账户`, `Uses ${lenderName.value}'s account`)
       : [props.preset?.key === 'none' ? tr('无需密钥', 'No key') : tr('自带密钥', 'Own key'), address.value]
           .filter(Boolean)
           .join(' · '),
+    undefined,
+    props.status,
+  ),
 );
 const problem = computed(() => (props.status?.problem ? describeError(props.status.problem).message : ''));
 // The badge describes configuration, just like models and readers. Test failures stay separate.
@@ -159,11 +151,11 @@ async function check() {
         <div class="set-card">
           <div v-if="preset?.key !== 'none'" class="set-row">
             <span class="set-label">{{ tr('账户', 'Account') }}</span
-            ><AccountPicker
-              v-model="value.credential_id"
+            ><ProviderAccounts
+              family="search"
+              :value="value"
               :allowed="preset?.borrows_from?.length ? preset.borrows_from : undefined"
               :preset="preset?.borrows_from?.[0]"
-              :creation-preset="preset?.borrows_from?.[0] || searchAccountPreset(value.preset)"
             />
           </div>
           <label class="set-row"

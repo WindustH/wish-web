@@ -1,6 +1,5 @@
-/** Keep the app inside the visible viewport when a software keyboard pans/resizes it.
- * iOS does not honor interactive-widget=resizes-content, and dvh excludes the keyboard.
- * The document itself never scrolls: transcripts, forms and panels own their scroll.
+/** Keep the app and its portalled sheets inside the visible (keyboard-sized) viewport.
+ * Do not change the layout in response to pinch zoom, or scroll any inner panel.
  */
 export function installViewport(): () => void {
   const viewport = window.visualViewport;
@@ -8,62 +7,93 @@ export function installViewport(): () => void {
   const root = document.documentElement;
   const touch = matchMedia('(any-pointer: coarse)');
   let frame = 0;
-  let timers: ReturnType<typeof setTimeout>[] = [];
+  let timer = 0;
+  let until = 0;
+  let lastEvent = 0;
+  let pageHidden = false;
 
   function update() {
     frame = 0;
-    // Pinch zoom must not resize the application or have its pan reset.
-    if (Math.abs(viewport!.scale - 1) > 0.01 || viewport!.height <= 0) return;
-    const layoutHeight = root.clientHeight;
-    const height = Math.min(layoutHeight, viewport!.height);
-    const hidden = Math.max(0, layoutHeight - height);
-    // A late offset can outlive keyboard dismissal. Never move a full-height
-    // app down by that stale offset, which would leave a scrollable blank strip.
+    clearTimeout(timer);
+    if (pageHidden || document.hidden || Math.abs(viewport!.scale - 1) > 0.01) return;
+    const visible = viewport!.height;
+    if (visible <= 0) return;
+    const layout = root.clientHeight;
+    const height = visible >= layout - 1 ? layout : visible;
+    const hidden = Math.max(0, layout - height);
+    const editing = document.activeElement?.matches(
+      'input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea, [contenteditable]:not([contenteditable=false])',
+    );
+    // Blur is not dismissal: the keyboard can still be sliding out. Retain the
+    // measured insets until it has actually closed, even if focus is now on body.
+    const wasOpen = root.classList.contains('keyboard-open');
+    const open = hidden > 0 && (wasOpen || (editing && hidden > 80));
     const top = Math.max(0, Math.min(viewport!.offsetTop, hidden));
     root.style.setProperty('--viewport-height', `${height}px`);
     root.style.setProperty('--viewport-top', `${top}px`);
     root.style.setProperty('--viewport-bottom', `${hidden - top}px`);
-    const editing = document.activeElement?.matches(
-      'input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea, [contenteditable]:not([contenteditable=false])',
-    );
-    root.classList.toggle('keyboard-open', !!editing && hidden > 80);
-    // Safari may retain a document scroll after dismissing its keyboard, even
-    // with overflow hidden. Reset only that outer scroll, never a message/form.
-    if (touch.matches && (!editing || hidden < 80) && (window.scrollX || window.scrollY))
+    root.classList.toggle('keyboard-open', !!open);
+    if (touch.matches && !open && (window.scrollX || window.scrollY))
       window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+
+    const now = performance.now();
+    // A notification can precede the geometry it announces. Probe briefly even at
+    // full height; while occluded, never mistake repeated keyboard-up samples for
+    // convergence. A long-lived keyboard can dismiss silently without blurring.
+    if (now < until && (hidden > 1 || now - lastEvent < 350)) timer = window.setTimeout(schedule, 140);
+    else if (open) timer = window.setTimeout(schedule, 750);
   }
   function schedule() {
-    if (!frame) frame = requestAnimationFrame(update);
+    if (!pageHidden && !document.hidden && !frame) frame = requestAnimationFrame(update);
   }
   function settle() {
-    for (const timer of timers) clearTimeout(timer);
+    lastEvent = performance.now();
+    until = lastEvent + 4000;
     schedule();
-    // WebKit can publish its final viewport/scroll values after focusout and
-    // after the keyboard animation. Finite checks also handle missing events.
-    timers = [100, 350, 700].map((delay) => setTimeout(schedule, delay));
+  }
+  function reset() {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    frame = 0;
+    for (const name of ['--viewport-height', '--viewport-top', '--viewport-bottom']) root.style.removeProperty(name);
+    root.classList.remove('keyboard-open');
+  }
+  function visibility() {
+    if (document.hidden) reset();
+    else settle();
+  }
+  function hide() {
+    pageHidden = true;
+    reset();
+  }
+  function show() {
+    pageHidden = false;
+    settle();
   }
   function documentScrolled(event: Event) {
     if (event.target === document) schedule();
   }
-  viewport.addEventListener('resize', schedule);
-  viewport.addEventListener('scroll', schedule);
+  viewport.addEventListener('resize', settle);
+  viewport.addEventListener('scroll', settle);
   window.addEventListener('resize', settle);
-  window.addEventListener('pageshow', settle);
+  window.addEventListener('pagehide', hide);
+  window.addEventListener('pageshow', show);
+  document.addEventListener('visibilitychange', visibility);
   document.addEventListener('focusin', settle);
   document.addEventListener('focusout', settle);
   document.addEventListener('scroll', documentScrolled);
+  until = performance.now() + 4000;
   update();
   return () => {
-    cancelAnimationFrame(frame);
-    for (const timer of timers) clearTimeout(timer);
-    viewport.removeEventListener('resize', schedule);
-    viewport.removeEventListener('scroll', schedule);
+    reset();
+    viewport.removeEventListener('resize', settle);
+    viewport.removeEventListener('scroll', settle);
     window.removeEventListener('resize', settle);
-    window.removeEventListener('pageshow', settle);
+    window.removeEventListener('pagehide', hide);
+    window.removeEventListener('pageshow', show);
+    document.removeEventListener('visibilitychange', visibility);
     document.removeEventListener('focusin', settle);
     document.removeEventListener('focusout', settle);
     document.removeEventListener('scroll', documentScrolled);
-    for (const name of ['--viewport-height', '--viewport-top', '--viewport-bottom']) root.style.removeProperty(name);
-    root.classList.remove('keyboard-open');
   };
 }

@@ -3,6 +3,7 @@ import { isSidebarCycle, keyBinding, navigationAction } from '../../core/shortcu
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { handledShortcut } from '../../ui/shortcutEvents.ts';
 import { shortcuts } from '../../core/state/shortcutsSlice.ts';
+import { bus } from '../../core/bus.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import SessionCommandPalette from './SessionCommandPalette.vue';
@@ -78,8 +79,18 @@ function keydown(event: KeyboardEvent) {
       action === 'nextMessage' || action === 'previousMessage',
     );
 }
-onMounted(() => document.addEventListener('keydown', keydown, true));
-onBeforeUnmount(() => document.removeEventListener('keydown', keydown, true));
+let stopPaletteBus = () => {};
+onMounted(() => {
+  document.addEventListener('keydown', keydown, true);
+  stopPaletteBus = bus.on('session.command-palette', (payload) => {
+    if (payload?.open === false) opened.value = false;
+    else open();
+  });
+});
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', keydown, true);
+  stopPaletteBus();
+});
 defineExpose({ open });
 </script>
 <template>

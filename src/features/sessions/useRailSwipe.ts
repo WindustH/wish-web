@@ -10,6 +10,7 @@
 // and the content panel transform. No inherited custom property is changed during a drag,
 // so the browser need not invalidate styles for every message descendant.
 import { onScopeDispose, ref, watch, type Ref } from 'vue';
+import { useReducedMotion } from '../../ui/motion/reducedMotion.ts';
 
 export const RAIL_DRAWER_WIDTH = 44; // px the panel slides aside when the drawer stands open
 const LANE = RAIL_DRAWER_WIDTH;
@@ -27,6 +28,7 @@ export function useRailSwipe(options: {
 }) {
   /** Whether the drawer stands open. Kept across session switches, a pane-level preference. */
   const open = ref(false);
+  const reduced = useReducedMotion();
 
   type Phase = 'idle' | 'pending' | 'locked';
   let phase: Phase = 'idle';
@@ -72,10 +74,10 @@ export function useRailSwipe(options: {
   function settle(toOpen: boolean) {
     cancelFrame();
     open.value = toOpen;
-    classes(false, true);
+    classes(false, !reduced.value);
     setX(toOpen ? LANE : 0);
     clearTimeout(settling);
-    settling = window.setTimeout(() => classes(false, false), SETTLE);
+    if (!reduced.value) settling = window.setTimeout(() => classes(false, false), SETTLE);
   }
   function end() {
     if (phase === 'idle') return;
@@ -138,7 +140,7 @@ export function useRailSwipe(options: {
     const now = event.timeStamp;
     samples.push({ x: event.clientX, t: now });
     while (samples.length > 2 && now - samples[0]!.t > 100) samples.shift();
-    scheduleX(Math.max(0, Math.min(LANE, (fromOpen ? LANE : 0) + dx)));
+    if (!reduced.value) scheduleX(Math.max(0, Math.min(LANE, (fromOpen ? LANE : 0) + dx)));
   }
 
   function onUp(event: PointerEvent) {
@@ -184,6 +186,13 @@ export function useRailSwipe(options: {
   }
   watch([options.wrap, options.enabled], ([el, on]) => attach(on ? (el as HTMLElement | null) : null), {
     immediate: true,
+  });
+  watch(reduced, (matches) => {
+    if (!matches || !bound) return;
+    cancelFrame();
+    clearTimeout(settling);
+    classes(phase === 'locked', false);
+    setX(open.value ? LANE : 0);
   });
   const onBlur = () => {
     pointers.clear();

@@ -96,6 +96,14 @@
     background: var(--line-strong);
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .sl-scroll {
+    transition-duration: var(--dur-reduced);
+  }
+  .sl-scroll::-webkit-scrollbar-thumb {
+    transition-duration: var(--dur-reduced);
+  }
+}
 .sl-item {
   display: flex;
   align-items: flex-start;
@@ -265,6 +273,11 @@
     margin: 0;
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .sl-main {
+    transition: none;
+  }
+}
 .sl-status {
   margin-top: 7px;
 }
@@ -370,16 +383,6 @@ button.sl-row {
 }
 .phase-dot.compacting {
   border-top-color: var(--ok);
-}
-@media (prefers-reduced-motion: reduce) {
-  .phase-dot.running,
-  .phase-dot.compacting {
-    animation: none;
-    border: 1px solid var(--accent);
-  }
-  .phase-dot.compacting {
-    border: 1px solid var(--ok);
-  }
 }
 .sl-state {
   padding: 24px 12px;
@@ -628,6 +631,21 @@ button.sl-row {
   background: var(--bg-hover);
   box-shadow: 0 8px 18px rgb(0 0 0 / 14%);
 }
+@media (prefers-reduced-motion: reduce) {
+  .entry.user .bubble {
+    transition: background-color var(--dur-reduced) var(--ease-out);
+  }
+  .message-context.assistant .entry.assistant .body {
+    transition: none;
+  }
+  .message-context.assistant .entry.assistant .body::before {
+    transition-duration: var(--dur-reduced);
+  }
+  .message-context.assistant[data-state='open'] .entry.assistant .body,
+  .message-context.user[data-state='open'] .entry.user .bubble {
+    transform: none;
+  }
+}
 .message-context.user[data-state='open'] .entry.user .bubble.attachment-bubble {
   background: transparent;
   box-shadow: none;
@@ -873,7 +891,7 @@ button.sl-row {
     opacity: var(--rail-proximity, 0);
     transition: opacity 100ms linear;
   }
-  .rail-clip:focus-within {
+  .chatlog-wrap:not(.rail-drawer) .rail-clip.rail-proximity:focus-within {
     opacity: 1;
   }
 }
@@ -921,6 +939,15 @@ button.sl-row {
 }
 .rail-drawer.rail-settling .rail-clip {
   transition: opacity 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail-drawer.rail-out .rail-clip:not(.hidden) {
+    animation: fade-in var(--dur-reduced) ease-out;
+  }
+  .rail-drawer .chatlog.rail-settling .chatlog-content,
+  .rail-drawer.rail-settling .rail-clip {
+    transition: none;
+  }
 }
 /* The list a gathered node opens: one line per thing done, leading to its own window. */
 /* The timeline: each step's mark on a thin line, its title and one line of what it did beside. */
@@ -1371,6 +1398,18 @@ button.sl-row {
 .send-btn:active:not(:disabled) {
   transform: scale(0.94);
 }
+@media (prefers-reduced-motion: reduce) {
+  .composer .send-btn,
+  .send-btn {
+    transition:
+      background-color var(--dur-fast),
+      color var(--dur-fast);
+  }
+  .composer .send-btn:active:not(:disabled),
+  .send-btn:active:not(:disabled) {
+    transform: none;
+  }
+}
 /* Stopping ends work in progress: the danger colour, like the delete buttons. */
 .composer .send-btn.stop,
 .send-btn.stop {
@@ -1768,7 +1807,7 @@ button.sl-row {
   font-size: 11px;
 }
 .message-file {
-  width: min(340px, 100%);
+  width: 100%;
   margin-top: 8px;
 }
 @media (hover: hover) {
@@ -1829,10 +1868,11 @@ button.sl-row {
 @media (prefers-reduced-motion: reduce) {
   .live-work-enter-active,
   .live-work-leave-active {
-    transition: none;
+    transition: opacity var(--dur-reduced) var(--ease-out);
   }
-  .work-spinner {
-    animation: none;
+  .live-work-enter-from,
+  .live-work-leave-to {
+    transform: none;
   }
 }
 

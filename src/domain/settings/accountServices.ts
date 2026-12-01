@@ -1,5 +1,11 @@
 import type { SettingsConfig } from '../../core/configTypes.ts';
-import type { ConfigCatalog } from '../../core/provider-presets.ts';
+import {
+  type ConfigCatalog,
+  type ExtensionPoolFeatures,
+  type CredentialBinding,
+  providerCredentialIds,
+  applyProviderCredentialIds,
+} from '../../core/provider-presets.ts';
 import type { SearchPreset, FetchPreset } from '../../core/api/endpoints.ts';
 import type { ImagePreset } from '../../core/imageGeneration.ts';
 import type { MediaPreset } from '../../core/mediaGeneration.ts';
@@ -12,6 +18,7 @@ import { generationServices } from './generationServices.ts';
 
 export interface ServiceCatalogs {
   models: ConfigCatalog;
+  extensionPools?: ExtensionPoolFeatures;
   search: SearchPreset[];
   fetch: FetchPreset[];
   image: ImagePreset[];
@@ -26,43 +33,106 @@ export function accountServices(
   catalogs: ServiceCatalogs,
 ): AccountServiceChoice[] {
   const account = config.accounts[accountId];
-  if (!account?.preset || account.preset === 'custom') return [];
+  if (!account?.preset) return [];
   const ready = (allowed: string[], required: string[] = []) =>
     defaultAccount({ [accountId]: account }, allowed, required) === accountId;
   const linked = (
-    providers: Record<string, { preset?: string | null; credential_id?: string | null }> | undefined,
+    providers: Record<string, CredentialBinding & { preset?: string | null }> | undefined,
     preset: string | string[],
   ) =>
     Object.values(providers ?? {}).some(
       (service) =>
-        service.credential_id === accountId &&
+        providerCredentialIds(service).includes(accountId) &&
         (Array.isArray(preset) ? preset.includes(service.preset ?? '') : service.preset === preset),
     );
   const choices: AccountServiceChoice[] = [];
+  const pooledPresets = new Set<string>();
+  for (const [section, family, key] of [
+    ['search', 'search', 'search'],
+    ['fetch', 'fetch', 'fetch'],
+    ['image_generation', 'image', 'image'],
+    ['video_generation', 'media', 'video'],
+    ['audio_generation', 'media', 'audio'],
+    ['audio_transcription', 'media', 'transcription'],
+  ] as const) {
+    if (!catalogs.extensionPools?.[family]) continue;
+    for (const [id, p] of Object.entries(config[section]?.providers ?? {})) {
+      const spec = catalogs[family].find((s) => s.id === p.preset);
+      const ids = providerCredentialIds(p);
+      if (
+        !spec ||
+        !ids.length ||
+        ids.includes(accountId) ||
+        !ids.every((id) => config.accounts[id]?.preset === account.preset) ||
+        !ready([account.preset], 'required_credentials' in spec ? spec.required_credentials : [])
+      )
+        continue;
+      const name = spec.name || id;
+      pooledPresets.add(`${section}:${p.preset}`);
+      choices.push({
+        key: `pool:${key}:${id}`,
+        title: tr(`加入「${id}」账户池`, `Join ${id} account pool`),
+        category: name,
+        detail: tr('作为备用账户', 'Backup account'),
+        initiallySelected: false,
+        add() {
+          applyProviderCredentialIds(p, [...providerCredentialIds(p), accountId]);
+        },
+      });
+    }
+  }
+  if (account.preset === 'custom') return choices;
   const model = catalogs.models.presets.find((preset) => preset.id === account.preset);
   const variant = model?.variants[model.protocols[0]!];
-  if (model && variant && ready([model.id], model.required_credentials) && !linked(config.providers, model.id)) {
-    choices.push({
-      key: `providers:${model.id}`,
-      title: providerName(model.provider),
-      brand: model.provider,
-      category: tr('模型', 'Models'),
-      detail: variant.protocol,
-      add() {
-        if (linked(config.providers, model.id)) return;
-        const id = uniqueId(model.id, (key) => key in config.providers);
-        config.providers[id] = {
-          ...JSON.parse(JSON.stringify(variant)),
-          preset: model.id,
-          credential_id: accountId,
-          api_key: null,
-          api_key_env: null,
-          refresh_token: null,
-          credentials: {},
-          credentials_env: {},
-        };
-      },
-    });
+  if (model && variant && ready([model.id], model.required_credentials)) {
+    const eligible = Object.entries(config.providers).filter(
+      ([, p]) =>
+        p.preset === model.id &&
+        !providerCredentialIds(p).includes(accountId) &&
+        providerCredentialIds(p).length &&
+        providerCredentialIds(p).every((k) => config.accounts[k]?.preset === model.id),
+    );
+    const pools = catalogs.models.account_pools ? eligible : [];
+    for (const [id, p] of pools)
+      choices.push({
+        key: `pool:${id}`,
+        title: tr(`加入「${p.display_name || id}」账户池`, `Join ${p.display_name || id} account pool`),
+        category: tr('模型', 'Models'),
+        brand: model.provider,
+        detail: tr('作为备用账户；现有会话不变', 'Backup account; existing sessions are kept'),
+        initiallySelected: false,
+        add() {
+          applyProviderCredentialIds(p, [...providerCredentialIds(p), accountId]);
+        },
+      });
+    if (!linked(config.providers, model.id))
+      choices.push({
+        key: `providers:${model.id}`,
+        title: pools.length
+          ? tr(
+              `新建独立服务 · ${providerName(model.provider)}`,
+              `New standalone service · ${providerName(model.provider)}`,
+            )
+          : providerName(model.provider),
+        initiallySelected: !pools.length,
+        brand: model.provider,
+        category: tr('模型', 'Models'),
+        detail: variant.protocol,
+        add() {
+          if (linked(config.providers, model.id)) return;
+          const id = uniqueId(model.id, (key) => key in config.providers);
+          config.providers[id] = {
+            ...JSON.parse(JSON.stringify(variant)),
+            preset: model.id,
+            credential_id: accountId,
+            api_key: null,
+            api_key_env: null,
+            refresh_token: null,
+            credentials: {},
+            credentials_env: {},
+          };
+        },
+      });
   }
   for (const preset of catalogs.search) {
     const allowed = preset.borrows_from?.length
@@ -77,6 +147,7 @@ export function accountServices(
       continue;
     choices.push({
       key: `search:${preset.id}`,
+      initiallySelected: !pooledPresets.has(`search:${preset.id}`),
       title: preset.name,
       brand: preset.brand,
       category: tr('网页搜索', 'Web search'),
@@ -94,6 +165,7 @@ export function accountServices(
     if (preset.key === 'none' || !ready(allowed) || linked(config.fetch?.providers, preset.id)) continue;
     choices.push({
       key: `fetch:${preset.id}`,
+      initiallySelected: !pooledPresets.has(`fetch:${preset.id}`),
       title: preset.name,
       category: tr('网页读取', 'Web fetch'),
       add() {
@@ -112,6 +184,7 @@ export function accountServices(
       continue;
     choices.push({
       key: `image_generation:${preset.id}`,
+      initiallySelected: !ids.some((id) => pooledPresets.has(`image_generation:${id}`)),
       title: group.name,
       brand: preset.brand,
       detail: preset.model,
@@ -144,6 +217,7 @@ export function accountServices(
     if (!ready(preset.account_presets, preset.required_credentials) || linked(config[group]?.providers, ids)) continue;
     choices.push({
       key: `${group}:${preset.id}`,
+      initiallySelected: !ids.some((id) => pooledPresets.has(`${group}:${id}`)),
       title: family.name,
       brand: preset.brand,
       detail: preset.model,

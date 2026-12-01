@@ -94,7 +94,7 @@ export function createSync({
         if (failure) emit('session.failed', { id: event.id, name: event.name, failure });
       } else if (event.type === 'configuration_changed') {
         emit('configuration.changed', {});
-      } else if (event.type === 'session_archived') {
+      } else if (event.type === 'session_archived' || event.type === 'folder_archived') {
         emit('archives.changed');
       } else if (event.type === 'session_deleted') {
         sessions.invalidate(event.id);

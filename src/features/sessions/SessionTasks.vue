@@ -8,6 +8,7 @@ import Hint from '../../ui/components/Hint.vue';
 import SelectField from '../../ui/components/SelectField.vue';
 import CopyButton from '../../ui/components/CopyButton.vue';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
+import { useVisitHistory } from '../../ui/composables/useVisitHistory.ts';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
 import { useWorkspaceState } from '../../ui/composables/useWorkspaceState.ts';
 import { prefs } from '../../core/state/prefsSlice.ts';
@@ -62,7 +63,6 @@ const launchCommand = ref('');
 const launchInput = ref<HTMLInputElement>();
 const launching = ref(false);
 const launchError = ref('');
-const stoppingIds = ref(new Set<string>());
 const removingIds = ref(new Set<string>());
 const clearingFinished = ref(false);
 
@@ -175,8 +175,35 @@ function commandSummary(command: string) {
   return command.replace(/\s+/g, ' ').trim();
 }
 
+const visit = useVisitHistory(
+  () => props.open && props.mobile && saved.value.tab === 'background' && props.session,
+  () => [saved.value.selected, launchOpen.value],
+);
+function openTask(id: string, submitted = false) {
+  const previous = saved.value.selected,
+    form = launchOpen.value;
+  visit.go(
+    () => {
+      if (submitted) launchOpen.value = false;
+      saved.value.selected = id;
+    },
+    () => {
+      saved.value.selected = previous;
+      launchOpen.value = form;
+    },
+  );
+}
 function toggleLaunch() {
-  launchOpen.value = !launchOpen.value;
+  if (launchOpen.value) launchOpen.value = false;
+  else
+    visit.go(
+      () => {
+        launchOpen.value = true;
+      },
+      () => {
+        launchOpen.value = false;
+      },
+    );
   launchError.value = '';
   if (launchOpen.value) void nextTick(() => launchInput.value?.focus());
 }
@@ -190,13 +217,11 @@ async function launch(commandText?: string) {
   try {
     const result = await startBackgroundTask(session, cmd);
     if (props.session !== session) return;
-    if (!commandText) {
-      launchCommand.value = '';
-      launchOpen.value = false;
-    }
+    if (!commandText) launchCommand.value = '';
     const id = result.task_id ?? result.execution_id;
     revision.value++;
-    if (id) saved.value.selected = id;
+    if (id) openTask(id, !commandText);
+    else if (!commandText) launchOpen.value = false;
   } catch (cause) {
     const message = describeError(cause).message;
     if (commandText) actionError.value = message;
@@ -223,25 +248,6 @@ async function terminate(mode: 'graceful' | 'force') {
       actionError.value = describeError(cause).message;
   } finally {
     terminating.value = false;
-  }
-}
-
-async function stopFromList(task: BackgroundTask) {
-  if (task.process.status !== 'running' || stoppingIds.value.has(task.task_id)) return;
-  const session = props.session;
-  stoppingIds.value = new Set(stoppingIds.value).add(task.task_id);
-  try {
-    const result = await terminateTask(session, task.task_id, 'graceful');
-    if (props.session !== session) return;
-    const listed = tasks.value.find((item) => item.task_id === task.task_id);
-    if (listed) listed.process = result.process;
-    revision.value++;
-  } catch (cause) {
-    toast(describeError(cause).message, { tone: 'error' });
-  } finally {
-    const next = new Set(stoppingIds.value);
-    next.delete(task.task_id);
-    stoppingIds.value = next;
   }
 }
 
@@ -339,13 +345,16 @@ function jumpBottom() {
 }
 
 function back() {
+  if (visit.back()) return;
   if (saved.value.tab === 'background' && saved.value.selected) saved.value.selected = '';
   else if (saved.value.tab === 'background' && launchOpen.value) launchOpen.value = false;
   else emit('close');
 }
 useBackLayer(
   () => props.open && props.mobile,
-  back,
+  () => {
+    if (!visit.back()) emit('close');
+  },
   () => 45,
 );
 watch(
@@ -479,7 +488,7 @@ watch(
     <template #title><SessionSidebarTitle current="tasks" @select="emit('navigate', $event)" /></template>
     <template #leading
       ><button
-        v-if="saved.tab === 'background' && saved.selected"
+        v-if="saved.tab === 'background' && (saved.selected || (mobile && launchOpen))"
         class="btn ghost icon-only"
         :aria-label="tr('返回', 'Back')"
         @click="back"
@@ -774,7 +783,7 @@ watch(
                 :data-tone="taskTone(task)"
                 role="listitem"
               >
-                <button class="task-open" @click="saved.selected = task.task_id">
+                <button class="task-open" @click="openTask(task.task_id)">
                   <span class="task-mark" :data-tone="taskTone(task)">
                     <Icon :name="taskIcon(task)" :size="14" :class="{ spin: task.process.status === 'running' }" />
                   </span>
@@ -795,29 +804,7 @@ watch(
                   </span>
                 </button>
                 <div class="task-row-actions">
-                  <Hint v-if="task.process.status === 'running'" :text="tr('终止任务', 'Stop task')"
-                    ><button
-                      type="button"
-                      class="btn ghost icon-only task-row-btn stop"
-                      :disabled="stoppingIds.has(task.task_id)"
-                      :aria-label="tr('终止任务', 'Stop task')"
-                      @click.stop="stopFromList(task)"
-                    >
-                      <Icon name="square" :size="13" /></button
-                  ></Hint>
-                  <template v-else>
-                    <CopyButton class="task-row-btn" :text="task.command" :label="tr('复制命令', 'Copy command')" />
-                    <Hint :text="tr('删除记录', 'Delete record')"
-                      ><button
-                        type="button"
-                        class="btn ghost icon-only task-row-btn"
-                        :disabled="removingIds.has(task.task_id)"
-                        :aria-label="tr('删除记录', 'Delete record')"
-                        @click.stop="deleteTask(task)"
-                      >
-                        <Icon name="trash-2" :size="13" /></button
-                    ></Hint>
-                  </template>
+                  <CopyButton class="task-row-btn" :text="task.command" :label="tr('复制命令', 'Copy command')" />
                   <Icon name="chevron-right" :size="14" class="task-chevron" aria-hidden="true" />
                 </div>
               </div>
@@ -1137,9 +1124,6 @@ watch(
   width: 14px;
   height: 14px;
 }
-.task-row-btn.stop {
-  color: var(--err);
-}
 .task-chevron {
   color: var(--fg-subtle);
   opacity: 0.6;
@@ -1190,7 +1174,7 @@ watch(
 .task-controls {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .task-controls .btn {

@@ -6,7 +6,6 @@ import { tr } from '../../core/i18n/tr.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { fmtBytes } from '../../core/util/fmt.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
-import { useWorkspaceState } from '../../ui/composables/useWorkspaceState.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
 import LibraryRenameDialog from './LibraryRenameDialog.vue';
@@ -15,12 +14,12 @@ const props = defineProps<{
   session: string;
   folder: LibraryFolder;
   revision: number;
+  path: string;
   filter?: BlobKind | 'all' | 'bookmarks';
 }>();
-const emit = defineEmits<{ open: [child: LinkedFolderChild] }>();
+const emit = defineEmits<{ open: [child: LinkedFolderChild]; browse: [path: string] }>();
 const active = usePageActivity();
-const saved = useWorkspaceState('linked-folder', () => `${props.session}/${props.folder.id}`, { path: '' });
-const path = computed(() => saved.value.path);
+const path = computed(() => props.path);
 const trail = computed(() => path.value.split('/').filter(Boolean));
 const items = ref<LinkedFolderChild[]>([]),
   next = ref<string | null>(null),
@@ -66,14 +65,8 @@ watch(
   { immediate: true },
 );
 onBeforeUnmount(() => controller?.abort());
-function back() {
-  if (!path.value) return false;
-  saved.value.path = path.value.split('/').slice(0, -1).join('/');
-  return true;
-}
-defineExpose({ back });
 function open(item: LinkedFolderChild) {
-  if (item.directory) saved.value.path = item.path;
+  if (item.directory) emit('browse', item.path);
   else emit('open', item);
 }
 async function rename(name: string, signal: AbortSignal) {
@@ -93,13 +86,13 @@ const shown = computed(() =>
 <template>
   <section class="linked-folder-browser" :aria-busy="loading">
     <nav class="linked-folder-trail" :aria-label="tr('链接文件夹路径', 'Linked folder path')">
-      <button class="btn ghost sm" :title="folder.linked_path ?? ''" @click="saved.path = ''">
+      <button class="btn ghost sm" :title="folder.linked_path ?? ''" @click="emit('browse', '')">
         <Icon name="link" :size="14" />{{ folder.name }}
       </button>
       <template v-for="(part, index) in trail" :key="index"
         ><Icon name="chevron-right" :size="12" /><button
           class="btn ghost sm"
-          @click="saved.path = trail.slice(0, index + 1).join('/')"
+          @click="emit('browse', trail.slice(0, index + 1).join('/'))"
         >
           {{ part }}
         </button></template

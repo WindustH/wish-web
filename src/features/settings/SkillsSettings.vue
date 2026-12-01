@@ -723,4 +723,13 @@ onDeactivated(resetSearch);
     background: var(--bg-group);
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  :global(.skill-results[data-state='open']) {
+    animation: fade-in var(--dur-reduced) var(--ease-out);
+  }
+  :global(.skill-results[data-state='closed']) {
+    animation: popup-fade-out var(--dur-reduced) ease-in;
+  }
+}
 </style>

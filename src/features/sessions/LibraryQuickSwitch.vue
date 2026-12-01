@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onScopeDispose, ref, watch } from 'vue';
+import { computed, shallowRef, onBeforeUnmount, onScopeDispose, ref, watch } from 'vue';
+import { useQuickSwitchList } from '../../ui/composables/useQuickSwitchList.ts';
+import { folderPathLabels } from '../../core/util/folderPaths.ts';
 import Modal from '../../ui/components/Modal.vue';
 import Icon from '../../ui/components/Icon.vue';
 import MatchText from '../../ui/components/MatchText.vue';
@@ -44,33 +46,14 @@ const emit = defineEmits<{
 
 const selectedOne = ref(false);
 const query = ref('');
-const rows = ref<LibraryBlob[]>([]);
-const folders = ref<LibraryFolder[]>([]);
+const rows = shallowRef<LibraryBlob[]>([]);
+const folders = shallowRef<LibraryFolder[]>([]);
 const recent = ref<Record<string, RecentFileRecord>>({});
 const loading = ref(false);
 const failed = ref(false);
-const active = ref(0);
-const limit = ref(60);
-const input = ref<HTMLInputElement>();
-const results = ref<HTMLElement>();
 
 const names = computed(() => attachmentNames(props.entries));
-const folderPaths = computed(() => {
-  const index = new Map(folders.value.map((folder) => [folder.id, folder]));
-  const result = new Map<string, string>();
-  for (const folder of folders.value) {
-    const parts: string[] = [];
-    const seen = new Set<string>();
-    let item: LibraryFolder | undefined = folder;
-    while (item && !seen.has(item.id)) {
-      seen.add(item.id);
-      parts.unshift(item.name);
-      item = item.parent ? index.get(item.parent) : undefined;
-    }
-    result.set(folder.id, parts.join(' / '));
-  }
-  return result;
-});
+const folderPaths = computed(() => folderPathLabels(folders.value));
 
 const combined = computed<QuickFileEntry[]>(() => {
   const byId = new Map<string, QuickFileEntry>();
@@ -161,7 +144,7 @@ const matches = computed(() => {
         a.id.localeCompare(b.id),
     );
 });
-const visible = computed(() => matches.value.slice(0, limit.value));
+const { active, visible, reset, showMore, keyboard } = useQuickSwitchList(query, matches, choose);
 
 type QuickFilesSnapshot = { rows: LibraryBlob[]; folders: LibraryFolder[] };
 const cacheKey = (session: string) => `quick-files:${session}`;
@@ -189,7 +172,7 @@ async function load() {
         query: { include_hidden: false, limit: 200 },
       });
       if (request.signal.aborted || session !== props.session) return;
-      if (page.folders) latestFolders = page.folders;
+      latestFolders = page.folders;
       for (const blob of page.items) {
         if (!seen.has(blob.id)) {
           seen.add(blob.id);
@@ -220,29 +203,17 @@ onBeforeUnmount(
 );
 watch(
   () => [props.open, props.session] as const,
-  async ([isOpen, session]) => {
+  ([isOpen, session]) => {
     controller?.abort();
     if (!isOpen || !session) return;
     selectedOne.value = false;
     query.value = '';
-    active.value = 0;
-    limit.value = 60;
+    reset();
     recent.value = recentFiles(session);
     void load();
-    await nextTick();
-    input.value?.focus();
   },
+  { immediate: true },
 );
-watch(input, (element) => element?.focus());
-watch(query, () => {
-  active.value = 0;
-  limit.value = 60;
-  results.value?.scrollTo(0, 0);
-});
-watch(active, async () => {
-  await nextTick();
-  results.value?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-});
 onScopeDispose(() => controller?.abort());
 
 function choose(entry?: QuickFileEntry) {
@@ -271,21 +242,12 @@ function choose(entry?: QuickFileEntry) {
   });
   emit('close');
 }
-function keyboard(event: KeyboardEvent) {
-  if (event.isComposing || event.keyCode === 229) return;
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault();
-    active.value = Math.max(0, Math.min(visible.value.length - 1, active.value + (event.key === 'ArrowDown' ? 1 : -1)));
-  } else if (event.key === 'Enter') {
-    event.preventDefault();
-    choose(visible.value[active.value]);
-  }
-}
 </script>
 <template>
   <Modal
     :open="open"
     :title="tr('快速切换文件', 'Quick switch files')"
+    gesture-target="quickSwitchFiles"
     content-class="library-quick-switch launcher"
     compact
     body-scroll="content"
@@ -297,7 +259,7 @@ function keyboard(event: KeyboardEvent) {
       <div class="quick-search launcher-search">
         <Icon name="search" />
         <input
-          ref="input"
+          data-initial-focus
           v-model="query"
           role="combobox"
           aria-autocomplete="list"
@@ -361,7 +323,7 @@ function keyboard(event: KeyboardEvent) {
                 : tr('当前会话还没有查看过的文件', 'No files viewed in this session yet')
         }}
       </div>
-      <button v-if="matches.length > visible.length" class="quick-more" @click="limit += 60">
+      <button v-if="matches.length > visible.length" class="quick-more" @click="showMore">
         {{ tr('显示更多', 'Show more') }}
       </button>
     </div>

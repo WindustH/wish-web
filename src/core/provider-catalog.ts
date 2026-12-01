@@ -5,6 +5,7 @@ export interface ModelInfo {
   id: string;
   display_name?: string;
   description?: string;
+  custom_model_id?: boolean;
   source?: 'configured' | 'catalog' | 'current';
   input_modalities?: string[] | null;
   supports_reasoning?: boolean;
@@ -22,6 +23,7 @@ export interface ProviderInfo {
   enabled: boolean;
   brand?: string | null;
   account_state?: string | null;
+  model_list?: string | null;
   model_catalog_available: boolean;
   reasoning_efforts: Record<string, string | number>;
   models: Record<string, Omit<ModelInfo, 'id' | 'source'>>;
@@ -32,7 +34,7 @@ export interface ProviderInfo {
 // `supports_reasoning: false` never falls back here; 'none' stays a picker choice.
 export const FALLBACK_EFFORT_LEVELS = ['low', 'medium', 'high', 'max'];
 /** The reasoning efforts most providers take, weakest first. */
-export const STANDARD_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+export const STANDARD_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 
 export async function readProviders(signal?: AbortSignal): Promise<ProviderInfo[]> {
   const response = await providerConfigs({ signal });
@@ -46,9 +48,16 @@ export async function readModels(provider: ProviderInfo, signal?: AbortSignal): 
   const configured = configuredModels(provider);
   // Model overrides are not an allowlist; the runtime owns catalog support.
   if (!provider.model_catalog_available) return configured;
-  const models = new Map(configured.map((model) => [model.id, model]));
+  // Codex ranks its selectable models. Apply overrides in place, then append explicit custom IDs.
+  const ranked = provider.model_list === 'openai_codex_models';
+  const models = new Map<string, ModelInfo>(ranked ? [] : configured.map((model) => [model.id, model]));
   for (const model of await readCatalogModels(provider.id, signal)) {
     if (model.allowed_for_provider) models.set(model.id, { ...model, ...provider.models[model.id], source: 'catalog' });
+  }
+  if (ranked) {
+    for (const model of configured) {
+      if (model.custom_model_id && !models.has(model.id)) models.set(model.id, model);
+    }
   }
   return [...models.values()];
 }

@@ -51,6 +51,7 @@ class MainActivity : TauriActivity() {
     super.onWebViewCreate(webView)
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
     packageDownloads.install(webView)
+    ExternalBrowser(this).install(webView)
     browser = DeviceBrowser(this, webView).also { it.install(); it.resetOnHostReload() }
     WebViewCompat.addWebMessageListener(
       webView, "wishSystemBars", setOf("http://tauri.localhost", "https://tauri.localhost")

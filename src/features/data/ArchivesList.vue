@@ -25,13 +25,14 @@ const loading = ref(false),
   deleting = ref<string>();
 const downloading = ref(new Set<string>());
 const labels = computed<Record<ArchiveKind, string>>(() => ({
+  folder: tr('会话文件夹', 'Session folder'),
   session: tr('完整会话', 'Full session'),
   history_prune: tr('历史归档', 'History'),
   library_cleanup: tr('库清理', 'Library cleanup'),
   usage_prune: tr('用量记录', 'Usage records'),
 }));
 const dates = computed(() => new Intl.DateTimeFormat(i18n.locale.value, { dateStyle: 'medium', timeStyle: 'short' }));
-const nameOf = (row: ArchiveRecord) => row.name.trim() || row.session_id || labels.value[row.kind];
+const nameOf = (row: ArchiveRecord) => row.name.trim() || row.folder_id || row.session_id || labels.value[row.kind];
 const orders = computed(() => [
   { key: 'time', label: tr('最新归档', 'Newest first'), checked: order.value === 'time' },
   { key: 'size', label: tr('占用最大', 'Largest first'), checked: order.value === 'size' },

@@ -755,4 +755,10 @@ const choices = computed(() =>
     background: var(--err-bg);
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .model-form > details > summary .icon {
+    transition: none;
+  }
+}
 </style>

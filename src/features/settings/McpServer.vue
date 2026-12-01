@@ -577,4 +577,10 @@ async function check() {
     border-radius: 18px;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .mcp-tools-chevron {
+    transition: none;
+  }
+}
 </style>

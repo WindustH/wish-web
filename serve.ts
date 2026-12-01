@@ -15,10 +15,12 @@ import { createServer, request as httpRequest } from 'node:http';
 import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import { request as httpsRequest } from 'node:https';
-import { readFile, stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createGzip, gzipSync } from 'node:zlib';
+import { createGzip } from 'node:zlib';
 
 const PORT = Number(process.env.PORT || 8790);
 const LISTEN_HOST = process.env.LISTEN_HOST || '127.0.0.1';
@@ -91,7 +93,18 @@ ssh?.closedAgents.addEventListener('close', (event) => {
 });
 const COMPRESSIBLE =
   /^(?:application\/(?:json|javascript|xml|wasm|manifest\+json)|text\/(?!event-stream)|image\/svg\+xml)/i;
-const acceptsGzip = (req: IncomingMessage) => /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''));
+function acceptsGzip(req: IncomingMessage): boolean {
+  const header = req.headers['accept-encoding'] ?? '';
+  let wildcard = false;
+  for (const part of header.split(',')) {
+    const match = /^\s*(gzip|x-gzip|\*)(?:\s*;\s*q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?\s*$/i.exec(part);
+    if (!match) continue;
+    const allowed = match[2] === undefined || Number(match[2]) > 0;
+    if (match[1] !== '*') return allowed;
+    wildcard = allowed;
+  }
+  return wildcard;
+}
 function addVary(headers: OutgoingHttpHeaders, token: string): void {
   const existing = headers.vary;
   if (!existing) {
@@ -107,27 +120,29 @@ function addVary(headers: OutgoingHttpHeaders, token: string): void {
   )
     headers.vary = `${text}, ${token}`;
 }
-function sendStatic(
+async function sendStatic(
   req: IncomingMessage,
   res: ServerResponse,
-  data: Buffer,
+  file: string,
+  size: number,
   contentType: string,
   cacheControl: string,
   extra: OutgoingHttpHeaders = {},
-): void {
+): Promise<void> {
   const headers: OutgoingHttpHeaders = { 'content-type': contentType, 'cache-control': cacheControl, ...extra };
-  if (req.method !== 'HEAD' && data.byteLength >= 1024 && COMPRESSIBLE.test(contentType) && acceptsGzip(req)) {
-    const body = gzipSync(data);
-    headers['content-encoding'] = 'gzip';
-    headers['content-length'] = String(body.byteLength);
-    addVary(headers, 'Accept-Encoding');
-    res.writeHead(200, headers);
-    res.end(body);
+  const compressible = size >= 1024 && COMPRESSIBLE.test(contentType);
+  const gzip = compressible && acceptsGzip(req);
+  if (compressible) addVary(headers, 'Accept-Encoding');
+  if (gzip) headers['content-encoding'] = 'gzip';
+  else headers['content-length'] = String(size);
+  res.writeHead(200, headers);
+  if (req.method === 'HEAD') {
+    res.end();
     return;
   }
-  headers['content-length'] = String(data.byteLength);
-  res.writeHead(200, headers);
-  res.end(req.method === 'HEAD' ? undefined : data);
+  const source = createReadStream(file);
+  if (gzip) await pipeline(source, createGzip(), res);
+  else await pipeline(source, res);
 }
 const viewLabel = (host: string) => /^(ws-[a-f0-9]{32})\./.exec(host)?.[1];
 const server = createServer(async (req, res) => {
@@ -167,33 +182,36 @@ const server = createServer(async (req, res) => {
     }
     let path = normalize(decoded).replace(/^(\.\.[/\\])+/, '');
     if (path === '/' || path === '') path = '/index.html';
-    const file = join(ROOT, path);
+    let file = join(ROOT, path);
     if (file !== ROOT && !file.startsWith(ROOT + sep)) {
       res.writeHead(403);
       return res.end('forbidden');
     }
-    try {
-      const st = await stat(file);
-      if (st.isDirectory()) throw new Error('dir');
-      const data = await readFile(file);
-      return sendStatic(
-        req,
-        res,
-        data,
-        MIME[extname(file)] || 'application/octet-stream',
-        url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
-        { 'x-content-type-options': 'nosniff' },
-      );
-    } catch {
-      // SPA-ish fallback for unknown non-asset paths → index
-      if (!extname(path)) {
-        const index = await readFile(join(ROOT, 'index.html'));
-        return sendStatic(req, res, index, MIME['.html']!, 'no-cache');
+    let info = await stat(file).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return undefined;
+      throw error;
+    });
+    if (!info?.isFile()) {
+      if (extname(path)) {
+        res.writeHead(404, { 'content-type': 'text/plain' });
+        return res.end('not found');
       }
-      res.writeHead(404, { 'content-type': 'text/plain' });
-      return res.end('not found');
+      file = join(ROOT, 'index.html');
+      info = await stat(file);
     }
+    await sendStatic(
+      req,
+      res,
+      file,
+      info.size,
+      MIME[extname(file)] || 'application/octet-stream',
+      url.pathname.startsWith('/assets/') && file !== join(ROOT, 'index.html')
+        ? 'public, max-age=31536000, immutable'
+        : 'no-cache',
+      { 'x-content-type-options': 'nosniff' },
+    );
   } catch (err) {
+    if (res.destroyed) return;
     console.error('[serve]', (err as Error | undefined)?.message || err); // server-side log only
     if (!res.headersSent) {
       res.writeHead(500, { 'content-type': 'application/json' });

@@ -16,6 +16,7 @@ import { usageDaily, usageSeries } from '../../core/api/endpoints.ts';
 import { cfg } from '../../core/config.ts';
 import type { SeriesQuery, DailyQuery } from '../../core/usage/types.ts';
 const props = defineProps<{ sessionId?: string; sharedRange?: TotalsRange; hiddenModels?: Set<string> }>();
+const metric = defineModel<'tps' | 'tokens'>('metric', { default: 'tps' });
 const active = usePageActivity();
 const localRange = ref<RangeSelection>({ period: 'week' });
 const range = computed(() => props.sharedRange ?? localRange.value);
@@ -143,6 +144,7 @@ defineExpose({ refresh });
 </script>
 <template>
   <UsageChartPanel
+    v-model:metric="metric"
     :data="data"
     :days="days"
     :heat="heat"

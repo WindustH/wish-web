@@ -1,4 +1,5 @@
 import { deviceBrowserProxy } from './native.ts';
+import { randomUuid } from './uuid.ts';
 import pageActions from './devicePage.js?raw';
 
 interface Bridge {
@@ -66,7 +67,7 @@ export function deviceBrowser(session: string) {
   const android = androidBrowser(session);
   if (android) return android;
   if (/Android/.test(navigator.userAgent)) throw new Error('Local WebView unavailable');
-  const attachment = crypto.randomUUID();
+  const attachment = randomUuid();
   async function request(type: string, fields: Record<string, unknown> = {}) {
     const { invoke } = await import('@tauri-apps/api/core');
     return invoke('device_browser', { attachment, request: { type, ...fields } });

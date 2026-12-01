@@ -2,6 +2,7 @@
 // updates Vue state or invalidates the message list's styles and measurements.
 import { watch, type Ref } from 'vue';
 import { useMedia } from '../../ui/composables/useMedia.ts';
+import { useReducedMotion } from '../../ui/motion/reducedMotion.ts';
 import { RAIL_DRAWER_WIDTH } from './useRailSwipe.ts';
 
 export function useRailProximity(
@@ -9,10 +10,11 @@ export function useRailProximity(
   enabled?: Readonly<Ref<boolean>>,
   followPointer = false,
 ) {
-  const desktopMouse = useMedia('(min-width: 900px)');
+  const wide = useMedia('(min-width: 900px)');
+  const reduce = useReducedMotion();
   watch(
-    [rail, desktopMouse, () => enabled?.value ?? true],
-    ([element, desktop, enabled], _, cleanup) => {
+    [rail, wide, () => enabled?.value ?? true, reduce],
+    ([element, desktop, enabled, reduced], _, cleanup) => {
       if (!element || !desktop || !enabled) return;
       const frame = element.closest<HTMLElement>('.chatlog-wrap');
       if (!frame) return;
@@ -30,9 +32,10 @@ export function useRailProximity(
             // Use the rail's open position, independent of the drawer's current translation.
             element.style.left = `${line.getBoundingClientRect().left - box.left - transform.m41 + RAIL_DRAWER_WIDTH}px`;
           }
-          if (pointerY !== null && !element.matches(':focus-visible'))
+          if (!reduced && pointerY !== null && !element.matches(':focus-visible'))
             element.style.top = `${Math.max(0, Math.min(box.height - element.offsetHeight, pointerY - box.top - element.offsetHeight / 2))}px`;
         }
+        if (!element.classList.contains('rail-proximity')) return;
         const distance = pointerX == null ? Infinity : Math.abs(pointerX - (element.getBoundingClientRect().left + 12));
         const t = Math.max(0, Math.min(1, (distance - 32) / 188));
         // When expanded, let the actual activity nodes receive the pointer instead of covering them.
@@ -49,9 +52,22 @@ export function useRailProximity(
       const schedule = () => {
         if (!pending) pending = requestAnimationFrame(paint);
       };
+      // A paired trackpad is only a capability. Start visible; a mouse move,
+      // not a media query, opts in to fading. Touch down restores hit-testing
+      // even when a previous mouse paint made the toggle transparent.
+      const reset = (event: PointerEvent) => {
+        if (event.pointerType === 'mouse' || !element.classList.contains('rail-proximity')) return;
+        pointerX = pointerY = null;
+        element.classList.remove('rail-proximity');
+        element.style.removeProperty('--rail-proximity');
+        if (followPointer) {
+          element.style.removeProperty('top');
+          element.style.removeProperty('pointer-events');
+        }
+      };
       const move = (event: PointerEvent) => {
-        if (event.pointerType === 'touch') {
-          element.classList.remove('rail-proximity');
+        if (event.pointerType !== 'mouse') {
+          reset(event);
           return;
         }
         element.classList.add('rail-proximity');
@@ -63,16 +79,17 @@ export function useRailProximity(
         pointerX = null;
         schedule();
       };
+      window.addEventListener('pointerdown', reset, { capture: true, passive: true });
       frame.addEventListener('pointermove', move, { passive: true });
       frame.addEventListener('pointerleave', leave);
       window.addEventListener('blur', leave);
       const resize = new ResizeObserver(schedule);
       resize.observe(frame);
-      element.classList.toggle('rail-proximity', matchMedia('(hover: hover) and (pointer: fine)').matches);
       paint();
       cleanup(() => {
         cancelAnimationFrame(pending);
         resize.disconnect();
+        window.removeEventListener('pointerdown', reset, true);
         frame.removeEventListener('pointermove', move);
         frame.removeEventListener('pointerleave', leave);
         window.removeEventListener('blur', leave);

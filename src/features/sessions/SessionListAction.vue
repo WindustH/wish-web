@@ -95,9 +95,8 @@ async function save() {
     }
     return;
   }
-  const folder = props.target.kind === 'folder';
-  const open = !folder && chat.sessionId.value === id;
-  const pending = folder ? sessions.deleteFolder(id) : deleteSession(id);
+  const open = chat.sessionId.value === id;
+  const pending = deleteSession(id);
   emit('close');
   if (open) void router.push('/sessions');
   try {
@@ -121,14 +120,6 @@ async function save() {
         :aria-label="i18n.t('manage.rename')"
         :disabled="busy"
       />
-      <p v-else-if="kind === 'delete' && target.kind === 'folder'">
-        {{
-          tr(
-            '删除这个文件夹？里面的会话和文件夹会移到上一级，不会被删除。',
-            'Delete this folder? What it holds moves up a level; nothing in it is deleted.',
-          )
-        }}
-      </p>
       <p v-else-if="kind === 'delete'">
         {{ i18n.t('manage.deleteConfirm') }}
       </p>

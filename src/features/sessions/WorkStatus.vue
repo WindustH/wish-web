@@ -48,15 +48,13 @@ defineProps<{ activity: { glyph: WorkGlyphKind; label: string; detail?: string }
   color: var(--fg-subtle);
   overflow-wrap: anywhere;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .work-crossfade-enter-active,
-  .work-crossfade-leave-active {
-    transition: opacity 160ms ease;
-  }
-  .work-crossfade-enter-from,
-  .work-crossfade-leave-to {
-    opacity: 0;
-  }
+.work-crossfade-enter-active,
+.work-crossfade-leave-active {
+  transition: opacity 160ms ease;
+}
+.work-crossfade-enter-from,
+.work-crossfade-leave-to {
+  opacity: 0;
 }
 .work-crossfade-leave-active {
   position: absolute;

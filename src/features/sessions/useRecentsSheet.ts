@@ -4,6 +4,7 @@ import { animate, motionValue, type AnimationPlaybackControls, type MotionValue 
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { noteSwallowedClick, noteTouchAction } from '../../ui/interactionSignals.ts';
 import { clearRecentsTransition, paintRecentsTransition } from './recentsTransition.ts';
+import { REDUCED_FADE_MS, REDUCED_MOTION_QUERY } from '../../ui/motion/reducedMotion.ts';
 
 // On a phone the full session list is a sheet over the home page. Its two resting places are the
 // two routes - closed on /sessions, open on /sessions/all - and between them it follows a finger or
@@ -65,11 +66,13 @@ export function useRecentsSheet(split: Ref<HTMLElement | null>) {
   // the actual router, including navigation away while a spring is still running.
   const route = router.currentRoute;
   const phone = useIsMobile();
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const reduced = matchMedia(REDUCED_MOTION_QUERY);
 
   const progress = motionValue(restOf(route.value.name) ?? 0); // 0 closed, 1 open
   const stretch = motionValue(0);
-  let settling: { stop: () => void } | undefined;
+  let settling: { stop: () => void; commit: boolean } | undefined;
+  let lastRest: 0 | 1 | undefined;
+  let fade: Animation | undefined;
   let target: 0 | 1 = progress.get() ? 1 : 0;
   let shift = 120; // px of finger travel between closed and open
   let quietUntil = 0; // a click before this time (performance.now) ends a drag, not opens anything
@@ -91,11 +94,21 @@ export function useRecentsSheet(split: Ref<HTMLElement | null>) {
 
   // The two whole views crossfade; the full list also makes a small upward move.
   function paint() {
-    if (!phone.value || restOf(route.value.name) === undefined) return;
+    const rest = restOf(route.value.name);
+    if (!phone.value || rest === undefined) return;
     const pane = sheet(),
       page = home();
     if (!pane || !page) return;
-    paintRecentsTransition(pane, page, progress.get(), moving());
+    if (reduced.matches) {
+      // Only a committed route change affects the visible sheet; finger progress is just input.
+      if (drag?.mode === 'sheet') return;
+      paintRecentsTransition(pane, page, rest, false);
+      if (lastRest !== undefined && lastRest !== rest) {
+        fade?.cancel();
+        fade = (rest ? pane : page).animate([{ opacity: 0 }, { opacity: 1 }], REDUCED_FADE_MS);
+      }
+    } else paintRecentsTransition(pane, page, progress.get(), moving());
+    lastRest = rest;
   }
   progress.on('change', paint);
   stretch.on('change', (offset) => {
@@ -104,6 +117,9 @@ export function useRecentsSheet(split: Ref<HTMLElement | null>) {
   });
 
   function clear() {
+    fade?.cancel();
+    fade = undefined;
+    lastRest = undefined;
     settling?.stop();
     settling = undefined;
     stretching?.stop();
@@ -133,7 +149,7 @@ export function useRecentsSheet(split: Ref<HTMLElement | null>) {
       return;
     }
     // Install ownership before starting: even a synchronous completion must clear it.
-    const owner = { stop: () => {} };
+    const owner = { stop: () => {}, commit };
     settling = owner;
     owner.stop = settleAt(progress, to, () => {
       if (settling === owner) arrive(commit);
@@ -208,6 +224,9 @@ export function useRecentsSheet(split: Ref<HTMLElement | null>) {
           if (list) list.scrollTop = 0;
           measure();
           drag.mode = 'sheet';
+        } else if (reduced.matches) {
+          drag = undefined;
+          return;
         } else drag.mode = 'stretch';
       }
       // Moves count from here, so the content does not jump by what it took to decide.
@@ -237,7 +256,8 @@ export function useRecentsSheet(split: Ref<HTMLElement | null>) {
     const value = progress.get();
     const speed = -progress.getVelocity() * shift; // px/s, down
     let to: 0 | 1;
-    if (event.type === 'touchcancel') to = value >= 0.5 ? 1 : 0;
+    if (event.type === 'touchcancel')
+      to = reduced.matches ? (restOf(route.value.name) ?? target) : value >= 0.5 ? 1 : 0;
     else if (Math.abs(speed) > FLING) to = speed < 0 ? 1 : 0;
     // A third of the way either way commits.
     else if (ended.kind === 'open') to = value > 1 / 3 ? 1 : 0;
@@ -334,7 +354,20 @@ export function useRecentsSheet(split: Ref<HTMLElement | null>) {
   });
   watch([() => route.value.name, phone, split], followRoute, { immediate: true, flush: 'post' });
 
+  function onMotionChange() {
+    fade?.cancel();
+    fade = undefined;
+    if (!reduced.matches) return;
+    stretching?.stop();
+    stretching = undefined;
+    stretch.jump(0);
+    drag = undefined;
+    const rest = restOf(route.value.name);
+    if (rest !== undefined && phone.value) settle(settling ? target : rest, settling?.commit);
+  }
+  reduced.addEventListener('change', onMotionChange);
   onBeforeUnmount(() => {
+    reduced.removeEventListener('change', onMotionChange);
     stopBeforeNavigation();
     stopAfterNavigation();
     stopNavigationError();

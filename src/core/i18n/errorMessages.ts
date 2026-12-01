@@ -34,6 +34,27 @@ const mcpReason = (reason: string) => {
 };
 
 const zh: Rule[] = [
+  [
+    /^(?:(?:search|fetch|image|media) )?provider cannot set both credential_id and credential_ids$/,
+    () => '不能同时指定单个账户和账户池。',
+  ],
+  [
+    /^(?:(?:search|fetch|image|media) )?provider credential_ids cannot contain duplicate account (.+)$/,
+    (id) => `账户池里重复添加了账户 ${id}。`,
+  ],
+  [
+    /^(?:(?:search|fetch|image|media) provider )?pooled accounts must share the same preset$/,
+    () => '账户池中的账户必须使用相同的预设。',
+  ],
+  [
+    /(?:^|: )all accounts in (?:provider|search|fetch|image|media) pool are cooling down; retry after (\d+)s$/,
+    (secs) => `此服务的所有账户均在冷却，请在 ${secs} 秒后重试。`,
+  ],
+  [
+    /^folder contains a busy session: (.+)$/,
+    (id) => `会话 ${id} 正在使用中。请等待运行和文件写入结束，关闭会话终端或浏览器后重试。`,
+  ],
+  [/^folder contents changed; review and try again$/, () => '文件夹内容已变化，请核对最新数量后再确认。'],
   [/^two packages are already being prepared$/, () => '已有两个打包任务，请稍后重试。'],
   [
     /^close the terminal or browser and wait for running tools before archiving$/,

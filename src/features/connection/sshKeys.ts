@@ -3,6 +3,7 @@
 import { savedAccounts } from '../../core/connectionAccounts.ts';
 import { platform } from '../../platform/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
+import { randomUuid } from '../../core/util/uuid.ts';
 
 export interface BrowserKey {
   id: string;
@@ -99,7 +100,7 @@ export async function generateKey(name: string, native = false) {
     offset += 4 + field.length;
   }
   const key: BrowserKey = {
-    id: crypto.randomUUID(),
+    id: randomUuid(),
     name,
     publicKey: keyType + ' ' + btoa(String.fromCharCode(...blob)),
     privateKey: pair.privateKey,

@@ -127,15 +127,6 @@ a {
     scrollbar-color: var(--line-strong) transparent;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
 
 /* Something whose words are not read yet: its place is kept and nothing shows in it, rather than a
    placeholder or an ID for a moment. */

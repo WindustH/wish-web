@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed, inject, reactive, ref, shallowRef, useId, watch } from 'vue';
+import { computed, inject, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import SettingHint from '../../domain/settings/SettingHint.vue';
 import AccountServicesDialog from '../../domain/settings/AccountServicesDialog.vue';
+import type { AccountConfig } from '../../core/configTypes.ts';
+import { hasAccountCredentials } from '../../domain/settings/accountCompatibility.ts';
+import { accountRemovalPlan } from './accountRemoval.ts';
 import { accountServices } from '../../domain/settings/accountServices.ts';
 import Icon from '../../ui/components/Icon.vue';
 import SettingsPage from '../../ui/components/SettingsPage.vue';
@@ -9,28 +12,68 @@ import SwitchRow from '../../domain/settings/SwitchRow.vue';
 import SelectField from '../../domain/providers/SelectField.vue';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { configDraftKey } from './useConfigDraft.ts';
-import { useBrowserLogin } from '../providers/useBrowserLogin.ts';
-import { useCopilotLogin } from '../providers/useCopilotLogin.ts';
+import SubscriptionSignIn from '../providers/SubscriptionSignIn.vue';
 import { REDACTED, secretText, readSecret, writeCredential } from '../../core/secretRef.ts';
 import { useAccountCatalog } from './useAccountCatalog.ts';
 import { tr } from '../../core/i18n/tr.ts';
 const props = defineProps<{ id: string; allowRemove?: boolean; suggestServices?: boolean }>();
 const emit = defineEmits<{ close: []; remove: [] }>();
-const { draft, saveConfig, load, catalog, searchCatalog, fetchCatalog, imageCatalog, mediaCatalog } =
+const { draft, saveConfig, load, catalog, extensionPools, searchCatalog, fetchCatalog, imageCatalog, mediaCatalog } =
   inject(configDraftKey)!;
 const suggesting = ref(false);
 const services = computed(() =>
   accountServices(draft.value, props.id, {
     models: catalog.value,
+    extensionPools: extensionPools?.value,
     search: searchCatalog.value,
     fetch: fetchCatalog.value,
     image: imageCatalog.value,
     media: mediaCatalog.value,
   }),
 );
-function done() {
-  if (props.suggestServices && services.value.length) suggesting.value = true;
-  else emit('close');
+const account = computed(() => draft.value.accounts[props.id]);
+const requiredFields = computed(
+  () => catalog.value.presets.find((preset) => preset.id === account.value?.preset)?.required_credentials,
+);
+const hadCredentialsAtOpen = !!account.value && hasAccountCredentials(account.value, requiredFields.value);
+const signIn = useTemplateRef<InstanceType<typeof SubscriptionSignIn>>('signIn');
+const hasUnlinkedChoices = computed(() => {
+  if (!services.value.length) return false;
+  const { pools, extPools, models, searches, readers, images, media, mcp } = accountRemovalPlan(draft.value, props.id);
+  return ![pools, extPools, models, searches, readers, images, media, mcp].some((ids) => ids.length);
+});
+const shouldSuggestAfterLogin = computed(
+  () => hasUnlinkedChoices.value || (!!props.suggestServices && services.value.length > 0),
+);
+let credentialRefresh: Promise<boolean> | undefined;
+let needsCredentialRefresh = false;
+function refreshCredentials(): Promise<boolean> {
+  needsCredentialRefresh = true;
+  credentialRefresh ??= load({ retry: refreshCredentials, retryTransient: true })
+    .then((loaded) => {
+      if (loaded) {
+        needsCredentialRefresh = false;
+        if (shouldSuggestAfterLogin.value) suggesting.value = true;
+      }
+      return loaded;
+    })
+    .finally(() => {
+      credentialRefresh = undefined;
+    });
+  return credentialRefresh;
+}
+async function mayClose() {
+  if (signIn.value && !(await signIn.value.checkBeforeClose())) return false;
+  if (needsCredentialRefresh && !(await refreshCredentials())) return false;
+  if (suggesting.value) return false;
+  if ((props.suggestServices && services.value.length) || (!hadCredentialsAtOpen && hasUnlinkedChoices.value)) {
+    suggesting.value = true;
+    return false;
+  }
+  return true;
+}
+async function done() {
+  if (await mayClose()) emit('close');
 }
 function addServices(keys: string[]) {
   for (const choice of services.value) if (keys.includes(choice.key)) choice.add();
@@ -38,18 +81,8 @@ function addServices(keys: string[]) {
 }
 const mobile = useIsMobile();
 const accountCatalog = useAccountCatalog();
-const account = computed(() => draft.value.accounts[props.id]);
-const login = reactive(
-  useBrowserLogin(
-    () => `account:${props.id}`,
-    () => (account.value?.preset === 'google_antigravity' ? 'google' : 'chatgpt'),
-    saveConfig,
-    load,
-  ),
-);
-const copilot = reactive(useCopilotLogin(() => `account:${props.id}`, saveConfig, load));
 // Keep saved placeholders while a replacement is typed and then erased.
-const savedSecrets = shallowRef<{ api_key?: string | null; credentials?: Record<string, string> }>({});
+const savedSecrets = shallowRef<Partial<AccountConfig>>({});
 watch(
   account,
   (value) => {
@@ -57,6 +90,12 @@ watch(
   },
   { immediate: true },
 );
+const signedIn = computed(
+  () =>
+    savedSecrets.value.preset === account.value?.preset &&
+    hasAccountCredentials(savedSecrets.value, requiredFields.value),
+);
+const savedPlaceholder = computed(() => tr('已保存，留空保持不变', 'Saved; leave empty to keep'));
 const fields = computed(() => [
   ...new Set([
     ...(accountCatalog.value.find((p) => p.id === account.value.preset)?.fields ?? []),
@@ -104,6 +143,7 @@ function field(name: string, text: string) {
     :page="mobile"
     :content-class="mobile ? 'settings-editor mobile-settings-page account-editor' : 'settings-editor account-editor'"
     :title="tr('账户', 'Account')"
+    :before-close="mayClose"
     @close="emit('close')"
   >
     <div class="account-form">
@@ -159,6 +199,7 @@ function field(name: string, text: string) {
             class="input"
             :type="account.api_key_env ? 'text' : 'password'"
             :value="secretText(account.api_key, account.api_key_env)"
+            :placeholder="savedSecrets.api_key === REDACTED ? savedPlaceholder : undefined"
             autocomplete="new-password"
             @input="key(($event.target as HTMLInputElement).value)"
           />
@@ -186,47 +227,30 @@ function field(name: string, text: string) {
             class="input"
             type="password"
             :value="secretText(account.credentials?.[name], account.credentials_env?.[name])"
+            :placeholder="savedSecrets.credentials?.[name] === REDACTED ? savedPlaceholder : undefined"
             autocomplete="new-password"
             @input="field(name, ($event.target as HTMLInputElement).value)"
         /></label>
       </div>
-      <div v-if="['openai_codex', 'google_antigravity'].includes(account.preset ?? '')" class="set-card account-signin">
-        <button class="btn" :disabled="login.submitting" @click="login.start">
-          {{
-            account.preset === 'google_antigravity'
-              ? tr('通过 Google 登录', 'Sign in with Google')
-              : tr('通过 ChatGPT 登录', 'Sign in with ChatGPT')
-          }}
-        </button>
-        <a v-if="login.url" :href="login.url" target="_blank" rel="noopener noreferrer"
-          >{{ tr('打开授权页面', 'Open authorization page') }} <Icon name="arrow-up-right" :size="14"
-        /></a>
-        <p v-if="login.message">{{ login.message }}</p>
-        <template v-if="login.busy"
-          ><input
-            class="input"
-            v-model="login.callbackUrl"
-            :placeholder="tr('粘贴授权后的 localhost 链接', 'Paste localhost callback URL')"
-          /><button
-            type="button"
-            class="btn"
-            :disabled="login.submitting || !login.callbackUrl.trim()"
-            @click="login.complete"
-          >
-            {{ tr('完成登录', 'Complete sign-in') }}
-          </button></template
-        >
-      </div>
-      <div v-if="account.preset === 'github_copilot'" class="set-card account-signin">
-        <button type="button" class="btn" :disabled="copilot.busy" @click="copilot.start">
-          {{ tr('通过 GitHub 登录', 'Sign in with GitHub') }}
-        </button>
-        <p>{{ copilot.message }}</p>
-        <strong v-if="copilot.code">{{ copilot.code }}</strong
-        ><a v-if="copilot.url" :href="copilot.url" target="_blank" rel="noopener noreferrer"
-          >{{ tr('打开授权页面', 'Open authorization page') }} <Icon name="arrow-up-right" :size="14"
-        /></a>
-      </div>
+      <SubscriptionSignIn
+        v-if="['openai_codex', 'google_antigravity', 'github_copilot'].includes(account.preset ?? '')"
+        ref="signIn"
+        :signed-in="signedIn"
+        class="set-card account-signin"
+        :provider="`account:${id}`"
+        :kind="
+          account.preset === 'google_antigravity'
+            ? 'google'
+            : account.preset === 'github_copilot'
+              ? 'copilot'
+              : 'chatgpt'
+        "
+        :save="saveConfig"
+        @complete="refreshCredentials"
+      />
+      <button v-if="hasUnlinkedChoices && !suggesting" type="button" class="btn" @click="suggesting = true">
+        {{ tr('添加账户服务', 'Add account services') }}
+      </button>
       <div class="set-card">
         <SwitchRow
           v-model="account.proxy_enabled"

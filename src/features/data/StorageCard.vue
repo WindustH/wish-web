@@ -408,7 +408,10 @@ button.storage-part:hover {
 }
 @media (prefers-reduced-motion: reduce) {
   .storage-chevron {
-    transition: none;
+    transition: color var(--dur-fast);
+  }
+  .storage-kinds {
+    animation: fade-in var(--dur-reduced) ease-out;
   }
 }
 </style>

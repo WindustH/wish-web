@@ -1,7 +1,7 @@
+import { providerCredentialIds, type CredentialBinding } from './provider-presets.ts';
 // Configuration readiness, not an assertion about upstream uptime or balance.
 // The provider settings readiness reads; secrets may be redacted or null.
-export interface ProviderSettings {
-  credential_id?: string | null;
+export interface ProviderSettings extends CredentialBinding {
   enabled?: boolean;
   base_url?: string | null;
   path?: string | null;
@@ -19,7 +19,7 @@ export function providerReady(provider: ProviderSettings | null | undefined, def
   if (!provider || provider.enabled === false || !present(provider.base_url) || !present(provider.path)) return false;
   const credential = (name: string) =>
     present(provider.credentials?.[name]) || present(provider.credentials_env?.[name]);
-  if (provider.credential_id) {
+  if (providerCredentialIds(provider).length) {
     /* Account material is resolved by the server. */
   } else if (provider.auth === 'sig_v4') {
     if (!['region', 'access_key_id', 'secret_access_key'].every(credential)) return false;
@@ -36,9 +36,14 @@ export function hasReadyProvider(config: {
   defaults?: { provider?: string | null; model?: string | null } | null;
 }) {
   return Object.entries(config.providers ?? {}).some(([id, provider]) => {
-    const account = provider.credential_id ? config.accounts?.[provider.credential_id] : undefined;
-    if (provider.credential_id && !account) return false;
-    const resolved = account ? { ...provider, ...account, credential_id: null } : provider;
-    return providerReady(resolved, config.defaults?.provider === id ? config.defaults.model : undefined);
+    const model = config.defaults?.provider === id ? config.defaults.model : undefined;
+    const ids = providerCredentialIds(provider);
+    if (!ids.length) return providerReady(provider, model);
+    return ids.some((key) => {
+      const account = config.accounts?.[key];
+      return (
+        !!account && providerReady({ ...provider, ...account, credential_id: null, credential_ids: undefined }, model)
+      );
+    });
   });
 }

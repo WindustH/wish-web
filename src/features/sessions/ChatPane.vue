@@ -166,6 +166,7 @@ const modelActions = computed(() => [
   },
 ]);
 const chatbar = ref<HTMLElement>();
+const railTools = ref<HTMLElement>();
 const toolbarWidth = ref(Infinity);
 const workspace = ref<HTMLElement>();
 const workspaceWidth = ref(Infinity);
@@ -228,8 +229,9 @@ const libraryTarget = shallowRef<LibraryTarget>();
 const fileQuickSwitchOpen = ref(false);
 let openingFile = 0;
 onBeforeUnmount(
-  bus.on('library.quick-switch', ({ session }) => {
-    if (session === id.value) fileQuickSwitchOpen.value = !fileQuickSwitchOpen.value;
+  bus.on('library.quick-switch', ({ session, open }) => {
+    if (session !== id.value) return;
+    fileQuickSwitchOpen.value = open === undefined ? !fileQuickSwitchOpen.value : open;
   }),
 );
 watch(id, () => {
@@ -238,10 +240,12 @@ watch(id, () => {
 async function openQuickFile(file: QuickFileSelection) {
   const owner = id.value;
   const request = ++openingFile;
-  await openSidebar('library');
+  const withinVisit = isMobile.value && sidebarOpen.value && sidebarDisplayedKind.value === 'library';
+  if (!withinVisit) await openSidebar('library');
   if (request !== openingFile || owner !== id.value) return;
   libraryTarget.value = {
     request,
+    withinVisit,
     target: {
       owner,
       id: file.id,
@@ -256,7 +260,7 @@ provide(inlineImageKey, (image) => {
   openSidebar('library');
   libraryTarget.value = { request: ++openingFile, target: { owner: id.value, image } };
 });
-provide(fileMentionKey, async (file, view) => {
+provide(fileMentionKey, async (file, view, source) => {
   const request = ++openingFile;
   const sourceSession = id.value;
   if (file.kind === 'environment') {
@@ -269,8 +273,14 @@ provide(fileMentionKey, async (file, view) => {
   if (request !== openingFile || sourceSession !== id.value) return;
   if (blob.owner !== id.value) await router.push({ name: 'chat', params: { id: blob.owner } });
   if (request !== openingFile || blob.owner !== id.value) return;
-  await openSidebar('library');
-  libraryTarget.value = { request, target: blob, view };
+  const withinVisit =
+    source === 'library' &&
+    isMobile.value &&
+    blob.owner === sourceSession &&
+    sidebarOpen.value &&
+    sidebarDisplayedKind.value === 'library';
+  if (!withinVisit) await openSidebar('library');
+  libraryTarget.value = { request, target: blob, view, withinVisit };
 });
 const replyRevision = ref(0);
 const focusedReference = ref<ReplyReference>();
@@ -412,15 +422,18 @@ provide(replyContextKey, {
     if (previewCache.has(seq)) return previewCache.get(seq)!;
     const session = id.value;
     const message = await replyMessage(session, seq, { signal });
-    const text = (message?.payload.content ?? [])
+    const content = message?.payload.content ?? [];
+    const text = content
       .filter((b) => b.type === 'text')
       .map((b) => (b.type === 'text' ? b.text : ''))
       .join('\n\n');
+    const summary =
+      text.trim() || !content.some((b) => b.type === 'image') ? text : tr('（图片回复）', '(Image reply)');
     if (!signal.aborted && session === id.value) {
-      previewCache.set(seq, text);
+      previewCache.set(seq, summary);
       if (previewCache.size > 24) previewCache.delete(previewCache.keys().next().value!);
     }
-    return text;
+    return summary;
   },
   jump(seq) {
     void chat.locate(id.value, seq).then((ok) => {
@@ -698,6 +711,7 @@ watch(
               </span>
             </template>
           </div>
+          <span v-if="isMobile" ref="railTools" class="rail-tools" />
           <template v-if="!compactActions">
             <Hint v-for="item in tabs" :key="item.key" :text="item.label"
               ><button
@@ -771,7 +785,7 @@ watch(
             @focus="composerRef?.focus()"
             @scroll="(direction, message) => logRef?.navigate(direction, message)"
           />
-          <ChatLog ref="logRef" :session-id="id" :mobile="isMobile" />
+          <ChatLog :toggle-host="railTools" ref="logRef" :session-id="id" :mobile="isMobile" />
           <Composer ref="composerRef" :owner="id" :mobile="isMobile" :disabled="!!changingSelection">
             <template #tools>
               <Transition name="queue-dock" appear>
@@ -848,6 +862,9 @@ watch(
 </template>
 
 <style scoped>
+.rail-tools {
+  display: contents;
+}
 .chat-workspace {
   position: relative;
   display: flex;
@@ -940,7 +957,12 @@ watch(
 @media (prefers-reduced-motion: reduce) {
   .queue-dock-enter-active,
   .queue-dock-leave-active {
-    transition: none;
+    transition: opacity var(--dur-reduced) var(--ease-out);
+  }
+  .queue-dock-enter-from,
+  .queue-dock-leave-to {
+    width: 36px;
+    transform: none;
   }
 }
 .task-count-button {

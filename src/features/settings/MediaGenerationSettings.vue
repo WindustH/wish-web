@@ -6,7 +6,8 @@ import type { VideoMode } from '../../core/mediaGeneration.ts';
 import { serviceOrder } from './serviceOrder.ts';
 import { computed, inject, ref } from 'vue';
 import { configDraftKey } from './useConfigDraft.ts';
-import AccountPicker from './AccountPicker.vue';
+import ProviderAccounts from './ProviderAccounts.vue';
+import { useExtensionSummary } from './useExtensionSummary.ts';
 import SettingsItemCard from './SettingsItemCard.vue';
 import OrderedSettingsList from './OrderedSettingsList.vue';
 import PickerDialog from '../../domain/providers/PickerDialog.vue';
@@ -151,6 +152,7 @@ function applyDurationInput(event: Event) {
     current.value.parameters.duration = value === '' ? null : Number(value);
   }
 }
+const summary = useExtensionSummary('media', () => props.section.replaceAll('_', '-'));
 </script>
 <template>
   <section class="set-section media-settings">
@@ -196,7 +198,7 @@ function applyDurationInput(event: Event) {
         <SettingsItemCard
           draggable
           :title="generationServiceName(spec(config.providers[id].preset)) || id"
-          :summary="`${config.providers[id].model} · ${draft.accounts[config.providers[id].credential_id]?.name || tr('未关联账户', 'No account')}`"
+          :summary="summary(id, config.providers[id], tr('未关联账户', 'No account'), config.providers[id].model)"
           :position="index + 1"
           :state="{
             kind: config.providers[id].enabled ? 'ok' : 'disabled',
@@ -242,9 +244,10 @@ function applyDurationInput(event: Event) {
           <SwitchRow v-model="current.enabled" :name="tr('启用', 'Enabled')" />
           <div class="set-row stacked">
             <span class="set-label">{{ tr('账户', 'Account') }}</span
-            ><AccountPicker
+            ><ProviderAccounts
+              family="media"
               required
-              v-model="current.credential_id"
+              :value="current"
               :allowed="currentSpec?.account_presets"
               :required-credentials="currentSpec?.required_credentials"
               :preset="currentSpec?.account_presets[0]"

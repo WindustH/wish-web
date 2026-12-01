@@ -98,19 +98,24 @@ export function rememberFileVisit(
   saveRecentFiles(session, map);
 }
 
-export function updateRecentFile(session: string, id: string, patch: Partial<Omit<RecentFileRecord, 'id'>>) {
-  if (!session || !id) return;
-  const map = recentFiles(session);
-  const prev = map[id];
-  if (!prev) return;
-  map[id] = { ...prev, ...patch };
-  saveRecentFiles(session, map);
+type RecentFilePatch = Partial<Omit<RecentFileRecord, 'id'>>;
+
+export function updateRecentFiles(session: string, changes: Iterable<readonly [string, RecentFilePatch | null]>) {
+  const files = recentFiles(session);
+  let changed = false;
+  for (const [id, patch] of changes) {
+    if (!files[id]) continue;
+    if (patch) files[id] = { ...files[id], ...patch };
+    else delete files[id];
+    changed = true;
+  }
+  if (changed) saveRecentFiles(session, files);
+}
+
+export function updateRecentFile(session: string, id: string, patch: RecentFilePatch) {
+  updateRecentFiles(session, [[id, patch]]);
 }
 
 export function forgetFileVisit(session: string, id: string) {
-  if (!session || !id) return;
-  const map = recentFiles(session);
-  if (!(id in map)) return;
-  delete map[id];
-  saveRecentFiles(session, map);
+  updateRecentFiles(session, [[id, null]]);
 }

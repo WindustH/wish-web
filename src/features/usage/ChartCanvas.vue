@@ -2,9 +2,17 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { init, use, type EChartsCoreOption, type EChartsType } from 'echarts/core';
 import { LineChart, ScatterChart, HeatmapChart, PieChart } from 'echarts/charts';
-import { GridComponent, TooltipComponent, CalendarComponent, VisualMapComponent } from 'echarts/components';
+import {
+  GridComponent,
+  TooltipComponent,
+  CalendarComponent,
+  VisualMapComponent,
+  type AxisPointerComponentOption,
+  type TooltipComponentOption,
+} from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
+import { useReducedMotion } from '../../ui/motion/reducedMotion.ts';
 use([
   LineChart,
   ScatterChart,
@@ -21,6 +29,7 @@ const props = defineProps<{ option: EChartsCoreOption; label: string }>();
 const emit = defineEmits<{ hover: [index: number | null] }>();
 const host = ref<HTMLDivElement>();
 const active = usePageActivity();
+const reduced = useReducedMotion();
 let chart: EChartsType | undefined;
 let observer: ResizeObserver | undefined;
 let frame = 0;
@@ -48,7 +57,15 @@ function draw() {
   // series that left the selection are disposed. A notMerge swap would
   // tear the chart down and redraw everything from scratch on each change.
   if (appliedOption !== props.option) {
-    chart.setOption(props.option, { replaceMerge: ['series'] });
+    const option = reduced.value
+      ? {
+          ...props.option,
+          animation: false,
+          axisPointer: { ...(props.option.axisPointer as AxisPointerComponentOption | undefined), animation: false },
+          tooltip: { ...(props.option.tooltip as TooltipComponentOption | undefined), transitionDuration: 0 },
+        }
+      : props.option;
+    chart.setOption(option, { replaceMerge: ['series'] });
     appliedOption = props.option;
   }
 }
@@ -71,6 +88,12 @@ onMounted(() => {
   schedule();
 });
 watch(() => props.option, schedule);
+watch(reduced, () => {
+  // Recreate only on a preference change: stop in-flight canvas tweens and avoid
+  // retaining merged reduced-motion options when switching back to full motion.
+  dispose();
+  schedule();
+});
 watch(active, async (value) => {
   if (value) {
     await nextTick();

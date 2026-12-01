@@ -447,4 +447,26 @@ html.keyboard-open .island-sheet {
     }
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .island-scrim-enter-active,
+  .island-scrim-leave-active {
+    transition: opacity var(--dur-reduced) var(--ease-out);
+  }
+  .island-scrim-enter-from,
+  .island-scrim-leave-to {
+    opacity: 0;
+  }
+  .island-sidebar[data-state='open'],
+  .island-sheet-scrim[data-state='open'] {
+    animation: fade-in var(--dur-reduced) var(--ease-out);
+  }
+  .island-sidebar[data-state='closed'] {
+    pointer-events: none;
+  }
+  .island-sidebar[data-state='closed'],
+  .island-sheet-scrim[data-state='closed'] {
+    animation: popup-fade-out var(--dur-reduced) ease-in both;
+  }
+}
 </style>

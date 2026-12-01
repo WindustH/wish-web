@@ -16,10 +16,15 @@ import { useDialogLayer } from '../composables/useDialogLayer.ts';
 import { sidebarImage } from '../imageSidebar.ts';
 import { useDialogLifecycle } from '../composables/useDialogLifecycle.ts';
 import { useDialogFocus } from '../composables/useDialogFocus.ts';
-import { prefersReducedMotion } from '../motion/reducedMotion.ts';
 import { useSheetDrag } from '../composables/useSheetDrag.ts';
 import { useBackLayer } from '../composables/useBackLayer.ts';
 import { touchButton } from '../touchButton.ts';
+import {
+  consumeSkipGestureExit,
+  gestureReveal,
+  lastGestureCommit,
+  type GestureRevealTarget,
+} from '../gestureReveal.ts';
 // An editor opened inside a real dialog stays above that dialog.
 provide(settingsPagesKey, null);
 const focus = useDialogFocus();
@@ -44,6 +49,7 @@ const props = withDefaults(
     compact?: boolean;
     backLayer?: boolean;
     restoreFocus?: boolean;
+    gestureTarget?: GestureRevealTarget;
     anchor?: () => HTMLElement | null;
     ignoreOutside?: (target: Element) => boolean;
   }>(),
@@ -55,7 +61,8 @@ const { mounted, contentOpen, requestClose, finishClose } = useDialogLifecycle({
   active: () => pageActive.value,
   dismissable: () => props.dismissable,
   beforeClose: () => props.beforeClose?.(),
-  reducedMotion: prefersReducedMotion,
+  // A retracted gesture already performed the exit. A normal dismissal still fades in reduce mode.
+  skipExit: () => props.gestureTarget !== undefined && consumeSkipGestureExit(props.gestureTarget),
   closed: () => emit('close'),
 });
 const closeParent = inject(closeForNavigationKey, undefined);
@@ -67,8 +74,21 @@ const hasChildDialog = useDialogNesting(() => mounted.value);
 const layer = useDialogLayer(() => props.layer ?? 60);
 // Presentation does not determine navigation ownership: local pickers/editors can also
 // fill the screen. Routed panels opt out explicitly with backLayer=false.
+const reveal = computed(() =>
+  props.gestureTarget && gestureReveal.value?.target === props.gestureTarget ? gestureReveal.value : null,
+);
+// The gesture owns the entrance for this entire showing, including after its spring settles.
+const openedByGesture = ref(false);
+watch(
+  [mounted, reveal],
+  ([isMounted, state]) => {
+    if (!isMounted) openedByGesture.value = false;
+    else if (state) openedByGesture.value = true;
+  },
+  { immediate: true, flush: 'sync' },
+);
 useBackLayer(
-  () => props.backLayer && mounted.value,
+  () => props.backLayer && mounted.value && !reveal.value,
   () => {
     if (props.dismissable) return props.page && props.back ? props.back() : requestClose();
   },
@@ -83,9 +103,32 @@ const compactCard = computed(() => props.compact && !props.page);
 // Counts the card's showings: it is put on the page a moment after `open`, and again when its page
 // comes back, and what holds it - the sheet's drag - looks for it then.
 const shown = ref(0);
+const revealOverlayStyle = computed(() =>
+  reveal.value ? { opacity: String(Math.min(1, Math.max(0, reveal.value.progress))) } : {},
+);
+const revealCardStyle = computed(() => {
+  const state = reveal.value;
+  if (!state) return {};
+  const p = Math.max(0, state.progress);
+  const sign = state.direction === 'down' ? -1 : 1;
+  const offset = sign * (1 - p) * 64;
+  const scale = 0.93 + Math.min(1.02, p) * 0.07;
+  const opacity = Math.min(1, p * 1.4);
+  return {
+    translate: `0 ${offset.toFixed(2)}px`,
+    scale: scale.toFixed(4),
+    opacity: opacity.toFixed(3),
+  };
+});
+watch(lastGestureCommit, async (commit) => {
+  if (!commit || commit.target !== props.gestureTarget || !props.open || !pageActive.value) return;
+  await nextTick();
+  const el = document.querySelector<HTMLElement>(`[data-modal="${mark}"] [data-initial-focus]`);
+  el?.focus({ preventScroll: true });
+});
 function opened(event: Event) {
   shown.value++;
-  if (bubble.value) event.preventDefault();
+  if (bubble.value || reveal.value) event.preventDefault();
   else focus.opened(event);
 }
 // A drag that selects text inside a field must stay owned by that field.
@@ -200,7 +243,12 @@ defineExpose({ close: requestClose });
   >
     <!-- Once our close finishes, unmount the owned layer even if a browser stalls its CSS exit. -->
     <DialogPortal v-if="mounted">
-      <DialogOverlay v-if="!bubble" class="modal-overlay" :style="{ zIndex: layer }" />
+      <DialogOverlay
+        v-if="!bubble"
+        class="modal-overlay"
+        :class="{ 'gesture-driven': !!reveal, 'gesture-opened': openedByGesture }"
+        :style="{ zIndex: layer, ...revealOverlayStyle }"
+      />
       <!-- The scrim isolates pointer input; keep the modal focus trap without locking cached pages. -->
       <DialogContent
         :disable-outside-pointer-events="false"
@@ -219,10 +267,13 @@ defineExpose({ close: requestClose });
             'anchored-modal': bubble,
             'popup-palette': bubble,
             compact: compactCard,
+            'gesture-driven': !!reveal,
+            'gesture-opened': openedByGesture,
+            'gesture-inactive': Boolean(reveal && (reveal.dragging || reveal.settling === 'cancel')),
           },
           contentClass,
         ]"
-        :style="{ ...(bubble ? anchorStyle : {}), zIndex: layer + 1 }"
+        :style="{ ...(bubble ? anchorStyle : {}), ...revealCardStyle, zIndex: layer + 1 }"
         :aria-describedby="undefined"
         @escape-key-down="
           (e: KeyboardEvent) => {

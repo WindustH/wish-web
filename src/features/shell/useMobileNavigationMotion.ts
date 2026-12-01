@@ -1,7 +1,7 @@
 import { nextTick, onBeforeUnmount } from 'vue';
 import { useRouter, type RouteLocationNormalized } from 'vue-router';
 import { MOBILE_QUERY } from '../../ui/composables/useMedia.ts';
-import { prefersReducedMotion } from '../../ui/motion/reducedMotion.ts';
+import { observeReducedMotion, prefersReducedMotion, REDUCED_FADE_MS } from '../../ui/motion/reducedMotion.ts';
 
 // Enter deeper pages from the right; reveal parents from the left.
 // Animate the mounted page so cached scroll positions and forms stay intact.
@@ -15,16 +15,21 @@ export function useMobileNavigationMotion() {
     if (route.name === 'sessions' || route.name === 'new-chat') return 0;
     return 1;
   }
-  const remove = router.afterEach(async (to, from, failure) => {
-    const current = ++revision;
+  function stop() {
     for (const animation of animations) animation.cancel();
     animations.clear();
+  }
+  const stopObserving = observeReducedMotion((reduced) => {
+    if (reduced) stop();
+  });
+  const remove = router.afterEach(async (to, from, failure) => {
+    const current = ++revision;
+    stop();
     if (
       failure ||
       to.fullPath === from.fullPath ||
       (to.params.id && from.params.id && to.params.id === from.params.id) ||
-      !matchMedia(MOBILE_QUERY).matches ||
-      prefersReducedMotion()
+      !matchMedia(MOBILE_QUERY).matches
     )
       return;
     await nextTick();
@@ -33,6 +38,7 @@ export function useMobileNavigationMotion() {
     // All sessions opens out of the home page's recent rows instead (useRecentsExpansion).
     if ([to.name, from.name].every((name) => name === 'sessions' || name === 'all-sessions')) return;
     const distance = depth(to) > depth(from) ? 24 : -24;
+    const reduced = prefersReducedMotion();
     const nodes =
       to.meta.section === 'settings'
         ? document.querySelectorAll<HTMLElement>(to.query.section ? '.settings-detail' : '.settings-sidebar')
@@ -40,11 +46,13 @@ export function useMobileNavigationMotion() {
     for (const node of nodes) {
       if (!node.getClientRects().length) continue;
       const animation = node.animate(
-        [
-          { opacity: 0.4, transform: `translateX(${distance}px)` },
-          { opacity: 1, transform: 'translateX(0)' },
-        ],
-        { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' },
+        reduced
+          ? [{ opacity: 0.4 }, { opacity: 1 }]
+          : [
+              { opacity: 0.4, transform: `translateX(${distance}px)` },
+              { opacity: 1, transform: 'translateX(0)' },
+            ],
+        { duration: reduced ? REDUCED_FADE_MS : 180, easing: 'cubic-bezier(.2,.8,.2,1)' },
       );
       animations.add(animation);
       animation.oncancel = () => animations.delete(animation);
@@ -57,6 +65,7 @@ export function useMobileNavigationMotion() {
   onBeforeUnmount(() => {
     revision++;
     remove();
-    for (const animation of animations) animation.cancel();
+    stopObserving();
+    stop();
   });
 }

@@ -21,12 +21,13 @@ import { quickSwitchOpen } from './features/shell/quickSwitch.ts';
 import { interruptReply } from './domain/chat/interruptReply.ts';
 import { navigateWorkspace } from './features/sessions/workspaceKeyboard.ts';
 import { installShortcuts } from './features/shell/shortcuts.ts';
+import { installTouchGestures } from './features/shell/touchGestures.ts';
 import App from './App.vue';
 import { createUnhandledRejectionReporter } from './ui/unhandledErrors.ts';
 import { showError } from './ui/errorDialog.ts';
 import { tr } from './core/i18n/tr.ts';
 import { router } from './router.ts';
-import { isNativeApp, setAndroidSurfaceColor } from './platform/native.ts';
+import { installExternalLinks, isNativeApp, setAndroidSurfaceColor } from './platform/native.ts';
 import { applyConnection, isSignedOut } from './core/connection.ts';
 import { installConnectionLifecycle, reconnectStreams } from './features/connection/connectionLifecycle.ts';
 
@@ -71,6 +72,11 @@ function onContextMenu(event: MouseEvent) {
 }
 document.addEventListener('contextmenu', onContextMenu, true);
 const stopSystemListeners: Array<() => void> = [];
+if (isNativeApp()) {
+  stopSystemListeners.push(
+    installExternalLinks((error) => showError({ title: tr('无法打开浏览器', 'Could not open browser'), error })),
+  );
+}
 
 // theme: system watch + apply resolved + meta theme-color sync
 const mq = matchMedia('(prefers-color-scheme: dark)');
@@ -167,6 +173,7 @@ app.config.errorHandler = (error, _instance, info) => {
 const reportRejection = createUnhandledRejectionReporter(() => toast(i18n.t('errors.background'), { tone: 'error' }));
 window.addEventListener('unhandledrejection', reportRejection);
 let stopShortcuts = () => {};
+let stopTouchGestures = () => {};
 app.onUnmount(() => {
   nativeRecovery?.dispose();
   stopConnectionLifecycle();
@@ -176,6 +183,7 @@ app.onUnmount(() => {
   stopProtocolError();
   stopKeepAwake();
   stopShortcuts();
+  stopTouchGestures();
   stopSystemListeners.forEach((stop) => stop());
   document.removeEventListener('contextmenu', onContextMenu, true);
   stopTextSize();
@@ -218,6 +226,35 @@ stopShortcuts = installShortcuts({
   },
   openNewSession: () => {
     void router.push('/new');
+  },
+});
+
+stopTouchGestures = installTouchGestures({
+  canTrigger: () => !isSignedOut(),
+  canRun: (action) => {
+    const { meta, params } = router.currentRoute.value;
+    if (action === 'commandPalette') return meta.section === 'sessions';
+    if (action === 'quickSwitchFiles') return meta.section === 'sessions' && typeof params.id === 'string';
+    return true;
+  },
+  preview: (target) => {
+    if (target === 'commandPalette') bus.emit('session.command-palette', { open: true });
+    else if (target === 'quickSwitchSessions') quickSwitchOpen.value = true;
+    else if (target === 'quickSwitchFiles') {
+      const id = router.currentRoute.value.params.id;
+      if (typeof id === 'string') bus.emit('library.quick-switch', { session: id, open: true });
+    }
+  },
+  cancel: (target) => {
+    if (target === 'commandPalette') bus.emit('session.command-palette', { open: false });
+    else if (target === 'quickSwitchSessions') quickSwitchOpen.value = false;
+    else if (target === 'quickSwitchFiles') {
+      const id = router.currentRoute.value.params.id;
+      if (typeof id === 'string') bus.emit('library.quick-switch', { session: id, open: false });
+    }
+  },
+  trigger: (action) => {
+    if (action === 'newSession') void router.push('/new');
   },
 });
 

@@ -46,15 +46,15 @@ const removalPlan = computed(() => accountRemovalPlan(draft.value, removing.valu
 const serviceTags = computed(() =>
   Object.fromEntries(
     Object.keys(draft.value.accounts ?? {}).map((id) => {
-      const { models, searches, readers, images, media, mcp } = accountRemovalPlan(draft.value, id);
-      const groups = new Set(media.map((item) => item.group));
+      const { pools, extPools, models, searches, readers, images, media, mcp } = accountRemovalPlan(draft.value, id);
+      const groups = new Set([...media, ...extPools].map((item) => item.group));
       return [
         id,
         [
-          models.length && tr('模型', 'Models'),
-          searches.length && tr('搜索', 'Search'),
-          readers.length && tr('网页读取', 'Web fetch'),
-          images.length && tr('图片生成', 'Images'),
+          (models.length || pools.length) && tr('模型', 'Models'),
+          (searches.length || groups.has('search')) && tr('搜索', 'Search'),
+          (readers.length || groups.has('fetch')) && tr('网页读取', 'Web fetch'),
+          (images.length || groups.has('image_generation')) && tr('图片生成', 'Images'),
           groups.has('video_generation') && tr('视频生成', 'Video'),
           groups.has('audio_generation') && tr('音频生成', 'Audio'),
           groups.has('audio_transcription') && tr('语音转写', 'Transcription'),
@@ -64,6 +64,10 @@ const serviceTags = computed(() =>
     }),
   ),
 );
+const keptPools = computed(() => [
+  ...removalPlan.value.pools.map((id) => draft.value.providers[id]?.display_name || id),
+  ...removalPlan.value.extPools.map((p) => p.id),
+]);
 const affected = computed(() => [
   ...removalPlan.value.mcp.map((id) => `MCP · ${id}`),
   ...removalPlan.value.media.map(({ id }) => `${tr('媒体服务', 'Media service')} · ${id}`),
@@ -169,6 +173,15 @@ function confirmRemoval() {
           }}
         </p>
       </template>
+      <p v-if="keptPools.length">
+        {{
+          tr(
+            '只从以下服务的账户池移出，服务和默认模型会保留：',
+            'Removed from these pools only; services and default model are kept:',
+          )
+        }}
+        {{ keptPools.join('、') }}
+      </p>
       <template #footer
         ><button class="btn ghost" @click="removing = ''">{{ tr('取消', 'Cancel') }}</button
         ><button class="btn danger" :disabled="busy" @click="confirmRemoval">
