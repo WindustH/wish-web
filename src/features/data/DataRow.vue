@@ -56,6 +56,9 @@ const meterWidth = computed(() => {
         <span v-if="item.running" class="data-running">{{ tr('运行中', 'Running') }}</span>
       </div>
       <div class="data-meta">
+        <small v-if="item.parent_id" class="tag-chip"
+          >{{ tr('子代理', 'Subagent') }} · #{{ item.parent_name || item.parent_id.slice(0, 8) }}</small
+        >
         <small class="data-about"
           >{{ about }}<span v-if="about"> · </span
           ><time :title="fmtDateTime(item.updated_at)">{{ relTime(item.updated_at, i18n.t) }}</time></small

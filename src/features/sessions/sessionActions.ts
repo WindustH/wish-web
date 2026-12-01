@@ -7,9 +7,26 @@ import { sessions } from '../../core/state/sessionsSlice.ts';
 import { toast } from '../../ui/toast.ts';
 import { disposeTerminalView } from './terminalLifetime.ts';
 
+import { confirmArchive, groupLabel } from './sessionPackages.ts';
+import { errorDetail } from '../../core/errors.ts';
+const blocked = 'session has subagents; archive the group instead';
+function suggestGroup(targets: { id: string; name?: string }[]) {
+  toast(describeError(blocked).message, {
+    tone: 'warning',
+    action: { label: groupLabel(), run: () => confirmArchive(targets.map((t) => ({ ...t, group: true }))) },
+  });
+}
 /** Deletes a session: its row leaves the list, and an open conversation with it closes. */
-export async function deleteSession(id: string) {
-  await sessions.removeRow(id, () => api.sessionDelete(id));
+export async function deleteSession(id: string, name?: string) {
+  try {
+    await sessions.removeRow(id, () => api.sessionDelete(id));
+  } catch (e) {
+    if ((e as { status?: number }).status === 409 && errorDetail(e) === blocked) {
+      suggestGroup([{ id, name }]);
+      return;
+    }
+    throw e;
+  }
   finalizeRemovedSession(id);
 }
 
@@ -23,7 +40,9 @@ export async function deleteSessions(targets: { id: string; name: string }[]) {
       const batch = ids.slice(start, start + api.MAX_BATCH_IDS);
       const result = await sessions.removeRows(batch, api.sessionsBatchDelete);
       for (const id of result.succeeded) finalizeRemovedSession(id);
-      failed.push(...result.failed);
+      const groups = result.failed.filter((f) => f.status === 409 && f.error === blocked);
+      if (groups.length) suggestGroup(groups.map((f) => ({ id: f.id, name: names.get(f.id) })));
+      failed.push(...result.failed.filter((f) => !groups.includes(f)));
     }
   } catch (cause) {
     toast(describeError(cause).message, { tone: 'error' });

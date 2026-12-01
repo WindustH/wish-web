@@ -37,7 +37,7 @@ import { requestId } from '../util/requestId.ts';
 // One list row: the list-facing fields of a session snapshot or a folder, with where it
 // is. Rows fetched from GET /conversations carry the whole snapshot.
 export type SessionRow = { kind: 'session' } & Placement &
-  Pick<SessionView, 'id' | 'name' | 'phase' | 'updated_at' | 'revision' | 'metadata'>;
+  Pick<SessionView, 'id' | 'name' | 'phase' | 'updated_at' | 'revision' | 'metadata' | 'children'>;
 export type FolderRow = { kind: 'folder'; pending?: boolean } & FolderView;
 export type ListRow = SessionRow | FolderRow;
 // Opaque server pagination token, bound to the current folder, filter and sort.
@@ -478,11 +478,22 @@ export const sessions = (() => {
   const debouncedRebuild = debounce(() => {
     rebuild();
   }, cfg.sessions.searchDebounceMs * 2);
+  const resident = (id: string) => items.value.some((row) => row.id === id);
+  bus.on('session.relationship', ({ id, parent_id, previous_parent_id }) => {
+    if (parent_id && (previous_parent_id === null || resident(id))) {
+      bump();
+      dropRow(id);
+      debouncedRebuild();
+    } else if (previous_parent_id && resident(previous_parent_id)) debouncedRebuild();
+  });
   bus.on('upsert.session', (u: SessionUpsert) => {
-    if ((u.body ?? u)?.id) debouncedRebuild();
+    if (!u.body?.id) return;
+    if (u.body.parent_id && resident(u.id)) dropRow(u.id);
+    if (!u.body.parent_id || resident(u.body.parent_id)) debouncedRebuild();
   });
   bus.on('tombstone.session', (t: SessionTombstone) => {
     if (t?.id) dropRow(t.id);
+    if (t.parent_id && resident(t.parent_id)) debouncedRebuild();
   });
   bus.on('list.changed', () => debouncedRebuild());
   // Authoritative snapshot (reconnect / cursor reset): rebuild the

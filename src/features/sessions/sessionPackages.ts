@@ -2,11 +2,16 @@ import { shallowRef } from 'vue';
 import { sessionTitle } from '../../core/state/sessionsSlice.ts';
 import { toast, dismissToast } from '../../ui/toast.ts';
 import { savePackage } from '../../ui/download.ts';
+import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { sessionExport } from '../../core/api/endpoints.ts';
 import { absUrl, getConnectionScope } from '../../core/api/client.ts';
-type Target = {
+export type GroupTarget = { group?: boolean; children?: { total: number; descendants?: number } };
+export const groupLabel = () => i18n.t('tasks.archiveGroup');
+export const deleteGroupHint = (n: number) =>
+  tr(`有 ${n} 个子代理，请改用归档整组。`, `This selection has ${n} subagent(s). Archive the group instead.`);
+type Target = GroupTarget & {
   id: string;
   name?: string | null;
   running?: boolean;
@@ -18,6 +23,8 @@ function sessionTargets(rows: Target[]) {
   return rows
     .filter((r) => r.kind !== 'folder')
     .map((r) => ({
+      children: r.children,
+      group: !!r.children?.total || !!r.group,
       id: r.id,
       name: sessionTitle(r),
       running: !!r.running || r.phase === 'running' || r.phase === 'compacting',
@@ -90,7 +97,7 @@ export async function exportSessions(rows: Target[]) {
 }
 export const sessionPackageActions = { archive: confirmArchive, export: exportSessions };
 export interface ArchiveRequest {
-  targets: { id: string; name: string; running: boolean; bytes?: number }[];
+  targets: (GroupTarget & { id: string; name: string; running: boolean; bytes?: number })[];
   folders: number;
   done?: (archived: string[]) => void;
 }

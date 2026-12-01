@@ -79,9 +79,14 @@ const revisionOptions = (revision: number | null | undefined, opts?: EndpointOpt
 
 // Sessions.
 export const sessionGet = async (id: string, opts?: EndpointOptions) => sessionView(await get(path(id), opts));
+function inScope(parent: string | null, params: SessionsListParams) {
+  return params.parent ? parent === params.parent : params.scope === 'all' || !parent;
+}
 export async function sessionsList(params: SessionsListParams = {}, opts?: EndpointOptions): Promise<SessionsPage> {
   const page = await get('/sessions', {
     query: {
+      scope: params.scope,
+      parent: params.parent,
       start: params.cursor ?? 0,
       flat: params.flat,
       limit: params.limit,
@@ -91,8 +96,18 @@ export async function sessionsList(params: SessionsListParams = {}, opts?: Endpo
     },
     ...opts,
   });
-  return { items: page.items.map(sessionView), next_cursor: page.next, has_more: page.next != null };
+  const items = page.items
+    .map(sessionView)
+    .filter((row: ReturnType<typeof sessionView>) => inScope(row.parent_id, params));
+  return { items, next_cursor: page.next, has_more: page.next != null };
 }
+export const sessionChildren = (
+  parent: string,
+  { start, limit }: { start?: SessionsListParams['cursor']; limit?: number } = {},
+  opts?: EndpointOptions,
+) => sessionsList({ parent, cursor: start, limit, order: 'desc' }, opts);
+export const sessionSetParent = async (id: string, parent: string | null) =>
+  sessionView(await post(path(id) + '/parent', { parent }));
 // Combines requests: the defaults and the provider decide the new session's configuration.
 export async function prepareSessionCreate(body: CreateSessionBody) {
   const [{ defaults, session_config }, providers] = await Promise.all([get('/defaults'), get('/providers')]);
@@ -170,6 +185,8 @@ export async function conversationsList(
 ): Promise<ConversationsPage> {
   const page = await get('/conversations', {
     query: {
+      scope: params.scope,
+      parent: params.parent,
       start: params.cursor ?? 0,
       limit: params.limit,
       order: params.order,
@@ -185,7 +202,8 @@ export async function conversationsList(
     if (item.kind === 'folder') return { kind: 'folder', ...item.folder };
     return { kind: 'session', ...sessionView(item), ...placement };
   });
-  return { items, next_cursor: page.next, has_more: page.next != null };
+  const visible = items.filter((row) => (row.kind === 'folder' ? !params.parent : inScope(row.parent_id, params)));
+  return { items: visible, next_cursor: page.next, has_more: page.next != null };
 }
 
 // Folders, and where the list's entries are: sessions and folders move and pin alike.

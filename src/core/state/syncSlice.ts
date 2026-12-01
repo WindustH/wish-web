@@ -14,6 +14,7 @@ export interface SessionUpsert {
   body: SessionView;
 }
 export interface SessionTombstone {
+  parent_id?: string | null;
   id: string;
 }
 
@@ -98,8 +99,15 @@ export function createSync({
         emit('archives.changed');
       } else if (event.type === 'session_deleted') {
         sessions.invalidate(event.id);
-        emit('tombstone.session', { id: event.id });
+        emit('tombstone.session', { id: event.id, parent_id: event.parent_id });
       } else if (event.type === 'session_changed') {
+        if ('previous_parent_id' in event) sessions.invalidate(event.id);
+        if ('parent_id' in event)
+          emit('session.relationship', {
+            id: event.id,
+            parent_id: event.parent_id,
+            previous_parent_id: event.previous_parent_id,
+          });
         void sessions.refresh(event.id);
       } else if (event.type === 'list_changed') {
         emit('list.changed', {});

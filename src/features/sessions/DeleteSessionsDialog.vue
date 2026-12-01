@@ -6,10 +6,11 @@ import { useRoute, useRouter } from 'vue-router';
 import { fmtBytes } from '../../core/util/fmt.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import Modal from '../../ui/components/Modal.vue';
+import { groupLabel, deleteGroupHint, type GroupTarget } from './sessionPackages.ts';
 import { deleteSessions } from './sessionActions.ts';
 
 const props = defineProps<{
-  targets: { id: string; name: string; running?: boolean; phase?: string }[];
+  targets: (GroupTarget & { id: string; name: string; running?: boolean; phase?: string })[];
   // What they keep, when the caller knows it.
   bytes?: number;
 }>();
@@ -17,7 +18,9 @@ const emit = defineEmits<{ close: []; deleted: []; archive: [] }>();
 const route = useRoute();
 const router = useRouter();
 
+const childCount = computed(() => props.targets.reduce((n, t) => n + (t.children?.total ?? 0), 0));
 function remove() {
+  if (childCount.value) return;
   const targets = [...props.targets];
   if (targets.some((item) => route.params.id === item.id)) void router.push('/sessions');
   void deleteSessions(targets);
@@ -33,7 +36,8 @@ const title = computed(() =>
 
 <template>
   <Modal compact :open="true" :title="title" @close="emit('close')">
-    <p>
+    <p v-if="childCount">{{ deleteGroupHint(childCount) }}</p>
+    <p v-else>
       {{
         bytes != null
           ? tr(
@@ -48,10 +52,10 @@ const title = computed(() =>
     </p>
     <template #footer>
       <button class="btn ghost" @click="emit('archive')">
-        {{ tr('改为归档', 'Archive instead') }}
+        {{ childCount ? groupLabel() : tr('改为归档', 'Archive instead') }}
       </button>
       <button class="btn ghost" @click="emit('close')">{{ tr('取消', 'Cancel') }}</button>
-      <button class="btn danger solid" @click="remove">{{ tr('删除', 'Delete') }}</button>
+      <button class="btn danger solid" :disabled="!!childCount" @click="remove">{{ tr('删除', 'Delete') }}</button>
     </template>
   </Modal>
 </template>

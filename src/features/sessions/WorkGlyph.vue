@@ -3,8 +3,10 @@ import Spinner from '../../ui/components/Spinner.vue';
 import Icon from '../../ui/components/Icon.vue';
 import type { WorkGlyphKind } from './workActivity.ts';
 
-defineProps<{ kind: WorkGlyphKind }>();
-const icons: Record<Exclude<WorkGlyphKind, 'working'>, string> = {
+defineProps<{ kind: WorkGlyphKind | 'failed' | 'idle' }>();
+const icons: Record<Exclude<WorkGlyphKind, 'working'> | 'failed' | 'idle', string> = {
+  failed: 'circle-x',
+  idle: 'check',
   recovery: 'refresh-cw',
   thinking: 'thinking',
   writing: 'pencil',

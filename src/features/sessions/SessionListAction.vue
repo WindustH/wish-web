@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { confirmArchive } from './sessionPackages.ts';
+import { confirmArchive, groupLabel, deleteGroupHint, type GroupTarget } from './sessionPackages.ts';
 // The dialog is owned by the list, outside recycled virtual rows. Its target
 // never follows the currently open chat; writes belong to the captured ID.
 import { errorDetail } from '../../core/errors.ts';
@@ -15,7 +15,7 @@ import Icon from '../../ui/components/Icon.vue';
 import { toast } from '../../ui/toast.ts';
 import { deleteSession } from './sessionActions.ts';
 /** A row the dialog acts on: a session, or a folder that can be renamed or deleted. */
-export interface ActionTarget {
+export interface ActionTarget extends GroupTarget {
   id: string;
   name?: string;
   kind: ListRow['kind'];
@@ -48,6 +48,7 @@ const canSave = computed(
     !busy.value &&
     !loading.value &&
     changed.value &&
+    !(props.kind === 'delete' && props.target.children?.total) &&
     (props.kind !== 'rename' || !!name.value.trim()) &&
     (props.kind !== 'tags' ||
       (!!snapshot.value && draftTags.value.length <= 16 && draftTags.value.every((tag) => [...tag].length <= 64))),
@@ -96,7 +97,7 @@ async function save() {
     return;
   }
   const open = chat.sessionId.value === id;
-  const pending = deleteSession(id);
+  const pending = deleteSession(id, props.target.name);
   emit('close');
   if (open) void router.push('/sessions');
   try {
@@ -121,7 +122,7 @@ async function save() {
         :disabled="busy"
       />
       <p v-else-if="kind === 'delete'">
-        {{ i18n.t('manage.deleteConfirm') }}
+        {{ target.children?.total ? deleteGroupHint(target.children.total) : i18n.t('manage.deleteConfirm') }}
       </p>
       <template v-else>
         <p v-if="loading" role="status">{{ i18n.t('sessions.loading') }}</p>
@@ -177,7 +178,7 @@ async function save() {
           emit('close');
         "
       >
-        {{ tr('改为归档', 'Archive instead') }}
+        {{ target.children?.total ? groupLabel() : tr('改为归档', 'Archive instead') }}
       </button>
       <button class="btn ghost" :disabled="busy" @click="emit('close')">{{ i18n.t('manage.cancel') }}</button>
       <button

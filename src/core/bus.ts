@@ -10,8 +10,9 @@ export interface BusEvents {
   'session.command-palette': { open?: boolean } | undefined;
   'library.bookmarks.changed': { session: string; bookmark?: LibraryBookmark };
   notice: string | { text: string; tone: 'warning' | 'success' | 'error' };
+  'session.relationship': { id: string; parent_id: string | null; previous_parent_id?: string | null };
   'upsert.session': { id: string; body: SessionView };
-  'tombstone.session': { id: string };
+  'tombstone.session': { id: string; parent_id?: string | null };
   'list.changed': Record<string, never> | undefined;
   'sync.snapshot': { sessionFailures?: boolean };
   'connection.denied': undefined;

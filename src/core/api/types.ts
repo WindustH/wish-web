@@ -1,13 +1,15 @@
 import type { SettingsConfig } from '../configTypes.ts';
 // The shapes the endpoints take and return. Session and entry views are in projections.ts.
 import type { RequestOptions } from './client.ts';
-import type { SessionView, ToolSwitches } from './projections.ts';
+import type { ChildCounts, SessionView, ToolSwitches } from './projections.ts';
 
 // Request options callers pass through; a raw body is set by the endpoint itself.
 export type EndpointOptions = Omit<RequestOptions, 'body' | 'raw'>;
 
 // Sessions.
 export interface SessionsListParams {
+  scope?: 'root' | 'all';
+  parent?: string;
   flat?: boolean;
   cursor?: number | string | null;
   limit?: number;
@@ -349,8 +351,9 @@ export interface UsageSnapshot {
     by_provider_model: { provider: string | null; model: string | null; totals: UsageTotals }[];
   };
 }
-export type ArchiveKind = 'session' | 'folder' | 'history_prune' | 'library_cleanup' | 'usage_prune';
+export type ArchiveKind = 'session_group' | 'session' | 'folder' | 'history_prune' | 'library_cleanup' | 'usage_prune';
 export interface ArchiveRecord {
+  included_sessions?: number;
   archive_id: string;
   folder_id?: string;
   kind: ArchiveKind;
@@ -400,6 +403,9 @@ export interface SessionBytes {
   total: number;
 }
 export interface SessionStorage {
+  parent_id?: string | null;
+  parent_name?: string | null;
+  children?: Pick<ChildCounts, 'total'>;
   id: string;
   name: string;
   provider: string;

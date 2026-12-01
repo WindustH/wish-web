@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SessionSubagents from './SessionSubagents.vue';
+import type { SessionView } from '../../core/api/projections.ts';
 import SessionSidebarTitle from './SessionSidebarTitle.vue';
 import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
 import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue';
@@ -29,23 +31,52 @@ import { tr } from '../../core/i18n/tr.ts';
 
 const OUTPUT_CHUNK = 65536;
 const SessionTerminal = defineAsyncComponent(() => import('./SessionTerminal.vue'));
-const props = withDefaults(defineProps<{ session: string; open: boolean; active?: boolean; mobile: boolean }>(), {
-  active: undefined,
-});
+const props = withDefaults(
+  defineProps<{
+    snapshot?: SessionView | null;
+    requestSubagents?: boolean;
+    session: string;
+    open: boolean;
+    active?: boolean;
+    mobile: boolean;
+  }>(),
+  {
+    active: undefined,
+  },
+);
 const emit = defineEmits<{
   close: [];
+  consumed: [];
   navigate: [view: 'info' | 'library' | 'tasks' | 'browser'];
   count: [count: number];
 }>();
 const parentActive = usePageActivity();
 const visible = useDocumentVisible();
 const active = computed(() => props.open && parentActive.value && visible.value);
-const saved = useWorkspaceState('tasks', () => props.session, { selected: '', tab: 'background' });
-const terminalMounted = ref(saved.value.tab !== 'background');
+const saved = useWorkspaceState('tasks', () => props.session, { selected: '', tab: 'background', hadChildren: false });
+watch(
+  () => props.snapshot?.children?.total,
+  (n) => {
+    if (n) saved.value.hadChildren = true;
+  },
+  { immediate: true },
+);
+watch(
+  () => props.requestSubagents,
+  (request) => {
+    if (request) {
+      saved.value.hadChildren = true;
+      saved.value.tab = 'subagents';
+      emit('consumed');
+    }
+  },
+  { immediate: true },
+);
+const terminalMounted = ref(saved.value.tab === 'terminal');
 watch(
   () => saved.value.tab,
   (tab) => {
-    if (tab !== 'background') terminalMounted.value = true;
+    if (tab === 'terminal') terminalMounted.value = true;
   },
 );
 const selectedTab = computed({
@@ -67,6 +98,31 @@ const removingIds = ref(new Set<string>());
 const clearingFinished = ref(false);
 
 const runningCount = computed(() => tasks.value.filter((task) => task.process.status === 'running').length);
+const taskTabs = computed(() =>
+  [
+    { value: 'background', title: tr('后台任务', 'Background tasks'), icon: 'steps', count: runningCount.value },
+    { value: 'terminal', title: tr('终端', 'Terminal'), icon: 'terminal' },
+    ...(saved.value.hadChildren || selectedTab.value === 'subagents'
+      ? [
+          {
+            value: 'subagents',
+            title: i18n.t('tasks.subagents'),
+            icon: 'network',
+            count: props.snapshot?.children?.running,
+            attention: props.snapshot?.children?.attention,
+          },
+        ]
+      : []),
+  ].map((item) => ({
+    ...item,
+    annotation: item.title,
+    description: item.count ? String(item.count) : undefined,
+    label:
+      item.title +
+      (item.count ? ' · ' + item.count : '') +
+      ('attention' in item && item.attention ? ' · ' + tr('需关注', 'Needs attention') : ''),
+  })),
+);
 const finishedTasks = computed(() => tasks.value.filter((task) => task.process.status !== 'running'));
 const sortedTasks = computed(() =>
   [...tasks.value].sort((a, b) => {
@@ -477,7 +533,7 @@ watch(
   <IslandSidebar
     :open="open"
     :overlay="mobile"
-    :title="tr('终端', 'Terminal')"
+    :title="i18n.t('tasks.title')"
     :width="prefs.rightSidebarWidth.value"
     :expanded="prefs.rightSidebarExpanded.value"
     @update:width="prefs.setRightSidebarWidth"
@@ -520,47 +576,33 @@ watch(
     <template #toolbar
       ><div class="terminal-tabs">
         <SelectField
-          class="terminal-tabs-compact"
           v-model="selectedTab"
-          segmented
-          :aria-label="tr('终端视图', 'Terminal views')"
-          :options="[
-            {
-              value: 'background',
-              label: tr('后台任务', 'Background tasks') + (runningCount ? ` · ${runningCount}` : ''),
-              icon: 'steps',
-            },
-            { value: 'terminal', label: tr('终端', 'Terminal'), icon: 'terminal' },
-          ]"
-          ><template #segmented-option="{ option }"
-            ><Icon :name="option.icon!" /><span
-              v-if="option.value === 'background' && runningCount"
-              class="task-tab-count"
-              aria-hidden="true"
-              >{{ runningCount }}</span
-            ></template
-          ></SelectField
+          segmented="always"
+          :aria-label="tr('任务视图', 'Task views')"
+          :options="taskTabs"
         >
-        <SelectField
-          class="terminal-tabs-wide"
-          v-model="selectedTab"
-          segmented
-          :aria-label="tr('终端视图', 'Terminal views')"
-          :options="[
-            {
-              value: 'background',
-              label: tr('后台任务', 'Background tasks') + (runningCount ? ` · ${runningCount}` : ''),
-            },
-            { value: 'terminal', label: tr('终端', 'Terminal') },
-          ]"
-        /></div
+          <template #segmented-option="{ option }"
+            ><Icon :name="option.icon!" /><span class="task-tab-title">{{ option.annotation }}</span
+            ><span v-if="option.description" class="task-tab-count">{{ option.description }}</span
+            ><span
+              v-if="option.value === 'subagents' && snapshot?.children?.attention"
+              aria-hidden="true"
+              class="attention-dot"
+          /></template>
+        </SelectField></div
     ></template>
+    <SessionSubagents
+      v-if="active && selectedTab === 'subagents'"
+      :session="session"
+      :snapshot="snapshot"
+      @opening="mobile && emit('close')"
+    />
     <SessionTerminal
       v-if="terminalMounted"
-      v-show="saved.tab !== 'background'"
+      v-show="saved.tab === 'terminal'"
       :key="JSON.stringify([session, prefs.terminalEngine.value])"
       :session="session"
-      :active="open && (props.active ?? open) && saved.tab !== 'background'"
+      :active="open && (props.active ?? open) && saved.tab === 'terminal'"
       :mobile="mobile"
     />
     <div v-show="saved.tab === 'background'" class="task-sidebar">
@@ -829,15 +871,15 @@ watch(
   min-width: 0;
   margin-left: auto;
 }
-.terminal-tabs-compact {
-  display: none;
+.attention-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
 }
 @container (max-width: 430px) {
-  .terminal-tabs-wide {
+  .task-tab-title {
     display: none;
-  }
-  .terminal-tabs-compact {
-    display: flex;
   }
   .terminal-tabs :deep(button) {
     min-width: 32px;

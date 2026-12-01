@@ -19,6 +19,7 @@ export interface SessionDescriptor {
   id: string;
   name: string;
   /** The session that made this one with `wish session`, which may configure and delete it. */
+  parent_id?: string | null;
   created_by?: string | null;
   provider: string;
   revision: number;
@@ -81,7 +82,17 @@ export interface PendingQuestion {
   timed_out: boolean;
 }
 export type SessionPhase = 'compacting' | 'running' | 'queued' | 'idle' | 'suspended';
+export interface ChildCounts {
+  total: number;
+  running: number;
+  attention: number;
+  descendants?: number;
+}
 export interface SessionView {
+  parent_id: string | null;
+  parent_name?: string | null;
+  depth?: number;
+  children?: ChildCounts;
   id: string;
   name: string;
   provider: string;
@@ -90,6 +101,7 @@ export interface SessionView {
   metadata: any;
   phase: SessionPhase;
   running: boolean;
+  running_since?: number | null;
   queue: number;
   revision: number;
   created_at: number;
@@ -174,6 +186,10 @@ export function sessionView(value: any): SessionView {
             : 'idle';
   return {
     id: session.id,
+    parent_id: value.parent_id === undefined ? (session.parent_id ?? null) : value.parent_id,
+    parent_name: value.parent_name,
+    depth: value.depth,
+    children: value.children,
     name: session.name,
     provider: session.provider,
     model: config.model,
@@ -181,6 +197,7 @@ export function sessionView(value: any): SessionView {
     metadata: status.metadata,
     phase,
     running: status.running,
+    running_since: status.running_since,
     queue: status.queue_count,
     revision: session.revision,
     created_at: session.created_at,

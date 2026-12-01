@@ -57,6 +57,9 @@ import { touchButton } from '../../ui/touchButton.ts';
 import { prefersReducedMotion } from '../../ui/motion/reducedMotion.ts';
 import { useWorkspaceState } from '../../ui/composables/useWorkspaceState.ts';
 import SessionBrowser from './SessionBrowser.vue';
+import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
+import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
+import { childRead } from '../../core/state/subagents.ts';
 import SessionTasks from './SessionTasks.vue';
 import { useBackgroundTaskCount } from './useBackgroundTaskCount.ts';
 import SessionLibrary from './SessionLibrary.vue';
@@ -87,7 +90,7 @@ const id = computed(() =>
 const taskPanelOpen = ref(false);
 const backgroundTaskCount = useBackgroundTaskCount(id, () => taskPanelOpen.value);
 const backgroundTaskLabel = computed(
-  () => tr('终端', 'Terminal') + (backgroundTaskCount.value ? ` (${backgroundTaskCount.value})` : ''),
+  () => i18n.t('tasks.title') + (backgroundTaskCount.value ? ` (${backgroundTaskCount.value})` : ''),
 );
 type SessionTab = 'info' | 'settings';
 type SidebarView = SessionTab | 'library' | 'tasks' | 'browser';
@@ -122,6 +125,13 @@ watch(chat.missingSessionId, (missingId) => {
 });
 
 const snapshot = computed(() => chat.snapshot.value);
+watch(
+  [usePageActivity(), useDocumentVisible(), id, () => snapshot.value?.parent_id, () => snapshot.value?.id],
+  ([active, visible, current, parent, child]) => {
+    if (active && visible && parent && child && child === current) childRead.seen(parent, child);
+  },
+  { immediate: true },
+);
 const changingSelection = computed(() => sessionSelectionChange(id.value));
 const shownSelection = computed(() => changingSelection.value ?? snapshot.value);
 const renameTarget = ref<ActionTarget | null>(null);
@@ -130,7 +140,11 @@ const titleActions = computed(() => [
   { key: 'rename', icon: 'pencil', label: i18n.t('manage.rename') },
   { key: 'generate-name', icon: 'sparkles', label: tr('自动重命名', 'Auto rename') },
   { key: 'export', icon: 'download', label: tr('导出会话', 'Export session'), separator: true },
-  { key: 'archive', icon: 'archive', label: tr('归档会话…', 'Archive session…') },
+  {
+    key: 'archive',
+    icon: 'archive',
+    label: snapshot.value?.children?.total ? i18n.t('tasks.archiveGroup') + '…' : tr('归档会话…', 'Archive session…'),
+  },
 ]);
 function titleAction(key: string) {
   const session = snapshot.value;
@@ -148,7 +162,7 @@ const mobileActions = computed(() => [
   { key: 'commands', icon: 'command-palette', label: tr('命令面板', 'Command palette') },
   ...tabs.value,
   { key: 'library', icon: 'library', label: i18n.t('library.title') },
-  { key: 'tasks', icon: 'terminal', label: backgroundTaskLabel.value },
+  { key: 'tasks', icon: 'tasks', label: backgroundTaskLabel.value },
   ...sidebarViews.value.filter((view) => view.key === 'browser'),
 ]);
 const modelActions = computed(() => [
@@ -598,6 +612,15 @@ watch(id, () => {
   reasoningOpen.value = false;
 });
 
+const requestedSubagents = ref(false);
+watch(
+  [id, () => route.query.panel],
+  ([session, panel]) => {
+    requestedSubagents.value = !!session && panel === 'subagents';
+    if (requestedSubagents.value) openSidebar('tasks');
+  },
+  { immediate: true },
+);
 // Preserve existing links, while all devices now use the same sidebar host.
 watch(
   [routeTab, id],
@@ -757,7 +780,7 @@ watch(
               :class="{ selected: sidebarOpen && sidebarKind === 'tasks' }"
               @click="openSidebar('tasks')"
             >
-              <Icon name="terminal" />
+              <Icon name="tasks" />
               <span v-if="backgroundTaskCount" class="task-count-badge" aria-hidden="true">{{
                 backgroundTaskCount
               }}</span>
@@ -777,6 +800,17 @@ watch(
             </button>
           </Hint>
         </div>
+        <aside v-if="snapshot?.id === id && snapshot.parent_id" class="subagent-banner">
+          <span
+            >{{ tr('子代理 · 属于', 'Subagent · Parent:') }} #{{ snapshot.parent_name || snapshot.parent_id.slice(0, 8)
+            }}<template v-if="(snapshot.depth ?? 0) > 1">
+              · {{ tr(`上级 ${snapshot.depth} 层`, `Depth ${snapshot.depth}`) }}</template
+            ></span
+          >
+          <button class="btn ghost sm" @click="router.push({ name: 'chat', params: { id: snapshot.parent_id } })">
+            {{ tr('返回父会话', 'Return to parent') }}
+          </button>
+        </aside>
         <div class="chat-pane" ref="paneEl">
           <SessionCommands
             ref="commandsRef"
@@ -833,6 +867,9 @@ watch(
         @count="backgroundTaskCount = $event"
         v-if="tasksMounted && id"
         :key="`tasks:${id}`"
+        :snapshot="snapshot?.id === id ? snapshot : null"
+        :request-subagents="requestedSubagents"
+        @consumed="router.replace({ query: { ...route.query, panel: undefined } })"
         :session="id"
         :open="sidebarOpen && sidebarDisplayedKind === 'tasks'"
         :active="sidebarOpen && sidebarDisplayedKind === 'tasks'"
@@ -862,6 +899,23 @@ watch(
 </template>
 
 <style scoped>
+.subagent-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 12px;
+  color: var(--fg-muted);
+  background: var(--bg-sunken);
+  font-size: 13px;
+}
+.subagent-banner span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.subagent-banner button {
+  flex: none;
+}
 .rail-tools {
   display: contents;
 }

@@ -25,6 +25,7 @@ const loading = ref(false),
   deleting = ref<string>();
 const downloading = ref(new Set<string>());
 const labels = computed<Record<ArchiveKind, string>>(() => ({
+  session_group: tr('会话组', 'Session group'),
   folder: tr('会话文件夹', 'Session folder'),
   session: tr('完整会话', 'Full session'),
   history_prune: tr('历史归档', 'History'),
@@ -141,7 +142,13 @@ async function remove() {
       <li v-for="r in rows" :key="r.archive_id">
         <div>
           <strong>{{ nameOf(r) }}</strong
-          ><small>{{ labels[r.kind] }} · {{ dates.format(r.archived_at) }}</small>
+          ><small
+            >{{ labels[r.kind]
+            }}<template v-if="r.kind === 'session_group' && r.included_sessions != null">
+              · {{ tr(`含 ${r.included_sessions} 个会话`, `Includes ${r.included_sessions} sessions`) }}</template
+            >
+            · {{ dates.format(r.archived_at) }}</small
+          >
         </div>
         <span :title="tr('原始大小 ', 'Original size ') + fmtBytes(r.original_bytes)">{{
           fmtBytes(r.archive_bytes)

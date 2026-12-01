@@ -425,9 +425,59 @@ ${id}`;
       },
     });
 
-    offSync = bus.on('upsert.session', (event: SessionUpsert) => {
+    const stopUpsert = bus.on('upsert.session', (event: SessionUpsert) => {
       if (current(own) && event.id === id) scheduleRefresh();
     });
+
+    // A child's lifecycle changes this conversation's counts but not its transcript.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let readingCounts = false,
+      again = false;
+    const refreshCounts = () => {
+      if (!current(own) || timer !== undefined || !visible) return;
+      if (readingCounts) {
+        again = true;
+        return;
+      }
+      timer = setTimeout(async () => {
+        timer = undefined;
+        readingCounts = true;
+        try {
+          const snap = await getSession(id, own);
+          const view = snapshot.value;
+          if (current(own) && view?.id === id && view.revision <= snap.revision)
+            snapshot.value = {
+              ...view,
+              children: snap.children,
+              parent_id: snap.parent_id,
+              parent_name: snap.parent_name,
+              depth: snap.depth,
+            };
+        } catch {
+          /* Reconciled on the next change or reconnect. */
+        } finally {
+          readingCounts = false;
+          if (again) {
+            again = false;
+            refreshCounts();
+          }
+        }
+      }, cfg.sessions.searchDebounceMs);
+    };
+    const relationship = bus.on('session.relationship', (e) => {
+      if (e.parent_id === id || e.previous_parent_id === id || snapshot.value?.parent_id === e.id) refreshCounts();
+    });
+    const deleted = bus.on('tombstone.session', (e) => {
+      if (e.parent_id === id) refreshCounts();
+    });
+    const reset = bus.on('sync.snapshot', refreshCounts);
+    offSync = () => {
+      stopUpsert();
+      relationship();
+      deleted();
+      reset();
+      clearTimeout(timer);
+    };
 
     try {
       initialTask = initialize(id, own);
@@ -587,7 +637,13 @@ ${id}`;
   /** Shows a snapshot the server returned for a change made here, unless the open session is
    *  another one or already shows a newer revision. */
   function adoptSnapshot(id: string, next: SessionView) {
-    if (sessionId.value === id && (snapshot.value?.revision ?? 0) <= next.revision) snapshot.value = next;
+    if (sessionId.value !== id || (snapshot.value?.revision ?? 0) > next.revision) return;
+    // Mutation responses may omit detail-only relationship fields.
+    const before = snapshot.value;
+    snapshot.value =
+      before?.id === id && next.children === undefined && before.parent_id === next.parent_id
+        ? { ...next, children: before.children, parent_name: before.parent_name, depth: before.depth }
+        : next;
   }
 
   async function reloadCapabilities(): Promise<void> {

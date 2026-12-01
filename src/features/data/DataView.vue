@@ -78,7 +78,15 @@ const reading = createCachedResource(
       api.sessionsStorage({ signal }),
       api.storageStatus({ signal }).catch(() => null),
     ]);
-    const items: DataItem[] = [...found.sessions.map((item) => ({ kind: 'session' as const, ...item }))];
+    const names = new Map(found.sessions.map((item) => [item.id, item.name]));
+    const counts = new Map<string, number>();
+    for (const { parent_id } of found.sessions) if (parent_id) counts.set(parent_id, (counts.get(parent_id) ?? 0) + 1);
+    const items: DataItem[] = found.sessions.map((item) => ({
+      kind: 'session',
+      ...item,
+      parent_name: item.parent_name ?? (item.parent_id ? names.get(item.parent_id) : null),
+      children: item.children ?? { total: counts.get(item.id) ?? 0 },
+    }));
     return {
       items,
       sessions: found.sessions.length,
@@ -235,6 +243,11 @@ const sessionActions = computed<MenuItem[]>(() => [
   { key: 'archive', icon: 'archive', label: tr('归档会话…', 'Archive session…'), separator: true },
   { key: 'delete', icon: 'trash-2', label: i18n.t('sessions.delete'), danger: true },
 ]);
+const groupActions = computed(() =>
+  sessionActions.value.map((item) =>
+    item.key === 'archive' ? { ...item, label: i18n.t('tasks.archiveGroup') + '…' } : item,
+  ),
+);
 const action = ref<{ target: ActionTarget; kind: 'rename' | 'tags' | 'delete' }>();
 function act(item: DataItem, key: string) {
   if (key === 'preview') previewItem.value = item;
@@ -443,7 +456,7 @@ function deleted() {
                 :item="item"
                 :max-bytes="pageMaxBytes"
                 :parts="parts"
-                :actions="sessionActions"
+                :actions="item.children?.total ? groupActions : sessionActions"
                 :chosen="chosen.has(item.id)"
                 @toggle="(shift) => toggle(item, shift)"
                 @act="(key) => act(item, key)"

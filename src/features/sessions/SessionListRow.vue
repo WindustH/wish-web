@@ -52,7 +52,12 @@ const actions = computed<MenuItem[]>(() => [
   { key: 'export', icon: 'download', label: tr('导出会话', 'Export session'), separator: true },
   { key: 'prune', icon: 'eraser', label: tr('清理历史', 'Clear history') },
   ...(props.selectable ? [{ key: 'select', icon: 'check-square', label: tr('多选', 'Select several') }] : []),
-  { key: 'archive', icon: 'archive', label: tr('归档会话…', 'Archive session…'), separator: true },
+  {
+    key: 'archive',
+    icon: 'archive',
+    label: props.row.children?.total ? tr('归档整组…', 'Archive group…') : tr('归档会话…', 'Archive session…'),
+    separator: true,
+  },
   { key: 'delete', icon: 'trash-2', label: i18n.t('sessions.delete'), danger: true },
 ]);
 function activate(event: MouseEvent) {
@@ -95,6 +100,9 @@ const linkAttrs = computed(() =>
           <span class="sl-main">
             <FadeText class="sl-name" :text="name" />
             <Icon v-if="pinMark && row.pinned" name="pin" class="sl-pin" :aria-label="tr('已置顶', 'Pinned')" />
+            <span v-if="row.children?.total" class="sl-tag"
+              >{{ i18n.t('tasks.subagents') }} {{ row.children.running || row.children.total }}</span
+            >
             <span v-for="tag in tags" :key="tag" class="sl-tag">{{ tag }}</span>
           </span>
         </component></Hint

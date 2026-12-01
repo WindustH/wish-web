@@ -34,6 +34,7 @@ const mcpReason = (reason: string) => {
 };
 
 const zh: Rule[] = [
+  [/^session has subagents; archive the group instead$/, () => '此会话有子代理，请改用归档整组。'],
   [
     /^(?:(?:search|fetch|image|media) )?provider cannot set both credential_id and credential_ids$/,
     () => '不能同时指定单个账户和账户池。',

@@ -5,6 +5,7 @@ import { retryOperationName } from '../../core/upstreamRetry.ts';
 
 export type SessionNotice =
   | { kind: 'failed' | 'question'; detail: string }
+  | { kind: 'subagents-done'; count: number }
   | { kind: 'idle' }
   | { kind: 'retry'; operation: string; attempt: number; max: number; detail: string }
   | { kind: 'recovery'; attempt: number };
@@ -40,6 +41,8 @@ export function sessionNotice(
         text: tr(`「${name}」在等你回答`, `${name} is waiting for your answer`),
         detail: event.detail,
       };
+    case 'subagents-done':
+      return { text: i18n.t('notify.subagentsDone', { n: event.count }), detail: '', tone: 'success', icon: 'check' };
     case 'idle':
       return {
         tone: 'success',

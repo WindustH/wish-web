@@ -143,7 +143,10 @@ const nativeRecovery = sshRecovery?.watchNativeConnection(reconnectStreams);
 const stopConnectionLifecycle = installConnectionLifecycle(nativeRecovery?.checkNow);
 if (!isSignedOut()) {
   const { installBackgroundNotify } = await import('./domain/chat/notify.ts');
-  stopBackgroundNotify = installBackgroundNotify((id) => router.currentRoute.value.params.id === id);
+  stopBackgroundNotify = installBackgroundNotify(
+    (id) => router.currentRoute.value.params.id === id,
+    (parent) => void router.push({ name: 'chat', params: { id: parent }, query: { panel: 'subagents' } }),
+  );
   sync.start();
   nativeRecovery?.checkNow();
 }

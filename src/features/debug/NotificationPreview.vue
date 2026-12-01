@@ -18,6 +18,7 @@ const samples = computed(
       recovery: { kind: 'recovery', attempt: 1 },
       question: { kind: 'question', detail: tr('使用哪个目录？', 'Which directory should I use?') },
       idle: { kind: 'idle' },
+      'subagents-done': { kind: 'subagents-done', count: 3 },
     }) satisfies Record<SessionNotice['kind'], SessionNotice>,
 );
 const labels = computed(() => ({
@@ -26,6 +27,7 @@ const labels = computed(() => ({
   failed: tr('会话错误', 'Session error'),
   question: tr('等待回答', 'Waiting for an answer'),
   idle: tr('工作已完成', 'Work completed'),
+  'subagents-done': i18n.t('tasks.subagents'),
   update: tr('版本更新', 'App update'),
 }));
 const options = computed(() => Object.entries(labels.value).map(([value, label]) => ({ value, label })));

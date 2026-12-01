@@ -12,12 +12,30 @@ import Icon from '../../ui/components/Icon.vue';
 import Modal from '../../ui/components/Modal.vue';
 import { toast } from '../../ui/toast.ts';
 import { finalizeRemovedSession } from './sessionActions.ts';
-import type { ArchiveRequest } from './sessionPackages.ts';
+import { groupLabel, type ArchiveRequest } from './sessionPackages.ts';
 const props = defineProps<{ request: ArchiveRequest }>();
 const emit = defineEmits<{ close: [] }>();
 const router = useRouter(),
   mobile = useIsMobile();
 const available = computed(() => props.request.targets.filter((t) => !t.running));
+const groups = computed(() => props.request.targets.filter((t) => t.group));
+const counts = ref<Record<string, number>>({});
+// A list row knows only its direct children. Read detail only for the confirmed target(s).
+const details = new AbortController();
+onBeforeUnmount(() => details.abort());
+async function readGroupSizes() {
+  for (const t of groups.value) {
+    if (details.signal.aborted) return;
+
+    try {
+      const { children } = await api.sessionGet(t.id, { signal: details.signal });
+      if (children?.descendants !== undefined) counts.value[t.id] = 1 + children.descendants;
+    } catch {
+      /* The fallback explicitly includes all descendants. */
+    }
+  }
+}
+void readGroupSizes();
 const skipped = computed(() => props.request.targets.length - available.value.length);
 const size = computed(() =>
   props.request.targets.every((t) => t.bytes != null)
@@ -46,7 +64,7 @@ async function submit() {
         bytes += m.archive_bytes;
         finalizeRemovedSession(target.id);
         if (router.currentRoute.value.params.id === target.id)
-          await router.replace({ name: mobile.value ? 'sessions' : 'new-chat' });
+          await router.replace({ name: mobile.value || target.group ? 'sessions' : 'new-chat' });
       } catch (e) {
         if (!own.signal.aborted) failures.value.push(target.name + ' · ' + describeError(e).message);
       }
@@ -82,7 +100,13 @@ async function submit() {
 }
 </script>
 <template>
-  <Modal compact :open="true" :title="tr('归档会话', 'Archive sessions')" :dismissable="!busy" @close="emit('close')">
+  <Modal
+    compact
+    :open="true"
+    :title="groups.length ? groupLabel() : tr('归档会话', 'Archive sessions')"
+    :dismissable="!busy"
+    @close="emit('close')"
+  >
     <div class="package-content">
       <strong
         >{{
@@ -100,6 +124,17 @@ async function submit() {
           )
         }}
       </p>
+      <p v-for="t in groups" :key="t.id">
+        {{ t.name }} ·
+        {{
+          counts[t.id] != null
+            ? tr(
+                `整组共 ${counts[t.id]} 个会话（含全部下级）`,
+                `Entire group: ${counts[t.id]} sessions including all descendants`,
+              )
+            : tr('含此会话及全部下级', 'Includes this session and all descendants')
+        }}
+      </p>
       <small v-if="request.folders">{{
         tr('已跳过 ' + request.folders + ' 个文件夹。', 'Skipped ' + request.folders + ' folders.')
       }}</small>
@@ -114,7 +149,7 @@ async function submit() {
         {{ busy ? tr('停止等待', 'Stop waiting') : finished ? tr('关闭', 'Close') : tr('取消', 'Cancel') }}
       </button>
       <button v-if="!finished" class="btn primary" :disabled="busy || !available.length" @click="submit">
-        <Icon name="archive" />{{ tr('归档', 'Archive') }}
+        <Icon name="archive" />{{ groups.length ? groupLabel() : tr('归档', 'Archive') }}
       </button>
     </template>
   </Modal>
