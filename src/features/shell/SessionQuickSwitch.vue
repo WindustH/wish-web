@@ -6,12 +6,12 @@ import { folderPathLabels } from '../../core/util/folderPaths.ts';
 import Modal from '../../ui/components/Modal.vue';
 import Icon from '../../ui/components/Icon.vue';
 import { conversationsList, foldersList } from '../../core/api/endpoints.ts';
-import type { Conversation, ConversationsPage, FolderView } from '../../core/api/types.ts';
-type SessionRow = Extract<Conversation, { kind: 'session' }>;
+import type { ConversationsPage, FolderView } from '../../core/api/types.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { peekCached, writeCached } from '../../core/util/responseCache.ts';
 import { quickSwitchOpen as open, sessionVisits } from './quickSwitch.ts';
+import { rankQuickSwitchSessions, type SessionRow } from './quickSwitchSearch.ts';
 
 const router = useRouter();
 const navigated = ref(false);
@@ -25,21 +25,7 @@ const paths = computed(() => folderPathLabels(folders.value));
 function folderPath(row: SessionRow) {
   return row.parent ? (paths.value.get(row.parent) ?? '') : '';
 }
-const matches = computed(() => {
-  const words = query.value.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
-  return rows.value
-    .filter((row) => {
-      const tags = Array.isArray(row.metadata?.tags) ? row.metadata.tags.join(' ') : '';
-      const text = `${row.name} ${row.id} ${row.provider} ${row.model} ${tags} ${folderPath(row)}`.toLocaleLowerCase();
-      return words.every((word) => text.includes(word));
-    })
-    .sort(
-      (a, b) =>
-        (visits.value[b.id] ?? 0) - (visits.value[a.id] ?? 0) ||
-        b.updated_at - a.updated_at ||
-        a.id.localeCompare(b.id),
-    );
-});
+const matches = computed(() => rankQuickSwitchSessions(rows.value, query.value, visits.value, folderPath));
 function workState(row: SessionRow) {
   if (row.pending_questions?.length) return 'waiting';
   if (row.phase === 'compacting') return 'compacting';
