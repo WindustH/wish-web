@@ -3,7 +3,6 @@ import { computed, ref, onScopeDispose, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { childLists, childRead, type ChildRow } from '../../core/state/subagents.ts';
 import { sessionTitle } from '../../core/state/sessionsSlice.ts';
-import type { SessionView } from '../../core/api/projections.ts';
 import { sessionInterrupt } from '../../core/api/endpoints.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -14,7 +13,7 @@ import { modelLabel } from '../../domain/providers/modelLabel.ts';
 import { toast } from '../../ui/toast.ts';
 import WorkGlyph from './WorkGlyph.vue';
 import Icon from '../../ui/components/Icon.vue';
-const props = defineProps<{ session: string; snapshot?: SessionView | null }>();
+const props = defineProps<{ session: string }>();
 const emit = defineEmits<{ opening: [id: string] }>();
 const router = useRouter();
 const { page, loading, error } = childLists;
@@ -83,11 +82,6 @@ async function stop(r: ChildRow) {
 </script>
 <template>
   <section class="subagent-panel" :aria-label="i18n.t('tasks.subagents')">
-    <header v-if="snapshot?.children?.total">
-      <button class="btn ghost sm" @click="confirmArchive([snapshot])">
-        <Icon name="archive" />{{ groupLabel() }}
-      </button>
-    </header>
     <p v-if="error" role="alert">
       {{ describeError(error).message }}
       <button class="btn sm" @click="childLists.load()">{{ tr('重试', 'Retry') }}</button>
@@ -150,9 +144,6 @@ async function stop(r: ChildRow) {
   overflow: auto;
   overscroll-behavior: contain;
   padding: 8px 12px 16px;
-}
-header {
-  text-align: right;
 }
 ul {
   padding: 0;

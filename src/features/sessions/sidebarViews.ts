@@ -10,6 +10,6 @@ export const hasDeviceBrowser =
 export const sidebarViews = computed(() => [
   { key: 'info' as const, icon: 'info', label: tr('会话', 'Session') },
   { key: 'library' as const, icon: 'library', label: tr('库', 'Library') },
-  { key: 'tasks' as const, icon: 'tasks', label: i18n.t('tasks.title') },
+  { key: 'tasks' as const, icon: 'briefcase', label: i18n.t('tasks.title') },
   ...(hasDeviceBrowser ? [{ key: 'browser' as const, icon: 'globe', label: tr('浏览器', 'Browser') }] : []),
 ]);

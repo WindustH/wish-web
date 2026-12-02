@@ -70,9 +70,9 @@ In any session, press `↑`/`↓` on the first or last line of the composer to c
 
 ## Subagents
 
-When an agent runs `wish session create` or `wish session spawn` inside a session, the new session belongs to that parent. It does not appear separately in the main list or quick switch. Open the parent’s **Tasks → Subagents** tab to see progress, stop a running subagent, or open its full conversation. The back arrow before a subagent’s title returns to the previous in-app visit. If you opened it from its parent, you return to that parent’s Subagents tab and reading position. A direct link with no prior visit returns to the immediate parent instead.
+When an agent runs `wish session create` or `wish session spawn` inside a session, the new session belongs to that parent. It does not appear separately in the main list or quick switch. Choose **Subagents** under **Tasks** in the parent’s sidebar title menu to see progress, stop a running subagent, or open its full conversation. The back arrow before a subagent’s title returns to the previous in-app visit. If you opened it from its parent, you return to that parent’s Subagents tab and reading position. A direct link with no prior visit returns to the immediate parent instead.
 
-To remove a parent with subagents, choose **Archive group**. The ZIP in **Storage → Archived** includes the parent and all descendants, not just the children shown in the tab. A group cannot be deleted in place.
+To remove a parent with subagents, choose **Archive group** from the parent session’s menu. The ZIP in **Storage → Archived** includes the parent and all descendants, not just the children shown in the tab. A group cannot be deleted in place.
 
 Deleting a session leaves running work untouched on servers that check for it. Review the listed work and choose **Stop and delete** only if you want to interrupt it; stopped work does not restart if deletion fails. In a batch, this choice applies only to the sessions reported as still running.
 

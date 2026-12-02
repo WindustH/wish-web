@@ -60,6 +60,7 @@ import SessionBrowser from './SessionBrowser.vue';
 import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { childRead } from '../../core/state/subagents.ts';
+import { taskViewsKey, useTaskViews } from './taskViews.ts';
 import SessionTasks from './SessionTasks.vue';
 import { useBackgroundTaskCount } from './useBackgroundTaskCount.ts';
 import SessionLibrary from './SessionLibrary.vue';
@@ -89,6 +90,14 @@ const id = computed(() =>
 );
 const taskPanelOpen = ref(false);
 const backgroundTaskCount = useBackgroundTaskCount(id, () => taskPanelOpen.value);
+provide(
+  taskViewsKey,
+  useTaskViews(
+    () => id.value,
+    () => (chat.snapshot.value?.id === id.value ? chat.snapshot.value.children : undefined),
+    () => backgroundTaskCount.value,
+  ),
+);
 const backgroundTaskLabel = computed(
   () => i18n.t('tasks.title') + (backgroundTaskCount.value ? ` (${backgroundTaskCount.value})` : ''),
 );
@@ -191,7 +200,7 @@ const mobileActions = computed(() => [
   { key: 'commands', icon: 'command-palette', label: tr('命令面板', 'Command palette') },
   ...tabs.value,
   { key: 'library', icon: 'library', label: i18n.t('library.title') },
-  { key: 'tasks', icon: 'tasks', label: backgroundTaskLabel.value },
+  { key: 'tasks', icon: 'briefcase', label: backgroundTaskLabel.value },
   ...sidebarViews.value.filter((view) => view.key === 'browser'),
 ]);
 const modelActions = computed(() => [
@@ -815,7 +824,7 @@ watch(
               :class="{ selected: sidebarOpen && sidebarKind === 'tasks' }"
               @click="openSidebar('tasks')"
             >
-              <Icon name="tasks" />
+              <Icon name="briefcase" />
               <span v-if="backgroundTaskCount" class="task-count-badge" aria-hidden="true">{{
                 backgroundTaskCount
               }}</span>

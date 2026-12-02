@@ -84,6 +84,7 @@ export const ICONS: Record<string, string> = {
   'web-reader': documentIcon('<path d="M8.5 12.5h3M8.5 17h3M15.5 11.5v6m-1.5-1.5 1.5 1.5 1.5-1.5"/>'),
   'web-search': `${wash('M10 17a7 7 0 1 1 7-7Z')}<path d="M10 17a7 7 0 1 1 7-7M3 10h12M10 3c2 2 3 4.3 3 7M10 3c-2 2-3 4.3-3 7s1 5 3 7"/><circle cx="17" cy="17" r="3.5" ${SOFT}/><path d="m19.5 19.5 2 2"/>`,
   // A task list with an active job; distinct from the shell prompt.
+  briefcase: `<path d="M8 8V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V8"/><rect x="2.5" y="8" width="19" height="13" rx="3" ${SOFT}/><path d="M3 13q9 4 18 0"/>`,
   tasks: `<rect x="3" y="4" width="18" height="16" rx="3.5" ${SOFT}/><path d="m6.5 8.5 1.5 1.5 2.5-3M13 9h4M6.5 15h3M13 15h4"/>`,
   // History is a clock turning back; reading a record is a document.
   'history-search': `<path d="M18.5 10.5a8 8 0 1 0-8 8M2.5 6v4.5H7M10.5 6.5v4L13 12"/><circle cx="17.5" cy="17.5" r="3.5" ${SOFT}/><path d="m20 20 1.5 1.5"/>`,

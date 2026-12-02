@@ -3,7 +3,7 @@ import SessionSubagents from './SessionSubagents.vue';
 import type { SessionView } from '../../core/api/projections.ts';
 import SessionSidebarTitle from './SessionSidebarTitle.vue';
 import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
-import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, inject, provide, nextTick, ref, watch } from 'vue';
 import IslandSidebar from '../../ui/components/IslandSidebar.vue';
 import Icon from '../../ui/components/Icon.vue';
 import Hint from '../../ui/components/Hint.vue';
@@ -12,7 +12,7 @@ import CopyButton from '../../ui/components/CopyButton.vue';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useVisitHistory } from '../../ui/composables/useVisitHistory.ts';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
-import { useWorkspaceState } from '../../ui/composables/useWorkspaceState.ts';
+import { taskViewsKey, useTaskViews } from './taskViews.ts';
 import { prefs } from '../../core/state/prefsSlice.ts';
 import {
   removeTask,
@@ -54,14 +54,20 @@ const emit = defineEmits<{
 const parentActive = usePageActivity();
 const visible = useDocumentVisible();
 const active = computed(() => props.open && parentActive.value && visible.value);
-const saved = useWorkspaceState('tasks', () => props.session, { selected: '', tab: 'background', hadChildren: false });
-watch(
-  () => props.snapshot?.children?.total,
-  (n) => {
-    if (n) saved.value.hadChildren = true;
-  },
-  { immediate: true },
+const tasks = ref<BackgroundTask[]>([]);
+const runningCount = computed(() => tasks.value.filter((task) => task.process.status === 'running').length);
+const views = inject(
+  taskViewsKey,
+  () =>
+    useTaskViews(
+      () => props.session,
+      () => props.snapshot?.children,
+      () => runningCount.value,
+    ),
+  true,
 );
+provide(taskViewsKey, views);
+const { saved, current: currentView } = views;
 watch(
   () => props.requestSubagents,
   (request) => {
@@ -80,14 +86,6 @@ watch(
     if (tab === 'terminal') terminalMounted.value = true;
   },
 );
-const selectedTab = computed({
-  get: () => saved.value.tab,
-  set: (value) => {
-    saved.value.tab = value;
-  },
-});
-
-const tasks = ref<BackgroundTask[]>([]);
 const filter = ref<'all' | 'running' | 'finished'>('all');
 const query = ref('');
 const launchOpen = ref(false);
@@ -98,34 +96,6 @@ const launchError = ref('');
 const removingIds = ref(new Set<string>());
 const clearingFinished = ref(false);
 
-const runningCount = computed(() => tasks.value.filter((task) => task.process.status === 'running').length);
-const taskTabs = computed(() =>
-  [
-    { value: 'background', title: tr('后台任务', 'Background tasks'), icon: 'steps', count: runningCount.value },
-    { value: 'terminal', title: tr('终端', 'Terminal'), icon: 'terminal' },
-    ...(saved.value.hadChildren || selectedTab.value === 'subagents'
-      ? [
-          {
-            value: 'subagents',
-            title: i18n.t('tasks.subagents'),
-            icon: 'network',
-            count: props.snapshot?.children?.running,
-            attention: props.snapshot?.children?.attention,
-          },
-        ]
-      : []),
-  ].map((item) => ({
-    ...item,
-    description: item.count ? String(item.count) : undefined,
-    label:
-      item.title +
-      (item.count ? ' · ' + item.count : '') +
-      ('attention' in item && item.attention ? ' · ' + tr('需关注', 'Needs attention') : ''),
-  })),
-);
-const tabTitle = computed(
-  () => taskTabs.value.find((t) => t.value === selectedTab.value)?.title ?? i18n.t('tasks.title'),
-);
 const finishedTasks = computed(() => tasks.value.filter((task) => task.process.status !== 'running'));
 const sortedTasks = computed(() =>
   [...tasks.value].sort((a, b) => {
@@ -536,7 +506,7 @@ watch(
   <IslandSidebar
     :open="open"
     :overlay="mobile"
-    :title="tabTitle"
+    :title="currentView.title"
     :width="prefs.rightSidebarWidth.value"
     :expanded="prefs.rightSidebarExpanded.value"
     @update:width="prefs.setRightSidebarWidth"
@@ -544,9 +514,7 @@ watch(
     @close="emit('close')"
     @back="back"
   >
-    <template #title
-      ><SessionSidebarTitle current="tasks" :label="tabTitle" @select="emit('navigate', $event)"
-    /></template>
+    <template #title><SessionSidebarTitle current="tasks" @select="emit('navigate', $event)" /></template>
     <template #leading
       ><button
         v-if="saved.tab === 'background' && (saved.selected || (mobile && launchOpen))"
@@ -578,27 +546,9 @@ watch(
         ></Hint>
       </template>
     </template>
-    <SelectField
-      class="terminal-tabs"
-      v-model="selectedTab"
-      segmented="always"
-      :aria-label="tr('任务视图', 'Task views')"
-      :options="taskTabs"
-    >
-      <template #segmented-option="{ option }">
-        <Icon :name="option.icon!" :size="18" />
-        <span v-if="option.description" class="task-tab-count" aria-hidden="true">{{ option.description }}</span>
-        <span
-          v-if="option.value === 'subagents' && snapshot?.children?.attention"
-          class="attention-dot"
-          aria-hidden="true"
-        />
-      </template>
-    </SelectField>
     <SessionSubagents
-      v-if="active && selectedTab === 'subagents'"
+      v-if="active && saved.tab === 'subagents'"
       :session="session"
-      :snapshot="snapshot"
       @opening="emit('openingChild', $event)"
     />
     <SessionTerminal
@@ -863,37 +813,6 @@ watch(
 </template>
 
 <style scoped>
-/* Keep the title and its actions on their own row; both remain readable in a 280px pane. */
-.terminal-tabs {
-  align-self: center;
-  flex: none;
-  margin: 0 12px 8px;
-}
-.terminal-tabs :deep(button) {
-  position: relative;
-  min-width: 64px;
-  min-height: 44px;
-  padding: 4px;
-}
-.task-tab-count {
-  position: absolute;
-  left: calc(50% + 10px);
-  top: 4px;
-  line-height: 1.2;
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-}
-.attention-dot {
-  position: absolute;
-  right: 9px;
-  bottom: 7px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--warn);
-}
 .task-sidebar {
   display: flex;
   flex-direction: column;

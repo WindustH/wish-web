@@ -5,8 +5,9 @@ export type MenuItem = {
   danger?: boolean;
   shortcut?: string;
   separator?: boolean;
+  groupHeading?: string;
   checked?: boolean;
-  role?: 'menuitemcheckbox';
+  role?: 'menuitemcheckbox' | 'menuitemradio';
   disabled?: boolean;
   children?: Omit<MenuItem, 'children'>[];
 };
