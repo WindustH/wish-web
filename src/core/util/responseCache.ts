@@ -1,6 +1,6 @@
 // Last good plain responses: bounded memory plus an optional platform cache.
 import { previewCache } from './previewCache.ts';
-import { getConnectionScope } from '../api/client.ts';
+import { getConnectionScope } from '../connectionScope.ts';
 import { tryPlatform } from '../../platform/index.ts';
 
 const PERSIST_INTERVAL_MS = 30_000;

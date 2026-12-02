@@ -1,6 +1,8 @@
 // HTTP client. DOM-free (fetch + AbortController only) so shells reuse it.
 // All errors normalize to ApiError {status, code, title, detail, retryable}.
 import { cfg } from '../config.ts';
+import { setConnectionScope } from '../connectionScope.ts';
+export { getConnectionScope } from '../connectionScope.ts';
 import { createAbortScope } from '../util/abortScope.ts';
 
 export class ApiError extends Error {
@@ -41,10 +43,9 @@ export interface RequestOptions {
 // One backend base URL; browsers resolve the relative default against their origin.
 function createClient(initialBase: string) {
   let baseUrl = initialBase;
-  let scope = initialBase;
   let resolvedBase: string | null = null;
   const setBaseUrl = (url: string, storageScope = url) => {
-    scope = storageScope;
+    setConnectionScope(storageScope);
     baseUrl = url;
     resolvedBase = null;
   };
@@ -81,7 +82,6 @@ function createClient(initialBase: string) {
   return {
     setBaseUrl,
     getBaseUrl,
-    getConnectionScope: () => scope,
     absUrl,
     api,
     isApiUrl,
@@ -93,8 +93,9 @@ function createClient(initialBase: string) {
   };
 }
 
-export const { get, post, patch, put, del, api, absUrl, getBaseUrl, getConnectionScope, setBaseUrl, isApiUrl } =
-  createClient(cfg.api.baseUrl);
+export const { get, post, patch, put, del, api, absUrl, getBaseUrl, setBaseUrl, isApiUrl } = createClient(
+  cfg.api.baseUrl,
+);
 
 // A backend reached directly (not through the page's own proxy) needs its access
 // token on every request; the proxy adds it server-side otherwise.
