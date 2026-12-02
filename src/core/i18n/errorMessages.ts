@@ -2,6 +2,8 @@
 import { i18n } from './index.ts';
 import { errorDetail } from '../errors.ts';
 
+const signInFailed = ['登录未完成，请重试。', 'Sign-in did not complete. Try again.'] as const;
+
 // Wish-owned wire codes. Text may change independently of the UI copy.
 const labels = new Map<string, readonly [zh: string, en: string]>([
   ['input.delivery_consumed', ['这条输入已不在队列中。', 'This input is no longer queued.']],
@@ -226,7 +228,10 @@ const labels = new Map<string, readonly [zh: string, en: string]>([
   ['login.duplicate_parameter', ['授权链接中的参数重复。', 'A parameter in the authorization URL is repeated.']],
   ['login.state_mismatch', ['授权状态不匹配，请重新登录。', 'The authorization state did not match. Start again.']],
   ['login.missing_code', ['授权链接中没有授权码。', 'The authorization URL has no code.']],
-  ['login.attempt_replaced', ['本次登录已被新的登录取代。', 'A newer sign-in replaced this attempt.']],
+  [
+    'login.attempt_replaced',
+    ['本次登录已取消或被新的登录取代。', 'This sign-in was cancelled or replaced by a newer attempt.'],
+  ],
   [
     'login.callback_ports_unavailable',
     ['登录回调端口不可用，请检查后重试。', 'The sign-in callback ports are unavailable. Check and try again.'],
@@ -234,7 +239,26 @@ const labels = new Map<string, readonly [zh: string, en: string]>([
   ['login.token_exchange_failed', ['登录时令牌交换失败，请重试。', 'The token exchange failed. Try signing in again.']],
   ['login.account_id_missing', ['登录没有返回账户 ID。', 'Sign-in did not return an account ID.']],
   ['login.declined', ['授权已被拒绝。', 'Authorization was declined.']],
-  ['login.failed', ['登录未完成，请重试。', 'Sign-in did not complete. Try again.']],
+  [
+    'login.account_ineligible',
+    [
+      '此 Google 账号无法使用 Antigravity，请检查账号权限。',
+      'This Google account cannot use Antigravity. Check its access.',
+    ],
+  ],
+  [
+    'login.project_required',
+    [
+      '请在账号设置中填写 Google Cloud 项目 ID，再重新登录。',
+      'Enter a Google Cloud project ID in the account settings, then sign in again.',
+    ],
+  ],
+  [
+    'login.enrollment_failed',
+    ['Google 账号设置未完成，请重新登录。', 'Google account setup did not finish. Sign in again.'],
+  ],
+  ['login.enrollment_timeout', ['Google 账号设置超时，请重新登录。', 'Google account setup timed out. Sign in again.']],
+  ['login.failed', signInFailed],
   ['mcp.not_found', ['没有找到 MCP 服务器。', 'The MCP server was not found.']],
   [
     'mcp.connect_failed',
@@ -258,6 +282,18 @@ const labels = new Map<string, readonly [zh: string, en: string]>([
   [
     'run.tool_outcome_unknown',
     ['上一次操作可能已执行，请先核实结果。', 'The last operation may have taken effect. Check its result first.'],
+  ],
+  [
+    'fetch.check_failed',
+    [
+      '网页读取服务未能通过检查，请检查设置。',
+      'The page-reading service could not complete the check. Check its settings.',
+    ],
+  ],
+  ['shell.disabled', ['此会话的 Shell 已禁用。', 'The shell is disabled for this session.']],
+  [
+    'shell.start_failed',
+    ['无法启动会话的 Shell，请检查设置。', 'Could not start the session shell. Check its settings.'],
   ],
   ['search.disabled', ['此搜索提供商已停用。', 'This search provider is disabled.']],
   ['search.no_available_account', ['没有可用的搜索账户。', 'No search account is available.']],
@@ -519,13 +555,14 @@ export function describeEmbeddedError(code: unknown, message: unknown, details: 
 export function describeError(error: unknown): { message: string; original?: string } {
   const locale = i18n.locale.value;
   const value = error as { code?: unknown; error?: unknown; details?: unknown } | null | undefined;
+  const index = locale === 'zh' ? 0 : 1;
+  const code = typeof value?.code === 'string' ? value.code : undefined;
+  const translated = code && label(code, value?.details)?.[index];
+  // Login diagnostics can carry provider data. Render only owned copy, even for a future code.
+  if (code?.startsWith('login.')) return { message: translated || signInFailed[index] };
   const source = (typeof value?.error === 'string' ? value.error : errorDetail(error)).trim();
-  if (typeof value?.code === 'string') {
-    const known = label(value.code, value.details);
-    const translated = known?.[locale === 'zh' ? 0 : 1];
-    if (translated)
-      return source && translated !== source ? { message: translated, original: source } : { message: translated };
-  }
+  if (translated)
+    return source && translated !== source ? { message: translated, original: source } : { message: translated };
   if (error instanceof SyntaxError)
     return {
       message:
