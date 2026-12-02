@@ -115,13 +115,15 @@ const taskTabs = computed(() =>
       : []),
   ].map((item) => ({
     ...item,
-    annotation: item.title,
     description: item.count ? String(item.count) : undefined,
     label:
       item.title +
       (item.count ? ' · ' + item.count : '') +
       ('attention' in item && item.attention ? ' · ' + tr('需关注', 'Needs attention') : ''),
   })),
+);
+const tabTitle = computed(
+  () => taskTabs.value.find((t) => t.value === selectedTab.value)?.title ?? i18n.t('tasks.title'),
 );
 const finishedTasks = computed(() => tasks.value.filter((task) => task.process.status !== 'running'));
 const sortedTasks = computed(() =>
@@ -533,7 +535,7 @@ watch(
   <IslandSidebar
     :open="open"
     :overlay="mobile"
-    :title="i18n.t('tasks.title')"
+    :title="tabTitle"
     :width="prefs.rightSidebarWidth.value"
     :expanded="prefs.rightSidebarExpanded.value"
     @update:width="prefs.setRightSidebarWidth"
@@ -541,7 +543,9 @@ watch(
     @close="emit('close')"
     @back="back"
   >
-    <template #title><SessionSidebarTitle current="tasks" @select="emit('navigate', $event)" /></template>
+    <template #title
+      ><SessionSidebarTitle current="tasks" :label="tabTitle" @select="emit('navigate', $event)"
+    /></template>
     <template #leading
       ><button
         v-if="saved.tab === 'background' && (saved.selected || (mobile && launchOpen))"
@@ -573,24 +577,23 @@ watch(
         ></Hint>
       </template>
     </template>
-    <template #toolbar
-      ><div class="terminal-tabs">
-        <SelectField
-          v-model="selectedTab"
-          segmented="always"
-          :aria-label="tr('任务视图', 'Task views')"
-          :options="taskTabs"
-        >
-          <template #segmented-option="{ option }"
-            ><Icon :name="option.icon!" /><span class="task-tab-title">{{ option.annotation }}</span
-            ><span v-if="option.description" class="task-tab-count">{{ option.description }}</span
-            ><span
-              v-if="option.value === 'subagents' && snapshot?.children?.attention"
-              aria-hidden="true"
-              class="attention-dot"
-          /></template>
-        </SelectField></div
-    ></template>
+    <SelectField
+      class="terminal-tabs"
+      v-model="selectedTab"
+      segmented="always"
+      :aria-label="tr('任务视图', 'Task views')"
+      :options="taskTabs"
+    >
+      <template #segmented-option="{ option }">
+        <Icon :name="option.icon!" :size="18" />
+        <span v-if="option.description" class="task-tab-count" aria-hidden="true">{{ option.description }}</span>
+        <span
+          v-if="option.value === 'subagents' && snapshot?.children?.attention"
+          class="attention-dot"
+          aria-hidden="true"
+        />
+      </template>
+    </SelectField>
     <SessionSubagents
       v-if="active && selectedTab === 'subagents'"
       :session="session"
@@ -859,32 +862,36 @@ watch(
 </template>
 
 <style scoped>
+/* Keep the title and its actions on their own row; both remain readable in a 280px pane. */
+.terminal-tabs {
+  align-self: center;
+  flex: none;
+  margin: 0 12px 8px;
+}
+.terminal-tabs :deep(button) {
+  position: relative;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 4px;
+}
 .task-tab-count {
-  margin-left: 4px;
+  position: absolute;
+  left: calc(50% + 10px);
+  top: 4px;
+  line-height: 1.2;
   font-size: 10px;
+  font-weight: 600;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
-.terminal-tabs {
-  display: flex;
-  flex: none;
-  min-width: 0;
-  margin-left: auto;
-}
 .attention-dot {
+  position: absolute;
+  right: 9px;
+  bottom: 7px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--warn);
-}
-@container (max-width: 430px) {
-  .task-tab-title {
-    display: none;
-  }
-  .terminal-tabs :deep(button) {
-    min-width: 32px;
-    padding-inline: 8px;
-  }
 }
 .task-sidebar {
   display: flex;

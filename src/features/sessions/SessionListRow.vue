@@ -100,9 +100,6 @@ const linkAttrs = computed(() =>
           <span class="sl-main">
             <FadeText class="sl-name" :text="name" />
             <Icon v-if="pinMark && row.pinned" name="pin" class="sl-pin" :aria-label="tr('已置顶', 'Pinned')" />
-            <span v-if="row.children?.total" class="sl-tag"
-              >{{ i18n.t('tasks.subagents') }} {{ row.children.running || row.children.total }}</span
-            >
             <span v-for="tag in tags" :key="tag" class="sl-tag">{{ tag }}</span>
           </span>
         </component></Hint

@@ -14,7 +14,7 @@ The activity timeline shares the transcript’s native scroll layer, **not** the
 
 ## Session sidebar navigation
 
-`SessionSidebarTitle` provides an icon, title and dropdown for Session, Library and Background tasks on desktop and mobile. Selection delegates to `ChatPane`'s existing sidebar state and retained panels, preserving settings drafts and file previews. Library headings omit item counts; an open file keeps its filename and Back control. `SessionPanelModal` forwards custom title content to its sidebar host. The command palette uses its own search-and-action-list glyph, distinct from shell/background tasks.
+`SessionSidebarTitle` provides an icon, title and dropdown for switching sidebar panels on desktop and mobile. In Tasks, the heading names the active tab; the icon-only selector below it keeps accessible labels and hover hints. Selection delegates to `ChatPane`'s existing sidebar state and retained panels, preserving settings drafts and file previews. Library headings omit item counts; an open file keeps its filename and Back control. `SessionPanelModal` forwards custom title content to its sidebar host. The command palette uses its own search-and-action-list glyph, distinct from shell/background tasks.
 
 ## Dialogs and mobile Back navigation
 

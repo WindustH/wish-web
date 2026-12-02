@@ -125,6 +125,17 @@ watch(chat.missingSessionId, (missingId) => {
 });
 
 const snapshot = computed(() => chat.snapshot.value);
+const parentId = computed(() => (snapshot.value?.id === id.value ? snapshot.value.parent_id : null));
+const backLabel = computed(() => {
+  if (!parentId.value) return i18n.t('chatbar.back');
+  const name = snapshot.value?.parent_name || parentId.value.slice(0, 8);
+  return tr(`返回 #${name}`, `Return to #${name}`);
+});
+function navigateBack(event: MouseEvent) {
+  if (backTouch.acceptsClick(event))
+    void router.push(parentId.value ? { name: 'chat', params: { id: parentId.value } } : sessionParent.value);
+}
+
 watch(
   [usePageActivity(), useDocumentVisible(), id, () => snapshot.value?.parent_id, () => snapshot.value?.id],
   ([active, visible, current, parent, child]) => {
@@ -676,18 +687,20 @@ watch(
         :inert="sidebarOpen && !isMobile && workspaceWidth < drawerWorkspaceWidth"
       >
         <div ref="chatbar" class="chatbar">
-          <button
-            v-if="isMobile"
-            class="btn ghost icon-only"
-            :aria-label="i18n.t('chatbar.back')"
-            @click="backTouch.acceptsClick($event) && router.push(sessionParent)"
-            @touchstart.passive="backTouch.start"
-            @touchmove.passive="backTouch.move"
-            @touchend="backTouch.end"
-            @touchcancel="backTouch.cancel"
-          >
-            <Icon name="arrow-left" />
-          </button>
+          <Hint v-if="isMobile || parentId" :text="backLabel"
+            ><button
+              type="button"
+              class="btn ghost icon-only"
+              :key="parentId || 'list'"
+              :aria-label="backLabel"
+              @click="navigateBack"
+              @touchstart.passive="backTouch.start"
+              @touchmove.passive="backTouch.move"
+              @touchend="backTouch.end"
+              @touchcancel="backTouch.cancel"
+            >
+              <Icon name="arrow-left" /></button
+          ></Hint>
           <div class="chat-title">
             <span
               v-if="!snapshot"
@@ -798,17 +811,6 @@ watch(
             </button>
           </Hint>
         </div>
-        <aside v-if="snapshot?.id === id && snapshot.parent_id" class="subagent-banner">
-          <span
-            >{{ tr('子代理 · 属于', 'Subagent · Parent:') }} #{{ snapshot.parent_name || snapshot.parent_id.slice(0, 8)
-            }}<template v-if="(snapshot.depth ?? 0) > 1">
-              · {{ tr(`上级 ${snapshot.depth} 层`, `Depth ${snapshot.depth}`) }}</template
-            ></span
-          >
-          <button class="btn ghost sm" @click="router.push({ name: 'chat', params: { id: snapshot.parent_id } })">
-            {{ tr('返回父会话', 'Return to parent') }}
-          </button>
-        </aside>
         <div class="chat-pane" ref="paneEl">
           <SessionCommands
             ref="commandsRef"
@@ -897,23 +899,6 @@ watch(
 </template>
 
 <style scoped>
-.subagent-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 12px;
-  color: var(--fg-muted);
-  background: var(--bg-sunken);
-  font-size: 13px;
-}
-.subagent-banner span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.subagent-banner button {
-  flex: none;
-}
 .chat-workspace {
   position: relative;
   display: flex;
