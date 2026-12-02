@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onScopeDispose, watch } from 'vue';
+import { computed, defineAsyncComponent, ref, onScopeDispose, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { childLists, childRead, type ChildRow } from '../../core/state/subagents.ts';
 import { sessionTitle } from '../../core/state/sessionsSlice.ts';
@@ -13,6 +13,9 @@ import { modelLabel } from '../../domain/providers/modelLabel.ts';
 import { toast } from '../../ui/toast.ts';
 import WorkGlyph from './WorkGlyph.vue';
 import Icon from '../../ui/components/Icon.vue';
+import Menu from '../../ui/components/Menu.vue';
+const SessionListAction = defineAsyncComponent(() => import('./SessionListAction.vue'));
+const deleting = ref<ChildRow>();
 const props = defineProps<{ session: string }>();
 const emit = defineEmits<{ opening: [id: string] }>();
 const router = useRouter();
@@ -123,16 +126,26 @@ async function stop(r: ChildRow) {
         >
           <Icon name="square" />
         </button>
-        <button
-          v-else
-          class="btn ghost icon-only"
-          :aria-label="(r.children?.total ? groupLabel() : tr('归档', 'Archive')) + ' · ' + sessionTitle(r)"
-          @click="confirmArchive([r])"
-        >
-          <Icon name="archive" />
-        </button>
+        <Menu
+          :label="tr('子代理操作', 'Subagent actions') + ' · ' + sessionTitle(r)"
+          :items="[
+            ...(!r.running
+              ? [{ key: 'archive', icon: 'archive', label: r.children?.total ? groupLabel() : tr('归档', 'Archive') }]
+              : []),
+            { key: 'delete', icon: 'trash-2', danger: true, label: i18n.t('manage.delete') },
+          ]"
+          @select="(key) => (key === 'delete' ? (deleting = r) : confirmArchive([r]))"
+          ><Icon name="ellipsis-vertical"
+        /></Menu>
       </li>
     </ul>
+    <SessionListAction
+      v-if="deleting"
+      :key="deleting.id"
+      :target="{ ...deleting, kind: 'session' }"
+      kind="delete"
+      @close="deleting = undefined"
+    />
     <button v-if="page.next != null" class="btn" :disabled="loading" @click="childLists.load(true)">
       {{ tr('加载更多', 'Load more') }}
     </button>

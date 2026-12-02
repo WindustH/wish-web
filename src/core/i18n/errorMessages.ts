@@ -36,6 +36,8 @@ const mcpReason = (reason: string) => {
 const zh: Rule[] = [
   [/^session has running work; stop it before deleting$/, () => '会话仍有进行中的工作，请先停止再删除。'],
   [/^session did not settle; try again$/, () => '会话的工作未能及时停止，请稍后重试。'],
+  [/^session subagents changed; review and try again$/, () => '会话的下级或权限已变化，请重新预览并确认。'],
+  [/^recursive delete requires host management access$/, () => '只有宿主管理者可以永久删除会话及其下级。'],
   [/^session is being archived$/, () => '会话正在归档，暂时无法执行此操作。'],
   [/^session has subagents; archive the group instead$/, () => '此会话有子代理，请改用归档整组。'],
   [

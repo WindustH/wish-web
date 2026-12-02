@@ -11,6 +11,7 @@ import { confirmArchive, groupLabel } from './sessionPackages.ts';
 import { errorDetail } from '../../core/errors.ts';
 import { ApiError, getConnectionScope } from '../../core/api/client.ts';
 import { busyDeletePrompts, classifyDeleteFailure, type BusyDeletePrompt, type DeleteTarget } from './busyDeletion.ts';
+import { requestTreeDelete } from './subtreeDeletion.ts';
 type DeleteFailure = Omit<api.BatchFailure, 'details'> & { details?: unknown };
 type Removed = (id: string) => void;
 export const deleteSession = (id: string, name?: string, removed?: Removed) =>
@@ -62,7 +63,9 @@ async function remove(targets: DeleteTarget[], batch: boolean, force: boolean, r
       break;
     }
   }
-  if (groups.length)
+  if (!batch && groups[0]) {
+    if (scope === getConnectionScope()) requestTreeDelete(groups[0]);
+  } else if (groups.length)
     toast(
       tr(
         '有子代理的会话未删除，请改用归档整组。',

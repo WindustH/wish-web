@@ -60,6 +60,7 @@ import type {
   SearchProviderStatus,
   SessionBytes,
   SessionStorage,
+  SessionDeletePreview,
   SessionsListParams,
   SessionsPage,
   ShellCatalog,
@@ -167,6 +168,10 @@ export const archiveDownloadGrant = (id: string): Promise<{ download_url: string
   post('/archives/' + encodeURIComponent(id) + '/download-grant');
 export const sessionDelete = (id: string, opts?: EndpointOptions, force = false) =>
   del(path(id), force ? { ...opts, query: { ...opts?.query, force: true } } : opts);
+export const sessionDeletePreview = (id: string, signal?: AbortSignal): Promise<SessionDeletePreview> =>
+  get(path(id) + '/delete-preview', { signal });
+export const sessionDeleteSubtree = (preview: Pick<SessionDeletePreview, 'root_id' | 'revision'>) =>
+  del(path(preview.root_id), { query: { recursive: true, revision: preview.revision }, timeoutMs: packageTimeout });
 export const MAX_BATCH_IDS = 500;
 export interface SessionsBatchDeleteResult {
   succeeded: string[];

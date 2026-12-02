@@ -4,6 +4,8 @@ import SessionQuickSwitch from './features/shell/SessionQuickSwitch.vue';
 import { rememberSessionVisit } from './features/shell/quickSwitch.ts';
 import { archiveRequest, exportRequest } from './features/sessions/sessionPackages.ts';
 import { busyDeletePrompts } from './features/sessions/busyDeletion.ts';
+import { treeDeleteRequest } from './features/sessions/subtreeDeletion.ts';
+const TreeDeleteDialog = defineAsyncComponent(() => import('./features/sessions/TreeDeleteDialog.vue'));
 const BusyDeleteDialog = defineAsyncComponent(() => import('./features/sessions/BusyDeleteDialog.vue'));
 const ArchiveSessionsDialog = defineAsyncComponent(() => import('./features/sessions/ArchiveSessionsDialog.vue'));
 const ExportSessionsDialog = defineAsyncComponent(() => import('./features/sessions/ExportSessionsDialog.vue'));
@@ -169,6 +171,7 @@ const overlayOpen = computed(() => isOverlay(route));
         <button class="btn primary" @click="confirmExit">{{ tr('退出', 'Leave') }}</button>
       </template>
     </Modal>
+    <TreeDeleteDialog v-if="treeDeleteRequest" :request="treeDeleteRequest" @close="treeDeleteRequest = null" />
     <BusyDeleteDialog v-if="busyDeletePrompts[0]" :prompt="busyDeletePrompts[0]" />
     <ArchiveSessionsDialog v-if="archiveRequest" :request="archiveRequest" @close="archiveRequest = null" />
     <ExportSessionsDialog v-if="exportRequest" :request="exportRequest" @close="exportRequest = null" />

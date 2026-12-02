@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { confirmArchive, groupLabel, deleteGroupHint, type GroupTarget } from './sessionPackages.ts';
+import { confirmArchive, type GroupTarget } from './sessionPackages.ts';
 // The dialog is owned by the list, outside recycled virtual rows. Its target
 // never follows the currently open chat; writes belong to the captured ID.
 import { errorDetail } from '../../core/errors.ts';
@@ -13,6 +13,7 @@ import { tr } from '../../core/i18n/tr.ts';
 import Modal from '../../ui/components/Modal.vue';
 import Icon from '../../ui/components/Icon.vue';
 import { toast } from '../../ui/toast.ts';
+import { requestTreeDelete } from './subtreeDeletion.ts';
 import { deleteSession } from './sessionActions.ts';
 /** A row the dialog acts on: a session, or a folder that can be renamed or deleted. */
 export interface ActionTarget extends GroupTarget {
@@ -24,6 +25,8 @@ export interface ActionTarget extends GroupTarget {
   bytes?: { total: number };
 }
 const props = defineProps<{ target: ActionTarget; kind: 'rename' | 'tags' | 'delete' }>();
+// Freeze the single-row action scope; a later-discovered child requires its own preview.
+const treeTarget = props.kind === 'delete' && !!props.target.children?.total;
 const emit = defineEmits<{ close: [] }>();
 const router = useRouter();
 const snapshot = ref<any>();
@@ -48,7 +51,6 @@ const canSave = computed(
     !busy.value &&
     !loading.value &&
     changed.value &&
-    !(props.kind === 'delete' && props.target.children?.total) &&
     (props.kind !== 'rename' || !!name.value.trim()) &&
     (props.kind !== 'tags' ||
       (!!snapshot.value && draftTags.value.length <= 16 && draftTags.value.every((tag) => [...tag].length <= 64))),
@@ -72,6 +74,10 @@ async function loadTags() {
 }
 onMounted(() => {
   if (props.kind === 'tags') loadTags();
+  if (treeTarget) {
+    requestTreeDelete(props.target);
+    emit('close');
+  }
 });
 async function save() {
   if (!canSave.value) return;
@@ -104,7 +110,14 @@ async function save() {
 </script>
 
 <template>
-  <Modal :open="true" compact :title="i18n.t(`manage.${kind}`)" :dismissable="!busy" @close="emit('close')">
+  <Modal
+    v-if="!treeTarget"
+    :open="true"
+    compact
+    :title="i18n.t(`manage.${kind}`)"
+    :dismissable="!busy"
+    @close="emit('close')"
+  >
     <form id="session-list-action" @submit.prevent="save">
       <p class="sl-action-name">{{ sessionTitle(target) }}</p>
       <input
@@ -115,7 +128,7 @@ async function save() {
         :disabled="busy"
       />
       <p v-else-if="kind === 'delete'">
-        {{ target.children?.total ? deleteGroupHint(target.children.total) : i18n.t('manage.deleteConfirm') }}
+        {{ i18n.t('manage.deleteConfirm') }}
       </p>
       <template v-else>
         <p v-if="loading" role="status">{{ i18n.t('sessions.loading') }}</p>
@@ -171,7 +184,7 @@ async function save() {
           emit('close');
         "
       >
-        {{ target.children?.total ? groupLabel() : tr('改为归档', 'Archive instead') }}
+        {{ tr('改为归档', 'Archive instead') }}
       </button>
       <button class="btn ghost" :disabled="busy" @click="emit('close')">{{ i18n.t('manage.cancel') }}</button>
       <button

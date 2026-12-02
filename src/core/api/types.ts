@@ -12,6 +12,17 @@ export interface BusyEntry {
   id: string;
   label: string;
 }
+export interface MemberBusy extends BusyEntry {
+  session_id: string;
+  session_name: string;
+}
+export interface SessionDeletePreview {
+  root_id: string;
+  name: string;
+  included_sessions: number;
+  revision: string;
+  busy: MemberBusy[];
+}
 export interface BatchFailure {
   id: string;
   status: number;
