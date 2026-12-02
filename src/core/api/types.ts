@@ -7,6 +7,17 @@ import type { ChildCounts, SessionView, ToolSwitches } from './projections.ts';
 export type EndpointOptions = Omit<RequestOptions, 'body' | 'raw'>;
 
 // Sessions.
+export interface BusyEntry {
+  kind: 'run' | 'task' | 'terminal' | 'browser';
+  id: string;
+  label: string;
+}
+export interface BatchFailure {
+  id: string;
+  status: number;
+  error: string;
+  details?: { busy?: BusyEntry[] } | null;
+}
 export interface SessionsListParams {
   scope?: 'root' | 'all';
   parent?: string;

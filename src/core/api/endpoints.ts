@@ -27,6 +27,7 @@ import type { SeriesQuery, DailyQuery, UsageSeriesResponse, UsageDailyResponse }
 import { mapConcurrent } from '../util/mapConcurrent.ts';
 import type { ConfigCatalog, ProviderConfig } from '../provider-presets.ts';
 import type {
+  BatchFailure,
   BlobMetadata,
   LinkedBlob,
   BrowserLogin,
@@ -164,19 +165,18 @@ export const archivesList = (
 export const archiveDelete = (id: string) => del('/archives/' + encodeURIComponent(id));
 export const archiveDownloadGrant = (id: string): Promise<{ download_url: string }> =>
   post('/archives/' + encodeURIComponent(id) + '/download-grant');
-export const sessionDelete = (id: string, opts?: EndpointOptions) => del(path(id), opts);
+export const sessionDelete = (id: string, opts?: EndpointOptions, force = false) =>
+  del(path(id), force ? { ...opts, query: { ...opts?.query, force: true } } : opts);
 export const MAX_BATCH_IDS = 500;
-export interface BatchFailure {
-  id: string;
-  status: number;
-  error: string;
-}
 export interface SessionsBatchDeleteResult {
   succeeded: string[];
   failed: BatchFailure[];
 }
-export const sessionsBatchDelete = (ids: string[], opts?: EndpointOptions): Promise<SessionsBatchDeleteResult> =>
-  post('/sessions/batch-delete', { ids }, opts);
+export const sessionsBatchDelete = (
+  ids: string[],
+  opts?: EndpointOptions,
+  force = false,
+): Promise<SessionsBatchDeleteResult> => post('/sessions/batch-delete', force ? { ids, force } : { ids }, opts);
 /** What a user browses: one folder's listing (the root without `folder`), or, with words or a
  *  tag to look for or `flat`, every session that matches, wherever it is. */
 export async function conversationsList(

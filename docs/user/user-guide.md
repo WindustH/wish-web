@@ -74,6 +74,8 @@ When an agent runs `wish session create` or `wish session spawn` inside a sessio
 
 To remove a parent with subagents, choose **Archive group**. The ZIP in **Storage → Archived** includes the parent and all descendants, not just the children shown in the tab. A group cannot be deleted in place.
 
+Deleting a session leaves running work untouched on servers that check for it. Review the listed work and choose **Stop and delete** only if you want to interrupt it; stopped work does not restart if deletion fails. In a batch, this choice applies only to the sessions reported as still running.
+
 ## Files, quote replies, and the Library
 
 ### Attaching and pasting

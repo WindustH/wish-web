@@ -9,11 +9,13 @@ export class ApiError extends Error {
   title: string;
   detail: string;
   retryable: boolean;
-  constructor(status: number, code: string, title: string, detail: string, retryable: boolean) {
+  readonly details?: unknown;
+  constructor(status: number, code: string, title: string, detail: string, retryable: boolean, details?: unknown) {
     // Server errors carry one message as both title and detail; say it once.
     const head = title || code || status;
     super(!detail || detail === head ? String(head) : `${head}: ${detail}`);
     this.name = 'ApiError';
+    this.details = details;
     this.status = status;
     this.code = code || String(status);
     this.title = title;
@@ -119,6 +121,7 @@ async function problemFromBody(body: unknown, status: number) {
       problem.error?.message ?? problem.title ?? 'HTTP error',
       problem.error?.message ?? problem.detail ?? JSON.stringify(problem),
       status >= 500,
+      problem.error?.details,
     );
   } catch {
     return null;

@@ -3,6 +3,8 @@ import { useMobileNavigationMotion } from './features/shell/useMobileNavigationM
 import SessionQuickSwitch from './features/shell/SessionQuickSwitch.vue';
 import { rememberSessionVisit } from './features/shell/quickSwitch.ts';
 import { archiveRequest, exportRequest } from './features/sessions/sessionPackages.ts';
+import { busyDeletePrompts } from './features/sessions/busyDeletion.ts';
+const BusyDeleteDialog = defineAsyncComponent(() => import('./features/sessions/BusyDeleteDialog.vue'));
 const ArchiveSessionsDialog = defineAsyncComponent(() => import('./features/sessions/ArchiveSessionsDialog.vue'));
 const ExportSessionsDialog = defineAsyncComponent(() => import('./features/sessions/ExportSessionsDialog.vue'));
 import Modal from './ui/components/Modal.vue';
@@ -167,6 +169,7 @@ const overlayOpen = computed(() => isOverlay(route));
         <button class="btn primary" @click="confirmExit">{{ tr('退出', 'Leave') }}</button>
       </template>
     </Modal>
+    <BusyDeleteDialog v-if="busyDeletePrompts[0]" :prompt="busyDeletePrompts[0]" />
     <ArchiveSessionsDialog v-if="archiveRequest" :request="archiveRequest" @close="archiveRequest = null" />
     <ExportSessionsDialog v-if="exportRequest" :request="exportRequest" @close="exportRequest = null" />
     <ImageSidebar />

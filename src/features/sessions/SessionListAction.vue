@@ -96,17 +96,10 @@ async function save() {
     }
     return;
   }
-  const open = chat.sessionId.value === id;
-  const pending = deleteSession(id, props.target.name);
   emit('close');
-  if (open) void router.push('/sessions');
-  try {
-    await pending;
-  } catch (e: any) {
-    toast(errorDetail(e), { tone: 'error' });
-  } finally {
-    busy.value = false;
-  }
+  await deleteSession(id, props.target.name, (gone) => {
+    if (router.currentRoute.value.params.id === gone) void router.push('/sessions');
+  });
 }
 </script>
 

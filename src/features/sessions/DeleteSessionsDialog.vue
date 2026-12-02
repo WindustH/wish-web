@@ -2,7 +2,7 @@
 // Deleting several sessions at once, after asking. Confirmation closes immediately and
 // rows leave every list optimistically; any session the server refuses reappears with a notice.
 import { computed } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { fmtBytes } from '../../core/util/fmt.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import Modal from '../../ui/components/Modal.vue';
@@ -15,15 +15,15 @@ const props = defineProps<{
   bytes?: number;
 }>();
 const emit = defineEmits<{ close: []; deleted: []; archive: [] }>();
-const route = useRoute();
 const router = useRouter();
 
 const childCount = computed(() => props.targets.reduce((n, t) => n + (t.children?.total ?? 0), 0));
 function remove() {
   if (childCount.value) return;
   const targets = [...props.targets];
-  if (targets.some((item) => route.params.id === item.id)) void router.push('/sessions');
-  void deleteSessions(targets);
+  void deleteSessions(targets, (gone) => {
+    if (router.currentRoute.value.params.id === gone) void router.push('/sessions');
+  });
   emit('deleted');
 }
 const title = computed(() =>
