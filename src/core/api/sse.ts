@@ -130,7 +130,7 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
       if (res.status === 409) {
         const problem = await res.json().catch(() => null);
         if (!current()) return;
-        if (problem?.title === 'run_not_streaming') {
+        if (problem?.error?.code === 'run_not_streaming' || problem?.title === 'run_not_streaming') {
           terminal = true;
           emitState('disabled');
           return;

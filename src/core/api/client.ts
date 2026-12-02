@@ -24,6 +24,9 @@ export class ApiError extends Error {
   }
 }
 
+export const isApiError = (error: unknown, code: string, status?: number): error is ApiError =>
+  error instanceof ApiError && error.code === code && (status === undefined || error.status === status);
+
 export interface RequestOptions {
   body?: unknown;
   query?: object;
@@ -112,20 +115,29 @@ export function apiFetch(url: string, init: RequestInit = {}) {
   return fetch(url, { ...init, headers });
 }
 
-async function problemFromBody(body: unknown, status: number) {
+function text(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value : undefined;
+}
+
+function problemFromBody(body: string, status: number, statusText: string): ApiError {
+  let payload: {
+    error?: { code?: unknown; message?: unknown; details?: unknown };
+    title?: unknown;
+    detail?: unknown;
+  } | null;
   try {
-    const problem = typeof body === 'string' ? JSON.parse(body) : body;
-    return new ApiError(
-      status,
-      status === 409 ? 'state_conflict' : String(status),
-      problem.error?.message ?? problem.title ?? 'HTTP error',
-      problem.error?.message ?? problem.detail ?? JSON.stringify(problem),
-      status >= 500,
-      problem.error?.details,
-    );
+    payload = JSON.parse(body);
   } catch {
-    return null;
+    payload = null;
   }
+  const issue = payload?.error;
+  if (typeof issue?.code === 'string' && issue.code.trim()) {
+    const message = text(issue.message) ?? statusText;
+    return new ApiError(status, issue.code, message, message, status >= 500, issue.details);
+  }
+  // Framework/proxy replies aren't typed Wish failures. Do not infer an operation
+  // from the status or echo arbitrary HTML, JSON, request URLs or credentials.
+  return new ApiError(status, 'http', statusText || `HTTP ${status}`, '', status >= 500);
 }
 
 // Resolves to parsed JSON (raw server data), text, or null for 204.
@@ -155,13 +167,7 @@ async function request(
       signal: cancellation.signal,
       body: raw ? (body as BodyInit) : body !== undefined ? JSON.stringify(body) : undefined,
     });
-    if (!response.ok) {
-      const text = await response.text();
-      throw (
-        (await problemFromBody(text, response.status)) ||
-        new ApiError(response.status, 'http', response.statusText, text.slice(0, 300), response.status >= 500)
-      );
-    }
+    if (!response.ok) throw problemFromBody(await response.text(), response.status, response.statusText);
     if (response.status === 204) return null;
     const contentType = response.headers.get('content-type') || '';
     return await (contentType.includes('json') ? response.json() : response.text());

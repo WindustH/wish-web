@@ -1,6 +1,7 @@
 import { shallowRef } from 'vue';
 import { getConnectionScope } from '../../core/api/client.ts';
 import type { MemberBusy, SessionDeletePreview } from '../../core/api/types.ts';
+import { busySummary } from './busyDeletion.ts';
 export interface TreeDeleteRequest {
   id: string;
   name: string;
@@ -36,7 +37,6 @@ export function validDeletePreview(value: unknown, id: string): value is Session
     typeof p.included_sessions === 'number' &&
     Number.isSafeInteger(p.included_sessions) &&
     p.included_sessions >= 1 &&
-    Array.isArray(p.busy) &&
-    p.busy.every(isMemberBusy)
+    !!busySummary(p, isMemberBusy)
   );
 }

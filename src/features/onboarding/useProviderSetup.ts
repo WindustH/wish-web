@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, ref, shallowRef, type UnwrapNestedRefs } from 'vue';
 import type { ConfigCatalog, ProviderConfig } from '../../core/provider-presets.ts';
-import { ApiError } from '../../core/api/client.ts';
+import { isApiError } from '../../core/api/client.ts';
 import { errorText } from '../../core/errors.ts';
 import { providerReady } from '../../core/providerReadiness.ts';
 import { readDraftCatalogModels } from '../../core/provider-catalog.ts';
@@ -53,7 +53,8 @@ const SIG_V4 = ['region', 'access_key_id', 'secret_access_key', 'session_token']
 const OPTIONAL = new Set(['session_token']);
 // A catalog the provider cannot be asked for is no failure: the model is entered by hand.
 const noCatalog = (cause: unknown) =>
-  cause instanceof ApiError && (cause.status === 501 || (cause.status === 400 && /model_list_path/.test(cause.detail)));
+  isApiError(cause, 'provider.model_catalog_not_configured', 400) ||
+  isApiError(cause, 'provider.model_catalog_unsupported', 501);
 
 export function useProviderSetup({ preview = false } = {}) {
   const snapshot = shallowRef<any>();

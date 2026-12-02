@@ -1,34 +1,49 @@
 import { shallowRef } from 'vue';
 import type { BusyEntry } from '../../core/api/types.ts';
 
-export const busyMessage = 'session has running work; stop it before deleting';
-const groupMessage = 'session has subagents; archive the group instead';
 export interface DeleteTarget {
   id: string;
   name: string;
 }
-export function classifyDeleteFailure(f: { status: number; error: string; details?: unknown }) {
-  if (f.status === 409 && f.error === groupMessage) return { kind: 'group' } as const;
-  if (f.status !== 409 || f.error !== busyMessage) return { kind: 'other' } as const;
-  const value = (f.details as { busy?: unknown } | null)?.busy;
-  const entries: BusyEntry[] = Array.isArray(value)
-    ? value.filter(
-        (e): e is BusyEntry =>
-          !!e &&
-          ['task', 'run', 'terminal', 'browser'].includes(e.kind) &&
-          typeof e.id === 'string' &&
-          typeof e.label === 'string',
-      )
-    : [];
-  // Core caps each kind at 32 entries. Count the overflow even if its label is outside the preview.
-  const counts = new Map<string, number>();
-  let extra = Math.max(0, entries.length - 3);
-  for (const entry of entries) {
-    const count = (counts.get(entry.kind) ?? 0) + 1;
-    counts.set(entry.kind, count);
-    if (count === 32) extra += Number(entry.label.match(/ \+(\d+) more$/)?.[1] ?? 0);
-  }
-  return { kind: 'busy', entries: entries.slice(0, 3), extra } as const;
+
+function isBusyEntry(row: unknown): row is BusyEntry {
+  const e = row as Partial<BusyEntry> | null;
+  return (
+    !!e &&
+    typeof e.id === 'string' &&
+    typeof e.label === 'string' &&
+    ['task', 'run', 'terminal', 'browser'].includes(e.kind ?? '')
+  );
+}
+
+export function busySummary<T extends BusyEntry>(value: unknown, isEntry: (row: unknown) => row is T) {
+  const summary = value as { busy?: unknown; busy_omitted?: number } | null | undefined;
+  const entries = summary?.busy,
+    omitted = summary?.busy_omitted;
+  if (
+    !Array.isArray(entries) ||
+    !entries.every(isEntry) ||
+    typeof omitted !== 'number' ||
+    !Number.isSafeInteger(omitted) ||
+    omitted < 0 ||
+    !Number.isSafeInteger(entries.length + omitted)
+  )
+    return;
+  return { entries, omitted };
+}
+
+export function classifyDeleteFailure(f: { status: number; code?: unknown; details?: unknown }) {
+  if (f.status !== 409) return { kind: 'other' } as const;
+  if (f.code === 'session.has_subagents') return { kind: 'group' } as const;
+  if (f.code !== 'session.running_work') return { kind: 'other' } as const;
+  const summary = busySummary(f.details, isBusyEntry);
+  // Without a usable summary do not offer to interrupt unseen work.
+  if (!summary?.entries.length) return { kind: 'other' } as const;
+  return {
+    kind: 'busy',
+    entries: summary.entries.slice(0, 3),
+    extra: Math.max(0, summary.entries.length - 3) + summary.omitted,
+  } as const;
 }
 export interface BusyDeletePrompt {
   succeeded: number;

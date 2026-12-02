@@ -12,7 +12,6 @@ import { errorDetail } from '../../core/errors.ts';
 import { ApiError, getConnectionScope } from '../../core/api/client.ts';
 import { busyDeletePrompts, classifyDeleteFailure, type BusyDeletePrompt, type DeleteTarget } from './busyDeletion.ts';
 import { requestTreeDelete } from './subtreeDeletion.ts';
-type DeleteFailure = Omit<api.BatchFailure, 'details'> & { details?: unknown };
 type Removed = (id: string) => void;
 export const deleteSession = (id: string, name?: string, removed?: Removed) =>
   remove([{ id, name: name || id.slice(0, 8) }], false, false, removed);
@@ -24,7 +23,10 @@ async function deleteOne(id: string, force: boolean) {
     return { succeeded: [id], failed: [] };
   } catch (e) {
     if (!(e instanceof ApiError)) throw e;
-    return { succeeded: [], failed: [{ id, status: e.status, error: errorDetail(e), details: e.details }] };
+    return {
+      succeeded: [],
+      failed: [{ id, status: e.status, code: e.code, error: errorDetail(e), details: e.details }],
+    };
   }
 }
 async function remove(targets: DeleteTarget[], batch: boolean, force: boolean, removed?: Removed) {
@@ -40,7 +42,7 @@ async function remove(targets: DeleteTarget[], batch: boolean, force: boolean, r
   let succeeded = 0;
   for (let i = 0; i < ids.length && getConnectionScope() === scope; i += limit) {
     try {
-      const result = await sessions.removeRows<DeleteFailure>(ids.slice(i, i + limit), (pending) =>
+      const result = await sessions.removeRows<api.BatchFailure>(ids.slice(i, i + limit), (pending) =>
         batch ? api.sessionsBatchDelete(pending, undefined, force) : deleteOne(pending[0]!, force),
       );
       if (getConnectionScope() !== scope) return;
@@ -56,7 +58,7 @@ async function remove(targets: DeleteTarget[], batch: boolean, force: boolean, r
         if (!force && classified.kind === 'busy')
           busy.push({ ...t, entries: classified.entries, extra: classified.extra });
         else if (classified.kind === 'group') groups.push(t);
-        else errors.push(`${t.name}: ${describeError(f.error).message}`);
+        else errors.push(`${t.name}: ${describeError(f).message}`);
       }
     } catch (cause) {
       errors.push(describeError(cause).message);

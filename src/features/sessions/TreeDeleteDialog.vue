@@ -7,12 +7,12 @@ import {
   type SessionDeletePreview,
   type MemberBusy,
 } from '../../core/api/endpoints.ts';
-import { ApiError, getConnectionScope } from '../../core/api/client.ts';
+import { ApiError, getConnectionScope, isApiError } from '../../core/api/client.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import Modal from '../../ui/components/Modal.vue';
 import { toast } from '../../ui/toast.ts';
-import { busyMessage } from './busyDeletion.ts';
+import { busySummary } from './busyDeletion.ts';
 import { finalizeRemovedSession } from './sessionActions.ts';
 import { isMemberBusy, validDeletePreview, type TreeDeleteRequest } from './subtreeDeletion.ts';
 const props = defineProps<{ request: TreeDeleteRequest }>();
@@ -20,13 +20,14 @@ const emit = defineEmits<{ close: [] }>();
 const router = useRouter(),
   preview = shallowRef<SessionDeletePreview>(),
   busy = shallowRef<MemberBusy[]>([]),
+  omitted = ref(0),
   issue = ref(''),
   reading = ref(false),
   submitting = ref(false);
 const controller = new AbortController();
 onScopeDispose(() => controller.abort());
 const ready = computed(
-  () => !!preview.value && !reading.value && !submitting.value && !busy.value.length && !issue.value,
+  () => !!preview.value && !reading.value && !submitting.value && !busy.value.length && !omitted.value && !issue.value,
 );
 const scopeMatches = () => props.request.scope === getConnectionScope();
 async function read() {
@@ -34,6 +35,7 @@ async function read() {
   reading.value = true;
   preview.value = undefined;
   busy.value = [];
+  omitted.value = 0;
   issue.value = '';
   try {
     const p = await sessionDeletePreview(props.request.id, controller.signal);
@@ -42,14 +44,12 @@ async function read() {
       throw Error(tr('无效的删除预览，请重新读取。', 'Invalid deletion preview. Review again.'));
     preview.value = p;
     busy.value = p.busy;
+    omitted.value = p.busy_omitted;
   } catch (e) {
     if (!controller.signal.aborted)
       issue.value =
         e instanceof ApiError && e.status === 404
-          ? tr(
-              '无法预览：会话已不存在，或服务器不支持此操作。',
-              'Preview unavailable: the session is missing or the server does not support this operation.',
-            )
+          ? tr('无法预览：未找到该会话。', 'Preview unavailable: the session was not found.')
           : describeError(e).message;
   } finally {
     reading.value = false;
@@ -69,10 +69,10 @@ async function submit() {
     emit('close');
   } catch (e) {
     preview.value = undefined;
-    const conflict = e instanceof ApiError && e.status === 409 && e.detail === busyMessage;
-    if (conflict) {
-      const entries = (e.details as { busy?: unknown } | null)?.busy;
-      busy.value = Array.isArray(entries) ? entries.filter(isMemberBusy) : [];
+    if (isApiError(e, 'session.running_work', 409)) {
+      const summary = busySummary(e.details, isMemberBusy);
+      busy.value = summary?.entries ?? [];
+      omitted.value = summary?.omitted ?? 0;
     }
     issue.value = describeError(e).message;
   } finally {
@@ -115,7 +115,7 @@ const kinds = computed(() => ({
       }}
     </p>
     <p v-if="issue" role="alert" class="load-error">{{ issue }}</p>
-    <template v-if="busy.length"
+    <template v-if="busy.length || omitted"
       ><p>
         {{
           tr(
@@ -129,11 +129,12 @@ const kinds = computed(() => ({
           <strong>{{ m.name }}</strong>
           <div v-for="(e, i) in m.work" :key="i">{{ kinds[e.kind] }} · {{ e.label }}</div>
         </li>
-      </ul></template
+      </ul>
+      <p v-if="omitted">{{ tr(`另有 ${omitted} 项`, `+${omitted} more`) }}</p></template
     >
     <template #footer
       ><button class="btn ghost" :disabled="submitting" @click="emit('close')">{{ tr('取消', 'Cancel') }}</button
-      ><button v-if="issue || busy.length" class="btn" :disabled="reading" @click="read">
+      ><button v-if="issue || busy.length || omitted" class="btn" :disabled="reading" @click="read">
         {{ tr('重新预览', 'Review again') }}</button
       ><button v-else class="btn danger solid" :disabled="!ready" @click="submit">
         {{ submitting ? tr('正在删除…', 'Deleting…') : tr('永久删除', 'Delete permanently') }}

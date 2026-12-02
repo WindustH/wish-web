@@ -1,6 +1,4 @@
-// Readable, localized text for errors raised while loading or saving
-// settings. The server reports plain English messages with no codes, so the
-// Chinese text is matched on those messages; anything unknown is shown as is.
+// Localized presentation of errors, independent of the operation that failed.
 import { i18n } from './index.ts';
 import { errorDetail } from '../errors.ts';
 
@@ -33,13 +31,59 @@ const mcpReason = (reason: string) => {
   return reason;
 };
 
+// Wish-owned wire codes. Text may change independently of the UI copy.
+const labels = new Map<string, readonly [zh: string, en: string]>([
+  ['input.delivery_consumed', ['这条输入已不在队列中。', 'This input is no longer queued.']],
+  [
+    'request.conflict',
+    [
+      '当前状态不允许执行此操作，请刷新后重试。',
+      'The current state does not allow this operation. Refresh and try again.',
+    ],
+  ],
+  [
+    'session.running_work',
+    ['会话仍有进行中的工作，请先停止再删除。', 'Stop the active work before deleting this session.'],
+  ],
+  [
+    'session.not_settled',
+    ['会话的工作未能及时停止，请稍后重试。', 'The session work did not stop in time. Try again.'],
+  ],
+  [
+    'session.tree_changed',
+    [
+      '会话的下级或权限已变化，请重新预览并确认。',
+      'Session descendants or permissions changed. Review again before deleting.',
+    ],
+  ],
+  ['session.archiving', ['会话正在归档，暂时无法执行此操作。', 'The session is being archived. Try again later.']],
+  [
+    'session.has_subagents',
+    ['此会话有子代理，请改用归档整组。', 'This session has subagents. Archive the group instead.'],
+  ],
+  [
+    'folder.contents_changed',
+    ['文件夹内容已变化，请核对最新数量后再确认。', 'Folder contents changed. Review the new counts before confirming.'],
+  ],
+  ['config.changed', ['配置已在其他地方修改，请重新载入后再保存。', 'Configuration changed. Reload before saving.']],
+  [
+    'session.changed',
+    ['会话已在其他地方修改，请重新打开会话设置后再保存。', 'Session settings changed. Reload before saving.'],
+  ],
+  ['library.link_is_directory', ['此路径为目录，不是文件。', 'This path is a directory, not a file.']],
+  [
+    'provider.model_catalog_not_configured',
+    ['这个提供商没有配置模型列表路径。', 'This provider has no model catalog configured.'],
+  ],
+  [
+    'provider.model_catalog_unsupported',
+    ['这个提供商不支持列出模型。', 'This provider does not support listing models.'],
+  ],
+  ['browser.client_already_connected', ['另一台设备已连接此会话。', 'Another device is connected to this session.']],
+]);
+
+// Plain-text status, history and browser validations are migrated separately.
 const zh: Rule[] = [
-  [/^session has running work; stop it before deleting$/, () => '会话仍有进行中的工作，请先停止再删除。'],
-  [/^session did not settle; try again$/, () => '会话的工作未能及时停止，请稍后重试。'],
-  [/^session subagents changed; review and try again$/, () => '会话的下级或权限已变化，请重新预览并确认。'],
-  [/^recursive delete requires host management access$/, () => '只有宿主管理者可以永久删除会话及其下级。'],
-  [/^session is being archived$/, () => '会话正在归档，暂时无法执行此操作。'],
-  [/^session has subagents; archive the group instead$/, () => '此会话有子代理，请改用归档整组。'],
   [
     /^(?:(?:search|fetch|image|media) )?provider cannot set both credential_id and credential_ids$/,
     () => '不能同时指定单个账户和账户池。',
@@ -60,7 +104,6 @@ const zh: Rule[] = [
     /^folder contains a busy session: (.+)$/,
     (id) => `会话 ${id} 正在使用中。请等待运行和文件写入结束，关闭会话终端或浏览器后重试。`,
   ],
-  [/^folder contents changed; review and try again$/, () => '文件夹内容已变化，请核对最新数量后再确认。'],
   [/^two packages are already being prepared$/, () => '已有两个打包任务，请稍后重试。'],
   [
     /^close the terminal or browser and wait for running tools before archiving$/,
@@ -103,7 +146,6 @@ const zh: Rule[] = [
   [/^Invalid attachment kind.*$/, () => '不支持此附件类型。'],
   [/^Provider is unavailable.*$/, () => '提供商不可用，请检查配置与连接。'],
   // Configuration saves (server/configuration.rs, server/config.rs).
-  [/^configuration changed; reload before saving$/, () => '配置已在其他地方修改，请重新载入后再保存。'],
   [
     /^redacted (API key|refresh token|credential|header) has no stored value$/,
     (kind) => `${secrets[kind] ?? kind}显示为已隐藏，但服务器上没有保存它的值，请重新填写。`,
@@ -185,7 +227,6 @@ const zh: Rule[] = [
     /^only model(?:, reasoning and output limit| and reasoning settings) can change while running$/,
     () => '会话运行时只能修改模型、思考强度和输出上限，请等本轮运行结束后再保存这些设置。',
   ],
-  [/^session changed; reload before saving$/, () => '会话已在其他地方修改，请重新打开会话设置后再保存。'],
   [/^session is running$/, () => '会话正在运行，请等本轮运行结束后再试。'],
   [/^this session has no shell tool$/, () => '这个会话没有启用 Shell 工具。'],
   [/^could not start the shell: (.+)$/s, (reason) => `无法启动 Shell：${reason}`],
@@ -268,7 +309,6 @@ const zh: Rule[] = [
     /^session provider '(.+)' is unavailable; select an enabled provider and model for this session$/,
     (id) => `此会话的提供商「${id}」已移除或停用。请为会话选择一个已启用的提供商和模型。`,
   ],
-  [/^model_list_path is not configured$/, () => '这个提供商没有配置模型列表路径。'],
   [/^server is shutting down$/, () => '服务正在关闭，请稍后重试。'],
   [/^not found$/, () => '请求的内容不存在。'],
   [/^unauthorized$/, () => '未通过身份验证，请检查访问令牌。'],
@@ -339,7 +379,14 @@ const zh: Rule[] = [
 
 /** Localized text plus the original message when the two differ. */
 export function describeError(error: unknown): { message: string; original?: string } {
-  const source = errorDetail(error).trim();
+  const value = error as { code?: unknown; error?: unknown } | null | undefined;
+  const source = (typeof value?.error === 'string' ? value.error : errorDetail(error)).trim();
+  if (typeof value?.code === 'string') {
+    const known = labels.get(value.code);
+    const message =
+      known?.[i18n.locale.value === 'zh' ? 0 : 1] ?? (i18n.locale.value === 'zh' ? source : sentence(source));
+    return message !== source && source ? { message, original: source } : { message };
+  }
   if (i18n.locale.value !== 'zh') return { message: sentence(source) };
   if (error instanceof SyntaxError) return { message: 'JSON 格式不正确，请检查括号、引号和逗号。', original: source };
   for (const [pattern, render] of zh) {

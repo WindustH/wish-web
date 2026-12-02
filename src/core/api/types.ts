@@ -24,12 +24,14 @@ export interface SessionDeletePreview {
   included_sessions: number;
   revision: string;
   busy: MemberBusy[];
+  busy_omitted: number;
 }
 export interface BatchFailure {
   id: string;
   status: number;
   error: string;
-  details?: { busy?: BusyEntry[] } | null;
+  code: string;
+  details: unknown;
 }
 export interface SessionsListParams {
   scope?: 'root' | 'all';

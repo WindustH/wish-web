@@ -1,7 +1,7 @@
 // Sending and queued input reconciliation share one session-owned lifecycle.
 import { shallowRef, type ShallowRef } from 'vue';
 import * as api from '../api/endpoints.ts';
-import { ApiError } from '../api/client.ts';
+import { isApiError } from '../api/client.ts';
 import type { EndpointOptions, MessageBlock, QueuedDelivery } from '../api/endpoints.ts';
 import { uploadAttachments } from '../attachments.ts';
 import { sessionNaming } from './sessionNaming.ts';
@@ -160,7 +160,7 @@ export function createChatDeliveries({
       removed = true;
       return current(own);
     } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 409) {
+      if (isApiError(cause, 'input.delivery_consumed', 409)) {
         removed = true;
         return false;
       }

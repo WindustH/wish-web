@@ -2,7 +2,7 @@
 import { onMounted, onScopeDispose, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { folderPreview, releaseFolder, type FolderPreview } from '../../core/api/endpoints.ts';
-import { getConnectionScope } from '../../core/api/client.ts';
+import { getConnectionScope, isApiError } from '../../core/api/client.ts';
 import { bus } from '../../core/bus.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -63,7 +63,8 @@ async function submit() {
   } catch (cause) {
     if (scope === getConnectionScope()) {
       error.value = describeError(cause).message;
-      await loadPreview();
+      preview.value = undefined;
+      if (isApiError(cause, 'folder.contents_changed', 409)) await loadPreview();
     }
   } finally {
     busy.value = false;

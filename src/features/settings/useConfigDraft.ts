@@ -1,3 +1,4 @@
+import { isApiError } from '../../core/api/client.ts';
 // Server configuration draft and provider management.
 import { ApiError } from '../../core/api/client.ts';
 import type { ConfigSnapshot } from '../../core/api/types.ts';
@@ -248,7 +249,7 @@ export function useConfigDraft() {
       try {
         saved = await configSave({ revision: revision.value, config: draft.value });
       } catch (cause) {
-        if ((cause as { status?: number })?.status !== 409) throw cause;
+        if (!isApiError(cause, 'config.changed', 409)) throw cause;
         const latest = await configSnapshot();
         const merged = replayConfigChanges(JSON.parse(source.value), draft.value, latest.config);
         saved = await configSave({ revision: latest.revision, config: merged });

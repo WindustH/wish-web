@@ -1059,7 +1059,7 @@ async function actOnChosen(key: LibraryBatchAction, targets = [...chosenFiles.va
 
       const lines = failed.map((item) => {
         const blob = byId.get(item.id);
-        return `${blob ? filename(blob) : item.id}: ${describeError(item.error).message}`;
+        return `${blob ? filename(blob) : item.id}: ${describeError(item).message}`;
       });
       toast(
         lines.length <= 3

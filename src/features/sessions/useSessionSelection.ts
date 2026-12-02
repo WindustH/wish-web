@@ -1,4 +1,5 @@
 import { computed, onScopeDispose, ref, shallowReactive, shallowRef, watch, type Ref } from 'vue';
+import { isApiError } from '../../core/api/client.ts';
 import * as api from '../../core/api/endpoints.ts';
 import { chat } from '../../core/state/chatSlice.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
@@ -27,13 +28,7 @@ export function useSessionSelection(
   const loading = ref(false);
   const saving = computed(() => !!sessionSelectionChange(sessionId.value));
   const error = shallowRef<unknown>();
-  const conflict = computed(
-    () =>
-      !!error.value &&
-      typeof error.value === 'object' &&
-      'code' in error.value &&
-      error.value.code === 'state_conflict',
-  );
+  const conflict = computed(() => isApiError(error.value, 'session.changed', 409));
   let generation = 0;
   let controller: AbortController;
   const owns = (gen: number, id: string) => gen === generation && id === sessionId.value && id === chat.sessionId.value;
@@ -93,7 +88,7 @@ export function useSessionSelection(
       }
     } catch (cause) {
       toast(describeError(cause).message, { tone: 'error' });
-      if ((cause as { code?: string })?.code === 'state_conflict' && chat.sessionId.value === id)
+      if (isApiError(cause, 'session.changed', 409) && chat.sessionId.value === id)
         void api
           .sessionGet(id)
           .then((current) => chat.adoptSnapshot(id, current))

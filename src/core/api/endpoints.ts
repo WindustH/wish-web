@@ -12,7 +12,7 @@ export {
 import { createAbortScope } from '../util/abortScope.ts';
 // One function per server endpoint, grouped by what they act on. Most are thin; the few that
 // combine requests say so. The shapes they take and return are in types.ts.
-import { get, post, patch, put, del, api, getBaseUrl, apiFetch, isApiUrl } from './client.ts';
+import { get, post, patch, put, del, api, getBaseUrl, apiFetch, isApiUrl, isApiError } from './client.ts';
 import { sessionView, entryView, providerView, type EntryView, type ProviderView } from './projections.ts';
 import { completeHistoryContext } from './historyContext.ts';
 import type { ShellSettings, ToolSwitches } from '../sessionExecutionTypes.ts';
@@ -706,7 +706,7 @@ export const directoriesList = (path: string, includeFiles = false): Promise<Dir
 // Combines requests: saves the default model into the configuration, reading it again when a
 // concurrent save moved its revision.
 export async function rememberDefaultModel(value: DefaultModel): Promise<void> {
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     const snapshot = await configSnapshot();
     const defaults = snapshot.config.defaults;
     if (
@@ -721,8 +721,8 @@ export async function rememberDefaultModel(value: DefaultModel): Promise<void> {
     try {
       await configSave(snapshot);
       return;
-    } catch (error: any) {
-      if (error?.status !== 409 || attempt === 2) throw error;
+    } catch (error) {
+      if (!isApiError(error, 'config.changed', 409) || attempt === 1) throw error;
     }
   }
 }

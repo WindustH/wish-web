@@ -1,5 +1,5 @@
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue';
-import { ApiError } from '../../core/api/client.ts';
+import { ApiError, isApiError } from '../../core/api/client.ts';
 import { browserSocket } from '../../core/api/browser.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { deviceBrowser } from '../../platform/deviceBrowser.ts';
@@ -124,11 +124,10 @@ export function useSessionBrowser(
       let ws: WebSocket | undefined;
       let heartbeat: ReturnType<typeof setInterval> | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      function lost(reason: string, permanent = false) {
+      function lost(reason: string, { occupied = false, permanent = false } = {}) {
         if (abort.signal.aborted || timer !== undefined) return;
         clearInterval(heartbeat);
         status.value = 'closed';
-        const occupied = reason.includes('already connected');
         error.value = occupied ? tr('另一台设备已连接此会话', 'Another device is connected to this session') : reason;
         if (occupied) closePage();
         if (permanent) return;
@@ -155,8 +154,8 @@ export function useSessionBrowser(
               socket.close(1002, 'Invalid browser message');
               return;
             }
-            if (message.error) {
-              lost(message.error);
+            if (typeof message.error === 'string') {
+              lost(message.error, { occupied: message.error_code === 'browser.client_already_connected' });
               socket.close();
               return;
             }
@@ -179,7 +178,13 @@ export function useSessionBrowser(
           };
         })
         .catch((reason) =>
-          lost(String(reason), reason instanceof ApiError && [401, 403, 404, 409].includes(reason.status)),
+          lost(String(reason), {
+            occupied: isApiError(reason, 'browser.client_already_connected', 409),
+            permanent:
+              reason instanceof ApiError &&
+              [401, 403, 404, 409].includes(reason.status) &&
+              !isApiError(reason, 'browser.client_already_connected', 409),
+          }),
         );
       cleanup(() => {
         abort.abort();
