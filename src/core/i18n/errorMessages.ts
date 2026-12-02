@@ -34,6 +34,7 @@ const mcpReason = (reason: string) => {
 };
 
 const zh: Rule[] = [
+  [/^session is being archived$/, () => '会话正在归档，暂时无法执行此操作。'],
   [/^session has subagents; archive the group instead$/, () => '此会话有子代理，请改用归档整组。'],
   [
     /^(?:(?:search|fetch|image|media) )?provider cannot set both credential_id and credential_ids$/,
