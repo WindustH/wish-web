@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import DataCheckbox from './DataCheckbox.vue';
 import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
-import type { MenuItem } from '../../ui/components/menuTypes.ts';
+import type { MenuItem } from '../../ui/menuTypes.ts';
 import type { SessionBytes, SessionStorage } from '../../core/api/endpoints.ts';
 import { sessionTitle } from '../../core/state/sessionsSlice.ts';
 import { fmtBytes, fmtDateTime, relTime } from '../../core/util/fmt.ts';

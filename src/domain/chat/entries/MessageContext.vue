@@ -9,7 +9,7 @@ import { markdownSelectionPieces } from '../../../ui/markdownSelection.ts';
 import { replyReferenceId, type ReplyReference } from '../../../core/replyReferences.ts';
 import { apiFetch } from '../../../core/api/client.ts';
 import Menu from '../../../ui/components/Menu.vue';
-import type { MenuItem } from '../../../ui/components/menuTypes.ts';
+import type { MenuItem } from '../../../ui/menuTypes.ts';
 import { toast } from '../../../ui/toast.ts';
 import { describeError } from '../../../core/i18n/errorMessages.ts';
 import { tr } from '../../../core/i18n/tr.ts';

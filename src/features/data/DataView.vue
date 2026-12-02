@@ -7,7 +7,7 @@ import { useRouter } from 'vue-router';
 import Icon from '../../ui/components/Icon.vue';
 import Hint from '../../ui/components/Hint.vue';
 import Menu from '../../ui/components/Menu.vue';
-import type { MenuItem } from '../../ui/components/menuTypes.ts';
+import type { MenuItem } from '../../ui/menuTypes.ts';
 import RefreshStamp from '../../ui/components/RefreshStamp.vue';
 import Spinner from '../../ui/components/Spinner.vue';
 import SessionListAction, { type ActionTarget } from '../sessions/SessionListAction.vue';

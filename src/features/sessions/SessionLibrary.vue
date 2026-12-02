@@ -57,7 +57,7 @@ import { fileMentionKey, useFileMention } from '../../domain/references/useFileM
 import { inlineImageKey, type InlineImage } from '../../domain/media/useOpenImage.ts';
 import IslandSidebar from '../../ui/components/IslandSidebar.vue';
 import Menu from '../../ui/components/Menu.vue';
-import type { MenuItem } from '../../ui/components/menuTypes.ts';
+import type { MenuItem } from '../../ui/menuTypes.ts';
 import DirectoryPicker from '../../ui/components/DirectoryPicker.vue';
 import Modal from '../../ui/components/Modal.vue';
 import LibraryThumbnail from './LibraryThumbnail.vue';

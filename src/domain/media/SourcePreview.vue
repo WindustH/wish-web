@@ -17,7 +17,7 @@ import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { toast } from '../../ui/toast.ts';
 import Menu from '../../ui/components/Menu.vue';
-import type { MenuItem } from '../../ui/components/menuTypes.ts';
+import type { MenuItem } from '../../ui/menuTypes.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Hint from '../../ui/components/Hint.vue';
 import CopyButton from '../../ui/components/CopyButton.vue';

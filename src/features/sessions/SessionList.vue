@@ -33,7 +33,7 @@ import { useListDrag } from './useListDrag.ts';
 import { useMedia } from '../../ui/composables/useMedia.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
-import type { MenuItem } from '../../ui/components/menuTypes.ts';
+import type { MenuItem } from '../../ui/menuTypes.ts';
 import Spinner from '../../ui/components/Spinner.vue';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import Wordmark from '../../ui/components/Wordmark.vue';

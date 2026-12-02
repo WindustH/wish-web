@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { tr } from '../../core/i18n/tr.ts';
 import { computed } from 'vue';
-import type { MenuItem } from '../../ui/components/menuTypes.ts';
+import type { MenuItem } from '../../ui/menuTypes.ts';
 import { sidebarViews as choices } from './sidebarViews.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';

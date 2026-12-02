@@ -45,7 +45,7 @@ import { noteSwallowedClick } from '../interactionSignals.ts';
 import type { SelectionActionRequest } from '../selectionActions.ts';
 
 // `checked` marks the current choice of a menu that picks one of several.
-import type { MenuItem } from './menuTypes.ts';
+import type { MenuItem } from '../menuTypes.ts';
 
 const props = withDefaults(
   defineProps<{

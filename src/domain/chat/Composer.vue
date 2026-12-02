@@ -41,7 +41,7 @@ import { tr } from '../../core/i18n/tr.ts';
 import { isSendKey } from '../../ui/sendKey.ts';
 import ComposerSendButtons from './ComposerSendButtons.vue';
 import Menu from '../../ui/components/Menu.vue';
-import type { MenuItem } from '../../ui/components/menuTypes.ts';
+import type { MenuItem } from '../../ui/menuTypes.ts';
 import ComposerAttachmentTray from './ComposerAttachmentTray.vue';
 import PendingMessageCard from './PendingMessageCard.vue';
 import { useAutoGrow } from './useAutoGrow.ts';

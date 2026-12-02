@@ -1,4 +1,4 @@
-import type { MenuItem } from './components/menuTypes.ts';
+import type { MenuItem } from './menuTypes.ts';
 
 /** Selection owners supply the same actions to native menus and touch toolbars. */
 export interface SelectionActions {

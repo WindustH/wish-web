@@ -7,7 +7,7 @@ import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
-import type { MenuItem } from '../../ui/components/menuTypes.ts';
+import type { MenuItem } from '../../ui/menuTypes.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { relTime } from '../../core/util/fmt.ts';
