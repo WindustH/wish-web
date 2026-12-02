@@ -3,8 +3,7 @@ import type { CredentialBinding } from './provider-presets.ts';
 import type { MediaService } from './mediaGeneration.ts';
 import type { ImageService } from './imageGeneration.ts';
 import type { ProviderConfig } from './provider-presets.ts';
-import type { ToolSwitches } from './api/projections.ts';
-import type { ShellSettings } from './api/types.ts';
+import type { ShellSettings, ToolSwitches } from './sessionExecutionTypes.ts';
 export interface AccountConfig {
   name: string;
   preset?: string | null;

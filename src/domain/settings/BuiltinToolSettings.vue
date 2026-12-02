@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import type { ToolSwitches } from '../../core/api/projections.ts';
+import type { ToolSwitches } from '../../core/sessionExecutionTypes.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import SwitchRow from './SwitchRow.vue';
 import { tr } from '../../core/i18n/tr.ts';

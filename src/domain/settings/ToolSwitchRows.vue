@@ -4,8 +4,7 @@ import { i18n } from '../../core/i18n/index.ts';
 // switched on their own pages and sections: they are not tools in the model's list.
 import { computed } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
-import type { ToolSwitches } from '../../core/api/projections.ts';
-import type { ToolDelivery } from '../../core/api/projections.ts';
+import type { ToolDelivery, ToolSwitches } from '../../core/sessionExecutionTypes.ts';
 import SelectField from '../../ui/components/SelectField.vue';
 import Icon from '../../ui/components/Icon.vue';
 import SettingHint from './SettingHint.vue';

@@ -1,7 +1,9 @@
 import type { SettingsConfig } from '../configTypes.ts';
 // The shapes the endpoints take and return. Session and entry views are in projections.ts.
 import type { RequestOptions } from './client.ts';
-import type { ChildCounts, SessionView, ToolSwitches } from './projections.ts';
+import type { ChildCounts, SessionView } from './projections.ts';
+import type { ToolSwitches } from '../sessionExecutionTypes.ts';
+export type { ShellSettings } from '../sessionExecutionTypes.ts';
 
 // Request options callers pass through; a raw body is set by the endpoint itself.
 export type EndpointOptions = Omit<RequestOptions, 'body' | 'raw'>;
@@ -86,12 +88,6 @@ export interface ModelChange {
   provider?: string;
   model?: string;
   reasoning_effort?: string;
-}
-export interface ShellSettings {
-  program: string;
-  args: string[] | null;
-  env?: Record<string, string>;
-  use_network_proxy?: boolean;
 }
 
 // History.

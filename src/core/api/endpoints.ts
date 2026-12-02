@@ -13,15 +13,9 @@ import { createAbortScope } from '../util/abortScope.ts';
 // One function per server endpoint, grouped by what they act on. Most are thin; the few that
 // combine requests say so. The shapes they take and return are in types.ts.
 import { get, post, patch, put, del, api, getBaseUrl, apiFetch, isApiUrl } from './client.ts';
-import {
-  sessionView,
-  entryView,
-  providerView,
-  type EntryView,
-  type ProviderView,
-  type ToolSwitches,
-} from './projections.ts';
+import { sessionView, entryView, providerView, type EntryView, type ProviderView } from './projections.ts';
 import { completeHistoryContext } from './historyContext.ts';
+import type { ShellSettings, ToolSwitches } from '../sessionExecutionTypes.ts';
 import { cfg } from '../config.ts';
 import type { SeriesQuery, DailyQuery, UsageSeriesResponse, UsageDailyResponse } from '../usage/types.ts';
 import { mapConcurrent } from '../util/mapConcurrent.ts';
@@ -64,7 +58,6 @@ import type {
   SessionsListParams,
   SessionsPage,
   ShellCatalog,
-  ShellSettings,
   StorageDetail,
   StorageSnapshot,
   UploadedBlob,

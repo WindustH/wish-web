@@ -1,7 +1,8 @@
 import { instructionSections, type InstructionKind, type InstructionSection } from '../instructions.ts';
 import { orderedUserContent, type ContentBlock } from './userContent.ts';
 import { operationFailure, type DisplayFailure } from './failures.ts';
-import type { ShellSettings } from './types.ts';
+import type { ShellSettings, ToolSwitches } from '../sessionExecutionTypes.ts';
+export type { ToolDelivery, ToolSwitches } from '../sessionExecutionTypes.ts';
 export type { ContentBlock } from './userContent.ts';
 
 // Native session settings; nested protocol values stay raw.
@@ -31,36 +32,6 @@ export interface SessionDescriptor {
   /** This session's own shell; absent while it follows the application's. */
   shell_command?: ShellSettings;
   pending_selection?: unknown;
-}
-/** `mcp` adds no tool of its own: the model reaches MCP servers with `wish mcp` in the shell. */
-export type ToolDelivery = 'tool' | 'command';
-export interface ToolSwitches {
-  blob?: boolean;
-  blob_delivery?: ToolDelivery;
-  history_search?: boolean;
-  history_search_delivery?: ToolDelivery;
-  task_delivery?: ToolDelivery;
-  web_fetch_delivery?: ToolDelivery;
-  web_search_delivery?: ToolDelivery;
-  browser?: boolean;
-  browser_delivery?: ToolDelivery;
-  ask_user_delivery?: ToolDelivery;
-  shell: boolean;
-  ask_user: boolean;
-  mcp: boolean;
-  web_search: boolean;
-  web_fetch?: boolean;
-  video_generate?: boolean;
-  video_generate_delivery?: ToolDelivery;
-  audio_generate?: boolean;
-  audio_generate_delivery?: ToolDelivery;
-  audio_transcribe?: boolean;
-  audio_transcribe_delivery?: ToolDelivery;
-  image_generate?: boolean;
-  image_generate_delivery?: ToolDelivery;
-  skills: boolean;
-  sessions: boolean;
-  sessions_delivery?: ToolDelivery;
 }
 /** One question of an `ask_user` form, with its optional fields settled by the server. */
 export interface AskQuestion {

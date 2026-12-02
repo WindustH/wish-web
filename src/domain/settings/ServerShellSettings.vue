@@ -12,7 +12,7 @@ import SwitchRow from './SwitchRow.vue';
 import { tr } from '../../core/i18n/tr.ts';
 
 import type { ShellCatalog } from '../../core/api/endpoints.ts';
-import type { ShellSettings } from '../../core/api/types.ts';
+import type { ShellSettings } from '../../core/sessionExecutionTypes.ts';
 
 const props = defineProps<{
   value: ShellSettings;
