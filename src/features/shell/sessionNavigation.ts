@@ -1,4 +1,5 @@
 import { readonly, shallowRef } from 'vue';
+import { backLayers } from '../../ui/backLayers.ts';
 import type { Router } from 'vue-router';
 
 // Navigation remembers where a conversation was opened from, including an explicit return to the
@@ -28,4 +29,21 @@ export function installSessionNavigation(router: Router) {
     // Keep the source with this history entry, including reload and browser Back.
     router.options.history.replace(to.fullPath, { sessionParent: parent });
   });
+}
+
+/** Use only a recognized in-app route; an external referrer or history.length is not a visit. */
+export function previousVisit(router: Router) {
+  const previous = router.options.history.state.back;
+  if (typeof previous !== 'string' || !previous.startsWith('/') || previous.startsWith('//')) return null;
+  const route = router.resolve(previous);
+  return route.name && route.fullPath !== router.currentRoute.value.fullPath ? route : null;
+}
+export function backToVisit(router: Router) {
+  const layers = backLayers();
+  if (layers)
+    layers.backToVisit(
+      () => router.back(),
+      () => router.go(-2),
+    );
+  else router.back();
 }

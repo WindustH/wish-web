@@ -70,7 +70,7 @@ In any session, press `↑`/`↓` on the first or last line of the composer to c
 
 ## Subagents
 
-When an agent runs `wish session create` or `wish session spawn` inside a session, the new session belongs to that parent. It does not appear separately in the main list or quick switch. Open the parent’s **Tasks → Subagents** tab to see progress, stop a running subagent, or open its full conversation. Use the back arrow before the subagent’s title to open its immediate parent, including for nested subagents.
+When an agent runs `wish session create` or `wish session spawn` inside a session, the new session belongs to that parent. It does not appear separately in the main list or quick switch. Open the parent’s **Tasks → Subagents** tab to see progress, stop a running subagent, or open its full conversation. The back arrow before a subagent’s title returns to the previous in-app visit. If you opened it from its parent, you return to that parent’s Subagents tab and reading position. A direct link with no prior visit returns to the immediate parent instead.
 
 To remove a parent with subagents, choose **Archive group**. The ZIP in **Storage → Archived** includes the parent and all descendants, not just the children shown in the tab. A group cannot be deleted in place.
 

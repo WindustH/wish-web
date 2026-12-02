@@ -16,7 +16,7 @@ import { sessionNaming } from '../../core/state/sessionNaming.ts';
 import SessionListAction, { type ActionTarget } from './SessionListAction.vue';
 import FadeText from '../../ui/components/FadeText.vue';
 import { modelLabel } from '../../domain/providers/modelLabel.ts';
-import { sessionParent } from '../shell/sessionNavigation.ts';
+import { sessionParent, backToVisit, previousVisit } from '../shell/sessionNavigation.ts';
 import { sessionPanelCloseKey, sessionPanelElementsKey } from '../../domain/chat/sessionPanel.ts';
 import Hint from '../../ui/components/Hint.vue';
 import { useShortcutHint } from '../../ui/composables/useShortcutHint.ts';
@@ -105,10 +105,24 @@ const tab = computed(() =>
 let openedSession: string | undefined;
 watch(
   id,
-  (next) => {
+  (next, prior) => {
     if (next) {
       openedSession = next;
-      void chat.open(next);
+      const visit = router.options.history.state.subagentVisit;
+      const returning =
+        visit && typeof visit === 'object' && !Array.isArray(visit) && visit.parent === next && visit.child === prior;
+      const opened = chat.open(next);
+      if (returning) {
+        router.options.history.replace(route.fullPath, { subagentVisit: null });
+        void nextTick(() => {
+          if (id.value === next) openSidebar('tasks');
+        });
+        if (visit.reading)
+          void opened.then(async () => {
+            await nextTick();
+            if (id.value === next) void logRef.value?.restoreReading(visit.reading);
+          });
+      }
     } else if (chat.sessionId.value === openedSession) {
       chat.close();
       openedSession = undefined;
@@ -127,13 +141,17 @@ watch(chat.missingSessionId, (missingId) => {
 const snapshot = computed(() => chat.snapshot.value);
 const parentId = computed(() => (snapshot.value?.id === id.value ? snapshot.value.parent_id : null));
 const backLabel = computed(() => {
-  if (!parentId.value) return i18n.t('chatbar.back');
+  const previous = previousVisit(router);
+  if (!parentId.value || (previous && previous.params.id !== parentId.value)) return i18n.t('chatbar.back');
   const name = snapshot.value?.parent_name || parentId.value.slice(0, 8);
   return tr(`返回 #${name}`, `Return to #${name}`);
 });
 function navigateBack(event: MouseEvent) {
-  if (backTouch.acceptsClick(event))
-    void router.push(parentId.value ? { name: 'chat', params: { id: parentId.value } } : sessionParent.value);
+  if (!backTouch.acceptsClick(event)) return;
+  const previous = previousVisit(router);
+  if (parentId.value ? !!previous : previous?.name === 'sessions' || previous?.name === 'all-sessions')
+    backToVisit(router);
+  else void router.replace(parentId.value ? { name: 'chat', params: { id: parentId.value } } : sessionParent.value);
 }
 
 watch(
@@ -607,6 +625,12 @@ function cycleSidebar(direction: number) {
   const index = views.findIndex((view) => view.key === sidebarKind.value);
   openSidebar(views[(index + direction + views.length) % views.length].key);
 }
+function openingChild(child: string) {
+  router.options.history.replace(route.fullPath, {
+    subagentVisit: { parent: id.value, child, reading: logRef.value?.captureReading() ?? null },
+  });
+  if (isMobile.value) sidebarOpen.value = false;
+}
 function openSidebar(kind: SidebarView) {
   if (kind === 'browser' && !hasDeviceBrowser) return;
   if (kind === 'settings') {
@@ -863,6 +887,7 @@ watch(
         @close="sidebarOpen = false"
       />
       <SessionTasks
+        @opening-child="openingChild"
         @navigate="openSidebar"
         @count="backgroundTaskCount = $event"
         v-if="tasksMounted && id"

@@ -193,7 +193,7 @@ export function createChatHistory<E extends { seq: number }>({
     }
   }
 
-  async function locate(id: string, seq: number): Promise<boolean> {
+  async function locate(id: string, seq: number, highlight = true): Promise<boolean> {
     if (sessionId.value !== id) await open(id);
     if (sessionId.value !== id) return false;
 
@@ -201,7 +201,7 @@ export function createChatHistory<E extends { seq: number }>({
     // or switch a live conversation into a separate historical window.
     if (entries.value.some((entry) => entry.seq === seq)) {
       invalidate();
-      pendingSeq.value = seq;
+      if (highlight) pendingSeq.value = seq;
       return true;
     }
 
@@ -226,7 +226,7 @@ export function createChatHistory<E extends { seq: number }>({
       bounds();
       hasMoreBefore.value = before.has_more;
       hasMoreAfter.value = after.has_more;
-      pendingSeq.value = seq;
+      if (highlight) pendingSeq.value = seq;
       return entries.value.some((e) => e.seq === seq);
     } catch (cause) {
       if (current(own)) onError?.(cause);

@@ -525,12 +525,12 @@ ${id}`;
     }
   }
 
-  async function locate(id: string, seq: number): Promise<boolean> {
+  async function locate(id: string, seq: number, highlight = true): Promise<boolean> {
     // Search may be invoked while this same session is still opening. Wait for
     // its initial window before replacing it, otherwise the late tail overwrites search.
     await open(id);
     if (sessionId.value !== id || !initialized) return false;
-    return locateHistory(id, seq);
+    return locateHistory(id, seq, highlight);
   }
 
   async function reload(reportError = true): Promise<void> {

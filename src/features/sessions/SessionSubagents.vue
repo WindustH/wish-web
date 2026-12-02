@@ -15,7 +15,7 @@ import { toast } from '../../ui/toast.ts';
 import WorkGlyph from './WorkGlyph.vue';
 import Icon from '../../ui/components/Icon.vue';
 const props = defineProps<{ session: string; snapshot?: SessionView | null }>();
-const emit = defineEmits<{ opening: [] }>();
+const emit = defineEmits<{ opening: [id: string] }>();
 const router = useRouter();
 const { page, loading, error } = childLists;
 watch(
@@ -65,7 +65,7 @@ function duration(r: ChildRow) {
 }
 function open(r: ChildRow) {
   childRead.seen(props.session, r.id);
-  emit('opening');
+  emit('opening', r.id);
   void router.push({ name: 'chat', params: { id: r.id } });
 }
 const pending = ref(new Set<string>());

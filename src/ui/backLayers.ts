@@ -10,6 +10,7 @@ type Layer = { close: () => unknown; priority: () => number };
 
 export function createBackLayers(browser: BackLayerBrowser, canArm = () => true) {
   const layers: Layer[] = [];
+  let traversingVisit = false;
   let pageBack: (() => unknown) | undefined;
   let keyboardPageBack: (() => unknown) | undefined;
   let sentinel: { token: string; url: string } | undefined;
@@ -27,7 +28,13 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
   const owner = Math.random().toString(36).slice(2);
 
   function arm() {
-    if ((!layers.length && !pageBack) || sentinel || cleanup || navigating || handling || !canArm()) return;
+    if ((!layers.length && !pageBack) || sentinel || cleanup || navigating || handling || traversingVisit || !canArm())
+      return;
+    // Reloading a mobile route retains its sentinel in browser history.
+    if (typeof browser.history.state?.[MARK] === 'string') {
+      sentinel = { token: browser.history.state[MARK], url: browser.location.href };
+      return;
+    }
     const token = `${owner}:${++serial}`;
     const url = browser.location.href;
     // Preserve every router field, including its position and scroll restoration state. The
@@ -65,6 +72,14 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
   browser.addEventListener(
     'popstate',
     (event) => {
+      if (traversingVisit) {
+        traversingVisit = false;
+        // A push from a mobile page can leave its private boundary in history. Reuse
+        // that entry on return instead of pushing a duplicate above the restored page.
+        const token = event.state?.[MARK];
+        sentinel = typeof token === 'string' ? { token, url: browser.location.href } : undefined;
+        return; // the router owns this pop
+      }
       if (restoring && event.state?.[MARK] === sentinel?.token) {
         event.stopImmediatePropagation();
         const action = restoring;
@@ -143,6 +158,17 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
   );
 
   return {
+    backToVisit(routerBack: () => void, skipBoundary: () => void) {
+      if (traversingVisit) return;
+      if (!sentinel || browser.history.state?.[MARK] !== sentinel.token) {
+        routerBack();
+        return;
+      }
+      // [previous visit, current visit, current sentinel]. Calling back() once
+      // would only dismiss/re-arm the current boundary, not traverse to the visit.
+      traversingVisit = true;
+      skipBoundary();
+    },
     // Keyboard Back uses the same owners and guards without traversing browser history.
     // Keep its page callback separate: desktop navigation must not arm a mobile sentinel.
     setKeyboardPageBack(handler: (() => unknown) | undefined) {

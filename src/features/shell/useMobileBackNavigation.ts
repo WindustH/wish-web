@@ -1,5 +1,7 @@
 import { nextTick, onScopeDispose, ref, watch, type Ref } from 'vue';
 import type { Router } from 'vue-router';
+import { backToVisit, previousVisit } from './sessionNavigation.ts';
+import { chat } from '../../core/state/chatSlice.ts';
 import { backLayers } from '../../ui/backLayers.ts';
 import { pageBackTarget } from './pageBackTarget.ts';
 import { isNativeApp, exitNativeApp } from '../../platform/native.ts';
@@ -15,8 +17,23 @@ export function useMobileBackNavigation(router: Router, mobile: Ref<boolean>, ba
   let leaving = false;
   const navigation = backLayers();
 
+  function returnFromChat() {
+    const route = router.currentRoute.value;
+    if (route.name !== 'chat') return false;
+    if (previousVisit(router)) {
+      backToVisit(router);
+      return true;
+    }
+    const snapshot = chat.snapshot.value;
+    if (snapshot?.id === route.params.id && snapshot?.parent_id) {
+      void router.replace({ name: 'chat', params: { id: snapshot.parent_id } });
+      return true;
+    }
+    return false;
+  }
   navigation?.setKeyboardPageBack(() => {
     const route = router.currentRoute.value;
+    if (returnFromChat()) return;
     const parent = pageBackTarget(route.path, route.query, backgroundPath());
     // q returns within Wish; only the system Back flow offers to exit the frontend.
     if (parent && parent !== route.fullPath) void router.replace(parent);
@@ -28,6 +45,7 @@ export function useMobileBackNavigation(router: Router, mobile: Ref<boolean>, ba
       return;
     }
     const route = router.currentRoute.value;
+    if (returnFromChat()) return;
     const parent = pageBackTarget(route.path, route.query, backgroundPath());
     if (parent) void router.replace(parent);
     else exitRequested.value = true;

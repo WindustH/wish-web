@@ -368,7 +368,60 @@ function navigate(direction: -1 | 1, message = false) {
   else if (direction < 0 || chat.hasMoreAfter.value)
     el.scrollTo({ top: direction > 0 ? el.scrollHeight : 0, behavior: 'auto' });
 }
-defineExpose({ navigate });
+// Save only the passage being read on the originating history entry. Virtual row
+// estimates above it may change while this conversation is not mounted.
+function captureReading() {
+  const el = scrollEl.value;
+  if (!el || stick.value) return null;
+  const top = el.getBoundingClientRect().top;
+  const node = Array.from(el.querySelectorAll<HTMLElement>('.chat-virtual-row')).find(
+    (row) => row.getBoundingClientRect().bottom > top && row.offsetHeight > 0,
+  );
+  const row = groups.value[Number(node?.dataset.index)];
+  return {
+    key: row?.key ?? '',
+    seq: Number(node?.querySelector('[data-seq]')?.getAttribute('data-seq')) || 0,
+    inset: node ? node.getBoundingClientRect().top - top : 0,
+    top: el.scrollTop,
+  };
+}
+async function restoreReading(value: unknown) {
+  const mark = value as ReturnType<typeof captureReading>;
+  const el = scrollEl.value;
+  if (!mark || typeof mark.key !== 'string' || !Number.isFinite(mark.inset) || !Number.isFinite(mark.top) || !el)
+    return;
+  const own = epoch;
+  scrollIntent('history');
+  if (mark.seq && !groups.value.some((r) => r.key === mark.key)) await chat.locate(props.sessionId, mark.seq, false);
+  await nextTick();
+  if (!owns(own)) return;
+  el.scrollTop = mark.top;
+  const index = groups.value.findIndex((r) => r.key === mark.key);
+  if (index < 0) return;
+  const interrupted = new AbortController();
+  const cancel = () => interrupted.abort();
+  for (const event of ['pointerdown', 'wheel', 'keydown'])
+    el.addEventListener(event, cancel, { passive: true, signal: interrupted.signal });
+  try {
+    // Measurements settle over several frames after a virtual window is replaced.
+    for (let n = 0; n < 6; n++) {
+      await new Promise(requestAnimationFrame);
+      if (!owns(own) || stick.value || interrupted.signal.aborted) return;
+      const row = el.querySelector<HTMLElement>(`.chat-virtual-row[data-index="${index}"]`);
+      if (!row) {
+        const item = virtualizer.value.measurementsCache[index];
+        if (item) el.scrollTop = item.start - mark.inset;
+        continue;
+      }
+      const delta = row.getBoundingClientRect().top - el.getBoundingClientRect().top - mark.inset;
+      if (Math.abs(delta) > 1) el.scrollTop += delta;
+    }
+  } finally {
+    cancel();
+  }
+  measureScroll();
+}
+defineExpose({ navigate, captureReading, restoreReading });
 
 const measureElement = (el: unknown) => {
   if (el) virtualizer.value.measureElement(el as HTMLElement);

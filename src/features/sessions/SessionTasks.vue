@@ -47,6 +47,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: [];
   consumed: [];
+  openingChild: [id: string];
   navigate: [view: 'info' | 'library' | 'tasks' | 'browser'];
   count: [count: number];
 }>();
@@ -598,7 +599,7 @@ watch(
       v-if="active && selectedTab === 'subagents'"
       :session="session"
       :snapshot="snapshot"
-      @opening="mobile && emit('close')"
+      @opening="emit('openingChild', $event)"
     />
     <SessionTerminal
       v-if="terminalMounted"
