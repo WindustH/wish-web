@@ -6,7 +6,6 @@ import type { SettingsConfig } from '../../core/configTypes.ts';
 import { bus } from '../../core/bus.ts';
 import { ref, computed, onScopeDispose, type InjectionKey } from 'vue';
 import {
-  requireAvailableModel,
   configSnapshot,
   configSave,
   providerPresets,
@@ -19,6 +18,7 @@ import {
   shellCatalog,
   type SearchPreset,
 } from '../../core/api/endpoints.ts';
+import { requireAvailableModel } from '../../core/api/providers.ts';
 import { replayConfigChanges } from '../../core/configMerge.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { providerTitles } from '../../domain/providers/providerPresentation.ts';

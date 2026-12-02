@@ -1,7 +1,7 @@
 import { computed, readonly, ref } from 'vue';
 import { getConnectionScope } from '../../core/api/client.ts';
 import { bus } from '../../core/bus.ts';
-import { providerConfigs } from '../../core/api/endpoints.ts';
+import { providerConfigs } from '../../core/api/providers.ts';
 import { providerTitles } from './providerPresentation.ts';
 import { readCached, writeCached } from '../../core/util/responseCache.ts';
 

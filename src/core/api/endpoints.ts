@@ -13,21 +13,18 @@ import { createAbortScope } from '../util/abortScope.ts';
 // One function per server endpoint, grouped by what they act on. Most are thin; the few that
 // combine requests say so. The shapes they take and return are in types.ts.
 import { get, post, patch, put, del, api, getBaseUrl, apiFetch, isApiUrl, isApiError } from './client.ts';
-import { sessionView, entryView, providerView, type EntryView, type ProviderView } from './projections.ts';
+import { sessionView, entryView, type EntryView } from './projections.ts';
 import { completeHistoryContext } from './historyContext.ts';
 import type { ShellSettings, ToolSwitches } from '../sessionExecutionTypes.ts';
 import { cfg } from '../config.ts';
 import type { SeriesQuery, DailyQuery, UsageSeriesResponse, UsageDailyResponse } from '../usage/types.ts';
 import { mapConcurrent } from '../util/mapConcurrent.ts';
-import type { ConfigCatalog, ProviderConfig } from '../provider-presets.ts';
+import type { ConfigCatalog } from '../provider-presets.ts';
 import type {
   BatchFailure,
   BlobMetadata,
   LinkedBlob,
-  BrowserLogin,
   ConfigSnapshot,
-  CopilotDeviceCode,
-  CopilotLogin,
   CreateSessionBody,
   DefaultModel,
   DirectoryListing,
@@ -37,7 +34,6 @@ import type {
   McpServerStatus,
   McpTool,
   MessageBlock,
-  ModelCatalogSource,
   ModelChange,
   PruneResult,
   ArchiveRecord,
@@ -63,6 +59,22 @@ import type {
   UploadedBlob,
   UsageSnapshot,
 } from './types.ts';
+import { requireAvailableModel } from './providers.ts';
+export {
+  providerConfigs,
+  providerModels,
+  providerDraftModels,
+  providerCatalogPages,
+  providerDraftCatalogPages,
+  requireAvailableModel,
+  providerAccount,
+  browserLoginStart,
+  browserLoginStatus,
+  browserLoginComplete,
+  copilotLoginStart,
+  copilotLoginStatus,
+  type BrowserLoginKind,
+} from './providers.ts';
 export type * from './types.ts';
 
 const path = (id: string) => `/sessions/${encodeURIComponent(id)}`;
@@ -590,106 +602,10 @@ export const closeWebsite = (session: string, blob: string, label: string) =>
   del(`${blobPath(session + '/' + blob)}/website/${encodeURIComponent(label)}`);
 export const deleteBlob = (reference: string, opts?: EndpointOptions) => del(blobPath(reference), opts);
 
-// Providers.
-export const providerConfigs = async (opts?: EndpointOptions): Promise<{ providers: ProviderView[] }> => ({
-  providers: (await get('/providers', opts)).items.map(providerView),
-});
-const catalogPage = (result: any) => ({
-  ...result,
-  models: result.items.map((m: any) => ({ ...m, display_name: m.name, allowed_for_provider: true })),
-});
 // Skills.
 export const skillsList = (opts?: EndpointOptions): Promise<SkillsSnapshot> => get('/skills', opts);
 export const skillContent = (name: string, dir: string, opts?: EndpointOptions): Promise<SkillContent> =>
   get(`/skills/${encodeURIComponent(name)}?${new URLSearchParams({ dir })}`, opts);
-
-export const providerModels = async (id: string, opts?: EndpointOptions) =>
-  catalogPage(await get(`/providers/${encodeURIComponent(id)}/models`, opts));
-/** A catalog page of a provider as a form holds it, saved or not; secrets it shows redacted are the
- *  saved provider's of that id. */
-export const providerDraftModels = async (
-  id: string,
-  provider: ProviderConfig,
-  cursor?: string,
-  opts?: EndpointOptions,
-  accounts?: Record<string, unknown>,
-) => catalogPage(await post('/provider-draft/models', { id, provider, cursor, accounts }, opts));
-/** Every page of a model catalog, in order. A cursor the catalog repeats is an error, so a malformed
- *  one cannot keep a caller in an endless loop. */
-async function* catalogPages(id: string, read: (cursor?: string) => Promise<any>, signal?: AbortSignal) {
-  const cursors = new Set<string>();
-  let cursor: string | undefined;
-  do {
-    signal?.throwIfAborted();
-    const page = await read(cursor);
-    yield page;
-    cursor = page.next_cursor;
-    if (cursor) {
-      if (cursors.has(cursor)) throw new Error(`Model catalog repeated a cursor: ${id}`);
-      cursors.add(cursor);
-    }
-  } while (cursor);
-}
-export const providerCatalogPages = (id: string, opts?: EndpointOptions) =>
-  catalogPages(id, (cursor) => providerModels(id, { ...opts, query: { cursor } }), opts?.signal);
-export const providerDraftCatalogPages = (
-  id: string,
-  provider: ProviderConfig,
-  opts?: EndpointOptions,
-  accounts?: Record<string, unknown>,
-) => catalogPages(id, (cursor) => providerDraftModels(id, provider, cursor, opts, accounts), opts?.signal);
-/** Refuses a model the provider does not offer: not configured, and not in its catalog when it has one. */
-export async function requireAvailableModel(
-  provider: ModelCatalogSource | null | undefined,
-  id: string,
-  draft?: { provider: ProviderConfig; accounts?: Record<string, unknown> },
-): Promise<Record<string, any>> {
-  if (!provider) throw new Error('Choose an existing provider before selecting a model.');
-  const configured = provider.models?.[id];
-  if (configured?.custom_model_id) return configured;
-  if (provider.model_list) {
-    try {
-      for await (const page of draft
-        ? providerDraftCatalogPages(provider.id, draft.provider, undefined, draft.accounts)
-        : providerCatalogPages(provider.id)) {
-        const model = page.items?.find((model: { id: string }) => model.id === id);
-        if (model) return { ...model, ...configured };
-      }
-    } catch (error) {
-      // Keep already-configured models usable while an upstream catalog is unavailable.
-      if (configured && error && typeof error === 'object' && 'status' in error) return configured;
-      throw error;
-    }
-  } else if (configured) return configured;
-  throw new Error(`Model ID "${id}" is unavailable for provider "${provider.id}". Use the exact upstream ID.`);
-}
-// The provider's account reading (balance, plan windows), in the server's AccountState shape.
-export const providerAccount = (id: string, opts?: EndpointOptions): Promise<unknown> =>
-  get(`/providers/${encodeURIComponent(id)}/account`, opts);
-export type BrowserLoginKind = 'chatgpt' | 'google';
-const browserLogin = (provider: string, kind: BrowserLoginKind) =>
-  `/providers/${encodeURIComponent(provider)}/${kind}-login`;
-export const browserLoginStart = (
-  provider: string,
-  kind: BrowserLoginKind,
-  opts?: EndpointOptions,
-): Promise<{ authorization_url: string }> => post(browserLogin(provider, kind), {}, opts);
-export const browserLoginStatus = (
-  provider: string,
-  kind: BrowserLoginKind,
-  opts?: EndpointOptions,
-): Promise<BrowserLogin> => get(browserLogin(provider, kind), opts);
-export const browserLoginComplete = (
-  provider: string,
-  kind: BrowserLoginKind,
-  callbackUrl: string,
-  opts?: EndpointOptions,
-) => post(`${browserLogin(provider, kind)}/complete`, { callback_url: callbackUrl }, opts);
-const copilotLogin = (provider: string) => `/providers/${encodeURIComponent(provider)}/copilot-login`;
-export const copilotLoginStart = (provider: string, opts?: EndpointOptions): Promise<CopilotDeviceCode> =>
-  post(copilotLogin(provider), {}, opts);
-export const copilotLoginStatus = (provider: string, opts?: EndpointOptions): Promise<CopilotLogin> =>
-  get(copilotLogin(provider), opts);
 
 // Configuration.
 export const configEffective = (opts?: EndpointOptions): Promise<EffectiveConfig> => get('/defaults', opts);

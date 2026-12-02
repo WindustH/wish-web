@@ -1,7 +1,7 @@
 // Account readings for every enabled provider that has one set up. The last reading
 // of each shows at once from the cache; fresh ones replace it as they arrive.
 import { computed, onScopeDispose, ref, shallowRef } from 'vue';
-import { providerAccount, providerConfigs } from '../../core/api/endpoints.ts';
+import { providerAccount, providerConfigs } from '../../core/api/providers.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { peekCached, readCached, writeCached } from '../../core/util/responseCache.ts';
 import type { AccountState } from './accountState.ts';

@@ -1,4 +1,4 @@
-import { providerCatalogPages, providerConfigs, providerDraftCatalogPages } from './api/endpoints.ts';
+import { providerCatalogPages, providerConfigs, providerDraftCatalogPages } from './api/providers.ts';
 import type { ProviderConfig } from './provider-presets.ts';
 
 export interface ModelInfo {

@@ -24,7 +24,7 @@ import {
   terminateTask,
   writeTaskInput,
   type BackgroundTask,
-} from '../../core/api/endpoints.ts';
+} from '../../core/api/tasks.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { fmtBytes, fmtDateTime, relTime } from '../../core/util/fmt.ts';
 import { toast } from '../../ui/toast.ts';

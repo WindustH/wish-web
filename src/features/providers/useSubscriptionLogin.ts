@@ -7,7 +7,7 @@ import {
   copilotLoginStart,
   copilotLoginStatus,
   type BrowserLoginKind,
-} from '../../core/api/endpoints.ts';
+} from '../../core/api/providers.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import {

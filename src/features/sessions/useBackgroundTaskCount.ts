@@ -1,6 +1,6 @@
 import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
 import { computed, ref, watch, type Ref } from 'vue';
-import { sessionTasks } from '../../core/api/endpoints.ts';
+import { sessionTasks } from '../../core/api/tasks.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 
 /** Poll only the visible session; never overlap requests or retain another session's count. */
