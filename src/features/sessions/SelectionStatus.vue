@@ -3,7 +3,7 @@
 // request while a run goes on, why the last one failed, and that something is loading or saving.
 // A picker's own notes go in the default slot, between the failure and the progress.
 import Spinner from '../../ui/components/Spinner.vue';
-import { errorText } from '../../core/errors.ts';
+import { describeError } from '../../core/i18n/errorMessages.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
 
@@ -29,7 +29,7 @@ const emit = defineEmits<{ retry: [] }>();
     }}
   </p>
   <div v-if="error" class="command-status load-error" role="alert">
-    {{ conflict ? i18n.t('model.conflict') : errorText(error)
+    {{ conflict ? i18n.t('model.conflict') : describeError(error).message
     }}<button class="btn ghost sm" :disabled="loading || saving" @click="emit('retry')">
       {{ i18n.t('common.retry') }}
     </button>

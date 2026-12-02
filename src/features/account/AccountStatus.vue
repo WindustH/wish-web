@@ -2,6 +2,7 @@
 // Balances and plan allowances of every provider with an account reading. The
 // window or page around it owns loading and the refresh control.
 import { computed, onBeforeUnmount, ref } from 'vue';
+import { describeEmbeddedError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import Hint from '../../ui/components/Hint.vue';
 import { fmtDateTime } from '../../core/util/fmt.ts';
@@ -48,7 +49,15 @@ const groups = computed<{ service: AccountRow; members: Card[] }[]>(() =>
           id: JSON.stringify([service.id, a.account_id]),
           title: a.name || a.account_id,
           brand: service.brand,
-          error: a.error || service.error,
+          error:
+            a.error || a.error_code
+              ? describeEmbeddedError(
+                  a.error_code,
+                  a.error,
+                  a.error_details,
+                  tr('无法查询账户。', 'Could not read the account.'),
+                )
+              : service.error,
           state: a.state ?? undefined,
           cooldowns: a.cooldowns,
           loading: service.loading,

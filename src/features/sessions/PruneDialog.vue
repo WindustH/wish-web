@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Clearing history the sessions' context no longer uses, with the files only that history named.
 // The range picks how old it must be; what would go is measured first and shown before it goes.
-import { errorText } from '../../core/errors.ts';
+import { describeError } from '../../core/i18n/errorMessages.ts';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import Icon from '../../ui/components/Icon.vue';
 import SelectField from '../../ui/components/SelectField.vue';
@@ -84,7 +84,7 @@ async function measure() {
   } catch (error) {
     if (!own.signal.aborted) {
       preview.value = undefined;
-      failed.value = errorText(error);
+      failed.value = describeError(error).message;
     }
   } finally {
     if (!own.signal.aborted) measuring.value = false;
@@ -166,7 +166,7 @@ async function prune() {
     toast(messages.join(i18n.locale.value === 'zh' ? '' : ' '));
     emit('pruned', result);
   } catch (error) {
-    if (!own.signal.aborted) failed.value = errorText(error);
+    if (!own.signal.aborted) failed.value = describeError(error).message;
   } finally {
     pruning.value = false;
   }

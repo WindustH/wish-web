@@ -188,6 +188,9 @@ pub async fn device_browser(
             .contains(&label)
             || !web_page(&guest.url().map_err(fail)?) =>
         {
+          if matches!(&other, Request::Run { .. }) {
+            return Ok(serde_json::json!({"error":"Page is loading", "error_code":"device.page_loading"}));
+          }
           return Err("Page is loading".into());
         }
         Request::Snapshot => return snapshot(&guest).await.map(Value::String),
@@ -207,7 +210,7 @@ pub async fn device_browser(
             .map_err(|_| "Client browser timed out")?
             .ok_or("Client browser closed")?;
           if raw.is_empty() || raw == "null" {
-            return Err("Page changed before the operation returned".into());
+            return Ok(serde_json::json!({"error":"Page changed before the operation returned", "error_code":"device.page_changed"}));
           }
           return serde_json::from_str(&raw).map_err(|e| e.to_string());
         }

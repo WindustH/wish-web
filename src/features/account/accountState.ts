@@ -55,6 +55,8 @@ export interface PooledAccountState {
   name: string;
   state: AccountState | null;
   error: string | null;
+  error_code?: string | null;
+  error_details?: unknown;
   cooldown_until: number | null;
   cooldowns?: AccountCooldown[];
 }

@@ -6,6 +6,8 @@ export interface TerminalState {
   running: boolean;
   exit_code: number | null;
   error: string | null;
+  error_code?: string | null;
+  error_details?: unknown;
   cols: number;
   rows: number;
   cwd: string;

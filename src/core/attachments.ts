@@ -1,6 +1,7 @@
 import type { ReplyReference } from './replyReferences.ts';
 import { attachmentDigest } from './attachmentDigest.ts';
 import * as api from './api/endpoints.ts';
+import { WebError } from './errors.ts';
 import { cfg } from './config.ts';
 
 export interface StoredAttachmentReference {
@@ -126,11 +127,15 @@ export async function uploadAttachments(
     files = 0;
   for (const attachment of attachments) {
     if (attachment.unavailable)
-      throw new Error('Attachment is unavailable; remove it or attach the original file again.');
+      throw new WebError(
+        'web.attachment_unavailable',
+        'Attachment is unavailable; remove it or attach the original file again.',
+      );
     if (attachment.bytes.byteLength > (attachment.kind === 'image' ? limits.imageBytes : limits.fileBytes)) {
-      throw new Error('Attachment exceeds size limit');
+      throw new WebError('web.attachment_too_large', 'Attachment exceeds size limit');
     }
-    if (attachment.kind !== 'image' && attachment.kind !== 'file') throw new Error('Invalid attachment kind');
+    if (attachment.kind !== 'image' && attachment.kind !== 'file')
+      throw new WebError('web.attachment_kind', 'Invalid attachment kind');
     let stored = attachment.stored?.owner === owner ? attachment.stored : undefined;
     if (!stored && attachment.stored && attachment.size !== undefined && !attachment.bytes.byteLength)
       throw new Error('Referenced file belongs to another conversation');
@@ -151,7 +156,8 @@ export async function uploadAttachments(
         });
     if (attachment.kind === 'image') images++;
     else files++;
-    if (images > limits.imageCount || files > limits.fileCount) throw new Error('Too many attachments');
+    if (images > limits.imageCount || files > limits.fileCount)
+      throw new WebError('web.attachment_count', 'Too many attachments');
     const block = {
       type: attachment.kind,
       blob_id: blob.sha256,

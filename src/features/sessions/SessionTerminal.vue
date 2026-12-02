@@ -6,7 +6,7 @@ import { prefs, type TerminalEngine } from '../../core/state/prefsSlice.ts';
 import type { TerminalView } from './gpuTerminal.ts';
 import type { TerminalSettings } from '../../core/configTypes.ts';
 import { tr } from '../../core/i18n/tr.ts';
-import { describeError } from '../../core/i18n/errorMessages.ts';
+import { describeEmbeddedError, describeError } from '../../core/i18n/errorMessages.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useSidebarResize } from '../../ui/composables/useSidebarResize.ts';
 import { bus } from '../../core/bus.ts';
@@ -499,7 +499,14 @@ async function connect() {
       heartbeat = setInterval(ping, 15000);
     };
     ws.onmessage = (event) => {
-      let message: { type: string; output: TerminalOutput; bytes: number; message: string };
+      let message: {
+        type: string;
+        output: TerminalOutput;
+        bytes: number;
+        message: string;
+        error_code?: unknown;
+        error_details?: unknown;
+      };
       try {
         message = JSON.parse(event.data);
         if (message.type === 'pong') {
@@ -522,10 +529,26 @@ async function connect() {
       rendered = rendered
         .then(async () => {
           if (own !== generation || !terminal) return;
-          if (message.type === 'error') throw new Error(message.message);
+          if (message.type === 'error') {
+            error.value = describeEmbeddedError(
+              message.error_code,
+              message.message,
+              message.error_details,
+              tr('终端连接失败。', 'The terminal connection failed.'),
+            );
+            ws.close();
+            return;
+          }
           if (message.type !== 'output') return;
           const output: TerminalOutput = message.output;
           state.value = output.terminal;
+          if (state.value.error_code)
+            error.value = describeEmbeddedError(
+              state.value.error_code,
+              state.value.error,
+              state.value.error_details,
+              tr('终端进程失败。', 'The terminal process failed.'),
+            );
           if (state.value.running || (output.eof && !output.data)) rememberTerminal(props.session, state.value);
           if (output.reset) {
             await terminal.reset();

@@ -230,10 +230,14 @@ export interface BrowserLogin {
   status: 'pending' | 'complete' | 'failed' | 'expired' | string;
   authorization_url?: string;
   error?: string;
+  error_code?: string | null;
+  error_details?: unknown;
 }
 export interface CopilotLogin {
   status: 'idle' | 'pending' | 'complete' | 'failed' | 'expired' | string;
   error?: string | null;
+  error_code?: string | null;
+  error_details?: unknown;
 }
 export interface CopilotDeviceCode {
   verification_uri: string;
@@ -271,6 +275,8 @@ export interface McpServerStatus {
   error: string | null;
   stderr: string | null;
   checked_at: number | null;
+  error_code?: string | null;
+  error_details?: unknown;
 }
 
 // Skills.
@@ -346,6 +352,8 @@ export interface SearchProviderStatus extends ExtensionPoolStatus {
   ordered: boolean;
   available: boolean;
   problem: string | null;
+  problem_code?: string | null;
+  problem_details?: unknown;
 }
 export interface SearchHit {
   title: string;

@@ -1,5 +1,6 @@
 import { shallowRef } from 'vue';
 import { ApiError, getConnectionScope } from '../api/client.ts';
+import { outcomeUnknown } from '../errors.ts';
 import { messageSend, supportsInputRequestId } from '../api/endpoints.ts';
 import { uploadAttachments, type AttachmentInput } from '../attachments.ts';
 import { splitAttachmentText } from '../attachmentPlaceholders.ts';
@@ -162,7 +163,8 @@ export function createPendingMessages({
             error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408;
           const uncertain = Boolean(item.uncertain || (job.body && !rejected));
           if (rejected && !uncertain) job.body = undefined;
-          const retryable = scope() === job.scope && (!uncertain || !!job.body?.request_id);
+          const refusedReplay = error instanceof ApiError && outcomeUnknown(error.code);
+          const retryable = !refusedReplay && scope() === job.scope && (!uncertain || !!job.body?.request_id);
           update(item.id, { state: 'failed', error, uncertain, retryable });
           settled?.(owner);
           continue;

@@ -3,6 +3,7 @@ import { get, post } from './client.ts';
 import { providerView, type ProviderView } from './projections.ts';
 import type { ProviderConfig } from '../provider-presets.ts';
 import type { BrowserLogin, CopilotDeviceCode, CopilotLogin, EndpointOptions, ModelCatalogSource } from './types.ts';
+import { WebError } from '../errors.ts';
 
 // Providers.
 export const providerConfigs = async (opts?: EndpointOptions): Promise<{ providers: ProviderView[] }> => ({
@@ -34,7 +35,8 @@ async function* catalogPages(id: string, read: (cursor?: string) => Promise<any>
     yield page;
     cursor = page.next_cursor;
     if (cursor) {
-      if (cursors.has(cursor)) throw new Error(`Model catalog repeated a cursor: ${id}`);
+      if (cursors.has(cursor))
+        throw new WebError('web.catalog_cursor_repeated', `Model catalog repeated a cursor: ${id}`);
       cursors.add(cursor);
     }
   } while (cursor);
@@ -53,7 +55,8 @@ export async function requireAvailableModel(
   id: string,
   draft?: { provider: ProviderConfig; accounts?: Record<string, unknown> },
 ): Promise<Record<string, any>> {
-  if (!provider) throw new Error('Choose an existing provider before selecting a model.');
+  if (!provider)
+    throw new WebError('web.model_provider_required', 'Choose an existing provider before selecting a model.');
   const configured = provider.models?.[id];
   if (configured?.custom_model_id) return configured;
   if (provider.model_list) {
@@ -70,7 +73,10 @@ export async function requireAvailableModel(
       throw error;
     }
   } else if (configured) return configured;
-  throw new Error(`Model ID "${id}" is unavailable for provider "${provider.id}". Use the exact upstream ID.`);
+  throw new WebError(
+    'web.model_unavailable',
+    `Model ID "${id}" is unavailable for provider "${provider.id}". Use the exact upstream ID.`,
+  );
 }
 // The provider's account reading (balance, plan windows), in the server's AccountState shape.
 export const providerAccount = (id: string, opts?: EndpointOptions): Promise<unknown> =>

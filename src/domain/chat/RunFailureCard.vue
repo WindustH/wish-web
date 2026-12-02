@@ -7,7 +7,7 @@ defineProps<{ failure: DisplayFailure; heading?: string }>();
 <template>
   <div class="history-error" role="alert">
     <strong>{{ heading ?? i18n.t('chat.runFailed') }}</strong>
-    <p>{{ describeError(failure.message).message }}</p>
+    <p>{{ describeError(failure).message }}</p>
     <small v-if="failure.family">{{ failure.family }}</small>
     <slot />
   </div>

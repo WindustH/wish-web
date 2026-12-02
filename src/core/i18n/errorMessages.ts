@@ -2,35 +2,6 @@
 import { i18n } from './index.ts';
 import { errorDetail } from '../errors.ts';
 
-type Rule = [RegExp, (...groups: string[]) => string];
-
-const phases: Record<string, string> = { connect: '连接', 'await headers': '等待响应', 'read body': '读取响应' };
-const secrets: Record<string, string> = {
-  'API key': 'API 密钥',
-  'refresh token': '刷新令牌',
-  credential: '凭据',
-  header: '请求头',
-};
-
-// What is wrong with one MCP server's configuration (server/mcp.rs), after its name.
-const mcpReasons: Rule[] = [
-  [/^timeout must be at least one second$/, () => '调用超时至少为 1 秒'],
-  [/^a stdio server needs a command$/, () => '本地服务器需要填写命令'],
-  [/^cwd must be an absolute path$/, () => '工作目录必须是绝对路径'],
-  [/^url must be valid$/, () => '地址格式不正确'],
-  [/^url must use http:\/\/ or https:\/\/$/, () => '地址必须以 http:// 或 https:// 开头'],
-  [/^the transport sets `(.+)` itself$/, (name) => `请求头 ${name} 由连接自动设置，不能手动填写`],
-  [/^set either an Authorization header or auth_provider$/, () => 'Authorization 请求头和“使用提供商的密钥”只能选一个'],
-  [/^auth_provider `(.+)` does not exist$/, (id) => `用于认证的提供商 ${id} 不存在`],
-];
-const mcpReason = (reason: string) => {
-  for (const [pattern, render] of mcpReasons) {
-    const match = pattern.exec(reason);
-    if (match) return render(...match.slice(1));
-  }
-  return reason;
-};
-
 // Wish-owned wire codes. Text may change independently of the UI copy.
 const labels = new Map<string, readonly [zh: string, en: string]>([
   ['input.delivery_consumed', ['这条输入已不在队列中。', 'This input is no longer queued.']],
@@ -80,324 +51,487 @@ const labels = new Map<string, readonly [zh: string, en: string]>([
     ['这个提供商不支持列出模型。', 'This provider does not support listing models.'],
   ],
   ['browser.client_already_connected', ['另一台设备已连接此会话。', 'Another device is connected to this session.']],
+  ['request.invalid', ['请求参数无效，请检查后重试。', 'Check the request and try again.']],
+  ['request.not_found', ['请求的内容不存在。', 'The requested item was not found.']],
+  ['auth.unauthorized', ['未通过身份验证，请检查访问令牌。', 'Check the access token and try again.']],
+  ['auth.forbidden', ['没有执行此操作的权限。', 'You do not have permission for this operation.']],
+  ['request.unsupported', ['服务器不支持此操作。', 'The server does not support this operation.']],
+  ['upstream.timeout', ['请求超时，请稍后重试。', 'The request timed out. Try again.']],
+  ['request.rejected', ['服务拒绝了此请求。', 'The service rejected the request.']],
+  ['server.shutting_down', ['服务正在关闭，请稍后重试。', 'The server is shutting down. Try again later.']],
+  ['server.internal', ['服务器未能完成请求，请稍后重试。', 'The server could not complete the request. Try again.']],
+  [
+    'operation.outcome_unknown',
+    ['操作可能已经生效，请先核对状态再重试。', 'The operation may have taken effect. Check the state before retrying.'],
+  ],
+  [
+    'upstream.request_invalid',
+    ['请求不符合上游协议，请检查设置。', 'The request does not match the upstream protocol. Check the settings.'],
+  ],
+  ['upstream.failed', ['上游服务未能完成请求。', 'The upstream service could not complete the request.']],
+  ['upstream.malformed', ['上游服务返回的响应无法读取。', 'Could not read the upstream response.']],
+  ['upstream.transport', ['与上游服务的连接中断。', 'The connection to the upstream service was interrupted.']],
+  [
+    'upstream.unsupported',
+    ['所选上游不支持此项功能。', 'The selected upstream service does not support this feature.'],
+  ],
+  [
+    'archive.package_limit',
+    ['已经有打包任务在运行，请稍后重试。', 'Packages are already being prepared. Try again later.'],
+  ],
+  [
+    'archive.running_work',
+    [
+      '请先关闭此会话的终端和浏览器，并等待后台工具结束。',
+      'Close the terminal and browser, and wait for background tools to finish.',
+    ],
+  ],
+  ['archive.export_too_large', ['导出包超过 4 GiB 上限。', 'The archive exceeds the 4 GiB export limit.']],
+  [
+    'folder.busy_session',
+    [
+      '文件夹内有会话正在使用，请等待运行和文件写入结束，并关闭其终端或浏览器。',
+      'A session in this folder is busy. Wait for its work and uploads to finish, and close its terminal or browser.',
+    ],
+  ],
+  [
+    'session.files_pending',
+    ['此会话仍在写入文件，请稍后重试。', 'Files are still being added to the session. Try again later.'],
+  ],
+  [
+    'session.running',
+    ['请先等待会话结束，或中止后再试。', 'Wait for the session to finish or interrupt it before trying again.'],
+  ],
+  [
+    'session.tree_host_required',
+    ['只有宿主管理者可以永久删除会话及其下级。', 'Only the host administrator can permanently delete a session tree.'],
+  ],
+  [
+    'session.settings_locked',
+    [
+      '会话运行期间只能修改模型、推理强度和输出限制。',
+      'Only the model, reasoning effort, and output limit can change during a run.',
+    ],
+  ],
+  [
+    'session.provider_unavailable',
+    [
+      '此会话的提供商不可用，请选择已启用的提供商和模型。',
+      'This session’s provider is unavailable. Choose an enabled provider and model.',
+    ],
+  ],
+  ['website.url_invalid', ['请输入本机 HTTP 或 HTTPS 网址。', 'Enter a local HTTP or HTTPS URL.']],
+  [
+    'website.local_address_required',
+    [
+      '请输入使用 localhost 或回环地址的 HTTP 或 HTTPS 网址。',
+      'Use localhost or a loopback address for the HTTP(S) URL.',
+    ],
+  ],
+  [
+    'website.preview_limit',
+    ['打开的网站预览过多，请先关闭一些预览。', 'Close an unused website preview before opening another.'],
+  ],
+  ['question.invalid_answer', ['答案格式无效，请检查填写内容。', 'Check the answer format and try again.']],
+  ['question.empty_answer', ['请填写答案。', 'Enter an answer.']],
+  ['question.closed', ['此问答已关闭。', 'This question is no longer open.']],
+  ['question.already_answered', ['此问题已经回答。', 'This question has already been answered.']],
+  [
+    'account.binding_conflict',
+    ['不能同时指定单个账户和账户池。', 'Set either a single account or an account pool, not both.'],
+  ],
+  ['account.pool_duplicate', ['账户池中有重复的账户。', 'An account is repeated in the pool.']],
+  ['account.pool_incompatible', ['账户池中的账户必须使用相同的预设。', 'Use accounts with the same preset in a pool.']],
+  [
+    'account.pool_cooling_down',
+    ['此服务的所有账户均在冷却，请稍后重试。', 'All accounts in this pool are cooling down. Try again later.'],
+  ],
+  [
+    'config.env_missing',
+    ['服务器上未设置所需的环境变量，请检查配置。', 'Set the required environment variable on the server.'],
+  ],
+  [
+    'config.env_empty',
+    ['服务器上的所需环境变量为空，请重新设置。', 'The required environment variable on the server is empty.'],
+  ],
+  ['config.compaction_invalid', ['上下文压缩设置无效，请检查配置。', 'Check the context compaction settings.']],
+  [
+    'media.invalid_order',
+    ['服务优先顺序无效，请检查重复或已删除的服务。', 'Check the service order for duplicate or missing entries.'],
+  ],
+  ['media.account_required', ['请先为此服务关联账户。', 'Link an account to this service.']],
+  ['media.category_mismatch', ['此供应商不支持当前媒体类别。', 'This provider does not support this media category.']],
+  ['media.invalid_model', ['此服务的模型 ID 无效，请检查设置。', 'Check the model ID for this service.']],
+  [
+    'media.account_incompatible',
+    ['账户类型与此媒体供应商不匹配。', 'The account type is incompatible with this media provider.'],
+  ],
+  ['media.invalid_parameters', ['生成参数无效，请检查填写内容。', 'Check the generation parameters.']],
+  ['media.image_count', ['图片数量超出范围，请减少数量。', 'The image count is out of range.']],
+  ['media.managed_parameter', ['不能覆盖由 Wish 管理的生成参数。', 'Do not override parameters managed by Wish.']],
+  [
+    'media.status_failed',
+    ['无法查询媒体任务状态，请稍后重试。', 'Could not read the media job status. Try again later.'],
+  ],
+  ['media.generation_failed', ['上游生成失败或已取消。', 'Upstream generation failed or was cancelled.']],
+  [
+    'media.download_failed',
+    [
+      '下载失败。查询任务进度可以继续下载，无需重新生成。',
+      'Download failed. Check job status to resume downloading without regenerating.',
+    ],
+  ],
+  [
+    'terminal.invalid_shell',
+    ['请填写已安装且可执行的 Shell 绝对路径。', 'Enter the absolute path to an installed shell executable.'],
+  ],
+  ['proxy.url_required', ['手动代理需要填写代理地址。', 'Enter a URL for the manual proxy.']],
+  ['proxy.url_invalid', ['代理地址格式不正确。', 'Enter a valid proxy URL.']],
+  [
+    'proxy.url_scheme',
+    ['代理地址必须以 HTTP、HTTPS、SOCKS5 或 SOCKS5H 开头。', 'Use an HTTP, HTTPS, SOCKS5, or SOCKS5H proxy URL.'],
+  ],
+  [
+    'proxy.url_credentials',
+    [
+      '请把代理账号填写在用户名和密码中，不要写在代理地址里。',
+      'Enter proxy credentials in their own fields, not in the URL.',
+    ],
+  ],
+  ['proxy.username_required', ['填写代理密码时也需要填写用户名。', 'Enter a username when using a proxy password.']],
+  [
+    'config.invalid_document',
+    ['配置格式无效，请检查字段、类型和取值。', 'Check the configuration field names, types, and values.'],
+  ],
+  ['config.invalid_field', ['配置中有无效的字段，请检查后重试。', 'Check the configuration fields and try again.']],
+  [
+    'config.restart_required',
+    [
+      '这些设置只能在启动时读取，请编辑配置文件并重启服务。',
+      'Edit these startup settings in the configuration file and restart.',
+    ],
+  ],
+  [
+    'config.secret_missing',
+    ['服务器上没有可保留的凭据，请重新填写。', 'The server has no stored value for this secret. Enter it again.'],
+  ],
+  ['login.preset_mismatch', ['此提供商不支持这种登录方式。', 'This provider does not support this sign-in method.']],
+  ['login.not_started', ['请先开始登录，再提交授权链接。', 'Start sign-in before submitting the authorization URL.']],
+  ['login.not_pending', ['本次登录已过期或已结束，请重新开始。', 'This sign-in has ended or expired. Start again.']],
+  [
+    'login.invalid_redirect',
+    ['请粘贴浏览器地址栏中的完整授权链接。', 'Paste the complete authorization URL from the browser.'],
+  ],
+  ['login.redirect_mismatch', ['授权链接与本次登录不匹配。', 'The authorization URL does not match this sign-in.']],
+  ['login.duplicate_parameter', ['授权链接中的参数重复。', 'A parameter in the authorization URL is repeated.']],
+  ['login.state_mismatch', ['授权状态不匹配，请重新登录。', 'The authorization state did not match. Start again.']],
+  ['login.missing_code', ['授权链接中没有授权码。', 'The authorization URL has no code.']],
+  ['login.attempt_replaced', ['本次登录已被新的登录取代。', 'A newer sign-in replaced this attempt.']],
+  [
+    'login.callback_ports_unavailable',
+    ['登录回调端口不可用，请检查后重试。', 'The sign-in callback ports are unavailable. Check and try again.'],
+  ],
+  ['login.token_exchange_failed', ['登录时令牌交换失败，请重试。', 'The token exchange failed. Try signing in again.']],
+  ['login.account_id_missing', ['登录没有返回账户 ID。', 'Sign-in did not return an account ID.']],
+  ['login.declined', ['授权已被拒绝。', 'Authorization was declined.']],
+  ['login.failed', ['登录未完成，请重试。', 'Sign-in did not complete. Try again.']],
+  ['mcp.not_found', ['没有找到 MCP 服务器。', 'The MCP server was not found.']],
+  [
+    'mcp.connect_failed',
+    ['无法连接 MCP 服务器，请检查设置。', 'Could not connect to the MCP server. Check its settings.'],
+  ],
+  ['mcp.rejected', ['MCP 服务器拒绝了请求。', 'The MCP server rejected the request.']],
+  [
+    'mcp.outcome_unknown',
+    [
+      'MCP 操作结果未知，请勿直接重试有副作用的操作。',
+      'The MCP outcome is unknown. Check before retrying an operation with side effects.',
+    ],
+  ],
+  [
+    'search.searxng_forbidden',
+    [
+      'SearXNG 拒绝了请求，请检查服务是否允许 JSON 输出。',
+      'SearXNG rejected the request. Check whether the service allows JSON responses.',
+    ],
+  ],
+  [
+    'run.tool_outcome_unknown',
+    ['上一次操作可能已执行，请先核实结果。', 'The last operation may have taken effect. Check its result first.'],
+  ],
+  ['search.disabled', ['此搜索提供商已停用。', 'This search provider is disabled.']],
+  ['search.no_available_account', ['没有可用的搜索账户。', 'No search account is available.']],
+  [
+    'search.account_missing',
+    ['借用的模型提供商已不存在。', 'The model provider supplying the search account is missing.'],
+  ],
+  [
+    'search.account_disabled',
+    ['借用的模型提供商已停用。', 'The model provider supplying the search account is disabled.'],
+  ],
+  [
+    'search.account_signed_out',
+    ['借用的模型提供商还没有登录或填写密钥。', 'Sign in to the model provider supplying the search account.'],
+  ],
+  ['search.api_key_required', ['请填写搜索提供商的 API Key。', 'Enter an API key for this search provider.']],
+  [
+    'terminal.invalid_size',
+    ['终端窗口需要为 2–500 列、2–300 行。', 'Use a terminal size of 2–500 columns and 2–300 rows.'],
+  ],
+  ['terminal.input_limit', ['单次终端输入不能超过 32 KiB。', 'Terminal input cannot exceed 32 KiB per message.']],
+  ['terminal.input_busy', ['终端正在处理输入，请稍后继续。', 'The terminal is handling input. Wait and try again.']],
+  [
+    'terminal.input_writer_closed',
+    [
+      '终端输入通道已关闭；为避免重复执行，不会自动重发输入。',
+      'The terminal input channel closed. Input is not resent automatically.',
+    ],
+  ],
+  [
+    'terminal.open_limit',
+    ['打开的终端过多，请关闭不再使用的终端。', 'Close an unused terminal before opening another.'],
+  ],
+  [
+    'terminal.pending_limit',
+    ['正在连接的终端过多，请稍后重试。', 'Too many terminal connections are pending. Try again later.'],
+  ],
+  ['terminal.invalid_input', ['终端输入格式无效。', 'The terminal input is invalid.']],
+  ['terminal.read_failed', ['无法读取终端输出。', 'Could not read terminal output.']],
+  ['terminal.wait_failed', ['无法读取终端进程的退出状态。', 'Could not read the terminal process exit status.']],
+  [
+    'web.attachment_unavailable',
+    ['附件无法读取，请移除或重新添加原始文件。', 'Remove the unavailable attachment or add the original file again.'],
+  ],
+  ['web.attachment_too_large', ['附件超过大小限制，请选择较小的文件。', 'Choose a smaller file for the attachment.']],
+  ['web.attachment_kind', ['不支持此附件类型。', 'This attachment type is unsupported.']],
+  ['web.attachment_count', ['附件过多，请移除部分附件。', 'Remove some attachments before sending.']],
+  ['web.ask_failed', ['模型未能完成请求。', 'The model request failed.']],
+  ['terminal.failure', ['终端连接失败。', 'The terminal connection failed.']],
+  [
+    'web.network',
+    ['无法连接到服务，请检查网络或服务是否在运行。', 'Could not reach the service. Check the network and the server.'],
+  ],
+  ['web.timeout', ['请求超时，请稍后重试。', 'The request timed out. Try again.']],
+  [
+    'web.model_provider_required',
+    ['请先选择一个已存在的提供商，再选择模型。', 'Choose an existing provider before selecting a model.'],
+  ],
+  [
+    'web.model_unavailable',
+    [
+      '该提供商没有此模型，请使用上游的准确模型 ID。',
+      'The model is unavailable for this provider. Use the exact upstream ID.',
+    ],
+  ],
+  [
+    'web.catalog_cursor_repeated',
+    ['模型目录分页出现重复，无法读完。', 'The model catalog repeated a cursor. The catalog could not be read.'],
+  ],
+  [
+    'upstream.credential_expired',
+    [
+      '账户凭据已过期。可继续会话以使用更新后的凭据；如果续期失败，请重新登录账户。',
+      'Account credentials expired. Resume to use refreshed credentials; sign in again if renewal fails.',
+    ],
+  ],
 ]);
 
-// Plain-text status, history and browser validations are migrated separately.
-const zh: Rule[] = [
+// An allowlist of server-owned field/reason pairs; no paths, values, or secrets are interpolated.
+const fields = new Map<string, readonly [zh: string, en: string]>([
+  ['accounts.credentials/unknown_field', ['此账户凭据字段不受支持。', 'This account credential field is unsupported.']],
   [
-    /^(?:(?:search|fetch|image|media) )?provider cannot set both credential_id and credential_ids$/,
-    () => '不能同时指定单个账户和账户池。',
+    'providers.credentials/unknown_field',
+    ['此提供商凭据字段不受支持。', 'This provider credential field is unsupported.'],
+  ],
+  ['providers.preset/not_found', ['请选择可用的提供商预设。', 'Choose an available provider preset.']],
+  ['providers.protocol/unknown_protocol', ['请选择受支持的模型协议。', 'Choose a supported model protocol.']],
+  [
+    'providers.token_count/unknown_protocol',
+    ['请选择受支持的 Token 计数协议。', 'Choose a supported token-count protocol.'],
   ],
   [
-    /^(?:(?:search|fetch|image|media) )?provider credential_ids cannot contain duplicate account (.+)$/,
-    (id) => `账户池里重复添加了账户 ${id}。`,
+    'providers.compaction/unknown_protocol',
+    ['请选择受支持的上下文压缩协议。', 'Choose a supported compaction protocol.'],
   ],
   [
-    /^(?:(?:search|fetch|image|media) provider )?pooled accounts must share the same preset$/,
-    () => '账户池中的账户必须使用相同的预设。',
+    'providers.model_list/unknown_protocol',
+    ['请选择受支持的模型目录协议。', 'Choose a supported model-list protocol.'],
   ],
   [
-    /(?:^|: )all accounts in (?:provider|search|fetch|image|media) pool are cooling down; retry after (\d+)s$/,
-    (secs) => `此服务的所有账户均在冷却，请在 ${secs} 秒后重试。`,
+    'providers.account_state/unknown_protocol',
+    ['请选择受支持的账户状态协议。', 'Choose a supported account-status protocol.'],
+  ],
+  ['providers.base_url/invalid_url', ['请为提供商填写有效的 Base URL。', 'Enter a valid provider base URL.']],
+  ['providers.path/required', ['请填写提供商的请求路径。', 'Enter the provider request path.']],
+  ['ssh.listen/loopback_required', ['SSH 监听地址必须是回环地址。', 'Use a loopback address for the SSH listener.']],
+  ['ssh.rekey_seconds/positive_required', ['SSH 密钥更新间隔必须大于 0 秒。', 'Use a positive SSH rekey interval.']],
+  [
+    'browser_executable/executable_absolute_path',
+    ['请填写浏览器可执行文件的绝对路径。', 'Enter the absolute path to the browser executable.'],
   ],
   [
-    /^folder contains a busy session: (.+)$/,
-    (id) => `会话 ${id} 正在使用中。请等待运行和文件写入结束，关闭会话终端或浏览器后重试。`,
+    'terminal.shell/executable_absolute_path',
+    ['请填写已安装且可执行的 Shell 绝对路径。', 'Enter the absolute path to an installed shell executable.'],
   ],
-  [/^two packages are already being prepared$/, () => '已有两个打包任务，请稍后重试。'],
   [
-    /^close the terminal or browser and wait for running tools before archiving$/,
-    () => '请先关闭该会话的终端和浏览器，并等待后台工具结束。',
+    'terminal.session_name/invalid_name',
+    [
+      '终端会话名不能以短横线开头，也不能使用复用器命令名。',
+      'Do not start the terminal session name with a hyphen or use a multiplexer command name.',
+    ],
   ],
-  [/^files are being added to this session$/, () => '文件正在写入，请稍后重试。'],
-  [/^interrupt and wait for the session before deleting or packaging$/, () => '请先等待会话结束，或中止后再试。'],
-  [/^export exceeds 4 GiB$/, () => '导出包超过 4 GiB 上限。'],
-  [/^terminal\.font_size must be between 8 and 32$/, () => '终端字号需要在 8 到 32 之间。'],
-  [/^terminal\.session_name must be at most 128 bytes.*$/, () => '终端会话名不能超过 128 字节，也不能包含控制字符。'],
-  [/^terminal\.session_name cannot start.*$/, () => '终端会话名不能以短横线开头，也不能使用复用器命令名。'],
-  [/^terminal\.colors must use.*$/, () => '请使用有效的终端颜色名称和 #RRGGBB 颜色值。'],
   [
-    /^(?:terminal\.shell must.*|the selected terminal shell is not executable)$/,
-    () => '请填写已安装且可执行的 Shell 绝对路径。',
+    'terminal.session_name/length_or_control',
+    [
+      '终端会话名不能超过 128 字节，也不能包含控制字符。',
+      'Use at most 128 bytes and no control characters in the terminal session name.',
+    ],
   ],
-  [/^too many open terminals.*$/, () => '已达到 16 个运行终端的上限，请先关闭不再使用的终端。'],
-  [/^too many pending terminal connections$/, () => '待连接终端过多，请稍后重试。'],
-  [/^terminal size must.*$/, () => '终端窗口需要为 2–500 列、2–300 行。'],
-  [/^terminal input exceeds 32 KiB$/, () => '单次终端输入不能超过 32 KiB。'],
-  [/^terminal input is busy$/, () => '终端正在处理输入，请稍后继续。'],
-  [/^terminal input writer closed.*$/, () => '终端输入通道已关闭；为避免重复执行，不会自动重发输入。'],
-  [/^(?:media|image) service requires an account$/, () => '请先为此服务关联账户。'],
-  [/^invalid (?:image|media) provider order$/, () => '服务优先顺序无效，请检查重复或已删除的服务。'],
-  [/^provider belongs to a different media category$/, () => '此供应商不支持当前媒体类别。'],
-  [/^invalid media model ID$/, () => '模型 ID 不能为空，且不能超过 200 个字符。'],
-  [/^unsupported ASR model$/, () => '不支持此语音转写模型。'],
-  [/^account type is incompatible with this media provider$/, () => '账户类型与此媒体供应商不匹配。'],
-  [/^ASR defaults are specified per tool call$/, () => '语音转写参数应在调用工具时指定。'],
-  [/^image count must be between 1 and 8$/, () => '图片数量必须在 1 到 8 之间。'],
-  [/^image parameter (.+) is managed by Wish$/, (name) => `参数 ${name} 由 Wish 管理，不能覆盖。`],
+  ['terminal.font_size/out_of_range', ['终端字号需要在 8 到 32 之间。', 'Use a terminal font size from 8 to 32.']],
   [
-    /^ChatGPT subscription credentials cannot be used as an image API key$/,
-    () => 'ChatGPT 订阅凭据不能作为图片 API 密钥使用。',
+    'terminal.colors/invalid_palette',
+    ['请使用有效的终端颜色名称和 #RRGGBB 颜色值。', 'Use supported terminal color names and #RRGGBB values.'],
   ],
+  [
+    'defaults.provider/not_found',
+    ['默认模型的提供商不存在，请重新选择。', 'Choose a default model from an existing provider.'],
+  ],
+  ['defaults.cwd/absolute_path', ['默认工作目录必须是绝对路径。', 'Enter an absolute default working directory.']],
+  ['shell.program/absolute_path', ['Shell 程序必须填写绝对路径。', 'Enter an absolute shell path.']],
+  ['shell.program/not_executable', ['所选的 Shell 程序不可执行。', 'The selected shell program is not executable.']],
+  [
+    'shell.env/invalid_name',
+    [
+      '环境变量名只能包含英文字母、数字和下划线，且不能以数字开头。',
+      'Use letters, digits and underscores in environment names, starting with a letter or underscore.',
+    ],
+  ],
+  [
+    'shell.env/reserved_name',
+    ['WISH_ 开头的环境变量由 Wish 管理，不能覆盖。', 'Environment names starting with WISH_ are reserved.'],
+  ],
+  ['shell.env/nul_value', ['环境变量值不能包含空字符（NUL）。', 'Environment values cannot contain NUL.']],
+  [
+    'mcp.servers/invalid_id',
+    ['MCP 服务器名称只能使用字母、数字、- 和 _。', 'Use letters, digits, hyphens and underscores in MCP server names.'],
+  ],
+  ['mcp.timeout/positive_required', ['调用超时至少为 1 秒。', 'Use an MCP timeout of at least one second.']],
+  ['mcp.command/required', ['本地 MCP 服务器需要填写命令。', 'Enter a command for the local MCP server.']],
+  ['mcp.cwd/absolute_path', ['MCP 工作目录必须是绝对路径。', 'Enter an absolute MCP working directory.']],
+  ['mcp.url/url_invalid', ['MCP 地址格式不正确。', 'Enter a valid MCP URL.']],
+  ['mcp.url/url_scheme', ['MCP 地址必须使用 HTTP 或 HTTPS。', 'Use an HTTP or HTTPS MCP URL.']],
+  [
+    'mcp.headers/reserved_header',
+    ['此请求头由 MCP 连接自动设置，不可覆盖。', 'The MCP connection sets this header. Do not override it.'],
+  ],
+  [
+    'mcp.headers/duplicate_auth',
+    [
+      'Authorization 请求头和“使用提供商的密钥”只能选一个。',
+      'Set either an Authorization header or a provider credential, not both.',
+    ],
+  ],
+  ['mcp.auth_provider/not_found', ['用于认证的提供商不存在。', 'Choose an existing provider for MCP authentication.']],
+  ['search.order/not_found', ['搜索顺序中包含不存在的提供商。', 'The search order contains a missing provider.']],
+  ['search.order/duplicate', ['搜索顺序中有重复的提供商。', 'A provider is repeated in the search order.']],
+  ['search.preset/not_found', ['请选择可用的搜索预设。', 'Choose an available search preset.']],
+  [
+    'search.auth_provider/not_found',
+    ['用于认证的模型提供商不存在。', 'Choose an existing model provider for authentication.'],
+  ],
+  [
+    'search.auth_provider/incompatible',
+    ['所选的模型提供商与搜索预设不兼容。', 'The selected model provider is incompatible with this search preset.'],
+  ],
+  [
+    'search.auth_provider/not_supported',
+    ['此搜索预设不能借用模型账户。', 'This search preset cannot borrow a model account.'],
+  ],
+  [
+    'search.auth_provider/required',
+    ['请为搜索选择一个用于认证的模型提供商。', 'Choose a model provider to authenticate search.'],
+  ],
+  [
+    'search.api_key/borrowed_account',
+    ['借用模型账户时不需要再填写 API Key。', 'Do not enter an API key when borrowing a model account.'],
+  ],
+  ['search.api_key/required', ['请填写搜索提供商的 API Key。', 'Enter an API key for this search provider.']],
+  ['search.base_url/required', ['请填写搜索提供商的 Base URL。', 'Enter the search provider base URL.']],
+  ['search.base_url/invalid_url', ['请为搜索提供商填写有效的 URL。', 'Enter a valid URL for the search provider.']],
+]);
 
-  [/^Attachment is unavailable.*$/, () => '附件无法读取，可能已被清理，请重新添加。'],
-  [/^Attachment exceeds size limit.*$/, () => '附件超过大小限制，请选择较小的文件。'],
-  [/^Too many attachments.*$/, () => '附件数量超过限制，请移除部分附件。'],
-  [/^Invalid attachment kind.*$/, () => '不支持此附件类型。'],
-  [/^Provider is unavailable.*$/, () => '提供商不可用，请检查配置与连接。'],
-  // Configuration saves (server/configuration.rs, server/config.rs).
-  [
-    /^redacted (API key|refresh token|credential|header) has no stored value$/,
-    (kind) => `${secrets[kind] ?? kind}显示为已隐藏，但服务器上没有保存它的值，请重新填写。`,
-  ],
-  [
-    /^listen, data_dir, bearer_token_env, web_dir and allowed_hosts are startup settings; edit the file and restart$/,
-    () => 'listen、data_dir、bearer_token_env、web_dir 和 allowed_hosts 是启动参数，请直接编辑配置文件并重启服务。',
-  ],
-  [/^default provider does not exist$/, () => '默认模型所属的提供商不存在，请重新选择默认模型。'],
-  [/^default cwd must be absolute$/, () => '默认工作目录必须是绝对路径。'],
-  [/^shell program must be an absolute path$/, () => 'Shell 程序必须填写绝对路径。'],
-  [/^shell program (.+) is not an executable file$/, (path) => `Shell 程序 ${path} 不是可执行文件。`],
-  [
-    /^shell environment names must start with a letter or underscore and contain only letters, digits and underscores$/,
-    () => '环境变量名只能包含英文字母、数字和下划线，且不能以数字开头。',
-  ],
-  [/^shell environment names starting with WISH_ are reserved$/, () => 'WISH_ 开头的环境变量由 Wish 管理，不能覆盖。'],
-  [/^shell environment values cannot contain NUL$/, () => '环境变量值不能包含空字符（NUL）。'],
-  [
-    /^redacted shell env value `(.+)` has no stored value$/,
-    (name) => `变量 ${name} 没有可保留的已存值，请重新填写；若修改了变量名，也需要填写对应的值。`,
-  ],
-  [/^Too many active website previews$/, () => '打开的网站预览过多，请先关闭一些预览。'],
-  [/^Enter a local HTTP or HTTPS URL$/, () => '请输入本机 HTTP 或 HTTPS 网址。'],
-  [
-    /^Use an HTTP\(S\) URL on localhost or a loopback address$/,
-    () => '请输入使用 localhost 或回环地址的 HTTP 或 HTTPS 网址。',
-  ],
-  [/^Invalid website name$/, () => '网站名称无效。'],
-  [/^browser_executable must be an absolute executable path$/, () => '请输入浏览器可执行文件的绝对路径。'],
-  [/^manual proxy requires a URL$/, () => '手动代理需要填写代理地址。'],
-  [/^proxy URL must be valid$/, () => '代理地址格式不正确。'],
-  [
-    /^manual proxy URL must use http:\/\/, https:\/\/, socks5:\/\/ or socks5h:\/\/$/,
-    () => '代理地址必须以 HTTP、HTTPS、SOCKS5 或 SOCKS5H 开头。',
-  ],
-  [/^manual proxy URL must use http:\/\/ or https:\/\/$/, () => '代理地址必须以 http:// 或 https:// 开头。'],
-  [
-    /^put proxy credentials in the username and password fields, not the URL$/,
-    () => '请把代理账号填写在用户名和密码中，不要写在代理地址里。',
-  ],
-  [/^proxy username is required when password is set$/, () => '填写代理密码时也需要填写用户名。'],
-  [/^environment variable (\S+) is missing$/, (name) => `服务器上没有环境变量 ${name}。`],
-  [/^environment variable (\S+) is empty$/, (name) => `服务器上的环境变量 ${name} 为空。`],
-  [
-    /^invalid compaction configuration: require 0 < target_tokens < trigger_tokens and segment_tokens > 0$/,
-    () => '上下文压缩设置无效：压缩后的目标 Token 数必须大于 0 且小于触发压缩的 Token 数，分段摘要阈值必须大于 0。',
-  ],
-  [
-    /^invalid compaction configuration: bytes_per_token must be finite and positive$/,
-    () => '上下文压缩设置无效：bytes_per_token 必须是正数。',
-  ],
-  // Provider validation (server/provider.rs and the protocol layer).
-  [/^unknown provider preset: (.+)$/, (id) => `未知的提供商预设：${id}`],
-  [/^unknown credential: (.+)$/, (field) => `未知的凭据字段：${field}`],
-  [/^unknown token-count protocol$/, () => '未知的 Token 计数协议。'],
-  [/^unknown compaction protocol$/, () => '未知的上游压缩协议。'],
-  [/^unknown model-use protocol: (.+)$/, (name) => `未知的模型协议：${name}`],
-  [/^request build failed: unknown model list protocol `(.+)`$/, (id) => `未知的模型列表协议：${id}`],
-  [/^request build failed: unknown account protocol `(.+)`$/, (id) => `未知的账户协议：${id}`],
-  [
-    /^request build failed: outbound base URL `(.*)` is not an absolute http\(s\) URL$/,
-    (url) => `服务地址 ${url || '（空）'} 不是完整的 http:// 或 https:// 地址。`,
-  ],
-  [/^request build failed: outbound path is empty$/, () => '请求路径不能为空。'],
-  [/^request build failed: proxy (\S+): (.+)$/, (url, reason) => `代理 ${url} 无法使用：${reason}`],
-  [/^request build failed: client build failed: (.+)$/, (reason) => `无法创建网络客户端：${reason}`],
-  [/^request build failed: this call needs the `(.+)` credential$/, (field) => `缺少凭据 ${field}。`],
-  [/^request build failed: (.+)$/, (reason) => `无法构造请求：${reason}`],
-  [/^unsupported token counting on `(.+?)`: .+$/, (id) => `Token 计数协议 ${id} 不适用于这个提供商的模型协议或部署。`],
-  [
-    /^unsupported upstream compaction on `(.+?)`: .+$/,
-    (id) => `上游压缩协议 ${id} 不适用于这个提供商的模型协议或部署。`,
-  ],
-  [/^unsupported model list on `(.+?)`: .+$/, (id) => `${id} 不提供模型列表。`],
-  [/^unsupported (.+?) on `(.+?)`: (.+)$/, (feature, id, reason) => `${id} 不支持 ${feature}：${reason}`],
-  // Per-session settings.
-  [
-    /^only model(?:, reasoning and output limit| and reasoning settings) can change while running$/,
-    () => '会话运行时只能修改模型、思考强度和输出上限，请等本轮运行结束后再保存这些设置。',
-  ],
-  [/^session is running$/, () => '会话正在运行，请等本轮运行结束后再试。'],
-  [/^this session has no shell tool$/, () => '这个会话没有启用 Shell 工具。'],
-  [/^could not start the shell: (.+)$/s, (reason) => `无法启动 Shell：${reason}`],
-  // Answers to ask_user (tool/ask_user.rs).
-  [/^the question is no longer open$/, () => '这个提问已经结束，不再接收回答。'],
-  [/^the question is already answered$/, () => '这个提问已经回答过了。'],
-  [/^answer at least one question, or skip the form$/, () => '请至少回答一个问题，或者选择跳过。'],
-  [/^answer (\d+): (.+)$/, (index, reason) => `第 ${index} 个问题的回答无效：${reason}`],
-  // MCP servers (server/mcp.rs, mcp.rs).
-  [
-    /^MCP server name `(.+)` may only use letters, digits, `-` and `_`$/,
-    (id) => `MCP 服务器名称 ${id} 只能使用字母、数字、- 和 _。`,
-  ],
-  [/^MCP server `(.+?)`: (.+)$/, (id, reason) => `MCP 服务器 ${id}：${mcpReason(reason)}。`],
-  [
-    /^redacted MCP (env|headers) value `(.+)` has no stored value$/,
-    (field, name) =>
-      `MCP ${field === 'env' ? '环境变量' : '请求头'} ${name} 显示为已隐藏，但服务器上没有保存它的值，请重新填写。`,
-  ],
-  [/^no MCP server `(.+)`$/, (id) => `没有名为 ${id} 的 MCP 服务器。`],
-  [/^provider `(.+)` is not available$/, (id) => `提供商 ${id} 不可用，无法借用它的密钥。`],
-  [/^could not start `(.+?)`: (.+)$/s, (command, reason) => `无法启动 ${command}：${reason}`],
-  [/^the server failed to start: (.+)$/s, (reason) => `服务器启动失败：${reason}`],
-  [
-    /^the server did not finish starting within (\d+) seconds(.*)$/s,
-    (seconds, rest) => `服务器在 ${seconds} 秒内没有完成启动。${rest}`,
-  ],
-  [/^could not connect: (.+)$/s, (reason) => `无法连接：${reason}`],
-  [
-    /^the server did not answer the handshake within (\d+) seconds$/,
-    (seconds) => `服务器在 ${seconds} 秒内没有回应握手。`,
-  ],
-  [/^listing the tools failed: (.+)$/s, (reason) => `读取工具列表失败：${reason}`],
-  // Search providers (server/search.rs).
-  [/^search order names unknown provider (.+)$/, (id) => `搜索顺序里的 ${id} 不存在。`],
-  [/^search order names (.+) twice$/, (id) => `搜索顺序里 ${id} 出现了两次。`],
-  [/^search provider (.+?): unknown preset (.+)$/, (id, preset) => `搜索提供商 ${id} 的预设 ${preset} 不存在。`],
-  [
-    /^search provider (.+?) borrows missing provider (.+)$/,
-    (id, lender) => `搜索提供商 ${id} 借用的模型提供商 ${lender} 不存在。`,
-  ],
-  [
-    /^search provider (.+?) cannot borrow (.+?): (.+?) comes only with (.+)$/,
-    (id, lender, _preset, lenders) => `搜索提供商 ${id} 不能借用 ${lender}：它只随 ${lenders} 附带。`,
-  ],
-  [
-    /^search provider (.+?) borrows (.+?)'s account and takes no key of its own$/,
-    (id, lender) => `搜索提供商 ${id} 借用 ${lender} 的账户，不能再填自己的密钥。`,
-  ],
-  [
-    /^search provider (.+?): (.+?) has no account to borrow$/,
-    (id) => `搜索提供商 ${id} 不是订阅附带的搜索，不能借用模型提供商的账户。`,
-  ],
-  [
-    /^search provider (.+?): (.+?) needs the model provider it comes with$/,
-    (id) => `搜索提供商 ${id} 需要选择它所属的模型提供商。`,
-  ],
-  [/^search provider (.+?) needs an API key$/, (id) => `搜索提供商 ${id} 需要填写 API Key。`],
-  [/^search provider (.+?) needs the address of its service$/, (id) => `搜索提供商 ${id} 需要填写服务地址。`],
-  [
-    /^search provider (.+?): the address must start with http:\/\/ or https:\/\/$/,
-    (id) => `搜索提供商 ${id} 的地址必须以 http:// 或 https:// 开头。`,
-  ],
-  [
-    /^redacted search provider key `(.+)` has no stored value$/,
-    (id) => `搜索提供商 ${id} 的密钥显示为已隐藏，但服务器上没有保存它的值，请重新填写。`,
-  ],
-  [
-    /^redacted search header `(.+)` has no stored value$/,
-    (name) => `搜索请求头 ${name} 显示为已隐藏，但服务器上没有保存它的值，请重新填写。`,
-  ],
-  [/^switched off$/, () => '已停用。'],
-  [/^its model provider (.+) no longer exists$/, (id) => `它借用的模型提供商 ${id} 已不存在。`],
-  [/^its model provider (.+) is off$/, (id) => `它借用的模型提供商 ${id} 已停用。`],
-  [/^its model provider (.+) is not signed in$/, (id) => `它借用的模型提供商 ${id} 还没有登录或填写密钥。`],
-  [/^it has no API key$/, () => '还没有填写 API Key。'],
-  [/^no answer within (\d+) seconds$/, (seconds) => `${seconds} 秒内没有响应。`],
-  // Model catalog and runtime failures.
-  [
-    /^session provider '(.+)' is unavailable; select an enabled provider and model for this session$/,
-    (id) => `此会话的提供商「${id}」已移除或停用。请为会话选择一个已启用的提供商和模型。`,
-  ],
-  [/^server is shutting down$/, () => '服务正在关闭，请稍后重试。'],
-  [/^not found$/, () => '请求的内容不存在。'],
-  [/^unauthorized$/, () => '未通过身份验证，请检查访问令牌。'],
-  [/^malformed upstream payload: (.+)$/s, (reason) => `上游返回的数据无法解析：${reason}`],
-  [/^upstream error \((.+?)\): (.+)$/s, (code, message) => `上游服务返回错误（${code}）：${message}`],
-  [/^upstream error: (.+)$/s, (message) => `上游服务返回错误：${message}`],
-  [
-    /^transport failed: (connect|await headers|read body): (.+)$/s,
-    (phase, message) => `网络请求失败（${phases[phase] ?? phase}）：${message}`,
-  ],
-  [
-    /^credential renewal needed: the material expired at (.+)$/,
-    (time) => `凭据已于 ${time} 过期，请重新登录或更新凭据。`,
-  ],
-  // ChatGPT sign-in (server/codex_login.rs).
-  [/^provider is not an OpenAI Codex preset$/, () => '这个提供商不是 OpenAI Codex 预设。'],
-  [/^configuration kept changing during Codex login$/, () => '登录期间配置一直在变化，请重试。'],
-  [/^ChatGPT login is available only for the Codex preset$/, () => '只有 Codex 预设支持通过 ChatGPT 登录。'],
-  [/^start a ChatGPT login before submitting its redirect URL$/, () => '请先开始 ChatGPT 登录，再提交授权链接。'],
-  [/^ChatGPT login expired or is no longer pending; start again$/, () => 'ChatGPT 登录已过期或已结束，请重新开始。'],
-  [/^paste the complete redirect URL from the browser$/, () => '请粘贴浏览器地址栏中的完整授权链接。'],
-  [/^redirect URL does not match this login attempt$/, () => '授权链接与本次登录不匹配。'],
-  [/^redirect URL has duplicate (state|code)$/, (name) => `授权链接中的 ${name} 参数重复。`],
-  [/^authorization state did not match$/, () => '授权状态不匹配，请重新登录。'],
-  [/^redirect URL contains no authorization code$/, () => '授权链接中没有授权码。'],
-  [/^login attempt is no longer pending$/, () => '本次登录已经结束。'],
-  [/^login attempt was replaced$/, () => '本次登录已被新的登录取代。'],
-  [/^Codex login callback ports 1455 and 1457 are unavailable$/, () => 'Codex 登录回调端口 1455 和 1457 都已被占用。'],
-  [/^ChatGPT token exchange returned HTTP (\d+)$/, (status) => `ChatGPT 令牌交换失败（HTTP ${status}）。`],
-  [/^ChatGPT login did not return a Codex account ID$/, () => 'ChatGPT 登录没有返回 Codex 账户 ID。'],
-  [/^access_denied$/, () => '授权已被拒绝。'],
-  [
-    /^Account credentials expired\. Resume to use refreshed credentials; sign in again if renewal fails\.$/,
-    () => '账户凭据已过期。可继续会话以使用更新后的凭据；如果续期失败，请重新登录账户。',
-  ],
-  // Configuration shape errors reported by serde.
-  [/^missing field `(.+)`$/, (field) => `缺少必填字段 ${field}。`],
-  [/^unknown field `(.+?)`, (?:expected .+|there are no fields)$/, (field) => `不支持的字段 ${field}。`],
-  [
-    /^unknown variant `(.*?)`, expected (?:one of )?(.+)$/,
-    (value, expected) =>
-      `无效的选项 ${value || '（空）'}，可选值：${expected.replaceAll('`', '').replaceAll(', ', '、')}`,
-  ],
-  [
-    /^invalid type: string "", expected (?:u8|u16|u32|u64|usize|i32|i64|f32|f64|.*integer.*|.*number.*)$/,
-    () => '数字不能为空。',
-  ],
-  [/^invalid type: (.+), expected (.+)$/, (actual, expected) => `类型不正确：需要 ${expected}，实际是 ${actual}。`],
-  [/^invalid value: (.+), expected (.+)$/, (actual, expected) => `取值无效：${actual}，需要 ${expected}。`],
-  [/^duplicate field `(.+)`$/, (field) => `字段 ${field} 重复。`],
-  // Checks made in the browser before saving.
-  [/^Choose an existing provider before selecting a model\.$/, () => '请先选择一个已存在的提供商，再选择模型。'],
-  [
-    /^Model ID "(.+)" is unavailable for provider "(.+)"\. Use the exact upstream ID\.$/,
-    (model, provider) => `提供商 ${provider} 没有模型 ${model}，请使用上游的准确模型 ID。`,
-  ],
-  [/^Model catalog repeated a cursor: (.+)$/, (id) => `${id} 的模型目录分页出现重复，无法读完。`],
-  [/^request timed out$/, () => '请求超时，请稍后重试。'],
-  [
-    /^(?:Failed to construct 'URL': Invalid URL|URL constructor: .+ is not a valid URL\.|The string did not match the expected pattern\.)$/,
-    () => '服务地址格式不正确，请填写完整的 http:// 或 https:// 地址。',
-  ],
-  [
-    /^(?:Failed to fetch|NetworkError when attempting to fetch resource\.|Load failed)$/,
-    () => '无法连接到服务，请检查网络或服务是否在运行。',
-  ],
-];
-
-/** Localized text plus the original message when the two differ. */
-export function describeError(error: unknown): { message: string; original?: string } {
-  const value = error as { code?: unknown; error?: unknown } | null | undefined;
-  const source = (typeof value?.error === 'string' ? value.error : errorDetail(error)).trim();
-  if (typeof value?.code === 'string') {
-    const known = labels.get(value.code);
-    const message =
-      known?.[i18n.locale.value === 'zh' ? 0 : 1] ?? (i18n.locale.value === 'zh' ? source : sentence(source));
-    return message !== source && source ? { message, original: source } : { message };
+type Message = readonly [zh: string, en: string];
+function label(code: string, details: unknown): Message | undefined {
+  if (details && typeof details === 'object') {
+    const data = details as {
+      field?: unknown;
+      reason?: unknown;
+      parameter?: unknown;
+      status?: unknown;
+      retry_after_ms?: unknown;
+      max?: unknown;
+    };
+    if (code === 'config.invalid_field' && typeof data.field === 'string' && typeof data.reason === 'string') {
+      const message = fields.get(`${data.field}/${data.reason}`);
+      if (message) return message;
+    }
+    if (
+      code === 'account.pool_cooling_down' &&
+      typeof data.retry_after_ms === 'number' &&
+      Number.isSafeInteger(data.retry_after_ms) &&
+      data.retry_after_ms > 0
+    ) {
+      const seconds = Math.ceil(data.retry_after_ms / 1000);
+      return [
+        `此服务的所有账户均在冷却，请在 ${seconds} 秒后重试。`,
+        `All accounts in this pool are cooling down. Try again in ${seconds}s.`,
+      ];
+    }
+    if (code === 'media.image_count' && data.max === 8) {
+      return ['图片数量必须在 1 到 8 之间。', 'Use an image count from 1 to 8.'];
+    }
+    if (code === 'login.duplicate_parameter' && (data.parameter === 'state' || data.parameter === 'code'))
+      return [
+        `授权链接中的 ${data.parameter} 参数重复。`,
+        `The ${data.parameter} parameter is repeated in the authorization URL.`,
+      ];
+    if (
+      code === 'login.token_exchange_failed' &&
+      typeof data.status === 'number' &&
+      Number.isInteger(data.status) &&
+      data.status >= 100 &&
+      data.status <= 599
+    )
+      return [`登录时令牌交换失败（HTTP ${data.status}）。`, `Sign-in token exchange failed (HTTP ${data.status}).`];
   }
-  if (i18n.locale.value !== 'zh') return { message: sentence(source) };
-  if (error instanceof SyntaxError) return { message: 'JSON 格式不正确，请检查括号、引号和逗号。', original: source };
-  for (const [pattern, render] of zh) {
-    const match = pattern.exec(source);
-    if (match) return { message: render(...match.slice(1)), original: source };
-  }
-  return { message: source };
+  return labels.get(code);
 }
 
-function sentence(text: string) {
-  if (!text) return text;
-  const head = text[0]!.toUpperCase() + text.slice(1);
-  return /[.!?。！？)]$/.test(head) ? head : `${head}.`;
+/** Normalize a coded failure embedded inside a success response or socket frame.
+ * Unlike HTTP, the carrier chooses its generic fallback; it never guesses from message text.
+ */
+export function describeEmbeddedError(code: unknown, message: unknown, details: unknown, fallback: string): string {
+  if (typeof code !== 'string' || !code) return fallback;
+  return describeError({ code, message: (typeof message === 'string' && message.trim()) || fallback, details }).message;
+}
+
+/** Localized copy plus the safe diagnostic, when they differ. */
+export function describeError(error: unknown): { message: string; original?: string } {
+  const locale = i18n.locale.value;
+  const value = error as { code?: unknown; error?: unknown; details?: unknown } | null | undefined;
+  const source = (typeof value?.error === 'string' ? value.error : errorDetail(error)).trim();
+  if (typeof value?.code === 'string') {
+    const known = label(value.code, value.details);
+    const translated = known?.[locale === 'zh' ? 0 : 1];
+    if (translated)
+      return source && translated !== source ? { message: translated, original: source } : { message: translated };
+  }
+  if (error instanceof SyntaxError)
+    return {
+      message:
+        locale === 'zh' ? 'JSON 格式不正确，请检查括号、引号和逗号。' : 'Check the JSON brackets, quotes, and commas.',
+    };
+  return {
+    message: source || (locale === 'zh' ? '操作未完成，请重试。' : 'The operation could not be completed. Try again.'),
+  };
 }

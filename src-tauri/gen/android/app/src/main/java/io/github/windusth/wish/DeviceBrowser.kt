@@ -149,10 +149,13 @@ class DeviceBrowser(private val activity: Activity, private val host: WebView) {
                 }
               }
               "run" -> {
-                require(allowed(Uri.parse(view.url ?: ""))) { "Page is loading" }
-                view.evaluateJavascript(data.getString("script")) { raw ->
-                  // Page navigation may destroy the JS world before a result is returned.
-                  respond(runCatching { JSONTokener(raw ?: "null").nextValue() }.getOrNull())
+                if (!allowed(Uri.parse(view.url ?: ""))) {
+                  respond(JSONObject().put("error", "Page is loading").put("error_code", "device.page_loading"))
+                } else {
+                  view.evaluateJavascript(data.getString("script")) { raw ->
+                    // Page navigation may destroy the JS world before a result is returned.
+                    respond(runCatching { JSONTokener(raw ?: "null").nextValue() }.getOrNull())
+                  }
                 }
               }
               else -> error("Unknown client browser request")

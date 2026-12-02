@@ -52,7 +52,10 @@ function androidBrowser(session: string) {
         '\nreturn {result:wishPageAction(' +
         JSON.stringify(args) +
         ')} } catch(e) {return {error:String(e.message || e)}} })()';
-      return (await request('run', { script })) ?? { error: 'Page changed before the operation returned' };
+      const result = await request('run', { script });
+      return result == null
+        ? { error: 'Page changed before the operation returned', error_code: 'device.page_changed' }
+        : result;
     },
     snapshot: async () => String(await request('snapshot')),
     close() {

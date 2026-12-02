@@ -1,4 +1,5 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue';
+import { WebError } from '../../core/errors.ts';
 import { readModels, readProviders } from '../../core/provider-catalog.ts';
 import type { ModelSelection } from './useSessionSelection.ts';
 import { resolvedEffort } from './reasoningLabels.ts';
@@ -19,7 +20,7 @@ export function useResolvedEffort(selection: Readonly<Ref<ModelSelection | null 
       if (!current?.model || current.reasoning_effort) return;
       try {
         const provider = (await readProviders(signal)).find((item) => item.id === current.provider);
-        if (!provider) throw new Error('Provider is unavailable');
+        if (!provider) throw new WebError('web.model_provider_required', 'Provider is unavailable');
         const model = (await readModels(provider, signal)).find((item) => item.id === current.model);
         if (!signal.aborted) fallback.value = resolvedEffort(undefined, model, provider.reasoning_efforts);
       } catch (cause) {

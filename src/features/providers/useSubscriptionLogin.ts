@@ -8,7 +8,7 @@ import {
   copilotLoginStatus,
   type BrowserLoginKind,
 } from '../../core/api/providers.ts';
-import { describeError } from '../../core/i18n/errorMessages.ts';
+import { describeEmbeddedError, describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import {
   isNativeApp,
@@ -100,7 +100,12 @@ export function useSubscriptionLogin(
       }
       if (['failed', 'expired', 'idle'].includes(result.status)) {
         reset();
-        message.value = result.error || tr('本次登录已结束，请重新登录。', 'This sign-in has ended. Start again.');
+        message.value = describeEmbeddedError(
+          result.error_code,
+          result.error,
+          result.error_details,
+          tr('本次登录已结束，请重新登录。', 'This sign-in has ended. Start again.'),
+        );
         return 'ended';
       }
       delay = 1500;

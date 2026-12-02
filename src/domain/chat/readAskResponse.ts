@@ -1,3 +1,6 @@
+import { readApiError } from '../../core/api/client.ts';
+import { WebError } from '../../core/errors.ts';
+
 // /ask normally streams normalized model events, but some model protocols
 // return a complete response even when streaming was requested.
 interface AskResult {
@@ -6,16 +9,7 @@ interface AskResult {
 const MAX_FRAME_CHARS = 16 * 1024 * 1024;
 
 export async function readAskResponse(response: Response, onText: (text: string) => void): Promise<void> {
-  if (!response.ok) {
-    let detail = response.statusText || `HTTP ${response.status}`;
-    try {
-      const body = await response.json();
-      detail = body.error?.message || body.detail || detail;
-    } catch {
-      /* Keep the HTTP status when the error body is not JSON. */
-    }
-    throw new Error(detail);
-  }
+  if (!response.ok) throw await readApiError(response);
 
   const contentType = response.headers.get('content-type') || '';
   if (!contentType.includes('text/event-stream')) {
@@ -60,7 +54,13 @@ export async function readAskResponse(response: Response, onText: (text: string)
     } catch {
       throw new Error(`Invalid JSON in answer stream event: ${event ?? 'message'}.`);
     }
-    if (event === 'error') throw new Error(parsed.message || 'The model request failed.');
+    if (event === 'error') {
+      if (typeof parsed?.error_code === 'string' && parsed.error_code.trim()) {
+        const message = typeof parsed.message === 'string' ? parsed.message : '';
+        throw Object.assign(new Error(message), { code: parsed.error_code, details: parsed.error_details });
+      }
+      throw new WebError('web.ask_failed', 'The model request failed.');
+    }
     if (event !== 'model_event') return;
     if (typeof parsed.TextDelta?.delta === 'string' && parsed.TextDelta.delta) {
       onText(parsed.TextDelta.delta);

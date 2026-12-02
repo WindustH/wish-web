@@ -55,14 +55,14 @@ export function useSessionBrowser(
     address.value = '';
   }
   async function state(current: Guest) {
-    try {
-      const response = (await current.run({ action: 'pageState' })) as { result?: PageState; error?: string } | null;
-      if (response?.error) throw new Error(response.error);
-      return response?.result;
-    } catch (cause) {
-      if (/^(Error: )?(Page is loading|Page changed before the operation returned)$/.test(String(cause))) return;
-      throw cause;
-    }
+    const response = (await current.run({ action: 'pageState' })) as {
+      result?: PageState;
+      error?: string;
+      error_code?: string;
+    } | null;
+    if (response?.error_code === 'device.page_loading' || response?.error_code === 'device.page_changed') return;
+    if (response?.error) throw new Error(response.error);
+    return response?.result;
   }
   async function navigate(url: string) {
     if (navigating.value) throw new Error('Browser navigation in progress');

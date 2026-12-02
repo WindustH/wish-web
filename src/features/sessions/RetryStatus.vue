@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { retryOperationName, retrySecondsLeft, type UpstreamRetry } from '../../core/upstreamRetry.ts';
+import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import WorkGlyph from './WorkGlyph.vue';
@@ -78,7 +79,7 @@ onBeforeUnmount(() => clearInterval(timer));
           v-show="expandedRequests.has(retry.requestId)"
           class="retry-reason-content"
         >
-          <p>{{ retry.failure.message }}</p>
+          <p>{{ describeError(retry.failure).message }}</p>
           <small v-if="retry.failure.family">{{ retry.failure.family }}</small>
         </div>
       </div>

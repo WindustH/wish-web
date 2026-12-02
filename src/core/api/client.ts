@@ -3,6 +3,7 @@
 import { cfg } from '../config.ts';
 import { setConnectionScope } from '../connectionScope.ts';
 export { getConnectionScope } from '../connectionScope.ts';
+import { outcomeUnknown } from '../errors.ts';
 import { createAbortScope } from '../util/abortScope.ts';
 
 export class ApiError extends Error {
@@ -120,12 +121,8 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value : undefined;
 }
 
-function problemFromBody(body: string, status: number, statusText: string): ApiError {
-  let payload: {
-    error?: { code?: unknown; message?: unknown; details?: unknown };
-    title?: unknown;
-    detail?: unknown;
-  } | null;
+function problemFromBody(body: string, status: number): ApiError {
+  let payload: { error?: { code?: unknown; message?: unknown; details?: unknown } } | null;
   try {
     payload = JSON.parse(body);
   } catch {
@@ -133,12 +130,18 @@ function problemFromBody(body: string, status: number, statusText: string): ApiE
   }
   const issue = payload?.error;
   if (typeof issue?.code === 'string' && issue.code.trim()) {
-    const message = text(issue.message) ?? statusText;
-    return new ApiError(status, issue.code, message, message, status >= 500, issue.details);
+    const message = text(issue.message) ?? `HTTP ${status}`;
+    const retryable = status >= 500 && !outcomeUnknown(issue.code);
+    return new ApiError(status, issue.code, message, message, retryable, issue.details);
   }
   // Framework/proxy replies aren't typed Wish failures. Do not infer an operation
   // from the status or echo arbitrary HTML, JSON, request URLs or credentials.
-  return new ApiError(status, 'http', statusText || `HTTP ${status}`, '', status >= 500);
+  return new ApiError(status, 'http', `HTTP ${status}`, '', status >= 500);
+}
+
+/** Same HTTP envelope for streamed resources that use apiFetch instead of request. */
+export async function readApiError(response: Response): Promise<ApiError> {
+  return problemFromBody(await response.text(), response.status);
 }
 
 // Resolves to parsed JSON (raw server data), text, or null for 204.
@@ -168,15 +171,15 @@ async function request(
       signal: cancellation.signal,
       body: raw ? (body as BodyInit) : body !== undefined ? JSON.stringify(body) : undefined,
     });
-    if (!response.ok) throw problemFromBody(await response.text(), response.status, response.statusText);
+    if (!response.ok) throw await readApiError(response);
     if (response.status === 204) return null;
     const contentType = response.headers.get('content-type') || '';
     return await (contentType.includes('json') ? response.json() : response.text());
   } catch (error: unknown) {
-    if (cancellation.timedOut) throw new ApiError(0, 'network', 'network', 'request timed out', true);
+    if (cancellation.timedOut) throw new ApiError(0, 'web.timeout', 'The request timed out', '', true);
     if (signal?.aborted) throw signal.reason ?? error;
     if (error instanceof ApiError || (error instanceof Error && error.name === 'AbortError')) throw error;
-    throw new ApiError(0, 'network', 'network', error instanceof Error ? error.message : String(error), true);
+    throw new ApiError(0, 'web.network', 'Could not reach the service', '', true);
   } finally {
     cancellation.dispose();
   }

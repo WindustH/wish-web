@@ -13,3 +13,16 @@ export function errorDetail(error: unknown): string {
   if (typeof value?.message === 'string' && value.message) return value.message;
   return String(error ?? '');
 }
+
+/** Browser-owned validation. These codes are never inferred from exception text. */
+export class WebError extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+    this.name = 'WebError';
+  }
+}
+
+export const outcomeUnknown = (code: unknown) =>
+  code === 'operation.outcome_unknown' || code === 'mcp.outcome_unknown' || code === 'terminal.input_writer_closed';

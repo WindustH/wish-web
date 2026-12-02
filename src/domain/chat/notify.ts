@@ -8,6 +8,7 @@ import { platform } from '../../platform/index.ts';
 import { toast } from '../../ui/toast.ts';
 
 import { childRow, childRead } from '../../core/state/subagents.ts';
+import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
 export function installBackgroundNotify(
   isViewingSession: (id: string) => boolean,
@@ -87,7 +88,7 @@ export function installBackgroundNotify(
 
     const forms = questions.observe(session);
     if (failure && !explicitFailures) {
-      void show(id, name, { kind: 'failed', detail: failure.message }, `wish-run-failed-${id}`);
+      void show(id, name, { kind: 'failed', detail: describeError(failure).message }, `wish-run-failed-${id}`);
     } else if (!session.last_error && wasWorking && phase === 'idle' && !forms.length) {
       if (session.parent_id) {
         if (!session.pending_questions?.length) completed(session.parent_id, id, name);
@@ -103,7 +104,7 @@ export function installBackgroundNotify(
     }
   });
   const stopFailure = bus.on('session.failed', ({ id, name, failure }) => {
-    void show(id, name, { kind: 'failed', detail: failure.message }, `wish-run-failed-${id}`);
+    void show(id, name, { kind: 'failed', detail: describeError(failure).message }, `wish-run-failed-${id}`);
   });
   const stopRetry = bus.on('session.retry', ({ id, name, retry }) => {
     void show(
@@ -114,7 +115,7 @@ export function installBackgroundNotify(
         operation: retry.operation,
         attempt: retry.retry,
         max: retry.maxRetries,
-        detail: retry.failure?.message ?? '',
+        detail: retry.failure ? describeError(retry.failure).message : '',
       },
       `wish-retry-${id}-${retry.requestId}-${retry.retry}`,
     );

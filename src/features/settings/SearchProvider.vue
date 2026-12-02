@@ -11,7 +11,7 @@ import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { searchCheck, type SearchPreset, type SearchProviderStatus } from '../../core/api/endpoints.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import { toast } from '../../ui/toast.ts';
-import { describeError } from '../../core/i18n/errorMessages.ts';
+import { describeEmbeddedError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
 
 import SettingsItemCard, { type ItemState } from './SettingsItemCard.vue';
@@ -60,7 +60,17 @@ const subtitle = computed(() =>
     props.status,
   ),
 );
-const problem = computed(() => (props.status?.problem ? describeError(props.status.problem).message : ''));
+const problem = computed(() => {
+  const status = props.status;
+  return status?.problem || status?.problem_code
+    ? describeEmbeddedError(
+        status.problem_code,
+        status.problem,
+        status.problem_details,
+        tr('此搜索提供商暂不可用。', 'This search provider is unavailable.'),
+      )
+    : '';
+});
 // The badge describes configuration, just like models and readers. Test failures stay separate.
 const state = computed<ItemState>(() =>
   props.value.enabled

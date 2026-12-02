@@ -67,5 +67,7 @@ export interface MediaJob {
   artifacts: MediaArtifact[];
   timestamps?: MediaArtifact | null;
   error?: string | null;
+  error_code?: string | null;
+  error_details?: unknown;
 }
 import type { PresetService } from './generationPresets.ts';

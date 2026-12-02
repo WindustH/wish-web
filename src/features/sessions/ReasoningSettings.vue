@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef, toRef, watch } from 'vue';
 import { i18n } from '../../core/i18n/index.ts';
-import { errorText } from '../../core/errors.ts';
+import { describeError } from '../../core/i18n/errorMessages.ts';
 import {
   FALLBACK_EFFORT_LEVELS,
   STANDARD_EFFORTS,
@@ -186,7 +186,7 @@ async function apply(value: string) {
       </template>
       <template #after>
         <div v-if="metadataError" class="load-error" role="alert">
-          {{ errorText(metadataError)
+          {{ describeError(metadataError).message
           }}<button class="btn ghost sm" @click="loadMetadata">{{ i18n.t('common.retry') }}</button>
         </div>
         <p v-if="unsupported" class="hint">{{ i18n.t('reasoning.unsupported') }}</p>

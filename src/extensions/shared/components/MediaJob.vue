@@ -5,6 +5,7 @@ import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { blobUrl, mediaJobStatus } from '../../../core/api/endpoints.ts';
 import { absUrl } from '../../../core/api/client.ts';
 import type { MediaJob } from '../../../core/mediaGeneration.ts';
+import { describeEmbeddedError } from '../../../core/i18n/errorMessages.ts';
 import { tr } from '../../../core/i18n/tr.ts';
 import { downloadApiFile } from '../../../ui/download.ts';
 import { showError } from '../../../ui/errorDialog.ts';
@@ -29,6 +30,11 @@ watch(
     current.value = value;
   },
 );
+const diagnostic = computed(() => {
+  const { error, error_code, error_details } = current.value;
+  if (!error && !error_code) return '';
+  return describeEmbeddedError(error_code, error, error_details, tr('任务未能完成。', 'The job could not complete.'));
+});
 const status = computed(
   () =>
     ({
@@ -123,7 +129,7 @@ async function refresh() {
       <span>{{ status }}</span
       ><span>{{ current.provider }} · {{ current.model }}</span>
     </div>
-    <p v-if="current.error" class="detail-muted">{{ current.error }}</p>
+    <p v-if="diagnostic" class="detail-muted">{{ diagnostic }}</p>
     <button
       v-if="['running', 'downloading', 'submitting'].includes(current.status)"
       class="btn sm"

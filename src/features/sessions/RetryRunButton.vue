@@ -5,19 +5,19 @@ import { tr } from '../../core/i18n/tr.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import RunRetryButton from '../../domain/chat/RunRetryButton.vue';
 const props = defineProps<{ session: string; sequence?: number }>();
-const available = computed(() => {
+const failure = computed(() => {
   const snapshot = chat.snapshot.value;
-  if (snapshot?.id !== props.session || snapshot.running || chat.stream.value.active) return false;
+  if (snapshot?.id !== props.session || snapshot.running || chat.stream.value.active) return null;
   // Suspended.outcome references an event ID, not its history sequence.
   const outcomeId = snapshot.status?.state?.Suspended?.outcome;
-  if (outcomeId == null) return false;
+  if (outcomeId == null) return null;
   const outcome = chat.entries.value.find((entry) => entry.event_id === outcomeId);
   const failure = outcome?.payload.failure ?? snapshot.last_error;
-  // A user-requested run may retry any failed outcome, independently of automatic retry policy.
-  if (!failure) return false;
-  return props.sequence == null || outcome?.seq === props.sequence;
+  return props.sequence == null || outcome?.seq === props.sequence ? failure : null;
 });
+const continueConversation = computed(() => failure.value?.code === 'run.tool_outcome_unknown');
 async function retry() {
+  if (!failure.value || chat.retryingRun.value) return;
   try {
     await chat.retryRun(props.session);
   } catch (error) {
@@ -26,5 +26,10 @@ async function retry() {
 }
 </script>
 <template>
-  <RunRetryButton v-if="available" :busy="chat.retryingRun.value" @retry="retry" />
+  <RunRetryButton
+    v-if="failure"
+    :busy="chat.retryingRun.value"
+    :continue-conversation="continueConversation"
+    @retry="retry"
+  />
 </template>

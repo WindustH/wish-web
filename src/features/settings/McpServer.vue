@@ -11,7 +11,7 @@ import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { mcpCheck, type McpServerStatus } from '../../core/api/endpoints.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import { toast } from '../../ui/toast.ts';
-import { describeError } from '../../core/i18n/errorMessages.ts';
+import { describeEmbeddedError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import SettingsItemCard, { type ItemState } from './SettingsItemCard.vue';
 
@@ -43,15 +43,22 @@ const summary = (text?: string) =>
     ?.split('\n')
     .map((line) => line.trim())
     .find(Boolean) ?? '';
-// The server's message leads; the program's own output follows it on later lines.
-const errorSummary = computed(() =>
-  props.status?.error ? describeError(props.status.error.split('\n')[0]).message : '',
-);
+const errorSummary = computed(() => {
+  const status = props.status;
+  return status?.error || status?.error_code
+    ? describeEmbeddedError(
+        status.error_code,
+        status.error,
+        status.error_details,
+        tr('MCP 服务器连接失败。', 'Could not connect to the MCP server.'),
+      )
+    : '';
+});
 // Unknown until the statuses are read, so no state rather than a wrong one for a moment.
 const state = computed<ItemState | null>(() => {
   if (!props.value.enabled) return { kind: 'disabled', text: tr('已停用', 'Disabled') };
   if (!props.statusKnown) return null;
-  if (props.status?.error) return { kind: 'error', text: tr('连接失败', 'Failed') };
+  if (errorSummary.value) return { kind: 'error', text: tr('连接失败', 'Failed') };
   if (tools.value)
     return {
       kind: 'ok',
@@ -172,11 +179,11 @@ async function check() {
       >{{ stdio ? tr('本地程序', 'Local program') : tr('远程服务', 'Remote server') }} ·
       <span class="set-mono">{{ target || '—' }}</span></template
     >
-    <div v-if="!isMobile && status?.error" class="mcp-error">
+    <div v-if="!isMobile && errorSummary" class="mcp-error">
       <Icon name="triangle-alert" />
       <div>
         <p>{{ errorSummary }}</p>
-        <details>
+        <details v-if="status?.error_code && status.error">
           <summary>{{ tr('完整信息', 'Full message') }}</summary>
           <pre>{{ status.error }}</pre>
         </details>
@@ -379,11 +386,11 @@ async function check() {
               <Icon v-if="checking" name="loader-circle" class="spin" />{{ tr('测试', 'Test') }}
             </button>
           </div>
-          <div v-if="status?.error" class="mcp-error">
+          <div v-if="errorSummary" class="mcp-error">
             <Icon name="triangle-alert" />
             <div>
               <p>{{ errorSummary }}</p>
-              <details>
+              <details v-if="status?.error_code && status.error">
                 <summary>{{ tr('完整信息', 'Full message') }}</summary>
                 <pre>{{ status.error }}</pre>
               </details>
