@@ -5,7 +5,6 @@ import { tr } from '../../core/i18n/tr.ts';
 import { chat } from '../../core/state/chatSlice.ts';
 import { sessions } from '../../core/state/sessionsSlice.ts';
 import { toast } from '../../ui/toast.ts';
-import { disposeTerminalView } from './terminalLifetime.ts';
 
 import { confirmArchive, groupLabel } from './sessionPackages.ts';
 import { errorDetail } from '../../core/errors.ts';
@@ -100,7 +99,6 @@ async function remove(targets: DeleteTarget[], batch: boolean, force: boolean, r
 }
 
 export function finalizeRemovedSession(id: string) {
-  disposeTerminalView(id);
   chat.forgetConversation(id);
   bus.emit('tombstone.session', { id });
   if (chat.sessionId.value === id) chat.close(false);

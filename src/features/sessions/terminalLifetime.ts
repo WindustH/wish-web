@@ -4,6 +4,7 @@ import type { Terminal } from '@xterm/xterm';
 import type { TerminalSettings } from '../../core/configTypes.ts';
 import type { TerminalEngine } from '../../core/state/prefsSlice.ts';
 import type { TerminalView } from './gpuTerminal.ts';
+import { bus } from '../../core/bus.ts';
 import { ApiError, authHeaders, absUrl } from '../../core/api/client.ts';
 import {
   pauseTerminalOutput,
@@ -60,7 +61,7 @@ function disposeCached(entry: CachedTerminalView | undefined) {
   entry.slot.remove();
   entry.view.dispose();
 }
-export function disposeTerminalView(session: string) {
+function disposeTerminalView(session: string) {
   const existing = cachedViews.get(session);
   if (!existing) return;
   cachedViews.delete(session);
@@ -283,10 +284,14 @@ function releaseAll() {
 function resume() {
   exited = false;
 }
+// An archived or deleted session cannot reuse a cached renderer. This is a
+// local cache invalidation only: terminal/PTY ownership still follows its socket.
+const stopTombstones = bus.on('tombstone.session', ({ id }) => disposeTerminalView(id));
 window.addEventListener('pagehide', releaseAll);
 window.addEventListener('pageshow', resume);
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
+    stopTombstones();
     releaseAll();
     window.removeEventListener('pagehide', releaseAll);
     window.removeEventListener('pageshow', resume);
