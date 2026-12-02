@@ -2,7 +2,7 @@
 import SessionSidebarTitle from './SessionSidebarTitle.vue';
 import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
 import SessionSettingsPane from './SessionSettingsPane.vue';
-import SelectField from '../../domain/providers/SelectField.vue';
+import SidebarViewMenu from './SidebarViewMenu.vue';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 const errorDetail = (error: unknown) => describeError(error).message;
 import SessionPanelModal from '../../domain/chat/SessionPanelModal.vue';
@@ -33,6 +33,14 @@ const emit = defineEmits<{
   navigate: [view: 'info' | 'library' | 'tasks' | 'browser'];
   'update:section': [value: 'overview' | 'context' | 'settings'];
 }>();
+const sections = computed(
+  () =>
+    [
+      { key: 'overview', title: tr('概览', 'Overview') },
+      { key: 'context', title: tr('上下文', 'Context') },
+      { key: 'settings', title: tr('设置', 'Settings') },
+    ] as const,
+);
 const section = ref(props.initialSection);
 const settingsMounted = ref(false);
 const contextMounted = ref(false);
@@ -153,18 +161,7 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
     @close="$emit('close')"
   >
     <template v-if="sidebar" #title><SessionSidebarTitle current="info" @select="emit('navigate', $event)" /></template>
-    <div class="info-sections">
-      <SelectField
-        segmented="always"
-        v-model="section"
-        :aria-label="tr('会话信息内容', 'Session information section')"
-        :options="[
-          { value: 'overview', label: tr('概览', 'Overview') },
-          { value: 'context', label: tr('上下文', 'Context') },
-          { value: 'settings', label: tr('设置', 'Settings') },
-        ]"
-      />
-    </div>
+    <template #view><SidebarViewMenu v-model="section" :choices="sections" /></template>
     <SessionSettingsPane v-if="settingsMounted" embedded :open="open && section === 'settings'" />
     <GenerationInspector
       v-if="contextMounted && chat.sessionId.value"
@@ -294,30 +291,6 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
 </template>
 
 <style scoped>
-.info-sections {
-  display: flex;
-  flex: none;
-  margin-bottom: 16px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.info-sections :deep(.choice-capsule) {
-  flex: none;
-  flex-wrap: nowrap;
-}
-.info-sections :deep(.choice-capsule > button) {
-  padding-inline: 8px;
-  white-space: nowrap;
-}
-@media (max-width: 899px) {
-  .info-sections {
-    margin-bottom: 8px;
-  }
-  .info-sections :deep(.choice-capsule > button) {
-    min-height: 32px;
-    padding-block: 4px;
-  }
-}
 .info-card {
   padding: 12px;
   margin-bottom: 10px;

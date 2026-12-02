@@ -3,7 +3,7 @@ import SessionSubagents from './SessionSubagents.vue';
 import type { SessionView } from '../../core/api/projections.ts';
 import SessionSidebarTitle from './SessionSidebarTitle.vue';
 import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
-import { computed, defineAsyncComponent, inject, provide, nextTick, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue';
 import IslandSidebar from '../../ui/components/IslandSidebar.vue';
 import Icon from '../../ui/components/Icon.vue';
 import Hint from '../../ui/components/Hint.vue';
@@ -12,7 +12,9 @@ import CopyButton from '../../ui/components/CopyButton.vue';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useVisitHistory } from '../../ui/composables/useVisitHistory.ts';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
-import { taskViewsKey, useTaskViews } from './taskViews.ts';
+import SidebarViewMenu from './SidebarViewMenu.vue';
+import Menu from '../../ui/components/Menu.vue';
+import { useTaskViews } from './taskViews.ts';
 import { prefs } from '../../core/state/prefsSlice.ts';
 import {
   removeTask,
@@ -56,18 +58,15 @@ const visible = useDocumentVisible();
 const active = computed(() => props.open && parentActive.value && visible.value);
 const tasks = ref<BackgroundTask[]>([]);
 const runningCount = computed(() => tasks.value.filter((task) => task.process.status === 'running').length);
-const views = inject(
-  taskViewsKey,
-  () =>
-    useTaskViews(
-      () => props.session,
-      () => props.snapshot?.children,
-      () => runningCount.value,
-    ),
-  true,
+const {
+  saved,
+  choices,
+  current: currentView,
+} = useTaskViews(
+  () => props.session,
+  () => props.snapshot?.children,
+  () => runningCount.value,
 );
-provide(taskViewsKey, views);
-const { saved, current: currentView } = views;
 watch(
   () => props.requestSubagents,
   (request) => {
@@ -504,6 +503,7 @@ watch(
 
 <template>
   <IslandSidebar
+    class="tasks-sidebar-host"
     :open="open"
     :overlay="mobile"
     :title="currentView.title"
@@ -515,6 +515,7 @@ watch(
     @back="back"
   >
     <template #title><SessionSidebarTitle current="tasks" @select="emit('navigate', $event)" /></template>
+    <template #toolbar><SidebarViewMenu v-model="saved.tab" :choices="choices" /></template>
     <template #leading
       ><button
         v-if="saved.tab === 'background' && (saved.selected || (mobile && launchOpen))"
@@ -526,24 +527,39 @@ watch(
     ></template>
     <template #actions>
       <template v-if="saved.tab === 'background'">
-        <Hint v-if="!current" :text="tr('运行后台命令', 'Run background command')"
-          ><button
-            class="btn ghost icon-only"
-            :aria-label="tr('运行后台命令', 'Run background command')"
-            :aria-expanded="launchOpen"
-            @click="toggleLaunch"
-          >
-            <Icon name="plus" /></button
-        ></Hint>
-        <Hint :text="tr('刷新', 'Refresh')"
-          ><button
-            class="btn ghost icon-only"
-            :disabled="loading"
-            :aria-label="tr('刷新', 'Refresh')"
-            @click="revision++"
-          >
-            <Icon name="refresh-cw" /></button
-        ></Hint>
+        <div class="task-actions-full">
+          <Hint v-if="!current" :text="tr('运行后台命令', 'Run background command')"
+            ><button
+              class="btn ghost icon-only"
+              :aria-label="tr('运行后台命令', 'Run background command')"
+              :aria-expanded="launchOpen"
+              @click="toggleLaunch"
+            >
+              <Icon name="plus" /></button
+          ></Hint>
+          <Hint :text="tr('刷新', 'Refresh')"
+            ><button
+              class="btn ghost icon-only"
+              :disabled="loading"
+              :aria-label="tr('刷新', 'Refresh')"
+              @click="revision++"
+            >
+              <Icon name="refresh-cw" /></button
+          ></Hint>
+        </div>
+        <div class="task-actions-compact">
+          <Menu
+            :label="tr('后台任务操作', 'Background task actions')"
+            :items="[
+              ...(!current
+                ? [{ key: 'launch', icon: 'plus', label: tr('运行后台命令', 'Run background command') }]
+                : []),
+              { key: 'refresh', icon: 'refresh-cw', label: tr('刷新', 'Refresh'), disabled: loading },
+            ]"
+            @select="(key) => (key === 'launch' ? toggleLaunch() : revision++)"
+            ><Icon name="ellipsis-vertical"
+          /></Menu>
+        </div>
       </template>
     </template>
     <SessionSubagents
@@ -813,6 +829,28 @@ watch(
 </template>
 
 <style scoped>
+.task-actions-full {
+  display: flex;
+}
+.task-actions-compact {
+  display: none;
+}
+@container (max-width:335px) {
+  .task-actions-full {
+    display: none;
+  }
+  .task-actions-compact {
+    display: flex;
+  }
+  .tasks-sidebar-host :deep(.island-title) {
+    min-width: 58px;
+  }
+  .task-actions-compact :deep(button) {
+    width: 30px;
+    min-width: 30px;
+  }
+}
+
 .task-sidebar {
   display: flex;
   flex-direction: column;

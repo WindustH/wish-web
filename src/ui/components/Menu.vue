@@ -373,7 +373,6 @@ onBeforeUnmount(() => {
         <DropdownMenuLabel v-if="heading" class="menu-heading">{{ heading }}</DropdownMenuLabel>
         <template v-for="item in shown" :key="item.key">
           <DropdownMenuSeparator v-if="item.separator" class="menu-separator" />
-          <DropdownMenuLabel v-if="item.groupHeading" class="menu-heading">{{ item.groupHeading }}</DropdownMenuLabel>
           <DropdownMenuSub v-if="item.children">
             <DropdownMenuSubTrigger class="menu-item" :disabled="item.disabled">
               <Icon v-if="item.icon" :name="item.icon" />

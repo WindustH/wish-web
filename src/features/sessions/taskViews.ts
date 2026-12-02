@@ -1,10 +1,10 @@
-import { computed, watch, type InjectionKey } from 'vue';
+import { computed, watch } from 'vue';
 import type { ChildCounts } from '../../core/api/projections.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { useWorkspaceState } from '../../ui/composables/useWorkspaceState.ts';
 
-// The title menu can open any task view before the Tasks panel (or a PTY) mounts.
+// Subview selection persists independently of the top-level sidebar.
 export function useTaskViews(owner: () => string, children: () => ChildCounts | undefined, running: () => number) {
   const saved = useWorkspaceState('tasks', owner, { selected: '', tab: 'background', hadChildren: false });
   watch(
@@ -30,6 +30,7 @@ export function useTaskViews(owner: () => string, children: () => ChildCounts | 
       });
     return defs.map((d) => ({
       ...d,
+      shortTitle: d.key === 'background' ? tr('后台', 'Background') : undefined,
       label: [
         d.title,
         d.running && tr(`${d.running} 个运行中`, `${d.running} running`),
@@ -43,4 +44,3 @@ export function useTaskViews(owner: () => string, children: () => ChildCounts | 
   const current = computed(() => choices.value.find((c) => c.key === saved.value.tab) ?? choices.value[0]!);
   return { saved, choices, current };
 }
-export const taskViewsKey: InjectionKey<ReturnType<typeof useTaskViews>> = Symbol('taskViews');

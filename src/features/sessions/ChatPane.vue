@@ -60,7 +60,6 @@ import SessionBrowser from './SessionBrowser.vue';
 import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { childRead } from '../../core/state/subagents.ts';
-import { taskViewsKey, useTaskViews } from './taskViews.ts';
 import SessionTasks from './SessionTasks.vue';
 import { useBackgroundTaskCount } from './useBackgroundTaskCount.ts';
 import SessionLibrary from './SessionLibrary.vue';
@@ -90,14 +89,6 @@ const id = computed(() =>
 );
 const taskPanelOpen = ref(false);
 const backgroundTaskCount = useBackgroundTaskCount(id, () => taskPanelOpen.value);
-provide(
-  taskViewsKey,
-  useTaskViews(
-    () => id.value,
-    () => (chat.snapshot.value?.id === id.value ? chat.snapshot.value.children : undefined),
-    () => backgroundTaskCount.value,
-  ),
-);
 const backgroundTaskLabel = computed(
   () => i18n.t('tasks.title') + (backgroundTaskCount.value ? ` (${backgroundTaskCount.value})` : ''),
 );

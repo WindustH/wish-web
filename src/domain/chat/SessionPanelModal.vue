@@ -68,6 +68,7 @@ defineExpose({ close });
     @back="close"
   >
     <template v-if="$slots.title" #title><slot name="title" /></template>
+    <template v-if="$slots.view" #toolbar><slot name="view" /></template>
     <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     <div class="session-sidebar-content" :class="contentClass"><slot /></div>
     <template v-if="$slots.footer" #footer
@@ -87,7 +88,15 @@ defineExpose({ close });
     :ignore-outside="ignoreOutside"
     @close="emit('close')"
   >
-    <template v-for="(_, name) in $slots" #[name]="scope"><slot :name="name" v-bind="scope ?? {}" /></template>
+    <template v-if="($slots.view && page) || $slots.actions" #actions
+      ><slot v-if="page" name="view" /><slot name="actions"
+    /></template>
+    <template
+      v-for="name in Object.keys($slots).filter((n) => !['view', 'actions', 'default'].includes(n))"
+      #[name]="scope"
+      ><slot :name="name" v-bind="scope ?? {}"
+    /></template>
+    <slot v-if="!page" name="view" /><slot />
   </Modal>
 </template>
 
