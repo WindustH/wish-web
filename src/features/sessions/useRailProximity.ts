@@ -3,7 +3,6 @@
 import { watch, type Ref } from 'vue';
 import { useMedia } from '../../ui/composables/useMedia.ts';
 import { useReducedMotion } from '../../ui/motion/reducedMotion.ts';
-import { RAIL_DRAWER_WIDTH } from './useRailSwipe.ts';
 
 export function useRailProximity(
   rail: Ref<HTMLElement | undefined>,
@@ -25,13 +24,8 @@ export function useRailProximity(
         pending = 0;
         if (followPointer) {
           const box = frame.getBoundingClientRect();
-          const content = frame.querySelector<HTMLElement>('.chatlog-content');
-          const line = content?.querySelector<HTMLElement>('.rail-clip');
-          if (content && line) {
-            const transform = new DOMMatrixReadOnly(getComputedStyle(content).transform);
-            // Use the rail's open position, independent of the drawer's current translation.
-            element.style.left = `${line.getBoundingClientRect().left - box.left - transform.m41 + RAIL_DRAWER_WIDTH}px`;
-          }
+          const line = frame.querySelector<HTMLElement>('.rail-clip');
+          if (line) element.style.left = `${line.getBoundingClientRect().left - box.left}px`;
           if (!reduced && pointerY !== null && !element.matches(':focus-visible'))
             element.style.top = `${Math.max(0, Math.min(box.height - element.offsetHeight, pointerY - box.top - element.offsetHeight / 2))}px`;
         }

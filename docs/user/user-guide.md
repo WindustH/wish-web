@@ -24,7 +24,7 @@ Sending your first message creates the session, generates a suggested title in t
 
 Replies stream in real time alongside a live status indicator (**Thinking…**, **Writing response…**, the active tool, or **Compacting context**). Reasoning steps and tool calls fold neatly into a collapsible **Process** block; click any step to view the command, exit code, output (with the server path to full captures), file edit diffs, or viewed images.
 
-When a conversation has tool activity, its **timeline** runs beside the messages. Tap a marker to inspect that step or group of steps. On phones and portrait tablets, tap **Show timeline** in the conversation header, or swipe right from inside the transcript. You do not need to start at the screen edge. Tap the button again or swipe left to hide the timeline.
+When a conversation has tool activity, its **timeline** runs beside the messages. Tap a marker to inspect that step or group of steps. On tablets the timeline stays visible when the conversation pane is at least 600 pixels wide. On a phone or a narrower touch pane, swipe right inside the transcript to open it and left to hide it; you don’t need to start at the screen edge. In a narrow desktop pane, use the control beside the messages. Plain text alone has no activity markers.
 
 **File changes** lists filenames, relative directories, and added/removed line counts, with a shared directory shown once above the list. Expand a file to read its full path and diff; large diffs are paged.
 

@@ -511,6 +511,8 @@ button.sl-row {
   opacity: 0.5;
 }
 .chatlog-wrap {
+  --transcript-cap: var(--max-content);
+  --transcript-column: min(100%, var(--transcript-cap));
   position: relative;
   flex: 1;
   min-height: 0;
@@ -532,7 +534,7 @@ button.sl-row {
 }
 .chatlog-inner,
 .live-row {
-  max-width: var(--max-content);
+  max-width: var(--transcript-column);
   margin-inline: auto;
 }
 .chat-empty {
@@ -863,16 +865,20 @@ button.sl-row {
    takes no part in any row's layout. On desktop its distance from the words grows with the
    available side margin, from 40px to 120px, without changing the message column. Hidden outright - not merely empty: visibility takes its
    nodes out of hit-testing, so a closed rail is never a dead patch the wheel falls into. */
-.chatlog-content {
+.chatlog-content,
+.chatlog-stage {
   position: relative;
 }
 /* Out-of-flow decorations must never add a second scroll range below the virtual list.
    Clip vertically while leaving horizontal tooltips visible; unlike hidden, clip does not
    turn the rail into a nested scroll container that can swallow wheel/touch scrolling. */
 .rail-clip {
+  width: 24px;
   position: absolute;
   top: 0;
-  left: calc((100% - var(--max-content)) / 2 - clamp(40px, calc((100% - var(--max-content)) / 4 + 20px), 120px));
+  left: calc(
+    (100% - var(--transcript-column)) / 2 - clamp(40px, calc((100% - var(--transcript-column)) / 4 + 20px), 120px)
+  );
   z-index: 1;
   pointer-events: none;
   overflow-y: clip;
@@ -907,6 +913,11 @@ button.sl-row {
   background: var(--line);
   pointer-events: none;
 }
+/* The scrollport already supplies 24px of each 64px margin. Reserve only the
+   remaining 40px per side, without expanding an already narrower reading column. */
+.rail-touch-lane {
+  --transcript-column: min(var(--transcript-cap), calc(100% - 80px));
+}
 /* Phones and crowded desktop panes share a drawer. Only translation changes: opening it
    must not rewrap messages or alter the geometry used to decide whether the rail fits. */
 .rail-drawer .chatlog {
@@ -928,11 +939,15 @@ button.sl-row {
 .rail-drawer .chatlog.rail-settling .chatlog-content {
   transition: transform 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-/* At 44px open, the rail occupies x=8..32 (24px padding + 44px slide - 60px).
-   Closed, it is clipped beyond the left edge and absent from hit-testing. */
-.rail-drawer .chatlog-content .rail-clip {
-  left: -60px;
+/* Keep the rail inside the scrollport, not in negative overflow of the
+   translated transcript. The stage spans W; the panel keeps its original gutters. */
+.rail-drawer .chatlog-stage {
+  margin-inline: -24px;
+  padding-inline: 24px;
 }
+.rail-drawer .rail-clip {
+  left: 10px;
+} /* center a 24px node in the 44px lane */
 .rail-drawer.rail-out .rail-clip {
   opacity: 1;
   visibility: visible;
@@ -1837,9 +1852,8 @@ button.sl-row {
     max-width: var(--mobile-content-width);
     margin-inline: auto;
   }
-  .chatlog-inner,
-  .live-row {
-    max-width: var(--mobile-content-width);
+  .chatlog-wrap {
+    --transcript-cap: var(--mobile-content-width);
   }
 }
 

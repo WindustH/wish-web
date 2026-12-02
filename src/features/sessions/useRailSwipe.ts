@@ -12,8 +12,7 @@
 import { onScopeDispose, ref, watch, type Ref } from 'vue';
 import { useReducedMotion } from '../../ui/motion/reducedMotion.ts';
 
-export const RAIL_DRAWER_WIDTH = 44; // px the panel slides aside when the drawer stands open
-const LANE = RAIL_DRAWER_WIDTH;
+const LANE = 44; // px the panel slides aside when the drawer stands open
 const LOCK = 10; // px of travel before the gesture owns the drag
 const BIAS = 1.5; // horizontal must beat vertical by this much to lock
 const FLICK = 0.3; // px/ms that settles the drawer on its own
@@ -24,7 +23,6 @@ export function useRailSwipe(options: {
   scroll: Ref<HTMLElement | null>;
   content: Ref<HTMLElement | null>;
   enabled: Ref<boolean>;
-  allowMouse?: Readonly<Ref<boolean>>;
 }) {
   /** Whether the drawer stands open. Kept across session switches, a pane-level preference. */
   const open = ref(false);
@@ -82,7 +80,7 @@ export function useRailSwipe(options: {
   function end() {
     if (phase === 'idle') return;
     try {
-      wrap()?.releasePointerCapture(pointerId);
+      bound?.releasePointerCapture(pointerId);
     } catch {
       /* already gone */
     }
@@ -97,7 +95,7 @@ export function useRailSwipe(options: {
 
   function onDown(event: PointerEvent) {
     if (!options.enabled.value || event.button !== 0) return;
-    if (event.pointerType === 'mouse' && options.allowMouse?.value === false) return;
+    if (event.pointerType === 'mouse') return;
     pointers.add(event.pointerId);
     if (pointers.size > 1) {
       bail();
@@ -175,7 +173,8 @@ export function useRailSwipe(options: {
       cancelFrame();
       clearTimeout(settling);
       classes(false, false);
-      setX(0);
+      bound.classList.toggle('rail-out', false);
+      if (options.content.value) options.content.value.style.transform = '';
       open.value = false;
     }
     bound = el;

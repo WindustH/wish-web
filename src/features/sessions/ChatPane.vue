@@ -180,7 +180,6 @@ const modelActions = computed(() => [
   },
 ]);
 const chatbar = ref<HTMLElement>();
-const railTools = ref<HTMLElement>();
 const toolbarWidth = ref(Infinity);
 const workspace = ref<HTMLElement>();
 const workspaceWidth = ref(Infinity);
@@ -734,7 +733,6 @@ watch(
               </span>
             </template>
           </div>
-          <span v-if="isMobile" ref="railTools" class="rail-tools" />
           <template v-if="!compactActions">
             <Hint v-for="item in tabs" :key="item.key" :text="item.label"
               ><button
@@ -819,7 +817,7 @@ watch(
             @focus="composerRef?.focus()"
             @scroll="(direction, message) => logRef?.navigate(direction, message)"
           />
-          <ChatLog :toggle-host="railTools" ref="logRef" :session-id="id" :mobile="isMobile" />
+          <ChatLog ref="logRef" :session-id="id" />
           <Composer ref="composerRef" :owner="id" :mobile="isMobile" :disabled="!!changingSelection">
             <template #tools>
               <Transition name="queue-dock" appear>
@@ -915,9 +913,6 @@ watch(
 }
 .subagent-banner button {
   flex: none;
-}
-.rail-tools {
-  display: contents;
 }
 .chat-workspace {
   position: relative;

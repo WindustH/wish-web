@@ -18,14 +18,21 @@ import { summarizeSteps, toolResultsKey } from './entries/processDetails.ts';
 import VirtualRows from '../../ui/components/VirtualRows.vue';
 import { useRailProximity } from './useRailProximity.ts';
 
-const props = defineProps<{ rows: RailRow[]; total: number; visible: boolean; session?: string; drawer?: boolean }>();
+const props = defineProps<{
+  rows: RailRow[];
+  total: number;
+  visible: boolean;
+  session?: string;
+  drawer?: boolean;
+  permanent?: boolean;
+}>();
 const emit = defineEmits<{ open: [request: { chipKey: string; stepKey: string | null; solo?: boolean }] }>();
 const isMobile = useIsMobile();
 const touch = touchButton();
 const railElement = ref<HTMLElement>();
 useRailProximity(
   railElement,
-  computed(() => !props.drawer),
+  computed(() => !props.drawer && !props.permanent),
 );
 const rail = computed(() => {
   const layout = layoutRail(props.rows, props.total);

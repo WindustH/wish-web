@@ -3,6 +3,7 @@ import type { TranscriptRow } from '../../domain/chat/transcript.ts';
 import RunFailureCard from '../../domain/chat/RunFailureCard.vue';
 import Icon from '../../ui/components/Icon.vue';
 import Hint from '../../ui/components/Hint.vue';
+import { useMedia } from '../../ui/composables/useMedia.ts';
 import { useRailProximity } from './useRailProximity.ts';
 import { computed, inject, nextTick, onUnmounted, provide, ref, watch } from 'vue';
 import { replyContextKey } from '../../domain/references/context.ts';
@@ -58,7 +59,7 @@ import { useFreshRows } from './useFreshRows.ts';
 import { awaitsAnswer } from '../../core/questionWatch.ts';
 import { toolResultsKey } from './entries/processDetails.ts';
 
-const props = defineProps<{ sessionId: string; mobile: boolean; toggleHost?: HTMLElement }>();
+const props = defineProps<{ sessionId: string }>();
 
 const pageActive = usePageActivity();
 let epoch = 0;
@@ -217,39 +218,26 @@ const rowEvents = (row: ChatRow): RailEvent[] => {
 // virtual range change must not parse thousands of tool calls and previews again.
 const railEvents = computed(() => groups.value.map(rowEvents));
 
-// The rail shares the transcript's scrolling origin. It floats in spare desktop margin;
-// phones and crowded desktop panes reveal it as a drawer without narrowing the words.
+// The rail follows the transcript's available width, independent of the shell breakpoint.
 const wrapEl = ref<HTMLElement | null>(null);
 const innerEl = ref<HTMLElement | null>(null);
-const railVersion = ref(0);
+const paneWidth = ref(0),
+  columnWidth = ref(0);
+const coarse = useMedia('(any-pointer: coarse)');
+const touchLayout = computed(() => coarse.value || navigator.maxTouchPoints > 0);
+const permanentTouchRail = computed(() => touchLayout.value && paneWidth.value >= 600);
 const railTotal = computed(() => Math.max(36, virtualizer.value.getTotalSize()));
-const railDrawer = computed(() => {
-  if (props.mobile) return true;
-  void railVersion.value;
-  const inner = innerEl.value;
-  const scroll = scrollEl.value;
-  if (!inner || !scroll) return false;
-  // Layout widths exclude the drawer's translation. Opening it must never change
-  // the decision to collapse it, even when a sidebar is resized at the same time.
-  const margin = (scroll.clientWidth - inner.offsetWidth) / 2;
-  return margin < 64; // 24px outer gutter plus 40px for the rail and separation.
-});
-// Drawer preference survives session switches. Touch can swipe from inside the
-// transcript or use its toolbar button. Desktop mouse drags still select text.
-const railSwipe = useRailSwipe({
-  wrap: wrapEl,
-  scroll: scrollEl,
-  content: scrollContentEl,
-  enabled: railDrawer,
-  allowMouse: computed(() => props.mobile),
-});
+const railDrawer = computed(() =>
+  touchLayout.value ? !permanentTouchRail.value : paneWidth.value > 0 && (paneWidth.value - columnWidth.value) / 2 < 64,
+);
+const railSwipe = useRailSwipe({ wrap: wrapEl, scroll: scrollEl, content: scrollContentEl, enabled: railDrawer });
 const railToggleLabel = computed(() =>
   railSwipe.open.value ? tr('收起时间线', 'Hide timeline') : tr('展开时间线', 'Show timeline'),
 );
 const railToggle = ref<HTMLElement>();
 useRailProximity(
   railToggle,
-  computed(() => railDrawer.value && !props.mobile),
+  computed(() => railDrawer.value && !touchLayout.value),
   true,
 );
 
@@ -529,9 +517,9 @@ watch([() => groups.value.length, () => virtualizer.value.getVirtualItems().leng
 // the available space. The rail itself needs none of this to
 // scroll: it lives in the content and rides the native scroll with no JS on the path.
 watch(
-  [wrapEl, innerEl, scrollContentEl],
-  ([wrap, inner, content], _, cleanup) => {
-    const elements = [wrap, inner, content].filter((element): element is HTMLElement => !!element);
+  [wrapEl, innerEl, scrollContentEl, scrollEl],
+  ([wrap, inner, content, scroll], _, cleanup) => {
+    const elements = [wrap, inner, content, scroll].filter((element): element is HTMLElement => !!element);
     if (!elements.length) return;
     let frame = 0;
     let layoutChanged = false;
@@ -545,7 +533,8 @@ watch(
         layoutChanged = contentChanged = false;
         if (measureLayout) {
           refreshVirtualMeasurements();
-          railVersion.value++;
+          paneWidth.value = scroll?.clientWidth ?? 0;
+          columnWidth.value = inner?.offsetWidth ?? 0;
         }
         void ensureHistoryScrollable();
         if (followContent && pageActive.value && stick.value && !scrollbarHeld.value) {
@@ -555,7 +544,9 @@ watch(
       });
     };
     const observer = new ResizeObserver((entries) => {
-      layoutChanged ||= entries.some((entry) => entry.target === wrap || entry.target === inner);
+      layoutChanged ||= entries.some(
+        (entry) => entry.target === wrap || entry.target === inner || entry.target === scroll,
+      );
       contentChanged ||= entries.some((entry) => entry.target === content);
       schedule();
     });
@@ -579,7 +570,7 @@ watch(
   <div
     ref="wrapEl"
     class="chatlog-wrap"
-    :class="{ 'rail-drawer': railDrawer }"
+    :class="{ 'rail-drawer': railDrawer, 'rail-touch-lane': permanentTouchRail }"
     @wheel.passive="onWheel"
     @touchstart.passive="onTouchStart"
     @touchmove.passive="onTouchMove"
@@ -601,125 +592,127 @@ watch(
       :data-scrollbar-held="scrollbarHeld"
       @scroll.passive="onScroll"
     >
-      <div ref="scrollContentEl" class="chatlog-content">
-        <div
-          v-if="chat.loadingInitial.value && !groups.length"
-          class="history-skeleton"
-          role="status"
-          :aria-label="i18n.t('sessions.loading')"
-          aria-busy="true"
-        >
-          <div class="chat-skeleton skeleton-user" aria-hidden="true" />
-          <div class="skeleton-reply" aria-hidden="true"><span v-for="n in 3" :key="n" class="chat-skeleton" /></div>
-        </div>
-        <div v-else-if="!groups.length && !running" class="chat-empty hint">{{ i18n.t('chat.empty') }}</div>
-        <div
-          ref="innerEl"
-          class="chatlog-inner"
-          :style="{ height: `${virtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }"
-        >
+      <div class="chatlog-stage">
+        <div ref="scrollContentEl" class="chatlog-content">
           <div
-            v-for="v in virtualizer.getVirtualItems()"
-            :key="String(v.key)"
-            class="chat-virtual-row"
-            :ref="measureElement"
-            :data-index="v.index"
-            :class="{
-              'history-target': holdsTarget(groups[v.index]),
-              'row-enter': fresh.has(groups[v.index]?.key ?? ''),
-            }"
-            :style="{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${v.start}px)` }"
+            v-if="chat.loadingInitial.value && !groups.length"
+            class="history-skeleton"
+            role="status"
+            :aria-label="i18n.t('sessions.loading')"
+            aria-busy="true"
+          >
+            <div class="chat-skeleton skeleton-user" aria-hidden="true" />
+            <div class="skeleton-reply" aria-hidden="true"><span v-for="n in 3" :key="n" class="chat-skeleton" /></div>
+          </div>
+          <div v-else-if="!groups.length && !running" class="chat-empty hint">{{ i18n.t('chat.empty') }}</div>
+          <div
+            ref="innerEl"
+            class="chatlog-inner"
+            :style="{ height: `${virtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }"
           >
             <div
-              v-if="userMessageAt(v.index)"
-              class="entry-anchor"
-              :data-seq="userMessageAt(v.index)?.seq"
-              :data-pending-input="userMessageAt(v.index)?.seq == null ? '' : undefined"
+              v-for="v in virtualizer.getVirtualItems()"
+              :key="String(v.key)"
+              class="chat-virtual-row"
+              :ref="measureElement"
+              :data-index="v.index"
+              :class="{
+                'history-target': holdsTarget(groups[v.index]),
+                'row-enter': fresh.has(groups[v.index]?.key ?? ''),
+              }"
+              :style="{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${v.start}px)` }"
             >
-              <UserEntry v-bind="userMessageAt(v.index)" />
+              <div
+                v-if="userMessageAt(v.index)"
+                class="entry-anchor"
+                :data-seq="userMessageAt(v.index)?.seq"
+                :data-pending-input="userMessageAt(v.index)?.seq == null ? '' : undefined"
+              >
+                <UserEntry v-bind="userMessageAt(v.index)" />
+              </div>
+              <HistoryItem
+                v-else-if="transcriptAt(v.index)"
+                :item="transcriptAt(v.index)!"
+                :forced-keys="forcedOpen"
+                :session="sessionId"
+                :locate-seq="chat.pendingSeq.value ?? undefined"
+              />
+              <RunFailureCard
+                v-else-if="groups[v.index]?.type === 'status_run_error' && runFailure"
+                :failure="runFailure"
+              >
+                <RetryRunButton :session="sessionId" />
+              </RunFailureCard>
             </div>
-            <HistoryItem
-              v-else-if="transcriptAt(v.index)"
-              :item="transcriptAt(v.index)!"
-              :forced-keys="forcedOpen"
-              :session="sessionId"
-              :locate-seq="chat.pendingSeq.value ?? undefined"
+          </div>
+          <div v-if="workIndicator === 'run' || streamText" :key="sessionId" class="live-row">
+            <div v-if="streamText" ref="liveTextEl" class="live-text">
+              <Markdown data-selectable-text :text="liveMarkdown" streaming />
+            </div>
+            <ThinkingViewport
+              v-else-if="workIndicator === 'run' && streamReasoning"
+              :key="sessionId"
+              :text="streamReasoning"
+              :tool="streamState?.currentTool"
             />
-            <RunFailureCard
-              v-else-if="groups[v.index]?.type === 'status_run_error' && runFailure"
-              :failure="runFailure"
-            >
-              <RetryRunButton :session="sessionId" />
-            </RunFailureCard>
+            <Transition name="live-work">
+              <WorkStatus
+                v-if="workIndicator === 'run' && !retries.length"
+                :activity="workStatus"
+                :note="standbyPreparing ? i18n.t('chat.standbyPreparing') : undefined"
+              />
+            </Transition>
           </div>
-        </div>
-        <div v-if="workIndicator === 'run' || streamText" :key="sessionId" class="live-row">
-          <div v-if="streamText" ref="liveTextEl" class="live-text">
-            <Markdown data-selectable-text :text="liveMarkdown" streaming />
-          </div>
-          <ThinkingViewport
-            v-else-if="workIndicator === 'run' && streamReasoning"
-            :key="sessionId"
-            :text="streamReasoning"
-            :tool="streamState?.currentTool"
-          />
+          <RetryStatus v-if="retries.length" class="live-row" :retries="retries" />
           <Transition name="live-work">
-            <WorkStatus
-              v-if="workIndicator === 'run' && !retries.length"
-              :activity="workStatus"
-              :note="standbyPreparing ? i18n.t('chat.standbyPreparing') : undefined"
-            />
+            <div
+              v-if="workIndicator === 'compacting' || workIndicator === 'stoppedResume'"
+              :key="sessionId"
+              class="live-row"
+            >
+              <WorkStatus
+                :activity="
+                  workIndicator === 'compacting'
+                    ? { glyph: 'compact', label: i18n.t('chat.compacting') }
+                    : { glyph: 'stopped', label: i18n.t('chat.resumeHint', { n: chat.snapshot.value?.queue ?? 0 }) }
+                "
+              />
+            </div>
           </Transition>
-        </div>
-        <RetryStatus v-if="retries.length" class="live-row" :retries="retries" />
-        <Transition name="live-work">
-          <div
-            v-if="workIndicator === 'compacting' || workIndicator === 'stoppedResume'"
-            :key="sessionId"
-            class="live-row"
-          >
-            <WorkStatus
-              :activity="
-                workIndicator === 'compacting'
-                  ? { glyph: 'compact', label: i18n.t('chat.compacting') }
-                  : { glyph: 'stopped', label: i18n.t('chat.resumeHint', { n: chat.snapshot.value?.queue ?? 0 }) }
-              "
-            />
+          <!-- Font-instance warmup: instantiates variable font styles once to prevent frame drops -->
+          <div class="font-warmup" aria-hidden="true">
+            <b>永</b><i>永</i><b><i>永</i></b
+            ><span class="warm-display">标题</span><code>code</code>
           </div>
-        </Transition>
-        <!-- Font-instance warmup: instantiates variable font styles once to prevent frame drops -->
-        <div class="font-warmup" aria-hidden="true">
-          <b>永</b><i>永</i><b><i>永</i></b
-          ><span class="warm-display">标题</span><code>code</code>
         </div>
         <!-- The rail lives in the scrolling content itself: it rides the log's native scroll with no
-           JS on the path, so it can never run a frame behind the messages it annotations. -->
+           JS on the path, so it can never run a frame behind the messages it annotates. -->
         <ActivityRail
           :key="sessionId"
           :rows="railRows"
           :total="railTotal"
           :visible="!railDrawer || railSwipe.open.value"
           :drawer="railDrawer"
+          :permanent="permanentTouchRail"
           :session="sessionId"
           @open="openActivity"
         />
       </div>
     </div>
-    <Teleport :to="toggleHost ?? 'body'" :disabled="!mobile || !toggleHost">
-      <Hint v-if="railDrawer && activityChips.length" :text="railToggleLabel">
-        <button
-          ref="railToggle"
-          type="button"
-          class="rail-drawer-toggle btn ghost icon-only"
-          :class="{ 'rail-toolbar-toggle': mobile && toggleHost }"
-          :aria-label="railToggleLabel"
-          :aria-expanded="railSwipe.open.value"
-          @click="railSwipe.toggle"
-        >
-          <Icon :name="mobile ? 'history-query' : railSwipe.open.value ? 'chevron-left' : 'chevron-right'" :size="16" />
-        </button>
-      </Hint>
-    </Teleport>
+
+    <Hint v-if="!touchLayout && railDrawer && activityChips.length" :text="railToggleLabel">
+      <button
+        ref="railToggle"
+        type="button"
+        class="rail-drawer-toggle btn ghost icon-only"
+        :aria-label="railToggleLabel"
+        :aria-expanded="railSwipe.open.value"
+        @click="railSwipe.toggle"
+      >
+        <Icon :name="railSwipe.open.value ? 'chevron-left' : 'chevron-right'" :size="16" />
+      </button>
+    </Hint>
+
     <ActivityDialogs
       :key="sessionId"
       :chips="activityChips"
@@ -757,15 +750,6 @@ watch(
   transition:
     color var(--dur-fast),
     opacity 100ms linear;
-}
-.rail-toolbar-toggle.btn {
-  position: static;
-  width: 44px;
-  height: 44px;
-  flex: none;
-}
-.rail-toolbar-toggle[aria-expanded='true'] {
-  color: var(--accent);
 }
 .rail-drawer-toggle.rail-proximity {
   opacity: var(--rail-proximity, 0);
