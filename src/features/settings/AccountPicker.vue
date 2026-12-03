@@ -4,7 +4,11 @@ import Icon from '../../ui/components/Icon.vue';
 import Hint from '../../ui/components/Hint.vue';
 import SelectField from '../../domain/providers/SelectField.vue';
 import { configDraftKey } from './useConfigDraft.ts';
-import { compatibleAccounts, defaultAccount } from '../../domain/settings/accountCompatibility.ts';
+import {
+  compatibleAccounts,
+  defaultAccount,
+  hasAccountCredentials,
+} from '../../domain/settings/accountCompatibility.ts';
 import { accountPresetBrand, useAccountCatalog } from './useAccountCatalog.ts';
 import { tr } from '../../core/i18n/tr.ts';
 const props = defineProps<{
@@ -12,22 +16,23 @@ const props = defineProps<{
   preset?: string;
   allowed?: string[];
   required?: boolean;
+  explicitAccount?: boolean;
   requiredCredentials?: string[];
 }>();
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>();
 const { draft } = inject(configDraftKey)!;
 const accountCatalog = useAccountCatalog();
 const options = computed(() =>
-  compatibleAccounts(draft.value.accounts ?? {}, props.allowed ?? (props.preset ? [props.preset] : undefined)).map(
-    ([id, a]) => ({
+  compatibleAccounts(draft.value.accounts ?? {}, props.allowed ?? (props.preset ? [props.preset] : undefined))
+    .filter(([, account]) => !props.explicitAccount || hasAccountCredentials(account, props.requiredCredentials))
+    .map(([id, a]) => ({
       value: id,
       label: a.name || id,
       brand: accountPresetBrand(accountCatalog.value, a.preset),
-    }),
-  ),
+    })),
 );
 onMounted(() => {
-  if (props.modelValue === '' && props.required && (props.allowed || props.preset)) {
+  if (!props.explicitAccount && props.modelValue === '' && props.required && (props.allowed || props.preset)) {
     const id = defaultAccount(
       draft.value.accounts ?? {},
       props.allowed ?? (props.preset ? [props.preset] : undefined),

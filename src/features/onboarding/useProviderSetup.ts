@@ -8,9 +8,22 @@ import { tr } from '../../core/i18n/tr.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import { uniqueId } from '../../core/util/uniqueId.ts';
 import { REDACTED, secretText, readSecret, writeCredential } from '../../core/secretRef.ts';
-import { configSnapshot, providerPresets } from '../../core/api/endpoints.ts';
+import {
+  configSnapshot,
+  providerPresets,
+  searchPresets,
+  fetchPresets,
+  type SearchPreset,
+  type FetchPreset,
+} from '../../core/api/endpoints.ts';
 import { saveConfigEdits } from '../../core/configEdits.ts';
 import { bus } from '../../core/bus.ts';
+import {
+  codingPlanAccountPresets,
+  codingPlanForAccount,
+  fetchAccountPresets,
+  hasAccountCredentials,
+} from '../../domain/settings/accountCompatibility.ts';
 import { presetProfile } from '../providers/preset-profile.ts';
 
 // The first-run setup, in three steps: the provider, its credentials, then the model new sessions
@@ -65,17 +78,32 @@ export function useProviderSetup({ preview = false } = {}) {
   const step = ref<SetupStep>('provider');
   const enableSearch = ref(false),
     enableFetch = ref(false);
-  const networkServices = computed(
-    () =>
-      (
-        ({
-          deepseek: { search: 'deepseek_search', fetch: 'deepseek_fetch' },
-          zai_global: { search: 'zai_search', fetch: 'zai_reader' },
-          zai_coding_global: { search: 'zai_search', fetch: 'zai_reader' },
-          openai_codex: { search: 'openai_codex_search', fetch: 'codex_fetch' },
-        }) as Record<string, { search: string; fetch: string }>
-      )[provider.value.preset ?? ''],
-  );
+  const searchCatalog = shallowRef<SearchPreset[]>([]);
+  const fetchCatalog = shallowRef<FetchPreset[]>([]);
+  const networkServices = computed<{ search?: string; fetch?: string } | undefined>(() => {
+    const preset = provider.value.preset ?? '';
+    const plan = codingPlanForAccount(preset);
+    if (plan) {
+      // Do not change the service choices for an already-configured model provider.
+      if (existing.value) return;
+      const accountId = provider.value.credential_id;
+      const account = accountId ? snapshot.value.config.accounts?.[accountId] : undefined;
+      if (accountId && (account?.preset !== preset || !hasAccountCredentials(account, ['api_key']))) return;
+      const search = searchCatalog.value.find((row) => row.id === plan.search);
+      const fetch = fetchCatalog.value.find((row) => row.id === plan.fetch);
+      const canSearch = search && codingPlanAccountPresets(search.id, search.borrows_from)?.includes(preset);
+      const canFetch = fetch && fetchAccountPresets(fetch.id, fetch.account_preset).includes(preset);
+      if (!canSearch && !canFetch) return;
+      return { search: canSearch ? plan.search : undefined, fetch: canFetch ? plan.fetch : undefined };
+    }
+    return (
+      {
+        deepseek: { search: 'deepseek_search', fetch: 'deepseek_fetch' },
+        zai_global: { search: 'zai_search', fetch: 'zai_reader' },
+        openai_codex: { search: 'openai_codex_search', fetch: 'codex_fetch' },
+      } as Record<string, { search: string; fetch: string }>
+    )[preset];
+  });
   const choice = ref(''),
     id = ref(''),
     model = ref('');
@@ -109,6 +137,7 @@ export function useProviderSetup({ preview = false } = {}) {
   function choose(value: string) {
     cancelVerification();
     choice.value = value;
+    enableSearch.value = enableFetch.value = false;
     const configured = value.startsWith('existing:') ? value.slice(9) : undefined;
     const shared = value.startsWith('account:') ? snapshot.value.config.accounts?.[value.slice(8)] : undefined;
     const selected = catalog.value.presets.find(
@@ -153,16 +182,20 @@ export function useProviderSetup({ preview = false } = {}) {
     loading.value = true;
     error.value = '';
     try {
-      const [config, presets] = await Promise.allSettled([
+      const [config, presets, search, fetch] = await Promise.allSettled([
         preview
           ? Promise.resolve({ config: { defaults: {}, providers: {}, accounts: {} } })
           : configSnapshot({ signal: controller.signal }),
         providerPresets({ signal: controller.signal }),
+        searchPresets({ signal: controller.signal }),
+        fetchPresets({ signal: controller.signal }),
       ]);
       if (own !== generation) return;
       if (config.status === 'rejected') throw config.reason;
       snapshot.value = config.value;
       catalog.value = presets.status === 'fulfilled' ? presets.value : { presets: [] };
+      searchCatalog.value = search.status === 'fulfilled' ? search.value.presets : [];
+      fetchCatalog.value = fetch.status === 'fulfilled' ? fetch.value.presets : [];
       step.value = 'provider';
     } catch (cause) {
       if (own === generation) error.value = errorText(cause);
@@ -338,9 +371,9 @@ export function useProviderSetup({ preview = false } = {}) {
         ['search', enableSearch.value],
         ['fetch', enableFetch.value],
       ] as const) {
-        if (!enabled) continue;
-        config[kind] ??= { order: [], providers: {} };
         const service = networkServices.value[kind];
+        if (!enabled || !service) continue;
+        config[kind] ??= { order: [], providers: {} };
         const sid = uniqueId(service, (id) => id in config[kind].providers);
         config[kind].providers[sid] = {
           preset: service,

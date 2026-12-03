@@ -8,6 +8,8 @@ import together from './together/manifest.ts';
 import jina from './jina/manifest.ts';
 import google from './google/manifest.ts';
 import zai from './zai/manifest.ts';
+import zaiCoding from './zai_coding/manifest.ts';
+import zhipuCoding from './zhipu_coding/manifest.ts';
 import serper from './serper/manifest.ts';
 import metaso from './metaso/manifest.ts';
 import xiaoyunque from './xiaoyunque/manifest.ts';
@@ -50,6 +52,8 @@ export const manifests: readonly ExtensionPresentation[] = [
   jina,
   google,
   zai,
+  zaiCoding,
+  zhipuCoding,
   serper,
   metaso,
   xiaoyunque,

@@ -12,6 +12,7 @@ import AddSearchProvider, { type SearchChoice } from './AddSearchProvider.vue';
 import SearchProvider, { type SearchProviderConfig } from './SearchProvider.vue';
 import type { SearchPreset, SearchProviderStatus } from '../../core/api/endpoints.ts';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
+import { codingPlanAccountPresets, hasAccountCredentials } from '../../domain/settings/accountCompatibility.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { uniqueId } from '../../core/util/uniqueId.ts';
 
@@ -62,11 +63,25 @@ const presetOf = (id: string) => props.presets.find((preset) => preset.id === id
 const lendersFor = (preset?: SearchPreset) =>
   props.models.filter((model) => model.preset && preset?.borrows_from?.includes(model.preset));
 
+const accounts = computed(() =>
+  Object.entries(props.config.accounts ?? {}).map(([id, account]) => ({
+    value: id,
+    label: account.name || id,
+    preset: account.preset,
+    ready: hasAccountCredentials(account, ['api_key']),
+  })),
+);
 const adding = ref(false);
 const opened = ref('');
 // A borrowed search is ready as added; a service with its own key opens for its key.
 function add({ preset, lender }: SearchChoice) {
-  const id = uniqueId(preset.id.replace(/_search$/, ''), (taken) => taken in search.value.providers);
+  const codingPlan = codingPlanAccountPresets(preset.id, preset.borrows_from);
+  if (codingPlan && !accounts.value.some((a) => a.value === lender && a.ready && codingPlan.includes(a.preset ?? '')))
+    return;
+  const id = uniqueId(
+    codingPlan ? preset.id : preset.id.replace(/_search$/, ''),
+    (taken) => taken in search.value.providers,
+  );
   search.value.providers[id] = lender
     ? { preset: preset.id, enabled: true, credential_id: lender, proxy_enabled: true }
     : { preset: preset.id, enabled: true, proxy_enabled: true, api_key: null, base_url: null };
@@ -154,13 +169,7 @@ const controlsOf = (id: string) => controls.get(id) ?? controls.set(id, useDragC
   <AddSearchProvider
     v-if="adding"
     :presets="presets"
-    :models="
-      Object.entries<any>(config.accounts ?? {}).map(([id, a]) => ({
-        value: id,
-        label: a.name || id,
-        preset: a.preset,
-      }))
-    "
+    :accounts="accounts"
     :taken="Object.values(search.providers)"
     @close="adding = false"
     @select="add"

@@ -20,6 +20,7 @@ const props = defineProps<{
   preset?: string;
   family?: keyof ExtensionPoolFeatures;
   required?: boolean;
+  explicitAccount?: boolean;
   requiredCredentials?: string[];
 }>();
 const { draft, catalog, extensionPools } = inject(configDraftKey)!;
@@ -29,6 +30,7 @@ const ids = computed(() => providerCredentialIds(props.value));
 const supported = computed(() =>
   props.family ? extensionPools?.value[props.family] === true : catalog.value.account_pools === true,
 );
+const credentials = computed(() => (props.explicitAccount ? ['api_key'] : props.requiredCredentials));
 const pickerPreset = computed(() => (props.family ? props.preset : (props.value.preset ?? undefined)));
 const options = computed(() => {
   const first = draft.value.accounts?.[ids.value[0] ?? ''];
@@ -44,7 +46,7 @@ const options = computed(() => {
       ([id, a]) =>
         !ids.value.includes(id) &&
         a.preset === first.preset &&
-        (!props.requiredCredentials?.length || hasAccountCredentials(a, props.requiredCredentials)),
+        (!credentials.value?.length || hasAccountCredentials(a, credentials.value)),
     )
     .map(([id, a]) => ({ value: id, label: a.name || id, brand: brand(id) }));
 });
@@ -64,15 +66,16 @@ function move(index: number, by: number) {
     class="pool-editor"
     :class="{
       extension: family,
-      'required-picker': required && ids.length === 1,
+      'required-picker': (required || explicitAccount) && ids.length === 1,
       bindable: ids.length > 1 || options.length,
     }"
   >
     <AccountPicker
       v-if="ids.length < 2"
       :model-value="ids[0] ?? (required ? '' : undefined)"
-      :required="required"
-      :required-credentials="requiredCredentials"
+      :required="required || explicitAccount"
+      :explicit-account="explicitAccount"
+      :required-credentials="credentials"
       :preset="pickerPreset"
       :allowed="allowed"
       @update:model-value="save($event ? [$event] : [])"

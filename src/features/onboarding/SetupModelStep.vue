@@ -2,6 +2,7 @@
 // Step 3: the model new sessions start with: one the provider's catalog lists - those its preset
 // suggests first - or any ID typed in. Starting saves the provider with it as the default.
 import { computed, onMounted, ref } from 'vue';
+import { webServiceName } from '../../domain/settings/webServicePresentation.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { compactNumber } from '../../core/util/fmt.ts';
 import { providerName } from '../../domain/providers/providerPresentation.ts';
@@ -13,6 +14,7 @@ const props = defineProps<{ setup: SetupState }>();
 const emit = defineEmits<{ finish: [] }>();
 const setup = props.setup;
 const query = ref('');
+const webServiceLabel = (id: string, label: string) => [label, webServiceName(id, '')].filter(Boolean).join(' · ');
 // What is typed in the ID field; it is the choice while nothing in the list is.
 const typed = ref(setup.models.some((item) => item.id === setup.model) ? '' : setup.model);
 
@@ -140,10 +142,14 @@ onMounted(() => {
           'Optional web services (shared account, subject to service access)',
         )
       }}</span>
-      <label
-        ><input type="checkbox" v-model="setup.enableSearch" /> {{ tr('启用联网搜索', 'Enable web search') }}</label
-      >
-      <label><input type="checkbox" v-model="setup.enableFetch" /> {{ tr('启用网页读取', 'Enable web fetch') }}</label>
+      <label v-if="setup.networkServices.search">
+        <input type="checkbox" v-model="setup.enableSearch" />
+        {{ webServiceLabel(setup.networkServices.search, tr('启用联网搜索', 'Enable web search')) }}
+      </label>
+      <label v-if="setup.networkServices.fetch">
+        <input type="checkbox" v-model="setup.enableFetch" />
+        {{ webServiceLabel(setup.networkServices.fetch, tr('启用网页读取', 'Enable web fetch')) }}
+      </label>
     </div>
     <footer class="setup-footer">
       <button type="button" class="btn ghost setup-back" :disabled="setup.saving" @click="setup.step = 'auth'">

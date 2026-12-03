@@ -13,7 +13,13 @@ import type { AccountServiceOption } from './accountServiceTypes.ts';
 import { providerName } from '../providers/providerPresentation.ts';
 import { uniqueId } from '../../core/util/uniqueId.ts';
 import { tr } from '../../core/i18n/tr.ts';
-import { defaultAccount, fetchAccountPresets } from './accountCompatibility.ts';
+import { webServiceName } from './webServicePresentation.ts';
+import {
+  codingPlanAccountPresets,
+  codingPlanForService,
+  defaultAccount,
+  fetchAccountPresets,
+} from './accountCompatibility.ts';
 import { generationServices } from './generationServices.ts';
 
 export interface ServiceCatalogs {
@@ -59,6 +65,16 @@ export function accountServices(
     for (const [id, p] of Object.entries(config[section]?.providers ?? {})) {
       const spec = catalogs[family].find((s) => s.id === p.preset);
       const ids = providerCredentialIds(p);
+      if (p.preset === 'zai_reader' && account.preset === 'zai_coding_global') continue;
+      if (spec && codingPlanForService(spec.id)) {
+        const allowed =
+          family === 'search' && 'borrows_from' in spec
+            ? codingPlanAccountPresets(spec.id, spec.borrows_from)
+            : family === 'fetch' && 'account_preset' in spec
+              ? fetchAccountPresets(spec.id, spec.account_preset)
+              : [];
+        if (!allowed?.includes(account.preset) || !ready(allowed, ['api_key'])) continue;
+      }
       if (
         !spec ||
         !ids.length ||
@@ -67,7 +83,7 @@ export function accountServices(
         !ready([account.preset], 'required_credentials' in spec ? spec.required_credentials : [])
       )
         continue;
-      const name = spec.name || id;
+      const name = webServiceName(spec.id, spec.name || id);
       pooledPresets.add(`${section}:${p.preset}`);
       choices.push({
         key: `pool:${key}:${id}`,
@@ -135,20 +151,21 @@ export function accountServices(
       });
   }
   for (const preset of catalogs.search) {
-    const allowed = preset.borrows_from?.length
-      ? preset.borrows_from
-      : [preset.id === 'jina' ? 'jina_reader' : preset.id];
+    const codingPlan = codingPlanAccountPresets(preset.id, preset.borrows_from);
+    const allowed =
+      codingPlan ??
+      (preset.borrows_from?.length ? preset.borrows_from : [preset.id === 'jina' ? 'jina_reader' : preset.id]);
     if (
       preset.key === 'none' ||
       preset.base_url_required ||
-      !ready(allowed) ||
+      !ready(allowed, codingPlan ? ['api_key'] : []) ||
       linked(config.search?.providers, preset.id)
     )
       continue;
     choices.push({
       key: `search:${preset.id}`,
-      initiallySelected: !pooledPresets.has(`search:${preset.id}`),
-      title: preset.name,
+      initiallySelected: !codingPlan && !pooledPresets.has(`search:${preset.id}`),
+      title: webServiceName(preset.id, preset.name),
       brand: preset.brand,
       category: tr('网页搜索', 'Web search'),
       add() {
@@ -161,12 +178,21 @@ export function accountServices(
     });
   }
   for (const preset of catalogs.fetch) {
-    const allowed = preset.account_preset ? [preset.account_preset] : fetchAccountPresets(preset.id);
-    if (preset.key === 'none' || !ready(allowed) || linked(config.fetch?.providers, preset.id)) continue;
+    // Existing REST reader bindings still work, but new Coding Plan accounts are offered their own service.
+    if (preset.id === 'zai_reader' && account.preset === 'zai_coding_global') continue;
+    const codingPlan = codingPlanForService(preset.id);
+    const allowed = fetchAccountPresets(preset.id, preset.account_preset);
+    if (
+      preset.key === 'none' ||
+      !ready(allowed, codingPlan ? ['api_key'] : []) ||
+      linked(config.fetch?.providers, preset.id)
+    )
+      continue;
     choices.push({
       key: `fetch:${preset.id}`,
-      initiallySelected: !pooledPresets.has(`fetch:${preset.id}`),
-      title: preset.name,
+      initiallySelected: !codingPlan && !pooledPresets.has(`fetch:${preset.id}`),
+      title: webServiceName(preset.id, preset.name),
+      brand: preset.brand,
       category: tr('网页读取', 'Web fetch'),
       add() {
         const section = (config.fetch ??= { order: [], providers: {} });

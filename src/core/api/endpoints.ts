@@ -661,8 +661,9 @@ export const mcpCheck = (
   post(`/mcp/servers/${encodeURIComponent(id)}/check`, {}, { timeoutMs: 150_000 });
 
 // Web search.
-export const searchPresets = (): Promise<{ extension_account_pools?: boolean; presets: SearchPreset[] }> =>
-  get('/search-presets');
+export const searchPresets = (
+  opts?: EndpointOptions,
+): Promise<{ extension_account_pools?: boolean; presets: SearchPreset[] }> => get('/search-presets', opts);
 export interface FetchPreset {
   id: string;
   name: string;
@@ -670,9 +671,12 @@ export interface FetchPreset {
   base_url?: string;
   path?: string;
   account_preset?: string;
+  brand?: string;
+  region?: string;
 }
-export const fetchPresets = (): Promise<{ extension_account_pools?: boolean; presets: FetchPreset[] }> =>
-  get('/fetch-presets');
+export const fetchPresets = (
+  opts?: EndpointOptions,
+): Promise<{ extension_account_pools?: boolean; presets: FetchPreset[] }> => get('/fetch-presets', opts);
 export const searchProviders = (): Promise<{ providers: SearchProviderStatus[]; available: boolean }> =>
   get('/search/providers');
 // One test search on the saved provider.

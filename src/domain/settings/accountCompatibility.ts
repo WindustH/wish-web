@@ -1,3 +1,12 @@
+const codingPlanServices = [
+  { account: 'zhipu_coding_cn', search: 'zhipu_coding_search', fetch: 'zhipu_coding_fetch', brand: 'Zhipu' },
+  { account: 'zai_coding_global', search: 'zai_coding_search', fetch: 'zai_coding_fetch', brand: 'Z.AI' },
+] as const;
+
+export const codingPlanForAccount = (id: string) => codingPlanServices.find((plan) => plan.account === id);
+export const codingPlanForService = (id: string) =>
+  codingPlanServices.find((plan) => plan.search === id || plan.fetch === id);
+
 type Account = {
   name?: string;
   preset?: string | null;
@@ -7,7 +16,16 @@ type Account = {
   credentials_env?: Record<string, unknown>;
 };
 // Reader endpoints use the account platform, not merely the same API-key format.
-export function fetchAccountPresets(preset: string): string[] {
+export function codingPlanAccountPresets(preset: string, declared: string[] = []): string[] | undefined {
+  const plan = codingPlanForService(preset);
+  // The regional transport requires this account type even if a stale or malformed catalog says otherwise.
+  return plan ? (declared.includes(plan.account) ? [plan.account] : []) : undefined;
+}
+export function fetchAccountPresets(preset: string, accountPreset?: string): string[] {
+  const declared = accountPreset ? [accountPreset] : [];
+  const codingPlan = codingPlanAccountPresets(preset, declared);
+  if (codingPlan) return codingPlan;
+  if (declared.length) return declared;
   return (
     (
       {

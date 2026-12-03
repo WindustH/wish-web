@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { record } from '../validation.ts';
 import { computed } from 'vue';
+import { tr } from '../../../core/i18n/tr.ts';
 const props = defineProps<{ output: Record<string, unknown> }>();
 const results = computed(() =>
   (Array.isArray(props.output.results) ? props.output.results : []).map(record).filter(Boolean),
@@ -39,7 +40,13 @@ function source(item: Record<string, unknown> | undefined) {
       <small v-if="source(item)">{{ source(item) }}</small>
       <p>{{ item?.snippet ?? item?.description ?? item?.content }}</p>
     </article>
-    <p v-if="output.content || output.text">{{ output.content ?? output.text }}</p>
+    <template v-if="output.content || output.text">
+      <strong v-if="typeof output.title === 'string' && output.title">{{ output.title }}</strong>
+      <p>{{ output.content ?? output.text }}</p>
+      <small v-if="typeof output.next_cursor === 'string' && output.next_cursor" class="detail-muted">
+        {{ tr('仅显示部分网页内容，还有后续内容可读取。', 'Partial page. More content is available.') }}
+      </small>
+    </template>
     <pre v-if="!results.length && !output.content && !output.text">{{ JSON.stringify(output, null, 2) }}</pre>
   </section>
 </template>

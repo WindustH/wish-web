@@ -1,6 +1,11 @@
 import { computed, inject } from 'vue';
 import { configDraftKey } from './useConfigDraft.ts';
-import { fetchAccountPresets } from '../../domain/settings/accountCompatibility.ts';
+import { webServiceName } from '../../domain/settings/webServicePresentation.ts';
+import {
+  codingPlanAccountPresets,
+  codingPlanForService,
+  fetchAccountPresets,
+} from '../../domain/settings/accountCompatibility.ts';
 import { providerName, presetBrand, presetDescription } from '../../domain/providers/providerPresentation.ts';
 import { providerPriority } from '../../domain/providers/catalogOrder.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -39,28 +44,35 @@ export function useAccountCatalog() {
     }
     for (const p of searchCatalog.value) {
       if (p.key === 'none') continue;
-      if (p.borrows_from?.length) {
-        for (const id of p.borrows_from) {
+      const borrowed = codingPlanAccountPresets(p.id, p.borrows_from) ?? p.borrows_from;
+      if (borrowed?.length || codingPlanForService(p.id)) {
+        for (const id of borrowed ?? []) {
           const existing = entries.get(id);
           if (existing) existing.description += ` · ${tr('网页搜索', 'Web search')}`;
         }
         continue;
       }
       const id = searchAccountPreset(p.id);
-      entries.set(id, { id, name: p.name, brand: p.brand, description: tr('网页搜索', 'Web search'), fields: [] });
+      entries.set(id, {
+        id,
+        name: webServiceName(p.id, p.name),
+        brand: p.brand,
+        description: tr('网页搜索', 'Web search'),
+        fields: [],
+      });
     }
     for (const p of fetchCatalog.value) {
       if (p.key === 'none') continue;
-      const ids = p.account_preset ? [p.account_preset] : fetchAccountPresets(p.id);
-      for (const id of ids.length ? ids : [p.id]) {
+      const ids = fetchAccountPresets(p.id, p.account_preset);
+      for (const id of ids.length || codingPlanForService(p.id) ? ids : [p.id]) {
         const existing = entries.get(id);
         if (existing) {
           existing.description += ` · ${tr('网页读取', 'Web fetch')}`;
         } else
           entries.set(id, {
             id,
-            name: p.name,
-            brand: p.id === 'jina_reader' ? 'Jina' : undefined,
+            name: webServiceName(p.id, p.name),
+            brand: p.brand ?? (p.id === 'jina_reader' ? 'Jina' : undefined),
             description: tr('网页读取', 'Web fetch'),
             fields: [],
           });

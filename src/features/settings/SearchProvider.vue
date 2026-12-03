@@ -12,6 +12,8 @@ import { searchCheck, type SearchPreset, type SearchProviderStatus } from '../..
 import { showError } from '../../ui/errorDialog.ts';
 import { toast } from '../../ui/toast.ts';
 import { describeEmbeddedError } from '../../core/i18n/errorMessages.ts';
+import { codingPlanAccountPresets } from '../../domain/settings/accountCompatibility.ts';
+import { webServiceName } from '../../domain/settings/webServicePresentation.ts';
 import { tr } from '../../core/i18n/tr.ts';
 
 import SettingsItemCard, { type ItemState } from './SettingsItemCard.vue';
@@ -39,7 +41,11 @@ const editing = ref(props.initiallyOpen ?? false);
 const creating = ref(editing.value);
 const checking = ref(false);
 
-const name = computed(() => props.preset?.name ?? props.value.preset);
+const name = computed(() => webServiceName(props.value.preset, props.preset?.name));
+const codingPlan = computed(() => codingPlanAccountPresets(props.value.preset, props.preset?.borrows_from));
+const allowed = computed(
+  () => codingPlan.value ?? (props.preset?.borrows_from?.length ? props.preset.borrows_from : undefined),
+);
 const borrowed = computed(() => !!props.preset?.borrows_from?.length);
 const lenderName = computed(
   () =>
@@ -164,11 +170,12 @@ async function check() {
             ><ProviderAccounts
               family="search"
               :value="value"
-              :allowed="preset?.borrows_from?.length ? preset.borrows_from : undefined"
-              :preset="preset?.borrows_from?.[0]"
+              :allowed="allowed"
+              :preset="allowed?.[0]"
+              :explicit-account="!!codingPlan"
             />
           </div>
-          <label class="set-row"
+          <label v-if="!codingPlan" class="set-row"
             ><span class="set-label"
               ><span>{{ tr('地址', 'Address') }}</span
               ><small>{{

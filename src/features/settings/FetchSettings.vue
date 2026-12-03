@@ -15,7 +15,15 @@ import { useExtensionSummary } from './useExtensionSummary.ts';
 import SwitchRow from '../../domain/settings/SwitchRow.vue';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { configDraftKey } from './useConfigDraft.ts';
-import { fetchAccountPresets } from '../../domain/settings/accountCompatibility.ts';
+import { providerCredentialIds } from '../../core/provider-presets.ts';
+import type { PickerItem } from '../../domain/providers/types.ts';
+import { codingPlanDescription, webServiceName } from '../../domain/settings/webServicePresentation.ts';
+import {
+  codingPlanForService,
+  compatibleAccounts,
+  fetchAccountPresets,
+  hasAccountCredentials,
+} from '../../domain/settings/accountCompatibility.ts';
 import { uniqueId } from '../../core/util/uniqueId.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { showError } from '../../ui/errorDialog.ts';
@@ -34,41 +42,63 @@ const editing = ref(''),
   adding = ref(false),
   checking = ref('');
 const current = computed(() => config.value.providers[editing.value]);
+const spec = (id: string) => catalog.value.find((p) => p.id === id);
+const codingPlan = computed(() => current.value && codingPlanForService(current.value.preset));
 const brand = (id: string) =>
+  spec(id)?.brand ??
+  codingPlanForService(id)?.brand ??
   (
-    ({ deepseek_fetch: 'DeepSeek', zai_reader: 'Z.AI', jina_reader: 'Jina', codex_fetch: 'OpenAI' }) as Record<
+    { deepseek_fetch: 'DeepSeek', zai_reader: 'Z.AI', jina_reader: 'Jina', codex_fetch: 'OpenAI' } as Record<
       string,
       string
     >
   )[id];
-const name = (id: string) =>
-  id === 'codex_fetch' ? 'ChatGPT / Codex' : catalog.value.find((p) => p.id === id)?.name || id;
-const spec = (id: string) => catalog.value.find((p) => p.id === id);
-const allowedAccounts = fetchAccountPresets;
-const choices = computed(() =>
-  catalog.value.map((p) => ({
-    key: p.id,
-    title: name(p.id),
-    brand: brand(p.id),
-    icon: 'web-reader',
-    description:
-      p.id === 'codex_fetch'
-        ? tr('使用 ChatGPT 账户读取网页', 'Read webpages with a ChatGPT account')
-        : p.key === 'optional'
-          ? tr('无需密钥，也可关联账户', 'Works without a key; an account is optional')
-          : tr('关联已有账户，或添加新的 API Key', 'Link an existing account or add an API key'),
-  })),
+const name = (id: string) => (id === 'codex_fetch' ? 'ChatGPT / Codex' : webServiceName(id, spec(id)?.name));
+const allowedAccounts = (id: string) => fetchAccountPresets(id, spec(id)?.account_preset);
+const choices = computed<(PickerItem & { preset: string; account?: string })[]>(() =>
+  catalog.value.flatMap((p) => {
+    const item = { key: p.id, preset: p.id, title: name(p.id), brand: brand(p.id), icon: 'web-reader' };
+    if (codingPlanForService(p.id)) {
+      const accounts = compatibleAccounts(draft.value.accounts ?? {}, allowedAccounts(p.id)).filter(([, account]) =>
+        hasAccountCredentials(account, ['api_key']),
+      );
+      if (!accounts.length) return [{ ...item, disabled: true, description: codingPlanDescription() }];
+      return accounts.flatMap(([id, account]) => {
+        if (
+          Object.values(config.value.providers).some(
+            (service) => service.preset === p.id && providerCredentialIds(service).includes(id),
+          )
+        )
+          return [];
+        return [{ ...item, key: `${p.id}:${id}`, account: id, description: codingPlanDescription(account.name || id) }];
+      });
+    }
+    return [
+      {
+        ...item,
+        description:
+          p.id === 'codex_fetch'
+            ? tr('使用 ChatGPT 账户读取网页', 'Read webpages with a ChatGPT account')
+            : p.key === 'optional'
+              ? tr('无需密钥，也可关联账户', 'Works without a key; an account is optional')
+              : tr('关联已有账户，或添加新的 API Key', 'Link an existing account or add an API key'),
+      },
+    ];
+  }),
 );
 const creating = ref('');
 watch(editing, (id) => {
   if (id !== creating.value) creating.value = '';
 });
-function add(preset: string) {
+function add(key: string) {
+  const choice = choices.value.find((item) => item.key === key);
+  if (!choice || choice.disabled) return;
+  const { preset, account } = choice;
   const id = uniqueId(preset, (id) => id in config.value.providers);
-  config.value.providers[id] = { preset, enabled: true, credential_id: null, proxy_enabled: true };
+  config.value.providers[id] = { preset, enabled: true, credential_id: account ?? null, proxy_enabled: true };
   config.value.order.push(id);
   adding.value = false;
-  creating.value = editing.value = id;
+  if (!account) creating.value = editing.value = id;
 }
 function remove(id: string) {
   delete config.value.providers[id];
@@ -170,9 +200,10 @@ const summary = useExtensionSummary('fetch', () => 'fetch');
               :value="current"
               :preset="allowedAccounts(current.preset)[0]"
               :allowed="allowedAccounts(current.preset)"
+              :explicit-account="!!codingPlan"
             />
           </div>
-          <label class="set-row"
+          <label v-if="!codingPlan" class="set-row"
             ><span class="set-label"
               ><span>{{ tr('服务地址', 'Service URL') }}</span
               ><small>{{ tr('留空使用默认地址', 'Leave empty for the default address') }}</small></span
