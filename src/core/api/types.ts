@@ -379,8 +379,10 @@ export interface UsageSnapshot {
     by_provider_model: { provider: string | null; model: string | null; totals: UsageTotals }[];
   };
 }
-export type ArchiveKind = 'session_group' | 'session' | 'folder' | 'history_prune' | 'library_cleanup' | 'usage_prune';
+export type RestorableArchiveKind = 'session_group' | 'session' | 'folder';
+export type ArchiveKind = RestorableArchiveKind | 'history_prune' | 'library_cleanup' | 'usage_prune';
 export interface ArchiveRecord {
+  restore?: { can_preview: boolean; reason_code: string | null };
   included_sessions?: number;
   archive_id: string;
   folder_id?: string;
@@ -392,6 +394,32 @@ export interface ArchiveRecord {
   archive_bytes: number;
   original_bytes: number;
 }
+export interface ArchiveRestoreWarning {
+  code: string;
+  count: number;
+}
+export interface ArchiveRestoreResult {
+  kind: RestorableArchiveKind;
+  root: { kind: 'session' | 'folder'; id: string };
+  session_count: number;
+  folder_count: number;
+  warnings: ArchiveRestoreWarning[];
+}
+export interface ArchiveRestorePreview extends ArchiveRestoreResult {
+  archive_id: string;
+  preview_token: string;
+  requires_top_level_confirmation: boolean;
+}
+export interface ArchiveRestoreInput {
+  request_id: string;
+  preview_token: string;
+  confirm_top_level: boolean;
+}
+export type ArchiveRestoreOperation = { request_id: string; archive_id: string } & (
+  | { state: 'in_progress'; cleanup: null; result: null; error: null }
+  | { state: 'restored'; cleanup: 'pending' | 'complete'; result: ArchiveRestoreResult; error: null }
+  | { state: 'failed'; cleanup: null; result: null; error: { code: string; message: string; details: unknown } }
+);
 export interface ExportTicket {
   export_id: string;
   filename: string;

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import { archivesList, archiveDelete, archiveDownloadGrant } from '../../core/api/endpoints.ts';
-import type { ArchiveRecord, ArchiveKind } from '../../core/api/types.ts';
+import type { ArchiveRecord, ArchiveKind, ArchiveRestoreResult } from '../../core/api/types.ts';
 import { absUrl, getConnectionScope, needsAccessToken } from '../../core/api/client.ts';
 import { fmtBytes } from '../../core/util/fmt.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -13,6 +14,11 @@ import { packageUrl } from '../sessions/sessionPackages.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Modal from '../../ui/components/Modal.vue';
 import Menu from '../../ui/components/Menu.vue';
+import ArchiveRestoreDialog from './ArchiveRestoreDialog.vue';
+import { canRestoreArchive, useArchiveRestore } from './useArchiveRestore.ts';
+import { bus } from '../../core/bus.ts';
+import { sessions } from '../../core/state/sessionsSlice.ts';
+import { useIsMobile } from '../../ui/composables/useMedia.ts';
 const props = defineProps<{ revision: number }>();
 const emit = defineEmits<{ removing: [row: ArchiveRecord, request: Promise<unknown>] }>();
 const query = ref(''),
@@ -34,6 +40,42 @@ const labels = computed<Record<ArchiveKind, string>>(() => ({
 }));
 const dates = computed(() => new Intl.DateTimeFormat(i18n.locale.value, { dateStyle: 'medium', timeStyle: 'short' }));
 const nameOf = (row: ArchiveRecord) => row.name.trim() || row.folder_id || row.session_id || labels.value[row.kind];
+const router = useRouter();
+const mobile = useIsMobile();
+const scope = getConnectionScope();
+const lastRestored = shallowRef<{ name: string; root: ArchiveRestoreResult['root'] }>();
+const {
+  pending: pendingRestores,
+  selected: restoreSelection,
+  summary: restorePreview,
+  busy: restoreBusy,
+  error: restoreError,
+  checking: checkingRestore,
+  inProgress: restoreInProgress,
+  start: startRestore,
+  close: closeRestore,
+  loadPreview: reloadRestore,
+  submit: submitRestore,
+  checkSelected: checkRestore,
+  resume: resumeRestore,
+} = useArchiveRestore((item, result) => {
+  rows.value = rows.value.filter((row) => row.archive_id !== item.id);
+  lastRestored.value = { name: item.name, root: result.root };
+  bus.emit('list.changed');
+  bus.emit('archives.changed');
+});
+const restorePending = (id: string) => pendingRestores.value.some((item) => item.id === id);
+async function openRestored() {
+  const root = lastRestored.value?.root;
+  if (!root || scope !== getConnectionScope()) return;
+  if (root.kind === 'session') await router.push({ name: 'chat', params: { id: root.id } });
+  else {
+    sessions.setQuery('');
+    sessions.setTagFilter('');
+    sessions.open(root.id);
+    await router.push({ name: mobile.value ? 'all-sessions' : 'sessions' });
+  }
+}
 const orders = computed(() => [
   { key: 'time', label: tr('最新归档', 'Newest first'), checked: order.value === 'time' },
   { key: 'size', label: tr('占用最大', 'Largest first'), checked: order.value === 'size' },
@@ -91,7 +133,7 @@ async function download(row: ArchiveRecord) {
 }
 async function remove() {
   const row = confirm.value;
-  if (!row || deleting.value || loading.value) return;
+  if (!row || deleting.value || loading.value || restorePending(row.archive_id)) return;
   const index = rows.value.findIndex((item) => item.archive_id === row.archive_id);
   const scope = [query.value, order.value, props.revision] as const;
   deleting.value = row.archive_id;
@@ -129,6 +171,16 @@ async function remove() {
         ></Menu
       >
     </div>
+    <div v-if="lastRestored" class="restore-status">
+      <p role="status">{{ tr('已还原', 'Restored') }} · {{ lastRestored.name }}</p>
+      <button class="btn sm" @click="openRestored">{{ tr('查看', 'View') }}</button>
+    </div>
+    <div v-for="item in pendingRestores" :key="item.requestId" class="restore-status">
+      <p>{{ tr('尚未确认还原结果', 'Restore result unconfirmed') }} · {{ item.name }}</p>
+      <button class="btn sm" :disabled="!!restoreSelection" @click="resumeRestore(item)">
+        {{ tr('查询还原结果', 'Check restore status') }}
+      </button>
+    </div>
     <p v-if="error" class="load-error" role="alert">
       {{ error }} <button class="btn sm" @click="load()">{{ tr('重试', 'Retry') }}</button>
     </p>
@@ -154,6 +206,14 @@ async function remove() {
           fmtBytes(r.archive_bytes)
         }}</span
         ><button
+          v-if="canRestoreArchive(r)"
+          class="btn ghost icon-only archive-restore"
+          :aria-label="tr('还原归档', 'Restore archive') + ' ' + nameOf(r)"
+          :disabled="!!deleting || !!confirm || !!restoreSelection || restorePending(r.archive_id)"
+          @click="startRestore(r, nameOf(r))"
+        >
+          <Icon name="undo" /></button
+        ><button
           class="btn ghost icon-only"
           :aria-label="tr('下载归档', 'Download archive') + ' ' + nameOf(r)"
           :disabled="downloading.has(r.archive_id)"
@@ -167,7 +227,9 @@ async function remove() {
         ><button
           class="btn ghost icon-only"
           :aria-label="tr('删除归档', 'Delete archive') + ' ' + nameOf(r)"
-          :disabled="loading || !!deleting || downloading.has(r.archive_id)"
+          :disabled="
+            loading || !!deleting || !!restoreSelection || restorePending(r.archive_id) || downloading.has(r.archive_id)
+          "
           @click="confirm = r"
         >
           <Icon name="trash-2" />
@@ -177,6 +239,19 @@ async function remove() {
     <button v-if="next" class="btn" :disabled="loading || !!deleting" @click="load(true)">
       {{ tr('加载更多', 'Load more') }}
     </button>
+    <ArchiveRestoreDialog
+      v-if="restoreSelection"
+      :name="restoreSelection.name"
+      :preview="restorePreview"
+      :busy="restoreBusy"
+      :checking="checkingRestore"
+      :in-progress="restoreInProgress"
+      :error="restoreError"
+      @close="closeRestore"
+      @preview="reloadRestore"
+      @restore="submitRestore"
+      @status="checkRestore"
+    />
     <Modal
       v-if="confirm"
       compact
@@ -263,6 +338,15 @@ async function remove() {
 .archives li button {
   min-height: 40px;
   min-width: 36px;
+}
+.restore-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.restore-status p {
+  overflow-wrap: anywhere;
 }
 .archives p {
   margin: 0;

@@ -37,6 +37,9 @@ import type {
   ModelChange,
   PruneResult,
   ArchiveRecord,
+  ArchiveRestoreInput,
+  ArchiveRestoreOperation,
+  ArchiveRestorePreview,
   ExportTicket,
   QuestionAnswer,
   QueuedDelivery,
@@ -171,6 +174,12 @@ export const archivesList = (
 export const archiveDelete = (id: string) => del('/archives/' + encodeURIComponent(id));
 export const archiveDownloadGrant = (id: string): Promise<{ download_url: string }> =>
   post('/archives/' + encodeURIComponent(id) + '/download-grant');
+export const archiveRestorePreview = (id: string, opts?: EndpointOptions): Promise<ArchiveRestorePreview> =>
+  get('/archives/' + encodeURIComponent(id) + '/restore-preview', { timeoutMs: packageTimeout, ...opts });
+export const archiveRestore = (id: string, body: ArchiveRestoreInput): Promise<ArchiveRestoreOperation> =>
+  post('/archives/' + encodeURIComponent(id) + '/restore', body, { timeoutMs: packageTimeout });
+export const archiveRestoreStatus = (requestId: string, opts?: EndpointOptions): Promise<ArchiveRestoreOperation> =>
+  get('/archive-restores/' + encodeURIComponent(requestId), opts);
 export const sessionDelete = (id: string, opts?: EndpointOptions, force = false) =>
   del(path(id), force ? { ...opts, query: { ...opts?.query, force: true } } : opts);
 export const sessionDeletePreview = (id: string, signal?: AbortSignal): Promise<SessionDeletePreview> =>
