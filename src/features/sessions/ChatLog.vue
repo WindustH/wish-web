@@ -7,7 +7,7 @@ import { useMedia } from '../../ui/composables/useMedia.ts';
 import { useRailProximity } from './useRailProximity.ts';
 import { computed, inject, nextTick, onUnmounted, provide, ref, watch } from 'vue';
 import { replyContextKey } from '../../domain/references/context.ts';
-import { useVirtualizer } from '@tanstack/vue-virtual';
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual';
 import { chat } from '../../core/state/chatSlice.ts';
 import { pendingUserContent } from '../../core/state/pendingMessages.ts';
 import { userInputRequestId, type ContentBlock } from '../../core/api/userContent.ts';
@@ -292,12 +292,14 @@ const fresh = useFreshRows(
   (row) => !(row.type === 'entry' && row.entry.kind === 'assistant_message'),
 );
 
+const pinnedOlderKey = ref<string>();
 const virtualizer = useVirtualizer(
   computed(() => {
     const items = groups.value;
     const session = props.sessionId;
     const width = innerEl.value?.clientWidth || 736;
     const measure = handoffMeasure.value;
+    const pinned = pinnedOlderKey.value ? items.findIndex((row) => row.key === pinnedOlderKey.value) : -1;
     return {
       count: items.length,
       enabled: pageActive.value,
@@ -309,6 +311,14 @@ const virtualizer = useVirtualizer(
       useAnimationFrameWithResizeObserver: true,
       estimateSize: (i: number) => estimateChatRow(items[i]!, width, measure),
       overscan: 6,
+      rangeExtractor:
+        pinned < 0
+          ? defaultRangeExtractor
+          : (range: Parameters<typeof defaultRangeExtractor>[0]) => {
+              const visible = defaultRangeExtractor(range);
+              if (!visible.includes(pinned)) visible.push(pinned);
+              return visible.sort((a, b) => a - b);
+            },
       getItemKey: (i: number) => `${session}:${items[i]!.key}`,
       // Older pages are anchored after Vue commits the new sizer. The
       // virtualizer's end anchor writes before that commit and gets clamped
@@ -319,7 +329,91 @@ const virtualizer = useVirtualizer(
   }),
 );
 
-// Only shift scrollTop for items that sit completely above the viewport's top edge.
+// During a prepend, the size changes that matter are those before the same
+// visible row, including the previous row's part inside the viewport.
+let prependAnchor: { key: string; index: number; valid: () => boolean; width: number } | undefined;
+function committedRowInView(view: HTMLElement, inner: HTMLElement) {
+  const viewport = view.getBoundingClientRect();
+  const column = inner.getBoundingClientRect();
+  function rowAt(node: Node | null, offset: number) {
+    if (!(node instanceof Text) || offset < 0 || !node.length) return;
+    const parent = node.parentElement;
+    const row = parent?.closest<HTMLElement>('.chat-virtual-row[data-index]');
+    if (
+      !row ||
+      !inner.contains(row) ||
+      !parent?.closest('.entry-anchor[data-seq]') ||
+      !parent.closest('.markdown, [data-selectable-text]') ||
+      parent.closest('button, [aria-hidden=true]')
+    )
+      return;
+    const range = document.createRange();
+    range.setStart(node, Math.min(offset, node.length - 1));
+    range.setEnd(node, Math.min(offset + 1, node.length));
+    const char = range.getBoundingClientRect();
+    if (char.height > 0 && char.bottom > viewport.top && char.top < viewport.bottom) return row;
+  }
+  const selection = document.getSelection();
+  if (selection && !selection.isCollapsed) {
+    const selected = rowAt(selection.anchorNode, selection.anchorOffset);
+    if (selected) return selected;
+  }
+  for (const y of [0.46, 0.25, 0.65, 0.08, 0.84])
+    for (const x of [0.35, 0.5, 0.67, 0.2, 0.82]) {
+      const left = column.left + column.width * x;
+      const top = viewport.top + viewport.height * y;
+      const hit = document.caretPositionFromPoint?.(left, top);
+      const range = hit ? null : document.caretRangeFromPoint?.(left, top);
+      const row = rowAt(hit?.offsetNode ?? range?.startContainer ?? null, hit?.offset ?? range?.startOffset ?? 0);
+      if (row) return row;
+    }
+  // Image-only viewport: preserve a visible committed message, never a rail
+  // host or the live tail. If none survives there is nothing to restore.
+  return [...inner.querySelectorAll<HTMLElement>('.chat-virtual-row[data-index]')].find((candidate) => {
+    const box = candidate.getBoundingClientRect();
+    return (
+      box.height > 0 &&
+      box.bottom > viewport.top + 2 &&
+      box.top < viewport.bottom &&
+      !!candidate.querySelector('.entry-anchor[data-seq]')
+    );
+  });
+}
+function captureOlderAnchor(valid: () => boolean) {
+  const el = scrollEl.value;
+  const inner = innerEl.value;
+  if (!el || !inner) return;
+  const row = committedRowInView(el, inner);
+  if (!row) return;
+  const index = Number(row.dataset.index);
+  const item = virtualizer.value.measurementsCache[index];
+  const key = groups.value[index]?.key;
+  if (!item || !key) return;
+  const top = el.scrollTop;
+  const start = item.start;
+  const anchor = { key: String(item.key), index, valid, width: inner.clientWidth };
+  pinnedOlderKey.value = key; // One surviving virtual row; preserve its DOM and active selection during the splice.
+  return {
+    restore() {
+      if (!anchor.valid() || el !== scrollEl.value || inner !== innerEl.value || anchor.width !== inner.clientWidth)
+        return;
+      const instance = virtualizer.value;
+      instance.getTotalSize();
+      const next = instance.measurementsCache.find((entry) => entry.key === anchor.key);
+      if (!next) return;
+      anchor.index = next.index;
+      prependAnchor = anchor;
+      // Only content strictly before the same keyed message can contribute.
+      // Difference coordinates share one virtual origin (no viewport padding).
+      el.scrollTop = top + next.start - start;
+    },
+    release() {
+      if (pinnedOlderKey.value === key) pinnedOlderKey.value = undefined;
+    },
+  };
+}
+
+// Otherwise only shift scrollTop for items completely above the viewport's top edge.
 // An item spanning the top edge (such as a newly committed streaming reply whose tail
 // grew below the reader) keeps its top anchored where it already is; compensating by its
 // bottom growth delta would yank the text the reader is viewing right off screen.
@@ -327,6 +421,15 @@ watch(
   virtualizer,
   (instance) => {
     instance.shouldAdjustScrollPositionOnItemSizeChange = (item, delta, current) => {
+      if (prependAnchor) {
+        const anchor = prependAnchor;
+        if (anchor.valid() && anchor.width === innerEl.value?.clientWidth) {
+          if (current.measurementsCache[anchor.index]?.key !== anchor.key)
+            anchor.index = current.measurementsCache.findIndex((entry) => entry.key === anchor.key);
+          if (anchor.index >= 0) return item.index < anchor.index;
+        }
+        prependAnchor = undefined;
+      }
       const padTop = innerEl.value?.offsetTop ?? 0;
       const scrollOffsetWithAdj = (current.scrollOffset ?? scrollEl.value?.scrollTop ?? 0) + current.scrollAdjustments;
       const itemBottom = padTop + item.start + Math.max(item.size, item.size + delta);
@@ -446,6 +549,7 @@ const {
   streamState,
   owns,
   getEpoch,
+  captureOlderAnchor,
 });
 
 // Search locate & virtual item expansion

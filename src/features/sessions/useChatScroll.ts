@@ -31,6 +31,7 @@ export interface UseChatScrollOptions {
   streamState: Ref<any>;
   owns: (gen: number) => boolean;
   getEpoch: () => number;
+  captureOlderAnchor?: (ownsAnchor: () => boolean) => { restore(): void; release(): void } | undefined;
 }
 
 export function useChatScroll(options: UseChatScrollOptions) {
@@ -254,24 +255,29 @@ export function useChatScroll(options: UseChatScrollOptions) {
     loadingOlderBusy = true;
     const gen = getEpoch();
     const oldest = chat.entries.value[0]?.seq;
-    const anchor: { value: { top: number; height: number } | null } = { value: null };
+    const held: { anchor?: ReturnType<NonNullable<UseChatScrollOptions['captureOlderAnchor']>> } = {};
+    const element = scrollEl.value;
+    const owner = sessionId.value;
     try {
       const added = await chat.loadOlder({
         reportError,
         beforeMerge: async () => {
           await beforeHistoryMerge();
-          const el = scrollEl.value;
-          if (owns(gen) && pageActive.value && el) {
-            anchor.value = { top: el.scrollTop, height: el.scrollHeight };
-          }
+          const intent = lastScrollIntent.value;
+          const ownsAnchor = () =>
+            owns(gen) &&
+            pageActive.value &&
+            owner === sessionId.value &&
+            scrollEl.value === element &&
+            !scrollbarHeld.value &&
+            !stick.value &&
+            lastScrollIntent.value === intent;
+          if (ownsAnchor()) held.anchor = options.captureOlderAnchor?.(ownsAnchor);
         },
       });
       await nextTick();
       if (!owns(gen) || !pageActive.value) return;
-      if (added && anchor.value && scrollEl.value) {
-        const el = scrollEl.value;
-        el.scrollTop = anchor.value.top + el.scrollHeight - anchor.value.height;
-      }
+      if (added) held.anchor?.restore();
       measureScroll();
       const el = scrollEl.value;
       const unfilled = el && el.clientHeight > 0 && el.scrollHeight <= el.clientHeight + 1;
