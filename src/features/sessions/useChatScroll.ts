@@ -40,6 +40,8 @@ export function useChatScroll(options: UseChatScrollOptions) {
 
   let pageAway = false;
   const stick = ref(true);
+  const lastScrollIntent = ref(-Infinity);
+  const markIntent = () => (lastScrollIntent.value = performance.now());
   let direction: 'history' | 'latest' | undefined;
   const nearTop = ref(false);
   const nearBottom = ref(false);
@@ -67,6 +69,7 @@ export function useChatScroll(options: UseChatScrollOptions) {
   const showJump = computed(() => farUp.value || chat.hasMoreAfter.value);
 
   function scrollIntent(toward: 'history' | 'latest') {
+    markIntent();
     direction = toward;
     if (toward === 'history') {
       stick.value = false;
@@ -99,6 +102,7 @@ export function useChatScroll(options: UseChatScrollOptions) {
   // fix (the hidden rail taking no hits) mostly makes moot.
   let panFrom: { y: number; top: number } | null = null;
   function onTouchStart(event: TouchEvent) {
+    markIntent();
     cancelGlide();
     const point = event.touches[0];
     touchY = point?.clientY;
@@ -150,6 +154,7 @@ export function useChatScroll(options: UseChatScrollOptions) {
   }
 
   function onPointerDown(event: PointerEvent) {
+    markIntent();
     cancelGlide();
     const el = scrollEl.value;
     if (!el || scrollbarHeld.value || event.button !== 0 || event.pointerType !== 'mouse' || event.target !== el) {
@@ -349,6 +354,7 @@ export function useChatScroll(options: UseChatScrollOptions) {
   }
 
   async function jumpLatest() {
+    markIntent();
     const gen = getEpoch();
     direction = 'latest';
     if (chat.hasMoreAfter.value && !(await chat.jumpToLatest())) return;
@@ -426,6 +432,7 @@ export function useChatScroll(options: UseChatScrollOptions) {
   return {
     stick,
     scrollbarHeld,
+    lastScrollIntent,
     showJump,
     measureScroll,
     ensureHistoryScrollable,

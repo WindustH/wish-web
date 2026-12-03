@@ -51,6 +51,7 @@ import RetryStatus from './RetryStatus.vue';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useLiveMarkdown } from './useLiveMarkdown.ts';
 import { useChatScroll } from './useChatScroll.ts';
+import { useReadingHandoff } from './useReadingHandoff.ts';
 import { useSearchLocate } from './useSearchLocate.ts';
 import { useRailSwipe } from './useRailSwipe.ts';
 import { estimateRow } from './rowEstimate.ts';
@@ -272,36 +273,12 @@ const standbyPreparing = computed(() => {
 // The live and saved answer share one Markdown document and typography.
 const { liveMarkdown } = useLiveMarkdown(streamText);
 const liveTextEl = ref<HTMLElement | null>(null);
-let lastLiveMeasure = { session: '', prefix: '', height: 0 };
-let liveCommitAnchor: { session: string; prefix: string; top: number } | null = null;
-watch(
-  [liveMarkdown, liveTextEl, () => props.sessionId],
-  ([text, el, session]) => {
-    if (session !== lastLiveMeasure.session) lastLiveMeasure = { session, prefix: '', height: 0 };
-    if (text && el && el.offsetHeight > 0) {
-      lastLiveMeasure = { session, prefix: text.trimStart().slice(0, 80), height: el.offsetHeight };
-    }
-  },
-  { flush: 'post' },
-);
-function estimateChatRow(row: ChatRow, width: number) {
-  if (
-    row.type === 'entry' &&
-    row.entry.kind === 'assistant_message' &&
-    lastLiveMeasure.session === props.sessionId &&
-    lastLiveMeasure.height > 0 &&
-    lastLiveMeasure.prefix
-  ) {
-    const text = row.blocks
-      .filter((block) => block.type === 'text')
-      .map((block) => block.text ?? '')
-      .join('\n')
-      .trimStart();
-    if (text.startsWith(lastLiveMeasure.prefix)) {
-      const mentions = rowBlobMentions(row);
-      const extra = fileCardsHeight(row) + (mentions.length ? 18 + mentions.length * 58 : 0) + (row.usage ? 24 : 0);
-      return lastLiveMeasure.height + 20 + extra;
-    }
+const handoffMeasure = ref<{ key: string; height: number }>();
+function estimateChatRow(row: ChatRow, width: number, measure = handoffMeasure.value) {
+  if (row.type === 'entry' && row.entry.kind === 'assistant_message' && measure?.key === row.key) {
+    const mentions = rowBlobMentions(row);
+    const extra = fileCardsHeight(row) + (mentions.length ? 18 + mentions.length * 58 : 0) + (row.usage ? 24 : 0);
+    return measure.height + 20 + extra;
   }
   return estimateRow(row, width);
 }
@@ -320,6 +297,7 @@ const virtualizer = useVirtualizer(
     const items = groups.value;
     const session = props.sessionId;
     const width = innerEl.value?.clientWidth || 736;
+    const measure = handoffMeasure.value;
     return {
       count: items.length,
       enabled: pageActive.value,
@@ -329,7 +307,7 @@ const virtualizer = useVirtualizer(
       // Row measurements can change the sizer and mounted range. Apply observer
       // results on the next frame rather than re-entering layout delivery itself.
       useAnimationFrameWithResizeObserver: true,
-      estimateSize: (i: number) => estimateChatRow(items[i]!, width),
+      estimateSize: (i: number) => estimateChatRow(items[i]!, width, measure),
       overscan: 6,
       getItemKey: (i: number) => `${session}:${items[i]!.key}`,
       // Older pages are anchored after Vue commits the new sizer. The
@@ -445,6 +423,7 @@ const measureElement = (el: unknown) => {
 const {
   stick,
   scrollbarHeld,
+  lastScrollIntent,
   showJump,
   measureScroll,
   ensureHistoryScrollable,
@@ -496,52 +475,61 @@ function holdsTarget(row: ChatRow | undefined): boolean {
   return false;
 }
 
-// Preserve reading position across the live-row → committed AssistantEntry handoff
-// (e.g. when BlobMentionCards appear above the reply text after streaming ends).
+// Only an entry added during this live preview is eligible for the handoff.
+// Use its whole text and reject ambiguity: earlier messages can have the same
+// introduction (or even the same complete text) as the current reply.
+const reading = useReadingHandoff({
+  viewport: scrollEl,
+  live: liveTextEl,
+  content: scrollContentEl,
+  following: stick,
+  active: pageActive,
+  intent: lastScrollIntent,
+  session: computed(() => props.sessionId),
+});
+let beforeStream: number | null = null;
+const sameText = (text: string) => text.replace(/\r\n/g, '\n').trim();
 watch(
   streamText,
-  (now, prev) => {
-    if (now || !prev) return;
-    const scroll = scrollEl.value;
-    const liveEl = liveTextEl.value;
-    const session = props.sessionId;
-    if (!scroll || !liveEl || liveEl.offsetHeight <= 0) return;
-    const prefix = prev.trimStart().slice(0, 80);
-    lastLiveMeasure = { session, prefix, height: liveEl.offsetHeight };
-    if (stick.value) return;
-    liveCommitAnchor = {
-      session,
-      prefix,
-      top: liveEl.getBoundingClientRect().top - scroll.getBoundingClientRect().top,
-    };
-    const gen = epoch;
-    void nextTick(() => {
-      const anchor = liveCommitAnchor;
-      liveCommitAnchor = null;
-      const el = scrollEl.value;
-      if (!anchor || !owns(gen) || anchor.session !== props.sessionId || !el || stick.value) return;
-      const committed = groups.value.findLast(
+  (now, before) => {
+    if (now && !before) {
+      beforeStream = chat.entries.value.at(-1)?.seq ?? -1;
+      handoffMeasure.value = undefined;
+      reading.cancel();
+    } else if (!now && before && beforeStream !== null && chat.sessionId.value === props.sessionId) {
+      const watermark = beforeStream;
+      beforeStream = null;
+      const matches = groups.value.filter(
         (row): row is TextItem<EntryView> =>
           row.type === 'entry' &&
           row.entry.kind === 'assistant_message' &&
-          row.blocks
-            .filter((block) => block.type === 'text')
-            .map((block) => block.text ?? '')
-            .join('\n')
-            .trimStart()
-            .startsWith(anchor.prefix),
+          row.entry.seq > watermark &&
+          sameText(
+            row.blocks
+              .filter((block) => block.type === 'text')
+              .map((block) => block.text ?? '')
+              .join('\n\n'),
+          ) === sameText(before),
       );
-      if (!committed?.entry.seq) return;
-      const entryNode = el.querySelector(`.entry-anchor[data-seq="${committed.entry.seq}"] .entry.assistant`);
-      if (!entryNode) return;
-      const diff = entryNode.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.top;
-      if (Math.abs(diff) >= 1 && Math.abs(diff) < 1200) {
-        el.scrollTop += diff;
-      }
-    });
+      const committed = matches.length === 1 ? matches[0] : undefined;
+      const height = liveTextEl.value?.offsetHeight;
+      if (committed && height) handoffMeasure.value = { key: committed.key, height };
+      reading.begin(committed?.entry.seq);
+    }
   },
   { flush: 'sync' },
 );
+watch(
+  () => props.sessionId,
+  () => {
+    beforeStream = null;
+    handoffMeasure.value = undefined;
+  },
+  { flush: 'sync' },
+);
+// Measurement updates driven by the virtualizer change row transforms even
+// without resizing the anchored row; reconcile after that DOM commit as well.
+watch(virtualizer, reading.reconcile, { flush: 'post', deep: false });
 
 // Stream end → one polite announcement
 watch(running, (now, was) => {
