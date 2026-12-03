@@ -143,6 +143,7 @@
   }
 }
 .sl-row {
+  --sl-title-line: 20px;
   flex: 1;
   min-width: 0;
   min-height: var(--h-session-row);
@@ -181,7 +182,7 @@
   max-width: 100%;
   font-size: 14px;
   font-weight: 500;
-  line-height: 20px;
+  line-height: var(--sl-title-line);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: clip;
@@ -285,7 +286,7 @@
   align-items: center;
   justify-content: center;
   width: 20px;
-  height: 22px;
+  height: var(--sl-title-line);
   color: var(--fg-muted);
 }
 .sl-item.active .sl-status {
@@ -1670,13 +1671,13 @@ button.sl-row {
     }
   }
   .sl-row {
+    --sl-title-line: 22px;
     min-height: 34px;
     padding: 6px 12px;
   }
   .sl-name {
     display: block;
     font-size: 15px;
-    line-height: 22px;
   }
   .chatbar {
     padding: 0 12px;
