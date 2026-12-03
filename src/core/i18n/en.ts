@@ -181,7 +181,7 @@ export const en = {
   'chat.working': 'Working…',
   'chat.compacting': 'Compacting context',
   'chat.standbyPreparing': 'Preparing standby summary in background',
-  'chat.resumeHint': 'Run stopped — {n} message(s) queued; send a message to resume',
+  'chat.resumeHint': 'Run stopped. Queued messages: {n}. Open the queue to continue.',
   'chat.writing': 'Writing response…',
   'chat.thinking': 'Thinking…',
   'chat.tool': 'Calling a tool…',

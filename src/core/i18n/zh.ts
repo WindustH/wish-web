@@ -180,7 +180,7 @@ export const zh = {
   'chat.working': '正在处理…',
   'chat.compacting': '正在压缩上下文',
   'chat.standbyPreparing': '后台准备待用摘要中',
-  'chat.resumeHint': '运行已停止,队列中还有 {n} 条消息——发送消息即可恢复',
+  'chat.resumeHint': '运行已停止。队列中还有 {n} 条消息，打开队列即可继续。',
   'chat.writing': '正在输出回复…',
   'chat.thinking': '正在思考…',
   'chat.tool': '正在调用工具…',
