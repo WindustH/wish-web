@@ -22,13 +22,13 @@ export function useSearchLocate(
   const chipsOf = (g: any): any[] =>
     g.type === 'chips'
       ? g.chips
-      : g.type === 'image_album'
+      : g.type === 'image_album' || g.type === 'image_strip'
         ? g.items.flatMap((item: any) => item.before ?? [])
         : (g.before ?? []);
   const holds = (g: any, seq: number): boolean =>
     ((g.type === 'entry' || g.type === 'question') && g.entry?.seq === seq) ||
     (g.type === 'question' && g.result?.seq === seq) ||
-    (g.type === 'image_album' && g.items.some((item: any) => holds(item, seq))) ||
+    ((g.type === 'image_album' || g.type === 'image_strip') && g.items.some((item: any) => holds(item, seq))) ||
     (g.type === 'process' && (g.steps ?? []).some((st: any) => stepSeq(st) === seq)) ||
     chipsOf(g).some((chip) => holds(chip, seq));
   const groupIndexOf = (seq: number) => groups.value.findIndex((g: any) => holds(g, seq));

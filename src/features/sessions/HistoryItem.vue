@@ -14,6 +14,7 @@ import LateAnswerEntry from './entries/LateAnswerEntry.vue';
 import PeerSentEntry from './entries/PeerSentEntry.vue';
 import PeerMessageEntry from './entries/PeerMessageEntry.vue';
 import ImageAlbumEntry from './entries/ImageAlbumEntry.vue';
+import ImageStripEntry from './entries/ImageStripEntry.vue';
 import BlobMentionCards from './entries/BlobMentionCards.vue';
 import { rowBlobMentions } from './rowBlobMentions.ts';
 
@@ -29,21 +30,23 @@ const fileMentions = computed(() => rowBlobMentions(props.item));
 const entryComponent = computed<Component>(() =>
   props.item.type === 'image_album'
     ? ImageAlbumEntry
-    : props.item.type === 'question'
-      ? QuestionCard
-      : entry.value?.payload?.metadata?.source === 'ask_user_answer'
-        ? LateAnswerEntry
-        : entry.value?.kind === 'peer_sent'
-          ? PeerSentEntry
-          : entry.value?.kind === 'peer_message'
-            ? PeerMessageEntry
-            : entry.value?.kind === 'run_error'
-              ? ErrorEntry
-              : entry.value?.kind === 'user_message'
-                ? UserEntry
-                : entry.value?.kind === 'assistant_message'
-                  ? AssistantEntry
-                  : SystemEntry,
+    : props.item.type === 'image_strip'
+      ? ImageStripEntry
+      : props.item.type === 'question'
+        ? QuestionCard
+        : entry.value?.payload?.metadata?.source === 'ask_user_answer'
+          ? LateAnswerEntry
+          : entry.value?.kind === 'peer_sent'
+            ? PeerSentEntry
+            : entry.value?.kind === 'peer_message'
+              ? PeerMessageEntry
+              : entry.value?.kind === 'run_error'
+                ? ErrorEntry
+                : entry.value?.kind === 'user_message'
+                  ? UserEntry
+                  : entry.value?.kind === 'assistant_message'
+                    ? AssistantEntry
+                    : SystemEntry,
 );
 // What only some of them take: the buttons and the replies that carry them which are held open, and
 // the session they belong to.
@@ -52,9 +55,15 @@ const entryProps = computed(() =>
     ? { item: props.item, session: props.session }
     : props.item.type === 'image_album'
       ? { item: props.item, forcedKeys: props.forcedKeys, session: props.session, locateSeq: props.locateSeq }
-      : entry.value?.kind === 'assistant_message'
-        ? { item: props.item, forcedKeys: props.forcedKeys, session: props.session, locateSeq: props.locateSeq }
-        : { item: props.item, ...(entry.value?.kind === 'run_error' ? { session: props.session } : {}) },
+      : props.item.type === 'image_strip'
+        ? { item: props.item, session: props.session }
+        : entry.value?.kind === 'assistant_message'
+          ? { item: props.item, forcedKeys: props.forcedKeys, session: props.session, locateSeq: props.locateSeq }
+          : {
+              item: props.item,
+              ...(entry.value?.kind === 'run_error' ? { session: props.session } : {}),
+              ...(entryComponent.value === UserEntry ? { transcript: true } : {}),
+            },
 );
 </script>
 

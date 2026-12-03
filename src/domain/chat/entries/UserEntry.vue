@@ -3,16 +3,17 @@ import { userBubbles, type ContentBlock } from '../../../core/api/userContent.ts
 import { computed } from 'vue';
 import UserBubble from './UserBubble.vue';
 import ImageGrid from './ImageGrid.vue';
+import TranscriptImageStrip from './TranscriptImageStrip.vue';
 import { imageParts } from '../imageAlbums.ts';
 // A history item's message, or message blocks shown elsewhere through `content`.
-const props = defineProps<{ item?: any; content?: ContentBlock[]; seq?: number }>();
+const props = defineProps<{ item?: any; content?: ContentBlock[]; seq?: number; transcript?: boolean }>();
 const bubbles = computed(() => userBubbles(props.content ?? props.item?.entry?.payload?.content));
 const position = computed(() => props.seq ?? props.item?.entry?.seq);
 const groups = computed(() => {
-  const result: { files?: any[]; images?: ContentBlock[]; block?: any }[] = [];
-  for (const part of imageParts(bubbles.value)) {
-    if (part.type === 'album') {
-      result.push({ images: part.blocks });
+  const result: { files?: any[]; images?: ContentBlock[]; strip?: ContentBlock[]; block?: any }[] = [];
+  for (const part of imageParts(bubbles.value, props.transcript)) {
+    if (part.type !== 'block') {
+      result.push(part.type === 'album' ? { images: part.blocks } : { strip: part.blocks });
       continue;
     }
     const block = part.block;
@@ -38,6 +39,9 @@ const groups = computed(() => {
           />
         </ImageGrid>
       </div>
+      <TranscriptImageStrip v-else-if="group.strip" v-slot="{ image }" :images="group.strip" user>
+        <UserBubble :block="image" :seq="position" :block-index="bubbles.indexOf(image)" />
+      </TranscriptImageStrip>
       <div v-else-if="group.files" class="file-group">
         <UserBubble v-for="(file, fileIndex) in group.files" :key="fileIndex" :block="file" :seq="position" />
       </div>

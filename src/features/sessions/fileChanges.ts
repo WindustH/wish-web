@@ -27,7 +27,7 @@ export function rowFileChanges(row: any) {
       ? [row]
       : row.type === 'chips'
         ? row.chips
-        : row.type === 'image_album'
+        : row.type === 'image_album' || row.type === 'image_strip'
           ? row.items.flatMap((item: any) => item.before ?? [])
           : (row.before ?? []);
   return chips

@@ -28,7 +28,7 @@ import {
   type GroupItem,
   type TextItem,
 } from '../../domain/chat/grouping.ts';
-import { imageAlbums, type ImageAlbumItem } from '../../domain/chat/imageAlbums.ts';
+import { imageAlbums, type ImageAlbumItem, type ImageStripItem } from '../../domain/chat/imageAlbums.ts';
 import ActivityRail from './ActivityRail.vue';
 import ActivityDialogs from './ActivityDialogs.vue';
 import { openActivityKey, type ActivityRequest } from './activityDialogs.ts';
@@ -98,6 +98,7 @@ type ChatRow =
   | TextItem<EntryView>
   | ChipsItem<EntryView>
   | ImageAlbumItem<EntryView>
+  | ImageStripItem<EntryView>
   | { type: 'pending_message'; key: string; blocks: ContentBlock[] }
   | { type: 'status_run_error'; key: string };
 const groups = computed(() => {
@@ -170,10 +171,10 @@ const railRows = computed<RailRow[]>(() => {
   // text (or prepend a page) before this render has asked the virtualizer for its new total.
   virtualizer.value.getTotalSize();
   const cache = virtualizer.value.measurementsCache;
-  const width = innerEl.value?.clientWidth || 736;
+  const width = columnWidth.value || innerEl.value?.clientWidth || 736;
   let top = 0;
   return groups.value.map((row, index) => {
-    const height = cache?.[index]?.size ?? estimateRow(row, width);
+    const height = cache?.[index]?.size ?? estimateRow(row, width, compactImages.value);
     const placed = { top: cache[index]?.start ?? top, height, events: railEvents.value[index] ?? [] };
     top = placed.top + height;
     return placed;
@@ -182,7 +183,7 @@ const railRows = computed<RailRow[]>(() => {
 function rowActivities(row: ChatRow): ChipItem<EntryView>[] {
   if (row.type === 'chips') return row.chips;
   if (row.type === 'process') return [row];
-  if (row.type === 'image_album') return row.items.flatMap((item) => item.before ?? []);
+  if (row.type === 'image_album' || row.type === 'image_strip') return row.items.flatMap((item) => item.before ?? []);
   if (row.type === 'entry') return (row as TextItem<EntryView>).before ?? [];
   return [];
 }
@@ -227,6 +228,7 @@ const innerEl = ref<HTMLElement | null>(null);
 const paneWidth = ref(0),
   columnWidth = ref(0);
 const coarse = useMedia('(any-pointer: coarse)');
+const compactImages = useMedia('(max-width: 599px)');
 const touchLayout = computed(() => coarse.value || navigator.maxTouchPoints > 0);
 const permanentTouchRail = computed(() => touchLayout.value && paneWidth.value >= 600);
 const railTotal = computed(() => Math.max(36, virtualizer.value.getTotalSize()));
@@ -280,7 +282,7 @@ function estimateChatRow(row: ChatRow, width: number, measure = handoffMeasure.v
     const extra = fileCardsHeight(row) + (mentions.length ? 18 + mentions.length * 58 : 0) + (row.usage ? 24 : 0);
     return measure.height + 20 + extra;
   }
-  return estimateRow(row, width);
+  return estimateRow(row, width, compactImages.value);
 }
 
 // Rows that just arrived slide in. A reply's text is excluded: it was already
@@ -297,7 +299,7 @@ const virtualizer = useVirtualizer(
   computed(() => {
     const items = groups.value;
     const session = props.sessionId;
-    const width = innerEl.value?.clientWidth || 736;
+    const width = columnWidth.value || innerEl.value?.clientWidth || 736;
     const measure = handoffMeasure.value;
     const pinned = pinnedOlderKey.value ? items.findIndex((row) => row.key === pinnedOlderKey.value) : -1;
     return {
@@ -453,7 +455,10 @@ function navigate(direction: -1 | 1, message = false) {
   // Navigate by user turns, using every virtual row rather than only mounted DOM nodes.
   const entries = virtualizer.value.measurementsCache.filter((row) => {
     const group = groups.value[row.index];
-    return group?.type === 'entry' && group.entry.kind === 'user_message';
+    return (
+      (group?.type === 'entry' && group.entry.kind === 'user_message') ||
+      (group?.type === 'image_strip' && group.items[0]?.entry.kind === 'user_message')
+    );
   });
   const target =
     direction > 0
@@ -574,7 +579,7 @@ function holdsTarget(row: ChatRow | undefined): boolean {
   // Source-range references paint only their words; no whole-row search decoration.
   if (replies?.focus?.value?.seq === seq && replies.focus.value.start !== undefined) return false;
   if (row.type === 'entry') return row.entry.seq === seq;
-  if (row.type === 'image_album') return row.items.some((item) => item.entry.seq === seq);
+  if (row.type === 'image_album' || row.type === 'image_strip') return row.items.some((item) => item.entry.seq === seq);
   if (row.type === 'question') return row.entry.seq === seq || row.result?.seq === seq;
   return false;
 }
@@ -787,7 +792,7 @@ watch(
                 :data-seq="userMessageAt(v.index)?.seq"
                 :data-pending-input="userMessageAt(v.index)?.seq == null ? '' : undefined"
               >
-                <UserEntry v-bind="userMessageAt(v.index)" />
+                <UserEntry v-bind="userMessageAt(v.index)" transcript />
               </div>
               <HistoryItem
                 v-else-if="transcriptAt(v.index)"

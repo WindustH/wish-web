@@ -21,11 +21,12 @@ export const albumHeight = (count: number, width: number) => {
 };
 
 /** Consecutive images within a message; words and files keep their exact positions. */
-export function imageParts<T extends { type: string }>(blocks: readonly T[]) {
-  const parts: ({ type: 'block'; block: T } | { type: 'album'; blocks: T[] })[] = [];
+export function imageParts<T extends { type: string }>(blocks: readonly T[], shortStrips = false) {
+  const parts: ({ type: 'block'; block: T } | { type: 'album'; blocks: T[] } | { type: 'strip'; blocks: T[] })[] = [];
   let images: T[] = [];
   const flush = () => {
     if (images.length >= ALBUM_MIN_IMAGES) parts.push({ type: 'album', blocks: images });
+    else if (shortStrips && images.length) parts.push({ type: 'strip', blocks: images });
     else parts.push(...images.map((block) => ({ type: 'block' as const, block })));
     images = [];
   };
@@ -46,20 +47,45 @@ export interface ImageAlbumItem<E extends GroupEntry = GroupEntry> {
   key: string;
   items: TextItem<E>[];
 }
+export interface ImageStripItem<E extends GroupEntry = GroupEntry> {
+  type: 'image_strip';
+  key: string;
+  items: TextItem<E>[];
+}
 
 /** A display projection only: original messages, identities and attachment blocks stay intact. */
 export function imageAlbums<E extends GroupEntry>(
   rows: readonly Row<E>[],
   standalone?: (row: TextItem<E>) => boolean,
-): (Row<E> | ImageAlbumItem<E>)[] {
-  const result: (Row<E> | ImageAlbumItem<E>)[] = [];
+): (Row<E> | ImageAlbumItem<E> | ImageStripItem<E>)[] {
+  const result: (Row<E> | ImageAlbumItem<E> | ImageStripItem<E>)[] = [];
   let pending: TextItem<E>[] = [];
   let originals: Row<E>[] = [];
   let between: ChipsItem<E>[] = [];
   const flush = () => {
     const count = pending.reduce((n, item) => n + item.blocks.length, 0);
     if (count >= ALBUM_MIN_IMAGES) result.push({ type: 'image_album', key: pending[0]!.key, items: pending });
-    else result.push(...originals);
+    else {
+      // Unlike the existing album, an inline strip never bridges a tool or
+      // notice rail host. Keep each original item for its own menu and anchor.
+      let strip: TextItem<E>[] = [];
+      function flushStrip() {
+        if (strip.length > 1) result.push({ type: 'image_strip', key: strip[0]!.key, items: strip });
+        else result.push(...strip);
+        strip = [];
+      }
+      for (const row of originals) {
+        if (row.type !== 'entry') {
+          flushStrip();
+          result.push(row);
+        } else {
+          const item = row as TextItem<E>;
+          if (item.before?.length) flushStrip();
+          strip.push(item);
+        }
+      }
+      flushStrip();
+    }
     // Work after the last picture belongs after the album, until another picture arrives.
     result.push(...between);
     pending = [];
