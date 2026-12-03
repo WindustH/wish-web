@@ -18,6 +18,7 @@ import ArchiveRestoreDialog from './ArchiveRestoreDialog.vue';
 import { canRestoreArchive, useArchiveRestore } from './useArchiveRestore.ts';
 import { bus } from '../../core/bus.ts';
 import { sessions } from '../../core/state/sessionsSlice.ts';
+import { prefs } from '../../core/state/prefsSlice.ts';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 const props = defineProps<{ revision: number }>();
 const emit = defineEmits<{ removing: [row: ArchiveRecord, request: Promise<unknown>] }>();
@@ -73,7 +74,18 @@ async function openRestored() {
     sessions.setQuery('');
     sessions.setTagFilter('');
     sessions.open(root.id);
-    await router.push({ name: mobile.value ? 'all-sessions' : 'sessions' });
+    const name = mobile.value ? 'all-sessions' : 'sessions';
+    const failure = await router.push({ name });
+    // Navigation may switch away from a session's saved sidebar layout. Expand the destination,
+    // not that session's sidebar, so the folder is visible even if the default list was collapsed.
+    if (
+      !failure &&
+      name === 'sessions' &&
+      router.currentRoute.value.name === name &&
+      !mobile.value &&
+      scope === getConnectionScope()
+    )
+      prefs.setSessionListCollapsed(false);
   }
 }
 const orders = computed(() => [
@@ -272,6 +284,7 @@ async function remove() {
 <style scoped>
 .archives {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
 }
@@ -344,6 +357,9 @@ async function remove() {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+.restore-status > button {
+  flex: none;
 }
 .restore-status p {
   overflow-wrap: anywhere;

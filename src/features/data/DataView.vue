@@ -573,6 +573,7 @@ function deleted() {
 .data-ranking {
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 12px;
 }
