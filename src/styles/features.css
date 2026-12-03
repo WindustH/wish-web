@@ -178,10 +178,13 @@
   flex: 1;
   min-width: 0;
 }
-.sl-name {
-  max-width: 100%;
+.sl-name,
+.sl-status {
   font-size: 14px;
   font-weight: 500;
+}
+.sl-name {
+  max-width: 100%;
   line-height: var(--sl-title-line);
   white-space: nowrap;
   overflow: hidden;
@@ -288,6 +291,26 @@
   width: 20px;
   height: var(--sl-title-line);
   color: var(--fg-muted);
+}
+/* Keep the glyph at the center of the actual first title line's cap height,
+   not the center of its line box (which also includes leading and descenders).
+   This follows the title baseline when the app or WebView changes text size. */
+@supports (height: 1cap) {
+  .sl-row:has(> .sl-status) {
+    align-items: baseline;
+  }
+  .sl-row > .sl-status {
+    display: block;
+    position: relative;
+    height: 0;
+  }
+  .sl-status > .work-glyph {
+    position: absolute;
+    inset-inline: 0;
+    margin-inline: auto;
+    inset-block-end: 0.5cap;
+    translate: 0 50%;
+  }
 }
 .sl-item.active .sl-status {
   --glyph-surface: var(--bg-sunken);
@@ -1675,9 +1698,12 @@ button.sl-row {
     min-height: 34px;
     padding: 6px 12px;
   }
+  .sl-name,
+  .sl-status {
+    font-size: 15px;
+  }
   .sl-name {
     display: block;
-    font-size: 15px;
   }
   .chatbar {
     padding: 0 12px;
