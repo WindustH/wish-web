@@ -154,8 +154,11 @@ function navigateBack(event: MouseEvent) {
 const changingSelection = computed(() => sessionSelectionChange(id.value));
 const shownSelection = computed(() => changingSelection.value ?? snapshot.value);
 const renameTarget = ref<ActionTarget | null>(null);
+const desktopCommandAction = computed(() =>
+  isMobile.value ? [] : [{ key: 'commands', icon: 'command-palette', label: tr('命令面板', 'Command palette') }],
+);
 const titleActions = computed(() => [
-  { key: 'commands', icon: 'command-palette', label: tr('命令面板', 'Command palette') },
+  ...desktopCommandAction.value,
   { key: 'rename', icon: 'pencil', label: i18n.t('manage.rename') },
   { key: 'generate-name', icon: 'sparkles', label: tr('自动重命名', 'Auto rename') },
   { key: 'export', icon: 'download', label: tr('导出会话', 'Export session'), separator: true },
@@ -178,7 +181,7 @@ watch(id, () => {
 });
 const tabs = computed(() => [{ key: 'info', icon: 'info', label: i18n.t('chatbar.info') }]);
 const mobileActions = computed(() => [
-  { key: 'commands', icon: 'command-palette', label: tr('命令面板', 'Command palette') },
+  ...desktopCommandAction.value,
   ...tabs.value,
   { key: 'library', icon: 'library', label: i18n.t('library.title') },
   { key: 'tasks', icon: 'briefcase', label: backgroundTaskLabel.value },
