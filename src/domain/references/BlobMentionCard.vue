@@ -28,7 +28,8 @@ async function show() {
     <Icon :name="mention.page ? 'file-pdf' : mention.time !== undefined ? 'video' : 'file'" />
     <span class="blob-mention-label"
       ><strong>{{ mention.name || mention.id.slice(0, 12) }}</strong>
-      <small v-if="mention.page">{{ tr(`第 ${mention.page} 页`, `Page ${mention.page}`) }}</small>
+      <small v-if="mention.line">{{ tr(`第 ${mention.line} 行`, `Line ${mention.line}`) }}</small>
+      <small v-else-if="mention.page">{{ tr(`第 ${mention.page} 页`, `Page ${mention.page}`) }}</small>
       <small v-else-if="mention.time !== undefined"
         >{{ Math.floor(mention.time / 60) }}:{{ String(Math.floor(mention.time % 60)).padStart(2, '0') }}</small
       >

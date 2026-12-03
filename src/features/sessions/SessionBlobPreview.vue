@@ -9,6 +9,7 @@ import WebsitePreview from '../../domain/media/WebsitePreview.vue';
 import { previewSubdomainBase } from '../../domain/media/previewOrigin.ts';
 import { absUrl } from '../../core/api/client.ts';
 import { i18n } from '../../core/i18n/index.ts';
+import { tr } from '../../core/i18n/tr.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import Icon from '../../ui/components/Icon.vue';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
@@ -23,6 +24,10 @@ import type { BlobLocation } from '../../core/blobMentions.ts';
 
 const focusReference = ref<import('../../core/replyReferences.ts').ReplyReference>();
 const fileLocation = ref<BlobLocation>();
+const lineAnchor = computed(() => {
+  const line = fileLocation.value?.line;
+  return line === undefined ? undefined : { line };
+});
 let pendingTime: number | undefined;
 function seekMention() {
   const media = player.value;
@@ -55,6 +60,7 @@ function savePlayback() {
 window.addEventListener('pagehide', savePlayback);
 const metadata = shallowRef<BlobMetadata>();
 const sourceMode = ref<string>();
+let modeBeforeLine: string | undefined;
 const sourcePreview = ref<InstanceType<typeof SourcePreview>>();
 const kind = computed(() =>
   (metadata.value?.mime_type ?? props.blob.mime_type) === 'application/vnd.wish.website'
@@ -87,7 +93,7 @@ function refresh() {
   sourcePreview.value?.rememberScroll();
   savePlayback();
   focusReference.value = undefined;
-  fileLocation.value = undefined;
+  if (!lineAnchor.value) fileLocation.value = undefined;
   pendingTime = undefined;
   // Lock immediately, including repeated clicks before the watcher runs.
   loading.value = true;
@@ -100,10 +106,19 @@ defineExpose({
   copy: async () => (await sourcePreview.value?.copyAll()) ?? false,
   canWrap: computed(() => kind.value === 'text' && !!sourcePreview.value?.showingSource),
   locate: (reference: import('../../core/replyReferences.ts').ReplyReference) => {
+    fileLocation.value = undefined;
     focusReference.value = { ...reference };
   },
   locateFile: (location: BlobLocation, view?: 'image') => {
-    if (view === 'image' && sourcePreviewKind(props.blob.name || props.name, props.blob.mime_type) === 'svg')
+    if (location.line !== undefined) {
+      if (!lineAnchor.value) modeBeforeLine = sourceMode.value;
+      sourceMode.value = 'source';
+    } else if (lineAnchor.value) sourceMode.value = modeBeforeLine;
+    if (
+      location.line === undefined &&
+      view === 'image' &&
+      sourcePreviewKind(props.blob.name || props.name, props.blob.mime_type) === 'svg'
+    )
       sourceMode.value = 'preview';
     focusReference.value = undefined;
     fileLocation.value = { ...location };
@@ -236,8 +251,11 @@ async function handleLoadFailure(cause?: unknown) {
       <button class="btn sm" @click="refresh">{{ i18n.t('common.retry') }}</button>
     </div>
     <template v-else>
+      <div v-if="lineAnchor && kind !== 'text'" class="library-state" role="status">
+        <p>{{ tr('只有文本文件支持行定位。', 'Line links are only supported for text files.') }}</p>
+      </div>
       <WebsitePreview
-        v-if="kind === 'website'"
+        v-else-if="kind === 'website'"
         :key="revision"
         :session="session"
         :blob="blob.id"
@@ -307,6 +325,7 @@ async function handleLoadFailure(cause?: unknown) {
         :scroll="saved.scroll"
         :preview-scroll="saved.previewScroll"
         :pages="pages"
+        :line-anchor="lineAnchor"
         @error="handleLoadFailure"
         :focus="focusReference"
         :toolbar="toolbar"

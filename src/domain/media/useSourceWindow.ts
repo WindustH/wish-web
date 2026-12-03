@@ -85,5 +85,8 @@ export function useSourceWindow(
       if (!doc.signal.aborted) onError(error);
     }
   }
-  return { items, before, after, measure, restore };
+  function showBlock(index: number) {
+    virtual.value.scrollToIndex(index, { align: 'start' });
+  }
+  return { items, before, after, measure, restore, showBlock };
 }

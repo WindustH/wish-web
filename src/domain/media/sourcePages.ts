@@ -4,6 +4,8 @@ import { shallowReactive, shallowRef } from 'vue';
 
 export const wholeSourceBytes = 32 * 1024 * 1024;
 export const sourcePageBytes = 32 * 1024;
+// A line lookup may index a bounded prefix. Do not fetch a whole large document just for a link.
+export const sourceLineSearchBytes = 2 * 1024 * 1024;
 
 type Page = { start: number; end: number };
 export type SourceBlock = { page: Page; from: number; to: number; offset: number; line: number; rows: number };
@@ -32,6 +34,31 @@ export class SourcePages {
   }
   get length() {
     return this.nextOffset;
+  }
+
+  // A logical line can continue in several blocks. Return the first piece,
+  // not a later continuation sharing the same line number.
+  private blockForLine(line: number) {
+    let lo = 0;
+    let hi = this.blocks.length;
+    while (lo < hi) {
+      const middle = Math.floor((lo + hi) / 2);
+      const block = this.blocks[middle]!;
+      if (block.line + block.rows <= line) lo = middle + 1;
+      else hi = middle;
+    }
+    const block = this.blocks[lo];
+    return block && block.line <= line ? lo : undefined;
+  }
+
+  async findLine(line: number, signal: AbortSignal): Promise<number | 'missing' | 'limit' | undefined> {
+    while (!this.signal.aborted && !signal.aborted) {
+      const index = this.blockForLine(line);
+      if (index !== undefined) return index;
+      if (this.complete) return 'missing';
+      if (Math.min(this.size, this.nextByte + sourcePageBytes) > sourceLineSearchBytes) return 'limit';
+      await this.next();
+    }
   }
 
   private async bytes(start: number, end: number) {

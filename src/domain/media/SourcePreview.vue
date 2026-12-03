@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePreviewToolbar } from './usePreviewToolbar.ts';
-import { computed, inject, ref, shallowRef, watch } from 'vue';
+import { computed, inject, nextTick, ref, shallowRef, watch } from 'vue';
 import DOMPurify from 'dompurify';
 import { tr } from '../../core/i18n/tr.ts';
 import { useSourceWindow } from './useSourceWindow.ts';
@@ -42,6 +42,7 @@ const props = defineProps<{
   pages?: SourcePages;
   toolbar?: HTMLElement;
   focus?: ReplyReference;
+  lineAnchor?: { line: number };
   hostedHtml?: boolean;
   revision?: number;
 }>();
@@ -69,7 +70,11 @@ const localToolbar = computed(
 );
 const language = computed(() => codeLanguage(props.name, props.mime) ?? 'plaintext');
 const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-const html = computed(() => sourceLines(highlightCode(props.text, language.value) || escape(props.text)));
+const target = ref<number>();
+const lineStatus = ref<'searching' | 'missing' | 'limit' | 'unavailable'>();
+const html = computed(() =>
+  sourceLines(highlightCode(props.text, language.value) || escape(props.text), 1, true, target.value),
+);
 const gutter = computed(
   () =>
     `${Math.max(2, String(props.pages ? (props.pages.blocks[props.pages.count.value - 1]?.line ?? 1) : props.text.split(/\r\n?|\n/).length).length)}ch`,
@@ -77,23 +82,25 @@ const gutter = computed(
 const viewport = ref<HTMLElement>();
 const previewViewport = ref<HTMLElement>();
 const code = ref<HTMLElement>();
-const { items, before, after, measure, restore } = useSourceWindow(
+const { items, before, after, measure, restore, showBlock } = useSourceWindow(
   () => props.pages,
   viewport,
   () => active.value && mode.value === 'source',
   (cause) => emit('error', cause),
 );
 // Retain markup only for recently visible blocks, even when the file index grows.
-const renderedBlocks = new Map<SourceBlock, { language: string; last: boolean; html: string }>();
+const renderedBlocks = new Map<SourceBlock, { language: string; last: boolean; target?: number; html: string }>();
 function blockHtml(block: SourceBlock) {
   const doc = props.pages!;
   const text = doc.cache.get(block.page.start)?.slice(block.from, block.to);
   if (text === undefined) return '';
   const last = doc.complete && block.offset + text.length === doc.length;
   const cached = renderedBlocks.get(block);
-  if (cached?.language === language.value && cached.last === last) return cached.html;
-  const html = sourceLines(highlightCode(text, language.value) || escape(text), block.line, last);
-  renderedBlocks.set(block, { language: language.value, last, html });
+  const line = target.value;
+  const inBlock = line !== undefined && line >= block.line && line < block.line + block.rows ? line : undefined;
+  if (cached?.language === language.value && cached.last === last && cached.target === inBlock) return cached.html;
+  const html = sourceLines(highlightCode(text, language.value) || escape(text), block.line, last, inBlock);
+  renderedBlocks.set(block, { language: language.value, last, target: inBlock, html });
   if (renderedBlocks.size > 96) renderedBlocks.delete(renderedBlocks.keys().next().value!);
   return html;
 }
@@ -199,6 +206,7 @@ watch(
   [viewport, previewViewport],
   ([element, preview]) => {
     if (element && mode.value === 'source') {
+      if (props.lineAnchor) return;
       if (props.pages && !props.focus) void restore(props.scroll);
       else element.scrollTop = props.scroll;
     }
@@ -280,6 +288,77 @@ watch(
   { flush: 'post' },
 );
 
+// A new link selects source even if the file supports a rich preview. The user can
+// still toggle views. Watching the request object also allows re-clicking the same line.
+watch(
+  () => props.lineAnchor,
+  (anchor) => {
+    if (anchor) mode.value = 'source';
+  },
+  { immediate: true },
+);
+watch(
+  [() => props.lineAnchor, () => props.pages, () => props.text, viewport, active],
+  async ([anchor, doc, text, view, visible], _, cleanup) => {
+    target.value = undefined;
+    lineStatus.value = undefined;
+    if (!anchor || !view || !visible) return;
+    const controller = new AbortController();
+    cleanup(() => controller.abort());
+    const current = () => !controller.signal.aborted && !doc?.signal.aborted && viewport.value === view;
+    const line = anchor.line;
+    const selector = `.source-line[data-line="${line}"]`;
+    try {
+      lineStatus.value = 'searching';
+      if (doc) {
+        const index = await doc.findLine(line, controller.signal);
+        if (!current() || index === undefined) return;
+        if (typeof index !== 'number') {
+          lineStatus.value = index;
+          return;
+        }
+        await doc.read(doc.blocks[index]!.page);
+        await nextTick();
+        if (!current()) return;
+        showBlock(index);
+        // Wait for the virtual block to be attached, not merely indexed.
+        for (let frame = 0; frame < 24 && current() && !view.querySelector(selector); frame++) {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          if (current() && !view.querySelector(selector)) showBlock(index);
+        }
+      }
+      if (!current()) return;
+      const row = (doc || text.length > 0) && view.querySelector<HTMLElement>(selector);
+      if (!row) {
+        lineStatus.value = doc ? 'unavailable' : 'missing';
+        return;
+      }
+      view.scrollTop += row.getBoundingClientRect().top - view.getBoundingClientRect().top - view.clientHeight / 3;
+      target.value = line;
+      lineStatus.value = undefined;
+    } catch {
+      if (current()) lineStatus.value = 'unavailable';
+    }
+  },
+  { immediate: true, flush: 'post' },
+);
+const lineMessage = computed(() => {
+  const line = props.lineAnchor?.line;
+  switch (lineStatus.value) {
+    case 'searching':
+      return tr(`正在定位第 ${line} 行…`, `Finding line ${line}…`);
+    case 'missing':
+      return tr(`文件没有第 ${line} 行。`, `This file has no line ${line}.`);
+    case 'limit':
+      return tr(
+        `预览的行查找范围内未找到第 ${line} 行。请下载完整文件。`,
+        `Line ${line} was not found within the preview’s search limit. Download the file for the full text.`,
+      );
+    case 'unavailable':
+      return tr(`无法在预览中定位第 ${line} 行。`, `Could not locate line ${line} in the preview.`);
+  }
+});
+
 // Put the policy ahead of every byte supplied by the file. The iframe has
 // an opaque origin; inline modules can render bundled content and read data URLs.
 // Resolve fragment links against the preview document so they scroll within the frame.
@@ -356,6 +435,7 @@ watch(
         </div>
       </div>
     </Teleport>
+    <p v-if="lineMessage" class="source-line-status" role="status">{{ lineMessage }}</p>
     <div
       v-if="mode === 'source'"
       ref="viewport"
@@ -537,6 +617,23 @@ watch(
   text-align: right;
   user-select: none;
   -webkit-user-select: none;
+}
+.source-code :deep(.source-line[data-line-target]) {
+  background: var(--accent-soft);
+}
+.source-code :deep(.source-line[data-line-target]::before) {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+  box-shadow: inset 3px 0 var(--accent);
+}
+.source-line-status {
+  flex: none;
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
 }
 .source-code :deep(.source-line-text) {
   min-width: 0;

@@ -322,6 +322,7 @@ provide(fileMentionKey, async (file, view, source) => {
     sidebarOpen.value &&
     sidebarDisplayedKind.value === 'library';
   if (!withinVisit) await openSidebar('library');
+  if (request !== openingFile || blob.owner !== id.value) return;
   libraryTarget.value = { request, target: blob, view, withinVisit };
 });
 const replyRevision = ref(0);
