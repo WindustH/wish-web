@@ -27,6 +27,8 @@ export interface GroupEntry {
 export interface GroupBlock {
   type: string;
   text?: string;
+  dimensions?: [number, number];
+  filename?: string | null;
   id?: string;
   name?: string;
   arguments?: unknown;

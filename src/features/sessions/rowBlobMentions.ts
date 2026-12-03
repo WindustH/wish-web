@@ -8,7 +8,7 @@ export function rowBlobMentions(row: any): { key: string; mention: BlobMention }
       ? [row]
       : row.type === 'chips'
         ? row.chips
-        : row.type === 'image_album'
+        : row.type === 'image_album' || row.type === 'image_strip'
           ? row.items.flatMap((item: any) => item.before ?? [])
           : (row.before ?? []);
   const result: { key: string; mention: BlobMention }[] = [];

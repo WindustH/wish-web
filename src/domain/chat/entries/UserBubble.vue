@@ -109,7 +109,7 @@ const imageSrc = () =>
             loading="lazy"
             @load="imageLoaded"
           />
-          <figcaption v-if="block.filename">{{ block.filename }}</figcaption>
+          <figcaption v-if="block.filename" :title="block.filename">{{ block.filename }}</figcaption>
         </figure>
         <div v-else-if="block.type === 'file'" class="attachment-file message-file">
           <button
