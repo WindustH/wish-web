@@ -44,6 +44,7 @@ import type {
   ExportTicket,
   QuestionAnswer,
   QueuedDelivery,
+  InputMode,
   SearchHit,
   SearchPreset,
   SkillContent,
@@ -365,13 +366,20 @@ const inputAttachments = (blocks: readonly MessageBlock[] = []) =>
   }));
 export const messageSend = async (
   id: string,
-  body: { content?: string; blocks?: readonly MessageBlock[]; metadata?: unknown; request_id?: string },
+  body: {
+    content?: string;
+    blocks?: readonly MessageBlock[];
+    metadata?: unknown;
+    request_id?: string;
+    mode?: InputMode;
+  },
   opts?: EndpointOptions,
 ): Promise<{ id: string; entry: number; first_user_message?: boolean; request_id?: string }> => {
   const result = await post(
     `${path(id)}/input`,
     {
       text: body.content ?? '',
+      ...(body.mode === 'queue' ? { mode: body.mode } : {}),
       attachments: inputAttachments(body.blocks),
       ...(body.request_id ? { request_id: body.request_id } : {}),
       ...(body.metadata ? { metadata: body.metadata } : {}),
@@ -387,6 +395,8 @@ export const messageSend = async (
 };
 export const supportsInputRequestId = async (opts?: EndpointOptions): Promise<boolean> =>
   (await get('/version', { timeoutMs: 2000, ...opts })).input_request_id === true;
+export const supportsInputQueueMode = async (opts?: EndpointOptions): Promise<boolean> =>
+  (await get('/version', { timeoutMs: 2000, ...opts })).input_queue_mode === true;
 // Combines requests: the queue holds entry positions, and each input is read from its entry.
 export async function deliveriesList(
   id: string,
@@ -408,15 +418,17 @@ export async function deliveriesList(
     start: range.start,
     page: await get(`${path(id)}/entries`, { ...opts, query: range }),
   }));
-  const messages = new Map(
+  const messages = new Map<number, { user: unknown; mode: unknown }>(
     pages.flatMap(({ start, page }) =>
       page.items.map(
-        (item: { message: { User?: unknown } }, index: number) => [start + index, item.message.User] as const,
+        (item: { message: { User?: unknown }; input_mode?: unknown }, index: number) =>
+          [start + index, { user: item.message.User, mode: item.input_mode }] as const,
       ),
     ),
   );
   const items: (QueuedDelivery | null)[] = page.items.map((entry: number): QueuedDelivery | null => {
-    const message = messages.get(entry) as
+    const projection = messages.get(entry);
+    const message = projection?.user as
       | {
           metadata?: {
             input_request_id?: string;
@@ -447,6 +459,7 @@ export async function deliveriesList(
     return {
       id: String(entry),
       state: 'queued',
+      mode: projection?.mode === 'queue' ? 'queue' : 'steer',
       text,
       attachments,
       ...(typeof request === 'string' ? { client_request_id: request } : {}),

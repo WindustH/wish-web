@@ -101,6 +101,7 @@ export interface HistoryQuery {
 }
 
 // Input and the queue.
+export type InputMode = 'steer' | 'queue';
 export interface MessageBlock {
   type: string;
   blob_id: string;
@@ -121,6 +122,7 @@ export interface QueuedDelivery {
   id: string;
   client_request_id?: string;
   state: 'queued';
+  mode: InputMode;
   text: string;
   attachments: QueuedAttachment[];
 }

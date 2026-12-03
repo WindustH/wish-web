@@ -94,6 +94,7 @@ export function createChatDeliveries({
             {
               id: result.id,
               state: 'queued',
+              mode: 'steer',
               text,
               attachments: blocks.map((b) => ({
                 kind: b.type,

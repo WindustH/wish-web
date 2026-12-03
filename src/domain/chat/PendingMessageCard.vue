@@ -43,7 +43,8 @@ const label = computed(
       </div>
     </div>
     <div class="pending-state" role="status">
-      {{ label }}<template v-if="message.error"> · {{ describeError(message.error).message }}</template>
+      {{ label }}<template v-if="message.mode === 'queue'"> · {{ tr('当前运行结束后', 'After current run') }}</template
+      ><template v-if="message.error"> · {{ describeError(message.error).message }}</template>
     </div>
     <div v-if="message.state === 'failed'" class="pending-actions">
       <button v-if="message.retryable" class="btn sm" :disabled="busy" @click="emit('retry', message.id)">
@@ -52,7 +53,12 @@ const label = computed(
       <button v-if="message.uncertain" class="btn ghost sm" :disabled="busy" @click="emit('check')">
         {{ tr('核对送达状态', 'Check delivery') }}
       </button>
-      <button class="btn ghost sm" :disabled="busy" @click="emit('edit', message.id)">
+      <button
+        v-if="!(message.mode === 'queue' && message.uncertain)"
+        class="btn ghost sm"
+        :disabled="busy"
+        @click="emit('edit', message.id)"
+      >
         {{ tr('退回输入框', 'Return to composer') }}
       </button>
       <button class="btn ghost sm" :disabled="busy" @click="emit('remove', message.id)">

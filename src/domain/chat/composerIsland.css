@@ -99,9 +99,11 @@ div.chat-pane > .composer.mobile:not(.composer-start) .caps-error {
   grid-column: 1 / -1;
   grid-row: 2;
 }
-div.chat-pane > .composer.mobile:not(.composer-start) .composer-input {
+div.chat-pane > .composer.mobile:not(.composer-start) .composer-field {
   grid-column: 1 / -1;
   grid-row: 3;
+}
+div.chat-pane > .composer.mobile:not(.composer-start) .composer-input {
   min-height: 104px;
   font-size: 15px;
   line-height: 1.5;
@@ -131,11 +133,19 @@ div.chat-pane > .composer.mobile:not(.composer-start) .send-btn {
   z-index: 1;
 }
 div.chat-pane
-  > .composer.mobile.composer-empty:not(.composer-start):not(:has(.composer-input:focus)):not(:has(.caps-error))
+  > .composer.mobile.composer-empty:not(.composer-start):not(
+    :has(.composer-input:focus, .caps-error, .has-delivery-chip)
+  )
+  .composer-field {
+  grid-column: 2;
+}
+div.chat-pane
+  > .composer.mobile.composer-empty:not(.composer-start):not(
+    :has(.composer-input:focus, .caps-error, .has-delivery-chip)
+  )
   .composer-input {
   min-height: 36px;
   height: 36px !important;
-  grid-column: 2;
   display: grid;
   align-content: center;
   padding: 0 4px;

@@ -13,6 +13,7 @@ import { askBtw, btwSession } from '../../domain/chat/btwSessions.ts';
 import { sessions } from '../../core/state/sessionsSlice.ts';
 import { chat } from '../../core/state/chatSlice.ts';
 import * as api from '../../core/api/endpoints.ts';
+import { getConnectionScope } from '../../core/api/client.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { toast } from '../../ui/toast.ts';
@@ -27,12 +28,13 @@ import {
 const router = useRouter();
 const isMobile = useIsMobile();
 const props = defineProps<{ sessionId?: string; modelSelection?: ModelSelection }>();
-const emit = defineEmits<{ close: []; btw: []; selectModel: [value: ModelSelection] }>();
+const emit = defineEmits<{ close: []; btw: []; selectModel: [value: ModelSelection]; queue: [] }>();
 const panel = ref<InstanceType<typeof Modal>>();
 const input = ref<HTMLInputElement>();
 const query = ref('');
 const selected = ref(0);
 const busy = ref(false);
+const selectedQueue = ref(false);
 const error = ref('');
 const catalog = useModelCatalog(false);
 let mounted = true;
@@ -68,6 +70,11 @@ const commands = computed(() =>
     : [
         ...globalCommands.value,
         {
+          value: 'queue',
+          label: 'queue',
+          hint: tr('本条消息等当前运行结束后再发送', 'Deliver the next message after the current run'),
+        },
+        {
           value: 'btw ',
           label: 'btw',
           hint: tr('临时提问；不带问题则打开上次回答', 'Ask aside; without a question, reopen the last answer'),
@@ -92,6 +99,7 @@ const commandIcons: Record<string, string> = {
   status: 'account',
   storage: 'storage',
   stats: 'stats',
+  queue: 'queue',
   btw: 'question',
   rename: 'pencil',
   export: 'download',
@@ -205,9 +213,17 @@ function complete(index = selected.value) {
   if (choice) query.value = choice.value;
   input.value?.focus();
 }
+function choose(index: number) {
+  complete(index);
+  if (query.value === 'queue') void execute();
+}
 async function execute() {
   if (busy.value) return;
   const { name, args, question } = parsed.value;
+  if (shown.value.length === 1 && shown.value[0]?.value === 'queue' && name !== 'queue') {
+    query.value = 'queue';
+    return execute();
+  }
   if (!commands.value.some((command) => command.value.trim() === name)) {
     if (shown.value.length) complete();
     else error.value = tr('未知命令，请从补全列表选择。', 'Unknown command. Select a completion.');
@@ -310,6 +326,22 @@ async function execute() {
       return;
     }
     if (!owner) return;
+    if (name === 'queue') {
+      if (args.length) throw new Error(tr('此命令不接受参数。', 'This command does not accept arguments.'));
+      const scope = getConnectionScope();
+      busy.value = true;
+      const supported = await api.supportsInputQueueMode();
+      if (!mounted || chat.sessionId.value !== owner || scope !== getConnectionScope()) return;
+      if (!supported)
+        throw new Error(
+          tr('此服务器不支持在当前回合结束后发送。', 'This server does not support delivery after the current run.'),
+        );
+      chat.setDraftInputMode(owner, 'queue');
+      selectedQueue.value = true;
+      await nextTick();
+      if (mounted) emit('queue');
+      return;
+    }
     if (name === 'export' || name === 'archive') {
       if (args.length) throw new Error(tr('此命令不接受参数。', 'This command does not accept arguments.'));
       const item = chat.snapshot.value;
@@ -388,6 +420,7 @@ function keydown(event: KeyboardEvent) {
     gesture-target="commandPalette"
     content-class="session-commands launcher"
     :dismissable="!busy"
+    :restore-focus="!selectedQueue"
     :title="tr('命令面板', 'Command palette')"
     @close="emit('close')"
   >
@@ -438,7 +471,7 @@ function keydown(event: KeyboardEvent) {
         :disabled="busy"
         @pointermove="!busy && $event.pointerType === 'mouse' && (selected = index)"
         @mousedown.prevent
-        @click="complete(index)"
+        @click="choose(index)"
       >
         <Icon
           class="command-kind"

@@ -257,7 +257,11 @@ const footerStatus = computed<WorkActivity | null>(() => {
   if (workIndicator.value === 'compacting') return { glyph: 'compact', label: i18n.t('chat.compacting') };
   if (running.value || snapshot.running || snapshot.phase === 'queued' || retries.value.length) return null;
   const outcome = runAttention.status(props.sessionId).last_run?.outcome;
-  const detail = workIndicator.value === 'stoppedResume' ? i18n.t('chat.resumeHint', { n: snapshot.queue }) : undefined;
+  const hasSteer = chat.deliveries.value.some((item) => (item.mode ?? 'steer') === 'steer');
+  const detail =
+    workIndicator.value === 'stoppedResume'
+      ? i18n.t(hasSteer ? 'chat.resumeHint' : 'chat.queueRetained', { n: snapshot.queue })
+      : undefined;
   if (outcome === 'interrupted') return { glyph: 'stopped', label: sessionStatusLabel('stopped'), detail };
   if (detail) return { glyph: 'paused', label: sessionStatusLabel('paused'), detail };
   if (outcome === 'completed') return { glyph: 'completed', label: sessionStatusLabel('completed') };
