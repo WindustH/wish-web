@@ -60,6 +60,17 @@ const restoreErrors: Record<string, () => string> = {
     tr('服务器拒绝了此还原请求。请重新预览。', 'The server rejected this restore request. Reload the preview.'),
 };
 const knownError = (code: string) => (Object.hasOwn(restoreErrors, code) ? restoreErrors[code]?.() : undefined);
+const restoreBusy = () =>
+  tr(
+    '服务器正忙，未受理本次还原。请稍后重新预览。',
+    'The server was busy and did not accept this restore. Reload the preview later.',
+  );
+const restoreInterrupted = () =>
+  tr(
+    '还原在生效前已中断，归档已保留。请重新预览。',
+    'Restore was interrupted before it took effect. The archive was kept. Reload the preview.',
+  );
+const busyResponse = (cause: ApiError) => cause.status === 409 && cause.code === 'archive.restore_busy';
 const rejected = () => tr('无法还原此归档。', 'Could not restore this archive.');
 const cannotCheck = () =>
   tr('目前无法确认还原结果。请稍后再次查询。', 'The restore result could not be verified. Check again later.');
@@ -224,7 +235,8 @@ export function useArchiveRestore(onRestored: (pending: Pending, result: Archive
       preview.value = value;
     } catch (cause) {
       if (current() && !read.signal.aborted)
-        error.value = (cause instanceof ApiError && knownError(cause.code)) || rejected();
+        error.value =
+          (cause instanceof ApiError && (busyResponse(cause) ? restoreBusy() : knownError(cause.code))) || rejected();
     } finally {
       if (current() && previewRead === read && !read.signal.aborted) busy.value = null;
     }
@@ -258,7 +270,8 @@ export function useArchiveRestore(onRestored: (pending: Pending, result: Archive
       onRestored(item, operation.result);
     } else if (operation.state === 'failed') {
       forget(item);
-      const message = knownError(operation.error?.code) || rejected();
+      const code = operation.error?.code;
+      const message = code === 'archive.restore_interrupted' ? restoreInterrupted() : knownError(code) || rejected();
       if (active) error.value = message;
       else toast(`${item.name} · ${message}`, { tone: 'error' });
     } else if (active) {
@@ -293,7 +306,11 @@ export function useArchiveRestore(onRestored: (pending: Pending, result: Archive
     } catch (cause) {
       // Unknown/proxy/network failures are not proof of a rejected write.
       const definitive =
-        cause instanceof ApiError && cause.status >= 400 && cause.status < 500 && knownError(cause.code);
+        cause instanceof ApiError &&
+        cause.status >= 400 &&
+        cause.status < 500 &&
+        // Core guarantees this exact error only for an unaccepted key, even at capacity.
+        (busyResponse(cause) ? restoreBusy() : knownError(cause.code));
       if (definitive) forget(item);
       if (!current()) return;
       if (definitive) {
