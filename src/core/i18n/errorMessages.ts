@@ -1,7 +1,7 @@
 // Localized presentation of errors, independent of the operation that failed.
 import { i18n } from './index.ts';
 import { mcpReadMessage } from './mcpReadMessages.ts';
-import { errorDetail } from '../errors.ts';
+import { errorDetail, SESSION_PROVIDER_UNAVAILABLE } from '../errors.ts';
 
 const signInFailed = ['登录未完成，请重试。', 'Sign-in did not complete. Try again.'] as const;
 
@@ -117,10 +117,10 @@ const labels = new Map<string, readonly [zh: string, en: string]>([
     ],
   ],
   [
-    'session.provider_unavailable',
+    SESSION_PROVIDER_UNAVAILABLE,
     [
-      '此会话的提供商不可用，请选择已启用的提供商和模型。',
-      'This session’s provider is unavailable. Choose an enabled provider and model.',
+      '当前提供商不可用，请重新选择已启用的提供商和模型。',
+      'The current provider is unavailable. Choose an enabled provider and model.',
     ],
   ],
   ['website.url_invalid', ['请输入本机 HTTP 或 HTTPS 网址。', 'Enter a local HTTP or HTTPS URL.']],
@@ -587,6 +587,7 @@ export function describeError(error: unknown): { message: string; original?: str
   const translated = code && label(code, value?.details)?.[index];
   // Login diagnostics can carry provider data. Render only owned copy, even for a future code.
   if (code?.startsWith('login.')) return { message: translated || signInFailed[index] };
+  if (code === SESSION_PROVIDER_UNAVAILABLE && translated) return { message: translated };
   const source = (typeof value?.error === 'string' ? value.error : errorDetail(error)).trim();
   if (translated)
     return source && translated !== source ? { message: translated, original: source } : { message: translated };

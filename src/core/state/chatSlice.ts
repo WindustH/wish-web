@@ -4,8 +4,8 @@ import { cfg } from '../config.ts';
 import { bus } from '../bus.ts';
 import { platform } from '../../platform/index.ts';
 import { createSse, type SseConnection } from '../api/sse.ts';
-import { errorDetail } from '../errors.ts';
-import { absUrl, getConnectionScope } from '../api/client.ts';
+import { errorDetail, SESSION_PROVIDER_UNAVAILABLE } from '../errors.ts';
+import { absUrl, getConnectionScope, isApiError } from '../api/client.ts';
 import { createBoundedCache } from '../util/boundedCache.ts';
 import { createChatDeliveries } from './chatDeliveries.ts';
 import { createPendingMessages, type MessageDraft } from './pendingMessages.ts';
@@ -123,6 +123,7 @@ ${id}`;
   let visible = true;
   let denied = false;
   let liveVersion = 0;
+  let reportedProviderFailure = false;
   let controller: AbortController | null = null;
   let connection: SseConnection | null = null;
   let offSync: (() => void) | null = null;
@@ -181,6 +182,10 @@ ${id}`;
     settled: (owner) => {
       if (sessionId.value === owner) scheduleRefresh();
     },
+    rejected(owner, error) {
+      if (visible && sessionId.value === owner && isApiError(error, SESSION_PROVIDER_UNAVAILABLE, 409))
+        bus.emit('session.provider_unavailable', { phase: 'input' });
+    },
     accepted(owner, receipt) {
       if (receipt.first_user_message) void sessionNaming.generate(owner, receipt.entry);
       if (sessionId.value === owner) scheduleRefresh();
@@ -210,6 +215,7 @@ ${id}`;
   ) {
     if (sessionId.value !== owner) return null;
     const queued = shouldQueue(owner);
+    reportedProviderFailure = false;
     const id = pending.enqueue(owner, { text, attachments, metadata }, draft, queued);
     if (!queued) sentRun.value = { sessionId: owner, deliveryId: id };
     return id;
@@ -225,7 +231,10 @@ ${id}`;
     const owner = sessionId.value;
     if (!owner || !pending.messages.value.some((item) => item.id === id && item.owner === owner)) return;
     const queued = shouldQueue(owner);
-    if (pending.retry(id, queued) && !queued) sentRun.value = { sessionId: owner, deliveryId: id };
+    if (pending.retry(id, queued)) {
+      reportedProviderFailure = false;
+      if (!queued) sentRun.value = { sessionId: owner, deliveryId: id };
+    }
   }
 
   const streamProcessor = createStreamProcessor({
@@ -240,6 +249,17 @@ ${id}`;
     },
     onScheduleRefresh() {
       scheduleRefresh();
+    },
+    onTurnStarted() {
+      reportedProviderFailure = false;
+    },
+    onOperationEnding(failure) {
+      const unavailable = failure?.code === SESSION_PROVIDER_UNAVAILABLE;
+      // Core sends this failure to both streams. The foreground owns the session
+      // stream only. Repeated endings while blocked are not separate reports.
+      if (unavailable && !reportedProviderFailure && visible)
+        bus.emit('session.provider_unavailable', { phase: 'run' });
+      reportedProviderFailure = unavailable;
     },
     onTurnComplete(kind, turnVersion) {
       if (history.viewingPast()) return;
@@ -310,6 +330,7 @@ ${id}`;
     reconciliation.stop();
     connection = null;
     sessionId.value = null;
+    reportedProviderFailure = false;
     streamProcessor.reset();
   }
 
@@ -603,10 +624,11 @@ ${id}`;
 
   const retryingRun = shallowRef(false);
   async function retryRun(id: string): Promise<void> {
-    if (retryingRun.value || id !== sessionId.value || snapshot.value?.running) return;
+    if (retryingRun.value || id !== sessionId.value || snapshot.value?.running || stream.value.active) return;
     retryingRun.value = true;
     try {
       await requests.sessionRun(id);
+      reportedProviderFailure = false;
       if (sessionId.value === id) await refresh();
     } finally {
       retryingRun.value = false;

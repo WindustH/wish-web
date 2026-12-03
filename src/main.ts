@@ -19,6 +19,7 @@ import { sessionSearchCommands } from './features/sessions/searchCommands.ts';
 import { sessionSidebarCommands } from './features/sessions/sidebarCommands.ts';
 import { quickSwitchOpen } from './features/shell/quickSwitch.ts';
 import { interruptReply } from './domain/chat/interruptReply.ts';
+import { installProviderUnavailableReports } from './domain/chat/providerUnavailable.ts';
 import { navigateWorkspace } from './features/sessions/workspaceKeyboard.ts';
 import { installShortcuts } from './features/shell/shortcuts.ts';
 import { installTouchGestures } from './features/shell/touchGestures.ts';
@@ -139,6 +140,7 @@ prefs.load();
 // before the control plane starts streaming.
 // Signed out, the sign-in page picks a server first.
 let stopBackgroundNotify = () => {};
+const stopProviderReports = installProviderUnavailableReports();
 const nativeRecovery = sshRecovery?.watchNativeConnection(reconnectStreams);
 const stopConnectionLifecycle = installConnectionLifecycle(nativeRecovery?.checkNow);
 if (!isSignedOut()) {
@@ -146,6 +148,7 @@ if (!isSignedOut()) {
   stopBackgroundNotify = installBackgroundNotify(
     (id) => router.currentRoute.value.params.id === id,
     (parent) => void router.push({ name: 'chat', params: { id: parent }, query: { panel: 'subagents' } }),
+    (id) => chat.sessionId.value === id,
   );
   sync.start();
   nativeRecovery?.checkNow();
@@ -181,6 +184,7 @@ app.onUnmount(() => {
   nativeRecovery?.dispose();
   stopConnectionLifecycle();
   stopBackgroundNotify();
+  stopProviderReports();
   stopTheme();
   stopLocale();
   stopProtocolError();

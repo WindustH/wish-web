@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ApiError, getConnectionScope } from '../../core/api/client.ts';
+import { ApiError, getConnectionScope, isApiError } from '../../core/api/client.ts';
 import { chat } from '../../core/state/chatSlice.ts';
 import {
   captureMessageDraft,
@@ -21,7 +21,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { sessions } from '../../core/state/sessionsSlice.ts';
 import * as api from '../../core/api/endpoints.ts';
 import { i18n } from '../../core/i18n/index.ts';
-import { errorText } from '../../core/errors.ts';
+import { errorText, SESSION_PROVIDER_UNAVAILABLE, WebError } from '../../core/errors.ts';
+import { reportUnavailableProvider } from '../../domain/chat/providerUnavailable.ts';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { pageActivityKey, usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useModelCatalog } from '../../domain/providers/useModelCatalog.ts';
@@ -113,6 +114,13 @@ const stopConfiguration = bus.on('configuration.changed', () => {
 });
 onScopeDispose(stopConfiguration);
 function selectModel(value: ModelSelection) {
+  if (
+    preview.value?.state === 'failed' &&
+    !preview.value.uncertain &&
+    unavailableProvider(preview.value.error) &&
+    creation?.request.provider !== value.provider
+  )
+    clearPreview(true);
   manuallySelected.value = true;
   selection.value = value;
 }
@@ -202,6 +210,12 @@ function send(text: string, attachments: AttachmentInput[], draft: MessageDraft)
   void createPendingSession();
   return id;
 }
+function unavailableProvider(error: unknown) {
+  return (
+    isApiError(error, SESSION_PROVIDER_UNAVAILABLE, 404) ||
+    (error instanceof WebError && error.code === SESSION_PROVIDER_UNAVAILABLE)
+  );
+}
 async function createPendingSession() {
   const owner = creation;
   const message = preview.value;
@@ -241,6 +255,14 @@ async function createPendingSession() {
       uncertain: owner.uncertain,
       retryable: getConnectionScope() === owner.scope,
     };
+    if (
+      !owner.uncertain &&
+      visible.value &&
+      route.fullPath === owner.route &&
+      unavailableProvider(error) &&
+      getConnectionScope() === owner.scope
+    )
+      reportUnavailableProvider('input');
   } finally {
     busy.value = false;
   }

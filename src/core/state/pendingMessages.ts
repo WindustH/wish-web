@@ -81,6 +81,7 @@ export function createPendingMessages({
   scope = getConnectionScope,
   accepted,
   settled,
+  rejected,
 }: {
   send?: typeof messageSend;
   supportsRequestId?: typeof supportsInputRequestId;
@@ -88,6 +89,7 @@ export function createPendingMessages({
   scope?: typeof getConnectionScope;
   accepted: (owner: string, receipt: Awaited<ReturnType<typeof messageSend>>) => void;
   settled?: (owner: string) => void;
+  rejected?: (owner: string, error: ApiError) => void;
 }) {
   const messages = shallowRef<PendingMessage[]>([]);
   const jobs = new Map<string, Job>();
@@ -159,13 +161,16 @@ export function createPendingMessages({
           receipt = await submit(item, job);
         } catch (error) {
           if (!jobs.has(item.id)) continue;
-          const rejected =
+          const refusal =
             error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408;
-          const uncertain = Boolean(item.uncertain || (job.body && !rejected));
-          if (rejected && !uncertain) job.body = undefined;
+          const submitted = !!job.body;
+          const uncertain = Boolean(item.uncertain || (submitted && !refusal));
+          if (refusal && !uncertain) job.body = undefined;
           const refusedReplay = error instanceof ApiError && outcomeUnknown(error.code);
           const retryable = !refusedReplay && scope() === job.scope && (!uncertain || !!job.body?.request_id);
           update(item.id, { state: 'failed', error, uncertain, retryable });
+          // Only a definite rejection of the input POST, not an upload failure or a lost receipt.
+          if (submitted && refusal && !uncertain) rejected?.(owner, error);
           settled?.(owner);
           continue;
         }

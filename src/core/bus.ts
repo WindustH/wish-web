@@ -19,6 +19,7 @@ export interface BusEvents {
   'session.retry': { id: string; name: string; retry: UpstreamRetry };
   'session.recovery': { id: string; name: string; attempt: number };
   'session.failed': { id: string; name: string; failure: DisplayFailure };
+  'session.provider_unavailable': { phase: 'input' | 'run' };
   'configuration.changed': Record<string, never>;
 }
 type Topic = keyof BusEvents;

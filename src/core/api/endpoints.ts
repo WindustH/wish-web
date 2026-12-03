@@ -17,6 +17,7 @@ import { sessionView, entryView, type EntryView } from './projections.ts';
 import { completeHistoryContext } from './historyContext.ts';
 import type { ShellSettings, ToolSwitches } from '../sessionExecutionTypes.ts';
 import { cfg } from '../config.ts';
+import { SESSION_PROVIDER_UNAVAILABLE, WebError } from '../errors.ts';
 import type { SeriesQuery, DailyQuery, UsageSeriesResponse, UsageDailyResponse } from '../usage/types.ts';
 import { mapConcurrent } from '../util/mapConcurrent.ts';
 import type { ConfigCatalog } from '../provider-presets.ts';
@@ -122,6 +123,8 @@ export const sessionSetParent = async (id: string, parent: string | null) =>
 export async function prepareSessionCreate(body: CreateSessionBody) {
   const [{ defaults, session_config }, providers] = await Promise.all([get('/defaults'), get('/providers')]);
   const provider = providers.items.find((p: { id: string }) => p.id === body.provider);
+  if (body.provider && (!provider || provider.enabled === false))
+    throw new WebError(SESSION_PROVIDER_UNAVAILABLE, 'The selected provider is unavailable.');
   const model = await requireAvailableModel(provider, body.model);
   const effort = body.reasoning_effort ?? model.default_reasoning_effort ?? session_config.reasoning?.effort;
   const instructions = body.agent_custom ?? defaults.instructions;

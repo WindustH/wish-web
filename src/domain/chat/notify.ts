@@ -10,9 +10,11 @@ import { toast } from '../../ui/toast.ts';
 import { childRow, childRead } from '../../core/state/subagents.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
+import { SESSION_PROVIDER_UNAVAILABLE } from '../../core/errors.ts';
 export function installBackgroundNotify(
   isViewingSession: (id: string) => boolean,
   openGroup?: (parent: string) => void,
+  hasForegroundStream = isViewingSession,
 ) {
   async function show(sessionId: string, name: string, event: SessionNotice, tag: string) {
     const hidden = platform('app').isHidden();
@@ -104,6 +106,8 @@ export function installBackgroundNotify(
     }
   });
   const stopFailure = bus.on('session.failed', ({ id, name, failure }) => {
+    // Chat owns this report when its session stream is in the foreground, including under settings.
+    if (failure.code === SESSION_PROVIDER_UNAVAILABLE && !platform('app').isHidden() && hasForegroundStream(id)) return;
     void show(id, name, { kind: 'failed', detail: describeError(failure).message }, `wish-run-failed-${id}`);
   });
   const stopRetry = bus.on('session.retry', ({ id, name, retry }) => {

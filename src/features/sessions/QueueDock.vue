@@ -8,6 +8,10 @@ import type { QueuedAttachment } from '../../core/api/types.ts';
 // an emit: the emit happens after an await, and by then the row's removal (local or via the delivery
 // SSE) may have unmounted this component - Vue drops emits on unmounted instances.
 import { describeError } from '../../core/i18n/errorMessages.ts';
+import { SESSION_PROVIDER_UNAVAILABLE } from '../../core/errors.ts';
+import { isApiError } from '../../core/api/client.ts';
+import { showError } from '../../ui/errorDialog.ts';
+import { reportUnavailableProvider } from '../../domain/chat/providerUnavailable.ts';
 const errorDetail = (error: unknown) => describeError(error).message;
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { PopoverArrow, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui';
@@ -60,6 +64,24 @@ const refillable = (item: any): boolean =>
 
 // The run waits on an ask_user form; what is queued goes in once the form is answered.
 const awaitingAnswer = computed(() => awaitsAnswer(chat.snapshot.value));
+// A scheduled run can fail before it consumes a durable input. Resume the
+// existing queue explicitly; don’t submit another copy of the message.
+const canContinue = computed(() => {
+  const session = chat.snapshot.value;
+  return props.items.length > 0 && session && !session.running && !chat.stream.value.active && !awaitingAnswer.value;
+});
+async function continueQueue() {
+  const id = chat.sessionId.value;
+  if (!id || !canContinue.value || chat.retryingRun.value) return;
+  try {
+    await chat.retryRun(id);
+  } catch (error) {
+    if (chat.sessionId.value !== id) return;
+    if (isApiError(error, SESSION_PROVIDER_UNAVAILABLE, 409)) reportUnavailableProvider('run');
+    else showError({ title: tr('无法继续队列', 'Could not continue the queue'), error });
+  }
+}
+
 const open = ref(false);
 useBackLayer(
   () => open.value,
@@ -279,6 +301,15 @@ async function edit(item: any) {
           ><span v-if="awaitingAnswer" class="queue-note">{{
             tr('回答上面的问题后送达', 'Goes in once the questions above are answered')
           }}</span>
+          <button
+            v-if="canContinue"
+            type="button"
+            class="btn sm queue-continue"
+            :disabled="chat.retryingRun.value || busy || !!moving"
+            @click="continueQueue"
+          >
+            {{ tr('继续队列', 'Continue queue') }}
+          </button>
         </header>
         <div
           ref="list"

@@ -24,5 +24,7 @@ export class WebError extends Error {
   }
 }
 
+export const SESSION_PROVIDER_UNAVAILABLE = 'session.provider_unavailable';
+
 export const outcomeUnknown = (code: unknown) =>
   code === 'operation.outcome_unknown' || code === 'mcp.outcome_unknown' || code === 'terminal.input_writer_closed';

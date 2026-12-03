@@ -1,4 +1,4 @@
-import { operationFailure } from '../api/failures.ts';
+import { operationFailure, type DisplayFailure } from '../api/failures.ts';
 import { readUpstreamRetry, type UpstreamRetry } from '../upstreamRetry.ts';
 // Stream event processing and live execution state for chat sessions.
 import { i18n } from '../i18n/index.ts';
@@ -50,6 +50,8 @@ export interface StreamCallbacks {
   onHistoryPruned: () => void;
   onScheduleRefresh: () => void;
   onTurnComplete: (kind: string, turnVersion: number) => void;
+  onOperationEnding?: (failure: DisplayFailure | null) => void;
+  onTurnStarted?: () => void;
   // Something worth a passing note to the user, already worded.
   onNotice: (message: string) => void;
   onError: (err: unknown) => void;
@@ -82,7 +84,7 @@ export function createStreamProcessor(callbacks: StreamCallbacks) {
     return turnVersion;
   }
 
-  function processFrame(frameData: string, current: StreamState): StreamState {
+  function processFrame(frameData: string, current: StreamState, replay = false): StreamState {
     try {
       const data = JSON.parse(frameData);
 
@@ -109,7 +111,7 @@ export function createStreamProcessor(callbacks: StreamCallbacks) {
         if (data.stream_checkpoint) {
           let saved = createEmptyStream();
           for (const event of data.stream_checkpoint.events ?? []) {
-            saved = processFrame(JSON.stringify({ type: 'session_event', event }), saved);
+            saved = processFrame(JSON.stringify({ type: 'session_event', event }), saved, true);
           }
           savedCheckpoint = {
             revision: data.stream_checkpoint.revision,
@@ -120,7 +122,7 @@ export function createStreamProcessor(callbacks: StreamCallbacks) {
         }
         let next = { ...createEmptyStream(), active: !!data.data?.status?.running };
         for (const event of data.live_events) {
-          next = processFrame(JSON.stringify({ type: 'session_event', event }), next);
+          next = processFrame(JSON.stringify({ type: 'session_event', event }), next, true);
         }
         checkpoint = savedCheckpoint;
         next.retries = Object.fromEntries(
@@ -151,7 +153,9 @@ export function createStreamProcessor(callbacks: StreamCallbacks) {
 
       if (data.type === 'operation_failed' || data.type === 'operation_finished') {
         callbacks.onScheduleRefresh();
-        return { ...current, active: false, phase: 'idle', error: operationFailure(data), retries: {} };
+        const failure = operationFailure(data);
+        callbacks.onOperationEnding?.(failure);
+        return { ...current, active: false, phase: 'idle', error: failure, retries: {} };
       }
 
       if (data.type !== 'session_event') {
@@ -161,6 +165,7 @@ export function createStreamProcessor(callbacks: StreamCallbacks) {
       const [kind, event] = Object.entries(data.event)[0] as [string, any];
 
       if (kind === 'TurnStarted') {
+        if (!replay) callbacks.onTurnStarted?.();
         checkpoint = undefined;
         turnVersion++;
         reasoningBlocks.clear();
