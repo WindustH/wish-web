@@ -3,7 +3,7 @@ import { tr } from '../../core/i18n/tr.ts';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import SettingsPage from '../../ui/components/SettingsPage.vue';
 
-defineProps<{ open?: boolean; creating?: boolean; title: string }>();
+withDefaults(defineProps<{ open?: boolean; creating?: boolean; title: string }>(), { open: true });
 const emit = defineEmits<{ close: []; remove: [] }>();
 const mobile = useIsMobile();
 </script>
@@ -12,7 +12,7 @@ const mobile = useIsMobile();
   <SettingsPage
     compact
     :page="mobile"
-    :open="open ?? true"
+    :open="open"
     :force-dialog="creating"
     :content-class="mobile ? 'settings-editor mobile-settings-page' : 'settings-editor'"
     :title="title"
