@@ -235,6 +235,7 @@ const pendingQueue = computed(() =>
 );
 const composerRef = ref<{
   focus: () => void;
+  focusSelection: () => void;
   fill: InstanceType<typeof Composer>['fill'];
   reference: (reference: ReplyReference, image?: Blob) => Promise<void>;
   mention: (reference: StoredAttachmentReference) => Promise<void>;
@@ -475,8 +476,7 @@ provide(replyContextKey, {
   },
 });
 
-const onQueueEdit = (text: string, attachments?: Parameters<InstanceType<typeof Composer>['fill']>[1]) =>
-  composerRef.value?.fill(text, attachments);
+const onQueueEdit = (...args: Parameters<InstanceType<typeof Composer>['fill']>) => composerRef.value?.fill(...args);
 const { effort, error: effortError } = useResolvedEffort(shownSelection);
 const modelOpen = ref(false);
 const reasoningOpen = ref(false);
@@ -832,6 +832,7 @@ watch(
             :session-id="id"
             :mobile="isMobile"
             @focus="composerRef?.focus()"
+            @queue="nextTick(() => composerRef?.focusSelection())"
             @scroll="(direction, message) => logRef?.navigate(direction, message)"
           />
           <ChatLog ref="logRef" :session-id="id" />

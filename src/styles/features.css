@@ -1329,6 +1329,51 @@ button.sl-row {
   flex: 1;
   margin-bottom: calc(-1 * var(--composer-send-clearance));
 }
+.composer-field {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  --delivery-chip-width: 72px;
+}
+.composer-field.has-delivery-chip .composer-input {
+  text-indent: calc(var(--delivery-chip-width) + 6px);
+}
+.composer-delivery-chip {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 4px;
+  width: var(--delivery-chip-width);
+  height: 23px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg-hover);
+  color: var(--fg);
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.composer.mobile .composer-delivery-chip {
+  inset-inline-start: 4px;
+  inset-block-start: 7px;
+}
+.composer-delivery-clear {
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  padding: 2px;
+  border-radius: 4px;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+.composer-delivery-chip .icon {
+  width: 12px;
+  height: 12px;
+}
 .composer .composer-input {
   min-width: 0;
   width: 100%;

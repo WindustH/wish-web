@@ -17,6 +17,7 @@ const emit = defineEmits<{
   focus: [];
   scroll: [direction: -1 | 1, message: boolean];
   selectModel: [value: ModelSelection];
+  queue: [];
 }>();
 const active = usePageActivity();
 const opened = ref(false);
@@ -102,6 +103,10 @@ defineExpose({ open });
     @select-model="emit('selectModel', $event)"
     @close="opened = false"
     @btw="btwOpen = true"
+    @queue="
+      opened = false;
+      emit('queue');
+    "
   />
   <Modal
     v-if="sessionId"

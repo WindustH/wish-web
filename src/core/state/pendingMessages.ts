@@ -1,22 +1,25 @@
 import { shallowRef } from 'vue';
 import { ApiError, getConnectionScope } from '../api/client.ts';
 import { outcomeUnknown } from '../errors.ts';
-import { messageSend, supportsInputRequestId } from '../api/endpoints.ts';
+import { messageSend, supportsInputRequestId, supportsInputQueueMode } from '../api/endpoints.ts';
 import { uploadAttachments, type AttachmentInput } from '../attachments.ts';
 import { splitAttachmentText } from '../attachmentPlaceholders.ts';
 import { expandPastedText } from '../pastedText.ts';
+import type { InputMode } from '../api/types.ts';
 import type { ContentBlock } from '../api/userContent.ts';
 import { requestId } from '../util/requestId.ts';
 
 export interface MessageDraft {
   text: string;
   attachments: AttachmentInput[];
+  mode?: InputMode;
 }
 
 export interface PendingMessage {
   id: string;
   owner: string;
   queued: boolean;
+  mode?: InputMode;
   draft: MessageDraft;
   state: 'waiting' | 'uploading' | 'sending' | 'acked' | 'failed';
   entry?: number;
@@ -29,6 +32,7 @@ type Submission = {
   text: string;
   attachments: AttachmentInput[];
   metadata?: unknown;
+  mode?: InputMode;
 };
 type Job = Submission & {
   scope: string;
@@ -49,6 +53,7 @@ function preview(item: AttachmentInput): AttachmentInput {
 export const captureMessageDraft = (draft: MessageDraft): MessageDraft => ({
   text: draft.text,
   attachments: draft.attachments.map(preview),
+  ...(draft.mode ? { mode: draft.mode } : {}),
 });
 export function releaseMessageDraft(draft: MessageDraft) {
   for (const attachment of draft.attachments) if (attachment.localUrl) URL.revokeObjectURL(attachment.localUrl);
@@ -77,6 +82,7 @@ export function pendingUserContent(owner: string, draft: MessageDraft): ContentB
 export function createPendingMessages({
   send = messageSend,
   supportsRequestId = supportsInputRequestId,
+  supportsQueueMode = supportsInputQueueMode,
   upload = uploadAttachments,
   scope = getConnectionScope,
   accepted,
@@ -85,6 +91,7 @@ export function createPendingMessages({
 }: {
   send?: typeof messageSend;
   supportsRequestId?: typeof supportsInputRequestId;
+  supportsQueueMode?: typeof supportsInputQueueMode;
   upload?: typeof uploadAttachments;
   scope?: typeof getConnectionScope;
   accepted: (owner: string, receipt: Awaited<ReturnType<typeof messageSend>>) => void;
@@ -119,12 +126,28 @@ export function createPendingMessages({
   async function submit(item: PendingMessage, job: Job) {
     const options = { signal: job.controller.signal };
     if (scope() !== job.scope) throw new DOMException('Connection changed', 'AbortError');
+    // Check before every attempt, including an uncertain replay. A downgraded
+    // server may ignore the new field; never accidentally submit this as steer.
+    if (job.mode === 'queue') {
+      if (!(await supportsQueueMode(options)))
+        throw new ApiError(
+          409,
+          'web.input_queue_unsupported',
+          'This server does not support queued delivery',
+          '',
+          true,
+        );
+      options.signal.throwIfAborted();
+      if (scope() !== job.scope) throw new DOMException('Connection changed', 'AbortError');
+    }
     if (!job.body) {
       const supportsId =
-        server?.scope === job.scope && Date.now() - server.checkedAt < (server.supportsId ? 300_000 : 10_000)
-          ? server.supportsId
-          : await supportsRequestId(options).catch(() => false);
-      server = { scope: job.scope, supportsId, checkedAt: Date.now() };
+        job.mode === 'queue'
+          ? true
+          : server?.scope === job.scope && Date.now() - server.checkedAt < (server.supportsId ? 300_000 : 10_000)
+            ? server.supportsId
+            : await supportsRequestId(options).catch(() => false);
+      if (job.mode !== 'queue') server = { scope: job.scope, supportsId, checkedAt: Date.now() };
       options.signal.throwIfAborted();
       if (scope() !== job.scope) throw new DOMException('Connection changed', 'AbortError');
       update(item.id, { state: job.attachments.length ? 'uploading' : 'sending' });
@@ -134,6 +157,7 @@ export function createPendingMessages({
       job.body = {
         content: job.text,
         blocks,
+        ...(job.mode === 'queue' ? { mode: job.mode } : {}),
         ...(supportsId
           ? { request_id: item.id, metadata: job.metadata }
           : {
@@ -188,7 +212,10 @@ export function createPendingMessages({
     const retained = captureMessageDraft(draft);
     const controller = new AbortController();
     jobs.set(id, { ...submission, scope: scope(), controller });
-    messages.value = [...messages.value, { id, owner, queued, draft: retained, state: 'waiting' }];
+    messages.value = [
+      ...messages.value,
+      { id, owner, queued, ...(submission.mode ? { mode: submission.mode } : {}), draft: retained, state: 'waiting' },
+    ];
     void drain(owner);
     return id;
   }
@@ -205,7 +232,7 @@ export function createPendingMessages({
     const job = jobs.get(id);
     if (!item?.retryable || item.state !== 'failed' || !job || job.scope !== scope()) return false;
     job.controller = new AbortController();
-    update(id, { state: 'waiting', queued, error: undefined, retryable: false });
+    update(id, { state: 'waiting', queued: item.mode === 'queue' || queued, error: undefined, retryable: false });
     void drain(item.owner);
     return true;
   }

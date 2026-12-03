@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useOpenImage } from '../media/useOpenImage.ts';
 import { inject } from 'vue';
-import type { QueuedAttachment } from '../../core/api/types.ts';
+import type { InputMode, QueuedAttachment } from '../../core/api/types.ts';
 import { replyContextKey } from '../references/context.ts';
 import { referenceDescription, type ReplyReference } from '../../core/replyReferences.ts';
 import { interruptReply } from './interruptReply.ts';
@@ -74,6 +74,11 @@ function mobileAction(key: string) {
 
 // Writing to the open session: the composer follows its run, can stop it and ask it aside.
 const live = computed(() => !props.sendMessage);
+const deliveryMode = computed(() => (live.value ? chat.draftInputMode(props.owner) : 'steer'));
+function clearDeliveryMode() {
+  chat.setDraftInputMode(props.owner, 'steer');
+  ta.value?.focusSelection();
+}
 const failedDrafts = computed(() =>
   live.value
     ? chat.pendingMessages.value.filter((message) => message.owner === props.owner && message.state === 'failed')
@@ -97,7 +102,8 @@ function focusComposerBlank(event: MouseEvent) {
   }
 }
 
-function fill(v: string, attachmentsToFill?: QueuedAttachment[]) {
+function fill(v: string, attachmentsToFill?: QueuedAttachment[], mode: InputMode = 'steer') {
+  if (live.value) chat.setDraftInputMode(props.owner, mode);
   resetPromptHistory();
   setTextOwned(v);
   void nextTick(() => ta.value?.focus());
@@ -161,6 +167,7 @@ function locateReference(token: string) {
   if (ref) replies?.locate(ref);
 }
 function restoreDraft(draft: MessageDraft) {
+  if (live.value && draft.mode) chat.setDraftInputMode(props.owner, draft.mode);
   const textToRestore = [draft.text, text.value].filter(Boolean).join('\n\n');
   const known = new Set(attachments.value.map((item) => item.placeholder).filter(Boolean));
   replaceAttachments([
@@ -175,7 +182,14 @@ function restorePending(id: string) {
   const draft = chat.discardPendingMessage(id);
   if (draft) restoreDraft(draft);
 }
-defineExpose({ focus: () => ta.value?.focus(), fill, mention, reference, restoreDraft });
+defineExpose({
+  focus: () => ta.value?.focus(),
+  focusSelection: () => ta.value?.focusSelection(),
+  fill,
+  mention,
+  reference,
+  restoreDraft,
+});
 
 const capsFailed = computed(() => caps.value?.status === 'error');
 const capsData = computed(() => (caps.value?.status === 'ok' ? caps.value.data : null));
@@ -398,12 +412,14 @@ async function submit() {
     toast(tr('引用内容过长，请减少引用', 'References are too large; remove some'));
     return;
   }
+  const mode = deliveryMode.value;
   submitting.value = true;
   try {
     const receipt = props.sendMessage
       ? await props.sendMessage(sent.text, sent.attachments, { text: payload, attachments: chosen })
-      : chat.stageMessage(owner, sent.text, sent.attachments, { text: payload, attachments: chosen }, metadata);
+      : chat.stageMessage(owner, sent.text, sent.attachments, { text: payload, attachments: chosen, mode }, metadata);
     if (!receipt) return;
+    if (mode === 'queue') chat.setDraftInputMode(owner, 'steer');
     if (attachmentsOwnerId.value !== owner) {
       chat.setDraft('', owner);
       saveAttachmentDrafts(
@@ -654,25 +670,40 @@ function onKeydown(e: KeyboardEvent) {
       <div v-else class="grow" />
     </div>
     <div class="composer-editor">
-      <InlineMessageEditor
-        ref="ta"
-        :scope="owner"
-        :navigation="live || start"
-        :attachments="attachments"
-        @reference="locateReference"
-        :placeholder="
-          start
-            ? 'Wish your dreams come true ...'
-            : running
-              ? i18n.t('chat.placeholderRunning')
-              : i18n.t('chat.placeholder')
-        "
-        :label="i18n.t('chat.placeholder')"
-        :text="editorText"
-        @update:text="onEditorInput"
-        @keydown="onKeydown"
-        @paste="onEditorPaste"
-      />
+      <div class="composer-field" :class="{ 'has-delivery-chip': deliveryMode === 'queue' }">
+        <span v-if="deliveryMode === 'queue'" class="composer-delivery-chip" draggable="false" @dragstart.prevent>
+          <Icon name="queue" />
+          <span>{{ tr('排队', 'queue') }}</span>
+          <button
+            type="button"
+            class="composer-delivery-clear"
+            :aria-label="tr('取消排队发送', 'Remove queued delivery mode')"
+            @mousedown.prevent
+            @click="clearDeliveryMode"
+          >
+            <Icon name="x" />
+          </button>
+        </span>
+        <InlineMessageEditor
+          ref="ta"
+          :scope="owner"
+          :navigation="live || start"
+          :attachments="attachments"
+          @reference="locateReference"
+          :placeholder="
+            start
+              ? 'Wish your dreams come true ...'
+              : running
+                ? i18n.t('chat.placeholderRunning')
+                : i18n.t('chat.placeholder')
+          "
+          :label="i18n.t('chat.placeholder')"
+          :text="editorText"
+          @update:text="onEditorInput"
+          @keydown="onKeydown"
+          @paste="onEditorPaste"
+        />
+      </div>
       <ComposerSendButtons
         v-if="!start"
         :running="running"

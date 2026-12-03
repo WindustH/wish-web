@@ -17,6 +17,7 @@ import { createReconciliation } from './reconciliation.ts';
 import { createChatHistory } from './chatHistory.ts';
 import { runAttention } from './runAttention.ts';
 import { createEmptyStream, createStreamProcessor } from './chatStream.ts';
+import type { InputMode } from '../api/types.ts';
 import type { EntryView, SessionView } from '../api/projections.ts';
 import type { SessionUpsert } from './syncSlice.ts';
 
@@ -140,6 +141,23 @@ ${id}`;
     set: (key, value) => platform('storage').set(key, value),
     remove: (key) => platform('storage').remove(key),
   });
+  const draftModeRevision = shallowRef(0);
+  const deliveryKey = (id: string) => `draft.delivery.${JSON.stringify([getConnectionScope(), id])}`;
+  function draftInputMode(id: string): InputMode {
+    void draftModeRevision.value;
+    return platform('storage').get(deliveryKey(id)) === 'queue' ? 'queue' : 'steer';
+  }
+  function setDraftInputMode(id: string, mode: InputMode) {
+    if (draftInputMode(id) === mode) return;
+    const store = platform('storage');
+    const key = deliveryKey(id);
+    if (mode === 'queue') {
+      // Keep the mode with the draft on reload, rather than reviving its text as steer.
+      drafts.flush(id);
+      store.set(key, 'queue');
+    } else store.remove(key);
+    draftModeRevision.value++;
+  }
 
   const current = (e: number) => e === epoch;
   const options = () => ({ signal: controller?.signal });
@@ -180,6 +198,7 @@ ${id}`;
   const pending = createPendingMessages({
     send: requests.messageSend,
     supportsRequestId: requests.supportsInputRequestId,
+    supportsQueueMode: requests.supportsInputQueueMode,
     settled: (owner) => {
       if (sessionId.value === owner) scheduleRefresh();
     },
@@ -215,9 +234,9 @@ ${id}`;
     metadata?: unknown,
   ) {
     if (sessionId.value !== owner) return null;
-    const queued = shouldQueue(owner);
+    const queued = draft.mode === 'queue' || shouldQueue(owner);
     reportedProviderFailure = false;
-    const id = pending.enqueue(owner, { text, attachments, metadata }, draft, queued);
+    const id = pending.enqueue(owner, { text, attachments, metadata, mode: draft.mode }, draft, queued);
     if (!queued) sentRun.value = { sessionId: owner, deliveryId: id };
     return id;
   }
@@ -230,8 +249,9 @@ ${id}`;
   }
   function retryPendingMessage(id: string) {
     const owner = sessionId.value;
-    if (!owner || !pending.messages.value.some((item) => item.id === id && item.owner === owner)) return;
-    const queued = shouldQueue(owner);
+    const item = pending.messages.value.find((item) => item.id === id && item.owner === owner);
+    if (!owner || !item) return;
+    const queued = item.mode === 'queue' || shouldQueue(owner);
     if (pending.retry(id, queued)) {
       reportedProviderFailure = false;
       if (!queued) sentRun.value = { sessionId: owner, deliveryId: id };
@@ -348,6 +368,7 @@ ${id}`;
   function forgetConversation(id: string) {
     windows.remove(windowKey(id));
     drafts.remove(id);
+    setDraftInputMode(id, 'steer');
     discardAttachmentDrafts(id);
     pending.forget(id);
   }
@@ -730,6 +751,8 @@ ${id}`;
     retryingRun,
     getDraft,
     setDraft,
+    draftInputMode,
+    setDraftInputMode,
     flushDrafts,
     clearPendingSeq,
     reloadCapabilities,

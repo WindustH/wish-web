@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { QueuedAttachment } from '../../core/api/types.ts';
-// Messages waiting for the running loop's next turn boundary. The composer's toolbar shows how many
+import type { InputMode, QueuedAttachment, QueuedDelivery } from '../../core/api/types.ts';
+// Messages waiting for delivery, grouped by the mode selected at submission. The composer's toolbar shows how many
 // wait - a clock and a count - and pressing it opens them in a bubble above, like BTW's. Rows reorder
 // by dragging, edit, or go. The protocol has no in-place edit, so edit cancels the queued delivery and
 // hands the original text back to the composer (cancel-first is race-free: if the loop already
@@ -13,7 +13,7 @@ import { isApiError } from '../../core/api/client.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import { reportUnavailableProvider } from '../../domain/chat/providerUnavailable.ts';
 const errorDetail = (error: unknown) => describeError(error).message;
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue';
 import { PopoverArrow, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui';
 import { i18n } from '../../core/i18n/index.ts';
 import { chat } from '../../core/state/chatSlice.ts';
@@ -32,9 +32,9 @@ import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
 
 import { pendingUserContent, type PendingMessage } from '../../core/state/pendingMessages.ts';
 const props = defineProps<{
-  items: any[];
+  items: QueuedDelivery[];
   pending?: PendingMessage[];
-  refill: (text: string, attachments?: QueuedAttachment[]) => void;
+  refill: (text: string, attachments: QueuedAttachment[], mode: InputMode) => void;
 }>();
 const queueKey = (item: { id: string; client_request_id?: string }) => item.client_request_id ?? item.id;
 const pendingRows = computed(() => {
@@ -43,6 +43,7 @@ const pendingRows = computed(() => {
     .filter((item) => !delivered.has(item.id))
     .map((item) => ({
       id: item.id,
+      mode: item.mode ?? 'steer',
       text: pendingUserContent(item.owner, item.draft)
         .flatMap((block) => (block.type === 'text' ? [block.text] : []))
         .join(' '),
@@ -55,11 +56,11 @@ const count = computed(() => props.items.length + pendingRows.value.length);
 // control-plane projection; the dock only consumes "has an image" (files do
 // not count) and renders one image glyph — the composer picker's own icon —
 // never a count.
-const hasImages = (item: any): boolean => {
+const hasImages = (item: { attachments: { kind: string }[] }): boolean => {
   const a = item.attachments;
   return Array.isArray(a) && a.some((x) => x?.kind === 'image');
 };
-const refillable = (item: any): boolean =>
+const refillable = (item: QueuedDelivery): boolean =>
   Boolean(item.text) || (Array.isArray(item.attachments) && item.attachments.length > 0);
 
 // The run waits on an ask_user form; what is queued goes in once the form is answered.
@@ -68,7 +69,13 @@ const awaitingAnswer = computed(() => awaitsAnswer(chat.snapshot.value));
 // existing queue explicitly; don’t submit another copy of the message.
 const canContinue = computed(() => {
   const session = chat.snapshot.value;
-  return props.items.length > 0 && session && !session.running && !chat.stream.value.active && !awaitingAnswer.value;
+  return (
+    props.items.some((item) => item.mode !== 'queue') &&
+    session &&
+    !session.running &&
+    !chat.stream.value.active &&
+    !awaitingAnswer.value
+  );
 });
 async function continueQueue() {
   const id = chat.sessionId.value;
@@ -160,10 +167,29 @@ watch(open, (isOpen) => {
 // out of the way, scrolls the list at its edges and settles the row into its slot on release.
 // A mouse drags a row straight away; a finger holds it a moment first, so a swipe still scrolls.
 const list = ref<HTMLElement>();
-const order = ref<string[]>([]);
+const modes = ['steer', 'queue'] as const;
+const modeOf = (item: QueuedDelivery): InputMode => item.mode ?? 'steer';
+const order = reactive<Record<InputMode, string[]>>({ steer: [], queue: [] });
+const forMode = (mode: InputMode) => props.items.filter((item) => modeOf(item) === mode);
+const groups = computed(() =>
+  modes.flatMap((mode) => {
+    const ordered = order[mode].flatMap((id) => props.items.find((item) => item.id === id) ?? []);
+    const pending = pendingRows.value.filter((item) => item.mode === mode);
+    return ordered.length || pending.length
+      ? [
+          {
+            mode,
+            ordered,
+            pending,
+            title:
+              mode === 'steer' ? tr('加入当前运行', 'Join current run') : tr('当前运行结束后', 'After current run'),
+          },
+        ]
+      : [];
+  }),
+);
 const moving = ref<string | null>(null);
 const busy = ref(false);
-const ordered = computed(() => order.value.map((id) => props.items.find((item) => item.id === id)).filter(Boolean));
 const reduced = useReducedMotion();
 watch(reduced, () => arrivalAnimation?.cancel());
 const controls = new Map<string, ReturnType<typeof useDragControls>>();
@@ -176,15 +202,23 @@ watch(
   (items) => {
     const ids = items.map((item) => item.id);
     for (const id of controls.keys()) if (!ids.includes(id)) controls.delete(id);
-    order.value =
-      moving.value || busy.value
-        ? [...order.value.filter((id) => ids.includes(id)), ...ids.filter((id) => !order.value.includes(id))]
-        : ids;
+    for (const mode of modes) {
+      const current = forMode(mode).map((item) => item.id);
+      order[mode] =
+        moving.value || busy.value
+          ? [...order[mode].filter((id) => current.includes(id)), ...current.filter((id) => !order[mode].includes(id))]
+          : current;
+    }
   },
   { immediate: true },
 );
-function press(event: PointerEvent, item: any) {
-  if ((event.target as HTMLElement).closest('button') || busy.value || event.button !== 0 || props.items.length < 2)
+function press(event: PointerEvent, item: QueuedDelivery) {
+  if (
+    (event.target as HTMLElement).closest('button') ||
+    busy.value ||
+    event.button !== 0 ||
+    order[modeOf(item)].length < 2
+  )
     return;
   if (event.pointerType !== 'touch') {
     controlsOf(item.id).start(event);
@@ -208,28 +242,41 @@ function holdStill(event: TouchEvent) {
   if (moving.value) event.preventDefault();
 }
 onUnmounted(release);
-function dragStart(id: string) {
+function dragStart(item: QueuedDelivery) {
   release();
-  before = [...order.value];
-  moving.value = id;
+  before = [...order[modeOf(item)]];
+  moving.value = item.id;
 }
-async function dragEnd(id: string) {
+async function dragEnd(item: QueuedDelivery) {
   moving.value = null;
-  if (before.join(',') !== order.value.join(',')) await saveOrder(id);
+  if (before.join(',') !== order[modeOf(item)].join(',')) await saveOrder(item);
   if (pendingScroll) void scrollLatest();
 }
-async function saveOrder(id: string) {
+async function saveOrder(item: QueuedDelivery) {
+  const mode = modeOf(item);
+  const ids = order[mode];
+  const index = ids.indexOf(item.id);
+  if (index < 0) return;
+  let next = ids[index + 1];
+  if (!next && index > 0) {
+    // The wire has one shared numeric queue. To drop after a same-mode row,
+    // insert at that row's next position without changing any other pair's order.
+    const remaining = props.items.filter((row) => row.id !== item.id);
+    const previous = remaining.findIndex((row) => row.id === ids[index - 1]);
+    if (previous < 0) return;
+    next = remaining[previous + 1]?.id;
+  }
   busy.value = true;
   try {
-    await chat.moveQueued(id, order.value[order.value.indexOf(id) + 1] ?? null);
+    await chat.moveQueued(item.id, next ?? null);
   } catch (e: any) {
     toast(tr('队列已变化，排序未保存。', 'Queue changed; order was not saved.') + ' ' + errorDetail(e));
   } finally {
     busy.value = false;
-    order.value = props.items.map((item) => item.id);
+    for (const mode of modes) order[mode] = forMode(mode).map((item) => item.id);
   }
 }
-async function keyboardMove(event: KeyboardEvent, item: any) {
+async function keyboardMove(event: KeyboardEvent, item: QueuedDelivery) {
   if (
     event.target !== event.currentTarget ||
     !['ArrowUp', 'ArrowDown'].includes(event.key) ||
@@ -238,16 +285,17 @@ async function keyboardMove(event: KeyboardEvent, item: any) {
   )
     return;
   event.preventDefault();
-  const index = order.value.indexOf(item.id),
+  const mode = modeOf(item);
+  const index = order[mode].indexOf(item.id),
     next = index + (event.key === 'ArrowUp' ? -1 : 1);
-  if (next < 0 || next >= order.value.length) return;
-  const ids = [...order.value];
+  if (index < 0 || next < 0 || next >= order[mode].length) return;
+  const ids = [...order[mode]];
   ids.splice(index, 1);
   ids.splice(next, 0, item.id);
-  order.value = ids;
-  await saveOrder(item.id);
+  order[mode] = ids;
+  await saveOrder(item);
 }
-async function remove(item: any) {
+async function remove(item: QueuedDelivery) {
   if (busy.value || moving.value) return;
   busy.value = true;
   try {
@@ -258,12 +306,12 @@ async function remove(item: any) {
     busy.value = false;
   }
 }
-async function edit(item: any) {
+async function edit(item: QueuedDelivery) {
   if (busy.value || moving.value) return;
   busy.value = true;
   try {
     const cancelled = await chat.cancelQueued(item.id);
-    if (cancelled) props.refill(item.text || '', item.attachments);
+    if (cancelled) props.refill(item.text || '', item.attachments, modeOf(item));
     else toast(i18n.t('chat.queueConsumed'));
   } catch (e: any) {
     toast(errorDetail(e), { tone: 'error' });
@@ -298,9 +346,7 @@ async function edit(item: any) {
         <header class="queue-heading">
           <span
             >{{ tr('待发送', 'Queued') }} <small>{{ count }}</small></span
-          ><span v-if="awaitingAnswer" class="queue-note">{{
-            tr('回答上面的问题后送达', 'Goes in once the questions above are answered')
-          }}</span>
+          ><span v-if="awaitingAnswer" class="queue-note">{{ tr('正在等待回答', 'Waiting for your answer') }}</span>
           <button
             v-if="canContinue"
             type="button"
@@ -319,66 +365,80 @@ async function edit(item: any) {
           @pointercancel="release"
           @touchmove="holdStill"
         >
-          <ReorderGroup v-model:values="order" as="div" axis="y" class="queue-list" role="list">
-            <AnimatePresence :initial="false">
-              <ReorderItem
-                v-for="(item, index) in ordered"
-                :key="queueKey(item)"
-                :value="item.id"
-                as="div"
-                class="queue-item"
-                :class="{ dragging: moving === item.id }"
+          <section
+            v-for="group in groups"
+            :key="group.mode"
+            class="queue-mode"
+            :data-mode="group.mode"
+            :aria-label="group.title"
+          >
+            <h4 class="queue-mode-title">{{ group.title }}</h4>
+            <ReorderGroup v-model:values="order[group.mode]" as="div" axis="y" class="queue-list" role="list">
+              <AnimatePresence :initial="false">
+                <ReorderItem
+                  v-for="(item, index) in group.ordered"
+                  :key="queueKey(item)"
+                  :value="item.id"
+                  as="div"
+                  class="queue-item"
+                  :class="{ dragging: moving === item.id }"
+                  role="listitem"
+                  tabindex="0"
+                  :layout="false as unknown as undefined"
+                  :drag-listener="false"
+                  :drag-controls="controlsOf(item.id)"
+                  :drag-momentum="!reduced"
+                  :drag-transition="reduced ? snapReorderDrag : undefined"
+                  :initial="item.client_request_id ? false : { opacity: 0 }"
+                  :animate="{ opacity: 1 }"
+                  :exit="{ opacity: 0 }"
+                  :transition="{ duration: reduced ? REDUCED_FADE_MS / 1000 : 0.14, ease: 'easeOut' }"
+                  @pointerdown="press($event, item)"
+                  @keydown="keyboardMove($event, item)"
+                  @drag-start="dragStart(item)"
+                  @drag-end="dragEnd(item)"
+                >
+                  <span class="queue-position">{{ index + 1 }}</span>
+                  <span v-if="hasImages(item)" class="queue-images" role="img" :aria-label="i18n.t('chat.hasImages')"
+                    ><Icon name="image"
+                  /></span>
+                  <span class="queue-text" :data-hint="item.text">{{ item.text || i18n.t('chat.queueUntitled') }}</span>
+                  <Hint v-if="refillable(item)" :text="i18n.t('chat.queueEdit')"
+                    ><button
+                      class="btn ghost icon-only"
+                      :disabled="busy || !!moving"
+                      :aria-label="i18n.t('chat.queueEdit')"
+                      @click="edit(item)"
+                    >
+                      <Icon name="pencil" /></button
+                  ></Hint>
+                  <Hint :text="i18n.t('chat.queueRemove')"
+                    ><button
+                      class="btn ghost icon-only"
+                      :disabled="busy || !!moving"
+                      :aria-label="i18n.t('chat.queueRemove')"
+                      @click="remove(item)"
+                    >
+                      <Icon name="x" /></button
+                  ></Hint>
+                </ReorderItem>
+              </AnimatePresence>
+              <div
+                v-for="(item, index) in group.pending"
+                :key="item.id"
+                class="queue-item queue-pending"
                 role="listitem"
-                tabindex="0"
-                :layout="false as unknown as undefined"
-                :drag-listener="false"
-                :drag-controls="controlsOf(item.id)"
-                :drag-momentum="!reduced"
-                :drag-transition="reduced ? snapReorderDrag : undefined"
-                :initial="item.client_request_id ? false : { opacity: 0 }"
-                :animate="{ opacity: 1 }"
-                :exit="{ opacity: 0 }"
-                :transition="{ duration: reduced ? REDUCED_FADE_MS / 1000 : 0.14, ease: 'easeOut' }"
-                @pointerdown="press($event, item)"
-                @keydown="keyboardMove($event, item)"
-                @drag-start="dragStart(item.id)"
-                @drag-end="dragEnd(item.id)"
               >
-                <span class="queue-position">{{ index + 1 }}</span>
+                <span class="queue-position">{{ group.ordered.length + index + 1 }}</span>
                 <span v-if="hasImages(item)" class="queue-images" role="img" :aria-label="i18n.t('chat.hasImages')"
                   ><Icon name="image"
                 /></span>
                 <span class="queue-text" :data-hint="item.text">{{ item.text || i18n.t('chat.queueUntitled') }}</span>
-                <Hint v-if="refillable(item)" :text="i18n.t('chat.queueEdit')"
-                  ><button
-                    class="btn ghost icon-only"
-                    :disabled="busy || !!moving"
-                    :aria-label="i18n.t('chat.queueEdit')"
-                    @click="edit(item)"
-                  >
-                    <Icon name="pencil" /></button
-                ></Hint>
-                <Hint :text="i18n.t('chat.queueRemove')"
-                  ><button
-                    class="btn ghost icon-only"
-                    :disabled="busy || !!moving"
-                    :aria-label="i18n.t('chat.queueRemove')"
-                    @click="remove(item)"
-                  >
-                    <Icon name="x" /></button
-                ></Hint>
-              </ReorderItem>
-            </AnimatePresence>
-            <div v-for="(item, index) in pendingRows" :key="item.id" class="queue-item queue-pending" role="listitem">
-              <span class="queue-position">{{ ordered.length + index + 1 }}</span>
-              <span v-if="hasImages(item)" class="queue-images" role="img" :aria-label="i18n.t('chat.hasImages')"
-                ><Icon name="image"
-              /></span>
-              <span class="queue-text" :data-hint="item.text">{{ item.text || i18n.t('chat.queueUntitled') }}</span>
-              <span class="btn ghost icon-only" aria-hidden="true"><Icon name="pencil" /></span>
-              <span class="btn ghost icon-only" aria-hidden="true"><Icon name="x" /></span>
-            </div>
-          </ReorderGroup>
+                <span class="btn ghost icon-only" aria-hidden="true"><Icon name="pencil" /></span>
+                <span class="btn ghost icon-only" aria-hidden="true"><Icon name="x" /></span>
+              </div>
+            </ReorderGroup>
+          </section>
         </div>
         <PopoverArrow as-child :width="30" :height="9"
           ><span data-bubble-anchor class="queue-tail-anchor" aria-hidden="true"
@@ -390,6 +450,17 @@ async function edit(item: any) {
 </template>
 
 <style>
+.queue-mode + .queue-mode {
+  border-top: 1px solid var(--line);
+  margin-block-start: 4px;
+  padding-block-start: 4px;
+}
+.queue-mode-title {
+  margin: 5px 8px;
+  color: var(--fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
 .queue-item.queue-pending {
   cursor: default;
   animation: fade-in 140ms ease-out;

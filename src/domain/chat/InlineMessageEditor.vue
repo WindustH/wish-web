@@ -393,6 +393,7 @@ watch(
     if (text === value || composing.value) return;
     tokenDrag.cancel();
     value = text;
+    lastSelection = { start: text.length, end: text.length };
     history = [{ text, selection: { start: text.length, end: text.length } }];
     historyIndex = 0;
     render(text, document.activeElement === el.value ? { start: text.length, end: text.length } : undefined);
@@ -445,6 +446,11 @@ defineExpose({
   atHistoryBoundary,
   moveCaretToEnd: () => setSelection(value.length),
   focus: () => el.value?.focus(),
+  focusSelection: () => {
+    const saved = selection();
+    el.value?.focus({ preventScroll: true });
+    setSelection(saved.start, saved.end);
+  },
   blur: () => el.value?.blur(),
   el,
   createInsertion,
