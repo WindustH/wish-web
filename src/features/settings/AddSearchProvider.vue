@@ -3,11 +3,11 @@
 // then the services that take a key of their own. The same picker as adding a model provider.
 import { providerCredentialIds, type CredentialBinding } from '../../core/provider-presets.ts';
 import { computed } from 'vue';
-import PickerDialog from '../../domain/providers/PickerDialog.vue';
+import ProviderPickerDialog from '../../domain/providers/ProviderPickerDialog.vue';
 import type { SearchPreset } from '../../core/api/endpoints.ts';
 import { presetBrand, providerName } from '../../domain/providers/providerPresentation.ts';
 import { codingPlanAccountPresets, codingPlanForService } from '../../domain/settings/accountCompatibility.ts';
-import { codingPlanDescription, webServiceName } from '../../domain/settings/webServicePresentation.ts';
+import { codingPlanAccountHint, webServiceIdentity } from '../../domain/settings/webServicePresentation.ts';
 import { tr } from '../../core/i18n/tr.ts';
 
 export type SearchChoice = { preset: SearchPreset; lender?: string };
@@ -20,10 +20,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ close: []; select: [choice: SearchChoice] }>();
 
-const region = (preset: SearchPreset) =>
-  preset.region === 'cn' ? tr('国内', 'China') : preset.region === 'global' ? tr('国际', 'Global') : '';
 const choices = computed(() => {
-  const list: (SearchChoice & { key: string; description: string; disabled?: boolean })[] = [];
+  const list: (SearchChoice & { key: string; description?: string; annotation?: string; disabled?: boolean })[] = [];
   for (const preset of props.presets.filter(
     (preset) => preset.borrows_from?.length || codingPlanForService(preset.id),
   )) {
@@ -41,8 +39,9 @@ const choices = computed(() => {
         key: `${preset.id}:${model.value}`,
         preset,
         lender: model.value,
+        annotation: codingPlan ? model.label : undefined,
         description: codingPlan
-          ? codingPlanDescription(model.label)
+          ? undefined
           : tr(`订阅附带 · 借用 ${model.label}，无需密钥`, `With your subscription · uses ${model.label}, no key`),
       });
     }
@@ -52,9 +51,8 @@ const choices = computed(() => {
         key: preset.id,
         preset,
         disabled: !!codingPlan,
-        description: codingPlan
-          ? codingPlanDescription()
-          : tr(`关联或新建 ${needed} 账户`, `Link or create a ${needed} account`),
+        annotation: codingPlan ? codingPlanAccountHint() : undefined,
+        description: codingPlan ? undefined : tr(`关联或新建 ${needed} 账户`, `Link or create a ${needed} account`),
       });
     }
   }
@@ -67,20 +65,24 @@ const choices = computed(() => {
           ? tr('自建 · 无需密钥', 'Self-hosted · no key')
           : tr('免费限速 · 无需密钥', 'Free, rate-limited · no key')
         : tr('需要密钥', 'Needs a key');
-    list.push({ key: preset.id, preset, description: [region(preset), access].filter(Boolean).join(' · ') });
+    list.push({ key: preset.id, preset, description: access });
   }
   return list;
 });
 const items = computed(() =>
-  choices.value.map((choice) => ({
-    key: choice.key,
-    title: webServiceName(choice.preset.id, choice.preset.name),
-    description: choice.description,
-    search: `${choice.preset.id} ${choice.preset.name} ${choice.preset.brand ?? ''} ${choice.lender ?? ''}`,
-    brand: choice.preset.brand,
-    icon: 'web-search',
-    disabled: choice.disabled,
-  })),
+  choices.value.map((choice) => {
+    const { preset } = choice;
+    const identity = webServiceIdentity(preset.id, preset);
+    return {
+      ...identity,
+      key: choice.key,
+      description: identity.description || choice.description,
+      annotation: choice.annotation ?? (identity.description ? choice.description : undefined),
+      search: `${identity.search} ${preset.name} ${choice.lender ?? ''}`,
+      icon: 'web-search',
+      disabled: choice.disabled,
+    };
+  }),
 );
 function choose(key: string) {
   const choice = choices.value.find((item) => item.key === key);
@@ -89,12 +91,5 @@ function choose(key: string) {
 </script>
 
 <template>
-  <PickerDialog
-    force-dialog
-    :title="tr('添加搜索提供商', 'Add search provider')"
-    :items="items"
-    :placeholder="tr('搜索服务或订阅…', 'Search services or subscriptions…')"
-    @close="emit('close')"
-    @choose="choose"
-  />
+  <ProviderPickerDialog :items="items" @close="emit('close')" @choose="choose" />
 </template>

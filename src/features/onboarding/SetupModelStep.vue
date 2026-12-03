@@ -2,7 +2,7 @@
 // Step 3: the model new sessions start with: one the provider's catalog lists - those its preset
 // suggests first - or any ID typed in. Starting saves the provider with it as the default.
 import { computed, onMounted, ref } from 'vue';
-import { webServiceName } from '../../domain/settings/webServicePresentation.ts';
+import { webServiceIdentity, webServiceSubtitle } from '../../domain/settings/webServicePresentation.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { compactNumber } from '../../core/util/fmt.ts';
 import { providerName } from '../../domain/providers/providerPresentation.ts';
@@ -14,7 +14,10 @@ const props = defineProps<{ setup: SetupState }>();
 const emit = defineEmits<{ finish: [] }>();
 const setup = props.setup;
 const query = ref('');
-const webServiceLabel = (id: string, label: string) => [label, webServiceName(id, '')].filter(Boolean).join(' · ');
+const webServiceLabel = (id: string, label: string) => {
+  const service = webServiceIdentity(id);
+  return service.description ? webServiceSubtitle(label, service.title, service.description) : label;
+};
 // What is typed in the ID field; it is the choice while nothing in the list is.
 const typed = ref(setup.models.some((item) => item.id === setup.model) ? '' : setup.model);
 

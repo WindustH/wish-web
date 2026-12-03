@@ -382,6 +382,12 @@
   }
 }
 
+.extension-service-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
 /* Grouped settings: a titled section over a card of rows, on desktop and mobile. */
 .set-section {
   min-width: 0;

@@ -14,6 +14,7 @@ const props = defineProps<{
   title: string;
   // The phone row's second line; the desktop header's is the `detail` slot, or this.
   summary?: string;
+  secondary?: string;
   state?: ItemState | null;
   // What the phone row shows of the state, when it differs from the header's.
   mobileState?: ItemState | null;
@@ -58,6 +59,7 @@ function moveBy(delta: number, event: KeyboardEvent) {
         <span class="settings-item-mark"><slot name="mark" /></span>
         <span class="settings-item-phone-identity">
           {{ title }}<small v-if="summary" class="row-preview">{{ summary }}</small>
+          <small v-if="secondary" class="row-preview">{{ secondary }}</small>
           <slot name="trailing" />
         </span>
         <small v-if="phoneState" class="settings-item-state" :class="phoneState.kind">{{ phoneState.text }}</small>
@@ -97,6 +99,7 @@ function moveBy(delta: number, event: KeyboardEvent) {
         <small v-if="$slots.detail || summary"
           ><slot name="detail">{{ summary }}</slot></small
         >
+        <small v-if="secondary">{{ secondary }}</small>
       </div>
       <slot name="trailing" />
       <div class="settings-item-actions">

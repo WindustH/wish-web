@@ -1,5 +1,6 @@
 // Localized presentation of errors, independent of the operation that failed.
 import { i18n } from './index.ts';
+import { mcpReadMessage } from './mcpReadMessages.ts';
 import { errorDetail } from '../errors.ts';
 
 const signInFailed = ['登录未完成，请重试。', 'Sign-in did not complete. Try again.'] as const;
@@ -549,6 +550,32 @@ function label(code: string, details: unknown): Message | undefined {
 export function describeEmbeddedError(code: unknown, message: unknown, details: unknown, fallback: string): string {
   if (typeof code !== 'string' || !code) return fallback;
   return describeError({ code, message: (typeof message === 'string' && message.trim()) || fallback, details }).message;
+}
+
+/** Coding Plan checks never render server wording, even if a future version sends unknown details. */
+export function describeCodingPlanCheckError(error: unknown, fallback: string): string {
+  const value = error as { code?: unknown; details?: unknown } | null | undefined;
+  const index = i18n.locale.value === 'zh' ? 0 : 1;
+  const code = typeof value?.code === 'string' ? value.code : '';
+  const status = (value?.details as { status?: unknown } | null)?.status;
+  if (code === 'upstream.failed') {
+    if (status === 401)
+      return [
+        'Coding Plan 服务未接受此账户的凭据。',
+        'The Coding Plan service did not accept the account credentials.',
+      ][index]!;
+    if (status === 403)
+      return ['此账户没有访问此功能的权限。', 'This account does not have access to this feature.'][index]!;
+    if (status === 429)
+      return [
+        'Coding Plan 服务暂时限制了请求，请检查套餐状态。',
+        'The Coding Plan service is limiting requests. Check the plan status.',
+      ][index]!;
+  }
+  const diagnostic = ['upstream.malformed', 'upstream.unsupported', 'fetch.check_failed'].includes(code)
+    ? mcpReadMessage(value?.details)?.[index]
+    : undefined;
+  return diagnostic ?? label(code, value?.details)?.[index] ?? fallback;
 }
 
 /** Localized copy plus the safe diagnostic, when they differ. */

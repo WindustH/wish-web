@@ -4,7 +4,7 @@ import { computed } from 'vue';
 import { providerPriority } from '../../domain/providers/catalogOrder.ts';
 import type { ConfigCatalog, ProviderPreset } from '../../core/provider-presets.ts';
 import { presetDescription, providerName } from '../../domain/providers/providerPresentation.ts';
-import PickerDialog from '../../domain/providers/PickerDialog.vue';
+import ProviderPickerDialog from '../../domain/providers/ProviderPickerDialog.vue';
 import { tr } from '../../core/i18n/tr.ts';
 const props = defineProps<{ catalog?: ConfigCatalog; title?: string; customLabel?: string }>();
 const emit = defineEmits<{ close: []; select: [preset?: ProviderPreset] }>();
@@ -26,14 +26,7 @@ const choose = (key: string) =>
   );
 </script>
 <template>
-  <PickerDialog
-    force-dialog
-    :title="title || tr('添加提供商', 'Add provider')"
-    :items="items"
-    :placeholder="tr('搜索提供商、地区或套餐…', 'Search providers, regions or plans…')"
-    @close="emit('close')"
-    @choose="choose"
-  >
+  <ProviderPickerDialog :title="title" :items="items" @close="emit('close')" @choose="choose">
     <p v-if="!catalog" class="hint">
       {{ tr('预设尚未读取，可先配置自定义提供商。', 'Presets have not loaded; custom configuration is available.') }}
     </p>
@@ -42,7 +35,7 @@ const choose = (key: string) =>
         {{ customLabel || tr('自定义提供商', 'Custom provider') }}
       </button></template
     >
-  </PickerDialog>
+  </ProviderPickerDialog>
 </template>
 <style scoped>
 .provider-custom {

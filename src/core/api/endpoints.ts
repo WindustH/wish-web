@@ -673,6 +673,9 @@ export interface FetchPreset {
   account_preset?: string;
   brand?: string;
   region?: string;
+  billing?: string;
+  docs_url?: string;
+  fixed_endpoint?: boolean;
 }
 export const fetchPresets = (
   opts?: EndpointOptions,

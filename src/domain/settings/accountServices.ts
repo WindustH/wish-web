@@ -13,7 +13,7 @@ import type { AccountServiceOption } from './accountServiceTypes.ts';
 import { providerName } from '../providers/providerPresentation.ts';
 import { uniqueId } from '../../core/util/uniqueId.ts';
 import { tr } from '../../core/i18n/tr.ts';
-import { webServiceName } from './webServicePresentation.ts';
+import { webServiceIdentity, webServiceSubtitle } from './webServicePresentation.ts';
 import {
   codingPlanAccountPresets,
   codingPlanForService,
@@ -83,7 +83,8 @@ export function accountServices(
         !ready([account.preset], 'required_credentials' in spec ? spec.required_credentials : [])
       )
         continue;
-      const name = webServiceName(spec.id, spec.name || id);
+      const identity = webServiceIdentity(spec.id, spec);
+      const name = webServiceSubtitle(identity.title, identity.description);
       pooledPresets.add(`${section}:${p.preset}`);
       choices.push({
         key: `pool:${key}:${id}`,
@@ -165,7 +166,8 @@ export function accountServices(
     choices.push({
       key: `search:${preset.id}`,
       initiallySelected: !codingPlan && !pooledPresets.has(`search:${preset.id}`),
-      title: webServiceName(preset.id, preset.name),
+      title: webServiceIdentity(preset.id, preset).title,
+      detail: webServiceIdentity(preset.id, preset).description,
       brand: preset.brand,
       category: tr('网页搜索', 'Web search'),
       add() {
@@ -191,7 +193,8 @@ export function accountServices(
     choices.push({
       key: `fetch:${preset.id}`,
       initiallySelected: !codingPlan && !pooledPresets.has(`fetch:${preset.id}`),
-      title: webServiceName(preset.id, preset.name),
+      title: webServiceIdentity(preset.id, preset).title,
+      detail: webServiceIdentity(preset.id, preset).description,
       brand: preset.brand,
       category: tr('网页读取', 'Web fetch'),
       add() {

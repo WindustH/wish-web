@@ -324,6 +324,8 @@ export interface SearchPreset {
   base_url_required?: boolean;
   base_url_placeholder?: string;
   region?: 'global' | 'cn';
+  billing?: string;
+  fixed_endpoint?: boolean;
 }
 /** A configured search provider and whether it can search now. */
 export interface ExtensionPoolAccount {

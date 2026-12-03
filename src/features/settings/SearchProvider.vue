@@ -1,19 +1,17 @@
 <script setup lang="ts">
 // One search provider: a card with whether it can search now, and its editor.
 import { computed, ref } from 'vue';
-import { SwitchRoot, SwitchThumb } from 'reka-ui';
 import Icon from '../../ui/components/Icon.vue';
-import SettingsPage from '../../ui/components/SettingsPage.vue';
-import ProviderAccounts from './ProviderAccounts.vue';
+import WebProviderEditor from './WebProviderEditor.vue';
 import { useExtensionSummary } from './useExtensionSummary.ts';
 import ProviderIcon from '../../domain/providers/ProviderIcon.vue';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { searchCheck, type SearchPreset, type SearchProviderStatus } from '../../core/api/endpoints.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import { toast } from '../../ui/toast.ts';
-import { describeEmbeddedError } from '../../core/i18n/errorMessages.ts';
+import { describeCodingPlanCheckError, describeEmbeddedError } from '../../core/i18n/errorMessages.ts';
 import { codingPlanAccountPresets } from '../../domain/settings/accountCompatibility.ts';
-import { webServiceName } from '../../domain/settings/webServicePresentation.ts';
+import { webServiceIdentity, webServiceSubtitle } from '../../domain/settings/webServicePresentation.ts';
 import { tr } from '../../core/i18n/tr.ts';
 
 import SettingsItemCard, { type ItemState } from './SettingsItemCard.vue';
@@ -41,7 +39,7 @@ const editing = ref(props.initiallyOpen ?? false);
 const creating = ref(editing.value);
 const checking = ref(false);
 
-const name = computed(() => webServiceName(props.value.preset, props.preset?.name));
+const identity = computed(() => webServiceIdentity(props.value.preset, props.preset));
 const codingPlan = computed(() => codingPlanAccountPresets(props.value.preset, props.preset?.borrows_from));
 const allowed = computed(
   () => codingPlan.value ?? (props.preset?.borrows_from?.length ? props.preset.borrows_from : undefined),
@@ -57,17 +55,24 @@ const subtitle = computed(() =>
   summary(
     props.id,
     props.value,
-    borrowed.value
-      ? tr(`借用 ${lenderName.value} 的账户`, `Uses ${lenderName.value}'s account`)
-      : [props.preset?.key === 'none' ? tr('无需密钥', 'No key') : tr('自带密钥', 'Own key'), address.value]
-          .filter(Boolean)
-          .join(' · '),
+    codingPlan.value
+      ? tr('未关联账户', 'No linked account')
+      : borrowed.value
+        ? tr(`借用 ${lenderName.value} 的账户`, `Uses ${lenderName.value}'s account`)
+        : [props.preset?.key === 'none' ? tr('无需密钥', 'No key') : tr('自带密钥', 'Own key'), address.value]
+            .filter(Boolean)
+            .join(' · '),
     undefined,
     props.status,
   ),
 );
 const problem = computed(() => {
   const status = props.status;
+  if (codingPlan.value && (status?.problem || status?.problem_code))
+    return describeCodingPlanCheckError(
+      { code: status.problem_code, details: status.problem_details },
+      tr('此搜索提供商暂不可用。', 'This search provider is unavailable.'),
+    );
   return status?.problem || status?.problem_code
     ? describeEmbeddedError(
         status.problem_code,
@@ -84,13 +89,6 @@ const state = computed<ItemState>(() =>
     : { kind: 'disabled', text: tr('已停用', 'Disabled') },
 );
 
-// A key saved before shows as "<redacted>"; leaving the field empty keeps it.
-const baseUrl = computed({
-  get: () => props.value.base_url ?? '',
-  set: (text: string) => {
-    props.value.base_url = text.trim() || null;
-  },
-});
 // A search goes to what is saved, so unsaved edits are saved first.
 async function check() {
   if (checking.value) return;
@@ -101,12 +99,21 @@ async function check() {
     const seconds = (result.duration_ms / 1000).toFixed(1);
     toast(
       tr(
-        `${name.value} 可以搜索：${result.results.length} 条结果，${seconds} 秒`,
-        `${name.value} works: ${result.results.length} result${result.results.length === 1 ? '' : 's'} in ${seconds} s`,
+        `${webServiceSubtitle(identity.value.title, identity.value.description)} 可以搜索：${result.results.length} 条结果，${seconds} 秒`,
+        `${webServiceSubtitle(identity.value.title, identity.value.description)} works: ${result.results.length} result${result.results.length === 1 ? '' : 's'} in ${seconds} s`,
       ),
     );
   } catch (error) {
-    showError({ title: tr('搜索失败', 'The search failed'), error });
+    const title = tr('搜索失败', 'The search failed');
+    if (codingPlan.value)
+      showError({
+        title,
+        message: describeCodingPlanCheckError(
+          error,
+          tr('搜索服务未能通过检查。', 'The search service could not complete the check.'),
+        ),
+      });
+    else showError({ title, error });
   } finally {
     checking.value = false;
     emit('checked');
@@ -116,8 +123,10 @@ async function check() {
 
 <template>
   <SettingsItemCard
-    :title="name"
-    :summary="subtitle"
+    :title="identity.title"
+    :summary="identity.description || subtitle"
+    :secondary="identity.description ? subtitle : undefined"
+    :label="webServiceSubtitle(identity.title, identity.description, identity.description ? subtitle : undefined)"
     :state="state"
     :position="position"
     draggable
@@ -135,108 +144,36 @@ async function check() {
     @grab="emit('grab', $event)"
     @move="emit('move', $event)"
   >
-    <template #mark><ProviderIcon :brand="preset?.brand" fallback="globe" /></template>
+    <template #mark><ProviderIcon :brand="identity.brand" fallback="globe" /></template>
     <div v-if="!isMobile && problem && value.enabled" class="search-problem">
       <Icon name="triangle-alert" />
       <p>{{ problem }}</p>
     </div>
 
-    <SettingsPage
-      compact
-      wide
-      :page="isMobile"
+    <WebProviderEditor
+      family="search"
+      :title="identity.title"
+      :description="identity.description"
+      :value="value"
       :open="editing"
-      :force-dialog="creating"
-      :content-class="isMobile ? 'settings-editor mobile-settings-page' : 'settings-editor'"
-      :title="isMobile ? name : tr('编辑搜索提供商 · ', 'Edit search provider · ') + name"
+      :creating="creating"
+      :account="preset?.key !== 'none'"
+      :allowed="allowed"
+      :explicit-account="!!codingPlan"
+      :fixed-endpoint="!!codingPlan || preset?.fixed_endpoint"
+      :address-placeholder="preset?.base_url_placeholder || (preset?.base_url_required ? 'https://' : undefined)"
+      :address-hint="preset?.base_url_required ? tr('你部署的实例的地址', 'Where your instance is') : undefined"
+      :docs="preset?.docs_url"
+      :problem="problem"
+      :busy="busy"
+      :checking="checking"
       @close="editing = false"
-    >
-      <div class="search-form">
-        <div class="set-card">
-          <div class="set-row inline toggle-row">
-            <span class="set-label"
-              ><span>{{ tr('启用', 'Enabled') }}</span
-              ><small>{{
-                tr('停用后保留配置，但不会被用来搜索', 'Kept in the configuration, but never asked')
-              }}</small></span
-            ><SwitchRoot v-model="value.enabled" class="cfg-switch" :aria-label="tr('启用', 'Enabled')"
-              ><SwitchThumb class="cfg-switch-thumb"
-            /></SwitchRoot>
-          </div>
-        </div>
-        <div class="set-card">
-          <div v-if="preset?.key !== 'none'" class="set-row">
-            <span class="set-label">{{ tr('账户', 'Account') }}</span
-            ><ProviderAccounts
-              family="search"
-              :value="value"
-              :allowed="allowed"
-              :preset="allowed?.[0]"
-              :explicit-account="!!codingPlan"
-            />
-          </div>
-          <label v-if="!codingPlan" class="set-row"
-            ><span class="set-label"
-              ><span>{{ tr('地址', 'Address') }}</span
-              ><small>{{
-                preset?.base_url_required
-                  ? tr('你部署的实例的地址', 'Where your instance is')
-                  : tr('留空使用服务商的默认地址', "Empty uses the service's own address")
-              }}</small></span
-            ><input
-              class="input"
-              v-model="baseUrl"
-              :placeholder="
-                preset?.base_url_placeholder ||
-                (preset?.base_url_required ? 'https://' : tr('默认地址', 'Default address'))
-              "
-              autocomplete="off"
-              autocapitalize="off"
-              spellcheck="false"
-          /></label>
-          <div class="set-row inline toggle-row">
-            <span class="set-label"
-              ><span>{{ tr('使用代理', 'Use proxy') }}</span
-              ><small>{{ tr('使用「网络」设置中的代理', 'Use the proxy configured under Network') }}</small></span
-            ><SwitchRoot v-model="value.proxy_enabled" class="cfg-switch" :aria-label="tr('使用代理', 'Use proxy')"
-              ><SwitchThumb class="cfg-switch-thumb"
-            /></SwitchRoot>
-          </div>
-        </div>
-        <p v-if="preset?.docs_url" class="search-docs">
-          <a :href="preset.docs_url" target="_blank" rel="noreferrer">{{
-            tr('查看这个服务的文档', "Read this service's documentation")
-          }}</a>
-        </p>
-        <div v-if="isMobile" class="set-card">
-          <div class="set-row inline">
-            <span class="set-label"
-              ><span>{{ state?.text }}</span
-              ><small>{{ problem || tr('用它搜一次，确认能用', 'Search once to see that it works') }}</small></span
-            ><button type="button" class="btn" :disabled="checking || busy" @click="check">
-              <Icon v-if="checking" name="loader-circle" class="spin" />{{ tr('测试', 'Test') }}
-            </button>
-          </div>
-        </div>
-        <button
-          v-if="isMobile"
-          type="button"
-          class="btn danger solid search-mobile-remove"
-          @click="
-            editing = false;
-            emit('remove');
-          "
-        >
-          <Icon name="trash-2" />{{ tr('删除', 'Delete') }}
-        </button>
-      </div>
-      <template v-if="!isMobile" #footer
-        ><span class="hint">{{
-          tr('修改保留在设置草稿中，保存后生效。', 'Changes remain in the settings draft until saved.')
-        }}</span
-        ><button class="btn primary" @click="editing = false">{{ tr('完成', 'Done') }}</button></template
-      >
-    </SettingsPage>
+      @check="check"
+      @remove="
+        editing = false;
+        emit('remove');
+      "
+    />
   </SettingsItemCard>
 </template>
 
@@ -259,31 +196,5 @@ async function check() {
 .search-problem p {
   margin: 0;
   overflow-wrap: anywhere;
-}
-.search-form {
-  display: grid;
-  gap: 16px;
-}
-.search-form .set-row.inline > .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.search-docs {
-  margin: -4px 4px 0;
-  font-size: 12.5px;
-}
-.hint {
-  font-size: 12px;
-  color: var(--fg-subtle);
-  margin-right: auto;
-}
-@media (max-width: 899px) {
-  .search-mobile-remove {
-    width: 100%;
-    min-height: 52px;
-    justify-content: center;
-    border-radius: 18px;
-  }
 }
 </style>

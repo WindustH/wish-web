@@ -10,10 +10,9 @@ import SettingsItemCard from './SettingsItemCard.vue';
 import OrderedSettingsList from './OrderedSettingsList.vue';
 import PickerDialog from '../../domain/providers/PickerDialog.vue';
 import ProviderIcon from '../../domain/providers/ProviderIcon.vue';
-import SettingsPage from '../../ui/components/SettingsPage.vue';
+import ExtensionServiceEditor from './ExtensionServiceEditor.vue';
 import Icon from '../../ui/components/Icon.vue';
 import SwitchRow from '../../domain/settings/SwitchRow.vue';
-import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { uniqueId } from '../../core/util/uniqueId.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { showError } from '../../ui/errorDialog.ts';
@@ -25,7 +24,6 @@ import {
   selectImageModel,
 } from '../../domain/settings/generationServices.ts';
 const { draft, imageCatalog } = inject(configDraftKey)!;
-const mobile = useIsMobile();
 const config = computed(() => (draft.value.image_generation ??= { order: [], providers: {} }));
 const order = computed<string[]>({
   get: () => serviceOrder(config.value.order, config.value.providers),
@@ -158,17 +156,14 @@ const summary = useExtensionSummary('image', () => 'image-generation');
       @close="adding = false"
       @choose="add"
     />
-    <SettingsPage
-      :force-dialog="!!creating && creating === editing"
+    <ExtensionServiceEditor
       v-if="current"
-      :open="true"
-      :page="mobile"
-      compact
-      :content-class="mobile ? 'settings-editor mobile-settings-page' : 'settings-editor'"
+      :creating="!!creating && creating === editing"
       :title="generationServiceName(spec(current.preset)) || current.preset"
       @close="editing = ''"
+      @remove="remove(editing)"
     >
-      <div class="image-editor">
+      <div class="image-editor extension-service-fields">
         <div class="set-card">
           <SwitchRow v-model="current.enabled" :name="tr('启用', 'Enabled')" />
           <div class="set-row stacked">
@@ -279,18 +274,11 @@ const summary = useExtensionSummary('image', () => 'image-generation');
           >{{ tr('服务文档', 'Service documentation') }}</a
         >
       </div>
-      <template #footer>
-        <button v-if="mobile" class="btn danger ghost" @click="remove(editing)">
-          {{ tr('删除服务', 'Delete service') }}
-        </button>
-        <button class="btn primary" @click="editing = ''">{{ tr('完成', 'Done') }}</button>
-      </template>
-    </SettingsPage>
+    </ExtensionServiceEditor>
   </section>
 </template>
 <style scoped>
-.image-services,
-.image-editor {
+.image-services {
   display: grid;
   gap: 12px;
   min-width: 0;

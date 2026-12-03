@@ -1,6 +1,6 @@
 import { computed, inject } from 'vue';
 import { configDraftKey } from './useConfigDraft.ts';
-import { webServiceName } from '../../domain/settings/webServicePresentation.ts';
+import { webServiceIdentity, webServiceSubtitle } from '../../domain/settings/webServicePresentation.ts';
 import {
   codingPlanAccountPresets,
   codingPlanForService,
@@ -55,9 +55,9 @@ export function useAccountCatalog() {
       const id = searchAccountPreset(p.id);
       entries.set(id, {
         id,
-        name: webServiceName(p.id, p.name),
+        name: webServiceIdentity(p.id, p).title,
         brand: p.brand,
-        description: tr('网页搜索', 'Web search'),
+        description: webServiceSubtitle(webServiceIdentity(p.id, p).description, tr('网页搜索', 'Web search')),
         fields: [],
       });
     }
@@ -71,9 +71,9 @@ export function useAccountCatalog() {
         } else
           entries.set(id, {
             id,
-            name: webServiceName(p.id, p.name),
+            name: webServiceIdentity(p.id, p).title,
             brand: p.brand ?? (p.id === 'jina_reader' ? 'Jina' : undefined),
-            description: tr('网页读取', 'Web fetch'),
+            description: webServiceSubtitle(webServiceIdentity(p.id, p).description, tr('网页读取', 'Web fetch')),
             fields: [],
           });
       }

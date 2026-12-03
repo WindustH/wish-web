@@ -16,8 +16,15 @@ export interface ErrorReport {
 const reports = shallowRef<ErrorReport[]>([]);
 let next = 1;
 
-export function showError(options: { title: string; error: unknown; hint?: string; action?: ErrorReport['action'] }) {
-  const { message, original } = describeError(options.error);
+export function showError(
+  options: {
+    title: string;
+    hint?: string;
+    action?: ErrorReport['action'];
+  } & ({ error: unknown } | { message: string }),
+) {
+  const { message, original } =
+    'message' in options ? { message: options.message, original: undefined } : describeError(options.error);
   // The same failure raised twice (e.g. a save retried from two places) is shown once.
   if (reports.value.some((report) => report.title === options.title && report.message === message)) return;
   reports.value = [

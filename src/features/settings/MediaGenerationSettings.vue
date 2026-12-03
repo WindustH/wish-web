@@ -12,11 +12,10 @@ import SettingsItemCard from './SettingsItemCard.vue';
 import OrderedSettingsList from './OrderedSettingsList.vue';
 import PickerDialog from '../../domain/providers/PickerDialog.vue';
 import ProviderIcon from '../../domain/providers/ProviderIcon.vue';
-import SettingsPage from '../../ui/components/SettingsPage.vue';
+import ExtensionServiceEditor from './ExtensionServiceEditor.vue';
 import Icon from '../../ui/components/Icon.vue';
 import SpeechControlRows from './SpeechControlRows.vue';
 import SwitchRow from '../../domain/settings/SwitchRow.vue';
-import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { uniqueId } from '../../core/util/uniqueId.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import GenerationModelField from './GenerationModelField.vue';
@@ -28,7 +27,6 @@ import {
 } from '../../domain/settings/generationServices.ts';
 const props = defineProps<{ section: 'video_generation' | 'audio_generation' | 'audio_transcription' }>();
 const { draft, mediaCatalog } = inject(configDraftKey)!;
-const mobile = useIsMobile();
 const config = computed(() => (draft.value[props.section] ??= { order: [], providers: {} }));
 const catalog = computed(() =>
   mediaCatalog.value.filter((p) =>
@@ -229,17 +227,14 @@ const summary = useExtensionSummary('media', () => props.section.replaceAll('_',
       @close="adding = false"
       @choose="add"
     />
-    <SettingsPage
-      :force-dialog="!!creating && creating === editing"
+    <ExtensionServiceEditor
       v-if="current"
-      :open="true"
-      :page="mobile"
-      compact
-      :content-class="mobile ? 'settings-editor mobile-settings-page' : 'settings-editor'"
+      :creating="!!creating && creating === editing"
       :title="generationServiceName(currentSpec) || current.preset"
       @close="editing = ''"
+      @remove="remove(editing)"
     >
-      <div class="media-editor">
+      <div class="media-editor extension-service-fields">
         <div class="set-card">
           <SwitchRow v-model="current.enabled" :name="tr('启用', 'Enabled')" />
           <div class="set-row stacked">
@@ -416,18 +411,11 @@ const summary = useExtensionSummary('media', () => props.section.replaceAll('_',
           tr('服务文档', 'Service documentation')
         }}</a>
       </div>
-      <template #footer>
-        <button v-if="mobile" class="btn danger ghost" @click="remove(editing)">
-          {{ tr('删除服务', 'Delete service') }}
-        </button>
-        <button class="btn primary" @click="editing = ''">{{ tr('完成', 'Done') }}</button>
-      </template>
-    </SettingsPage>
+    </ExtensionServiceEditor>
   </section>
 </template>
 <style scoped>
-.services,
-.media-editor {
+.services {
   display: grid;
   gap: 12px;
   min-width: 0;

@@ -27,7 +27,7 @@ const filtered = computed(() => {
     (item) =>
       item.alwaysVisible ||
       terms.every((term) =>
-        `${item.title} ${item.description || ''} ${item.group || ''} ${item.search || ''}`
+        `${item.title} ${item.description || ''} ${item.annotation || ''} ${item.group || ''} ${item.search || ''}`
           .toLocaleLowerCase()
           .includes(term),
       ),
@@ -40,7 +40,10 @@ const rows = computed(
     ),
 );
 const keys = computed(() => filtered.value.map((item) => item.key));
-const estimate = (index: number) => (rows.value.get(keys.value[index]!)!.heading ? 84 : 52);
+const estimate = (index: number) => {
+  const row = rows.value.get(keys.value[index]!)!;
+  return (row.annotation ? 70 : 52) + (row.heading ? 32 : 0);
+};
 const listHeight = computed(() =>
   keys.value.length ? keys.value.reduce((height, _, index) => height + estimate(index), 0) : 80,
 );
@@ -79,7 +82,7 @@ const listFingerprint = computed(() => pickerFingerprint(filtered.value));
               <div v-if="rows.get(option)!.heading" class="picker-group">
                 <ProviderIcon :brand="rows.get(option)!.brand" />{{ rows.get(option)!.group }}
               </div>
-              <div class="picker-row">
+              <div class="picker-row" :class="{ annotated: rows.get(option)!.annotation }">
                 <ProviderIcon
                   v-if="!rows.get(option)!.group && icons !== false"
                   :brand="rows.get(option)!.brand"
@@ -88,6 +91,13 @@ const listFingerprint = computed(() => pickerFingerprint(filtered.value));
                 <div class="picker-label">
                   <span>{{ rows.get(option)!.title }}</span
                   ><small v-if="rows.get(option)!.description">{{ rows.get(option)!.description }}</small>
+                  <small
+                    v-if="rows.get(option)!.annotation"
+                    class="picker-annotation"
+                    :title="rows.get(option)!.annotation"
+                  >
+                    {{ rows.get(option)!.annotation }}
+                  </small>
                 </div>
                 <slot name="suffix" :item-key="option" />
                 <span class="picker-check"
@@ -190,6 +200,12 @@ const listFingerprint = computed(() => pickerFingerprint(filtered.value));
   gap: 10px;
   padding: 6px 10px;
   border-radius: 6px;
+}
+.picker-row.annotated {
+  height: 68px;
+}
+.picker-label .picker-annotation {
+  color: var(--fg-muted);
 }
 .picker-option[data-highlighted] .picker-row {
   background: var(--bg-hover);

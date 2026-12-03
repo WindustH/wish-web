@@ -160,8 +160,7 @@ const controlsOf = (id: string) => controls.get(id) ?? controls.set(id, useDragC
       </ReorderGroup>
       <p v-if="!order.length" class="provider-list-empty">{{ tr('还没有搜索提供商。', 'No search providers yet.') }}</p>
       <button type="button" class="provider-add" :disabled="busy" @click="adding = true">
-        <span class="provider-add-icon"><Icon name="plus" /></span
-        ><span>{{ tr('添加搜索提供商', 'Add search provider') }}</span>
+        <span class="provider-add-icon"><Icon name="plus" /></span><span>{{ tr('添加提供商', 'Add provider') }}</span>
       </button>
     </div>
   </section>

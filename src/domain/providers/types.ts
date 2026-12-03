@@ -3,6 +3,7 @@ export interface PickerItem {
   key: string;
   title: string;
   description?: string;
+  annotation?: string;
   search?: string;
   group?: string;
   groupKey?: string;

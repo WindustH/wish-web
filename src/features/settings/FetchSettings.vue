@@ -5,19 +5,20 @@ import { serviceOrder } from './serviceOrder.ts';
 import { computed, inject, ref } from 'vue';
 import OrderedSettingsList from './OrderedSettingsList.vue';
 import { post } from '../../core/api/client.ts';
-import SettingsPage from '../../ui/components/SettingsPage.vue';
-import PickerDialog from '../../domain/providers/PickerDialog.vue';
+import WebProviderEditor from './WebProviderEditor.vue';
+import ProviderPickerDialog from '../../domain/providers/ProviderPickerDialog.vue';
 import ProviderIcon from '../../domain/providers/ProviderIcon.vue';
 import Icon from '../../ui/components/Icon.vue';
 import SettingsItemCard from './SettingsItemCard.vue';
-import ProviderAccounts from './ProviderAccounts.vue';
 import { useExtensionSummary } from './useExtensionSummary.ts';
-import SwitchRow from '../../domain/settings/SwitchRow.vue';
-import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { configDraftKey } from './useConfigDraft.ts';
 import { providerCredentialIds } from '../../core/provider-presets.ts';
 import type { PickerItem } from '../../domain/providers/types.ts';
-import { codingPlanDescription, webServiceName } from '../../domain/settings/webServicePresentation.ts';
+import {
+  codingPlanAccountHint,
+  webServiceIdentity,
+  webServiceSubtitle,
+} from '../../domain/settings/webServicePresentation.ts';
 import {
   codingPlanForService,
   compatibleAccounts,
@@ -26,11 +27,11 @@ import {
 } from '../../domain/settings/accountCompatibility.ts';
 import { uniqueId } from '../../core/util/uniqueId.ts';
 import { tr } from '../../core/i18n/tr.ts';
+import { describeCodingPlanCheckError } from '../../core/i18n/errorMessages.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import { toast } from '../../ui/toast.ts';
 const props = defineProps<{ save: () => Promise<boolean> }>();
 const { draft, fetchCatalog: catalog } = inject(configDraftKey)!;
-const mobile = useIsMobile();
 const config = computed(() => (draft.value.fetch ??= { order: [], providers: {} }));
 const order = computed<string[]>({
   get: () => serviceOrder(config.value.order, config.value.providers),
@@ -44,25 +45,16 @@ const editing = ref(''),
 const current = computed(() => config.value.providers[editing.value]);
 const spec = (id: string) => catalog.value.find((p) => p.id === id);
 const codingPlan = computed(() => current.value && codingPlanForService(current.value.preset));
-const brand = (id: string) =>
-  spec(id)?.brand ??
-  codingPlanForService(id)?.brand ??
-  (
-    { deepseek_fetch: 'DeepSeek', zai_reader: 'Z.AI', jina_reader: 'Jina', codex_fetch: 'OpenAI' } as Record<
-      string,
-      string
-    >
-  )[id];
-const name = (id: string) => (id === 'codex_fetch' ? 'ChatGPT / Codex' : webServiceName(id, spec(id)?.name));
+const identity = (id: string) => webServiceIdentity(id, spec(id));
 const allowedAccounts = (id: string) => fetchAccountPresets(id, spec(id)?.account_preset);
 const choices = computed<(PickerItem & { preset: string; account?: string })[]>(() =>
   catalog.value.flatMap((p) => {
-    const item = { key: p.id, preset: p.id, title: name(p.id), brand: brand(p.id), icon: 'web-reader' };
+    const item = { ...identity(p.id), key: p.id, preset: p.id, icon: 'web-reader' };
     if (codingPlanForService(p.id)) {
       const accounts = compatibleAccounts(draft.value.accounts ?? {}, allowedAccounts(p.id)).filter(([, account]) =>
         hasAccountCredentials(account, ['api_key']),
       );
-      if (!accounts.length) return [{ ...item, disabled: true, description: codingPlanDescription() }];
+      if (!accounts.length) return [{ ...item, disabled: true, annotation: codingPlanAccountHint() }];
       return accounts.flatMap(([id, account]) => {
         if (
           Object.values(config.value.providers).some(
@@ -70,20 +62,18 @@ const choices = computed<(PickerItem & { preset: string; account?: string })[]>(
           )
         )
           return [];
-        return [{ ...item, key: `${p.id}:${id}`, account: id, description: codingPlanDescription(account.name || id) }];
+        return [{ ...item, key: `${p.id}:${id}`, account: id, annotation: account.name || id }];
       });
     }
-    return [
-      {
-        ...item,
-        description:
-          p.id === 'codex_fetch'
-            ? tr('使用 ChatGPT 账户读取网页', 'Read webpages with a ChatGPT account')
-            : p.key === 'optional'
-              ? tr('无需密钥，也可关联账户', 'Works without a key; an account is optional')
-              : tr('关联已有账户，或添加新的 API Key', 'Link an existing account or add an API key'),
-      },
-    ];
+    const access =
+      p.id === 'codex_fetch'
+        ? tr('使用 ChatGPT 账户读取网页', 'Read webpages with a ChatGPT account')
+        : p.key === 'none'
+          ? tr('无需密钥', 'No key')
+          : p.key === 'optional'
+            ? tr('无需密钥，也可关联账户', 'Works without a key; an account is optional')
+            : tr('关联已有账户，或添加新的 API Key', 'Link an existing account or add an API key');
+    return [{ ...item, description: item.description || access, annotation: item.description ? access : undefined }];
   }),
 );
 const creating = ref('');
@@ -106,18 +96,38 @@ function remove(id: string) {
   if (editing.value === id) editing.value = '';
 }
 async function check(id: string) {
+  if (checking.value) return;
+  const isCodingPlan = codingPlanForService(config.value.providers[id].preset);
   checking.value = id;
   try {
     if (!(await props.save())) return;
     await post(`/fetch/providers/${encodeURIComponent(id)}/check`, {});
     toast(tr('网页读取成功', 'Page fetched successfully'));
   } catch (error) {
-    showError({ title: tr('网页读取失败', 'Fetch failed'), error });
+    const title = tr('网页读取失败', 'Fetch failed');
+    if (isCodingPlan)
+      showError({
+        title,
+        message: describeCodingPlanCheckError(
+          error,
+          tr('网页读取服务未能通过检查。', 'The page-reading service could not complete the check.'),
+        ),
+      });
+    else showError({ title, error });
   } finally {
     checking.value = '';
   }
 }
 const summary = useExtensionSummary('fetch', () => 'fetch');
+const accountSummary = (id: string) => {
+  const service = config.value.providers[id];
+  return summary(
+    id,
+    service,
+    spec(service.preset)?.key === 'none' ? tr('无需密钥', 'No key') : tr('未关联账户', 'No linked account'),
+  );
+};
+const subtitle = (id: string) => identity(config.value.providers[id].preset).description;
 </script>
 <template>
   <section class="set-section">
@@ -143,8 +153,16 @@ const summary = useExtensionSummary('fetch', () => 'fetch');
       >
         <SettingsItemCard
           draggable
-          :title="name(config.providers[id].preset)"
-          :summary="summary(id, config.providers[id], tr('未关联账户', 'No linked account'))"
+          :title="identity(config.providers[id].preset).title"
+          :summary="subtitle(id) || accountSummary(id)"
+          :secondary="subtitle(id) ? accountSummary(id) : undefined"
+          :label="
+            webServiceSubtitle(
+              identity(config.providers[id].preset).title,
+              subtitle(id),
+              subtitle(id) ? accountSummary(id) : undefined,
+            )
+          "
           :position="Number(index) + 1"
           :state="{
             kind: config.providers[id].enabled ? 'ok' : 'disabled',
@@ -152,7 +170,7 @@ const summary = useExtensionSummary('fetch', () => 'fetch');
           }"
           :edit-hint="tr('编辑', 'Edit')"
           :remove-hint="tr('删除', 'Delete')"
-          :check-hint="tr('测试读取', 'Test fetch')"
+          :check-hint="tr('测试', 'Test')"
           :checking="checking === id"
           :busy="!!checking"
           @open="open"
@@ -161,7 +179,9 @@ const summary = useExtensionSummary('fetch', () => 'fetch');
           @grab="grab"
           @move="move"
         >
-          <template #mark><ProviderIcon :brand="brand(config.providers[id].preset)" fallback="globe" /></template>
+          <template #mark
+            ><ProviderIcon :brand="identity(config.providers[id].preset).brand" fallback="globe"
+          /></template>
         </SettingsItemCard>
       </OrderedSettingsList>
       <p v-if="!order.length" class="provider-list-empty">
@@ -171,65 +191,27 @@ const summary = useExtensionSummary('fetch', () => 'fetch');
         <span class="provider-add-icon"><Icon name="plus" /></span><span>{{ tr('添加提供商', 'Add provider') }}</span>
       </button>
     </div>
-    <PickerDialog
-      force-dialog
-      v-if="adding"
-      :title="tr('添加网页读取提供商', 'Add webpage reader')"
-      :items="choices"
-      :placeholder="tr('搜索服务商…', 'Search services…')"
-      @close="adding = false"
-      @choose="add"
-    />
-    <SettingsPage
-      :force-dialog="!!creating && creating === editing"
+    <ProviderPickerDialog v-if="adding" :items="choices" @close="adding = false" @choose="add" />
+    <WebProviderEditor
       v-if="current"
-      compact
+      family="fetch"
+      :value="current"
+      :title="identity(current.preset).title"
+      :description="identity(current.preset).description"
       :open="true"
-      :page="mobile"
-      :content-class="mobile ? 'settings-editor mobile-settings-page' : 'settings-editor'"
-      :title="name(current.preset)"
+      :creating="!!creating && creating === editing"
+      :account="spec(current.preset)?.key !== 'none'"
+      :allowed="allowedAccounts(current.preset)"
+      :explicit-account="!!codingPlan"
+      :fixed-endpoint="!!codingPlan || spec(current.preset)?.fixed_endpoint"
+      :address-placeholder="spec(current.preset)?.base_url"
+      :docs="spec(current.preset)?.docs_url"
+      :checking="checking === editing"
+      :busy="!!checking"
       @close="editing = ''"
-    >
-      <div class="fetch-form">
-        <div class="set-card"><SwitchRow v-model="current.enabled" :name="tr('启用', 'Enabled')" /></div>
-        <div class="set-card">
-          <div class="set-row stacked">
-            <span class="set-label">{{ tr('账户', 'Account') }}</span
-            ><ProviderAccounts
-              family="fetch"
-              :value="current"
-              :preset="allowedAccounts(current.preset)[0]"
-              :allowed="allowedAccounts(current.preset)"
-              :explicit-account="!!codingPlan"
-            />
-          </div>
-          <label v-if="!codingPlan" class="set-row"
-            ><span class="set-label"
-              ><span>{{ tr('服务地址', 'Service URL') }}</span
-              ><small>{{ tr('留空使用默认地址', 'Leave empty for the default address') }}</small></span
-            ><input
-              class="input"
-              :value="current.base_url ?? ''"
-              @input="current.base_url = ($event.target as HTMLInputElement).value.trim() || null"
-              :placeholder="spec(current.preset)?.base_url"
-          /></label>
-          <SwitchRow v-model="current.proxy_enabled" :name="tr('使用代理', 'Use proxy')" />
-        </div>
-      </div>
-      <template #footer
-        ><button
-          class="btn ghost icon-only settings-delete"
-          :aria-label="tr('删除服务', 'Delete service')"
-          @click="remove(editing)"
-        >
-          <Icon name="trash-2" /></button
-        ><button class="btn" :disabled="!!checking" @click="check(editing)">
-          <Icon :name="checking ? 'loader-circle' : 'refresh-cw'" :class="{ spin: !!checking }" />{{
-            tr('测试读取', 'Test fetch')
-          }}</button
-        ><button class="btn primary" @click="editing = ''">{{ tr('完成', 'Done') }}</button></template
-      >
-    </SettingsPage>
+      @check="check(editing)"
+      @remove="remove(editing)"
+    />
   </section>
 </template>
 <style scoped>
@@ -238,10 +220,6 @@ const summary = useExtensionSummary('fetch', () => 'fetch');
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 12px;
-}
-.fetch-form {
-  display: grid;
-  gap: 16px;
 }
 @media (max-width: 899px) {
   .fetch-list {
