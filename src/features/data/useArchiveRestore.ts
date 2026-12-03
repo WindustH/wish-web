@@ -117,18 +117,24 @@ export function canRestoreArchive(row: ArchiveRecord): boolean {
 
 type Selection = { id: string; name: string };
 type Pending = Selection & { requestId: string };
-function pendingRestores(scope: string) {
-  try {
-    const items: unknown = JSON.parse(tryPlatform('storage')?.get(`archive-restore.${scope}`) || '[]');
-    if (Array.isArray(items))
-      return items.filter(
-        (item): item is Pending =>
-          typeof item?.id === 'string' && typeof item.name === 'string' && typeof item.requestId === 'string',
-      );
-  } catch {
-    /* No readable receipt references. */
+const receiptPrefix = (scope: string) => `archive-restore.${encodeURIComponent(scope)}:`;
+const receiptKey = (scope: string, requestId: string) => receiptPrefix(scope) + requestId;
+function pendingRestores(scope: string): Pending[] {
+  const storage = tryPlatform('storage');
+  const prefix = receiptPrefix(scope);
+  const receipts: Pending[] = [];
+  if (!storage) return receipts;
+  for (const key of storage.keys()) {
+    if (!key.startsWith(prefix)) continue;
+    try {
+      const item = JSON.parse(storage.get(key) ?? 'null');
+      if (typeof item?.id === 'string' && typeof item.name === 'string' && item.requestId === key.slice(prefix.length))
+        receipts.push(item);
+    } catch {
+      /* One unreadable reference must not hide the other receipts. */
+    }
   }
-  return [];
+  return receipts;
 }
 
 export function useArchiveRestore(onRestored: (pending: Pending, result: ArchiveRestoreResult) => void) {
@@ -159,18 +165,22 @@ export function useArchiveRestore(onRestored: (pending: Pending, result: Archive
   let disposed = false;
   const current = () => !disposed && scope === getConnectionScope();
 
-  function persist(items: Pending[]) {
+  // A tab owns only the individual reference it submits or reconciles. Never rewrite another tab's ledger.
+  function remember(item: Pending) {
     try {
-      tryPlatform('storage')?.set(`archive-restore.${scope}`, JSON.stringify(items));
+      tryPlatform('storage')?.set(receiptKey(scope, item.requestId), JSON.stringify(item));
     } catch {
       /* Still queryable in this view. */
     }
-    if (current()) pending.value = items;
+    pending.value = [...pending.value, item];
   }
   function forget(item: Pending) {
-    // Read current persisted state so a late response cannot erase another request.
-    const other = current() ? pending.value : pendingRestores(scope);
-    persist(other.filter((p) => p.requestId !== item.requestId));
+    try {
+      tryPlatform('storage')?.remove(receiptKey(scope, item.requestId));
+    } catch {
+      /* A stale reference remains safe to query. */
+    }
+    pending.value = pending.value.filter((p) => p.requestId !== item.requestId);
   }
   function close() {
     if (busy.value === 'restore') return;
@@ -191,8 +201,11 @@ export function useArchiveRestore(onRestored: (pending: Pending, result: Archive
     try {
       const value = await archiveRestorePreview(id, { signal: read.signal });
       if (!current() || read.signal.aborted) return;
+      const missingFolders = Array.isArray(value?.warnings)
+        ? value.warnings.filter((warning) => warning?.code === 'archive.parent_folder_missing')
+        : [];
       if (
-        value.archive_id !== id ||
+        value?.archive_id !== id ||
         (kind.value && value.kind !== kind.value) ||
         typeof value.preview_token !== 'string' ||
         !value.preview_token ||
@@ -202,13 +215,8 @@ export function useArchiveRestore(onRestored: (pending: Pending, result: Archive
         value.session_count < 0 ||
         !Number.isSafeInteger(value.folder_count) ||
         value.folder_count < 0 ||
-        (value.requires_top_level_confirmation &&
-          !value.warnings.some(
-            (warning) =>
-              warning?.code === 'archive.parent_folder_missing' &&
-              Number.isSafeInteger(warning.count) &&
-              warning.count > 0,
-          ))
+        value.requires_top_level_confirmation !== missingFolders.length > 0 ||
+        missingFolders.some((warning) => !Number.isSafeInteger(warning.count) || warning.count <= 0)
       ) {
         error.value = rejected();
         return;
@@ -273,7 +281,7 @@ export function useArchiveRestore(onRestored: (pending: Pending, result: Archive
     busy.value = 'restore';
     error.value = '';
     preview.value = undefined;
-    persist([...pending.value, item]);
+    remember(item);
     try {
       const operation = await archiveRestore(item.id, {
         request_id: item.requestId,
@@ -283,12 +291,12 @@ export function useArchiveRestore(onRestored: (pending: Pending, result: Archive
       if (current()) busy.value = null;
       handle(item, operation);
     } catch (cause) {
-      if (!current()) return;
       // Unknown/proxy/network failures are not proof of a rejected write.
       const definitive =
         cause instanceof ApiError && cause.status >= 400 && cause.status < 500 && knownError(cause.code);
+      if (definitive) forget(item);
+      if (!current()) return;
       if (definitive) {
-        forget(item);
         error.value = definitive;
         if (cause instanceof ApiError && cause.code === 'archive.already_restored') bus.emit('archives.changed');
       } else {
@@ -327,6 +335,10 @@ export function useArchiveRestore(onRestored: (pending: Pending, result: Archive
     void check(item);
   }
   const checkPending = () => {
+    if (!current()) return;
+    const known = new Set(pending.value.map((item) => item.requestId));
+    const fromStorage = pendingRestores(scope).filter((item) => !known.has(item.requestId));
+    if (fromStorage.length) pending.value = [...pending.value, ...fromStorage];
     for (const item of pending.value) void check(item);
   };
   const offSnapshot = bus.on('sync.snapshot', checkPending);
