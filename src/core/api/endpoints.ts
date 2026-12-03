@@ -13,7 +13,7 @@ import { createAbortScope } from '../util/abortScope.ts';
 // One function per server endpoint, grouped by what they act on. Most are thin; the few that
 // combine requests say so. The shapes they take and return are in types.ts.
 import { get, post, patch, put, del, api, getBaseUrl, apiFetch, isApiUrl, isApiError } from './client.ts';
-import { sessionView, entryView, type EntryView } from './projections.ts';
+import { sessionView, entryView, type EntryView, type UnseenCompletion } from './projections.ts';
 import { completeHistoryContext } from './historyContext.ts';
 import type { ShellSettings, ToolSwitches } from '../sessionExecutionTypes.ts';
 import { cfg } from '../config.ts';
@@ -305,6 +305,8 @@ export const sessionSetWorkingDirectory = async (id: string, cwd: string) =>
   sessionView(await put(`${path(id)}/cwd`, { cwd }));
 export const sessionSetShell = async (id: string, settings: ShellSettings | null) =>
   sessionView(await put(`${path(id)}/shell`, settings));
+export const completionSeen = (id: string, completion: UnseenCompletion) =>
+  post(`${path(id)}/completion-seen`, completion);
 export const sessionRun = (id: string) => post(`${path(id)}/run`);
 export const sessionInterrupt = (id: string) => post(`${path(id)}/interrupt`);
 export const sessionCompact = (id: string) => post(`${path(id)}/compact`);

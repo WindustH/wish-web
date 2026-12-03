@@ -28,6 +28,9 @@ import { isSignedOut } from './core/connection.ts';
 import { accountDialogOpen } from './features/account/accountDialog.ts';
 import SignOutButton from './features/connection/SignOutButton.vue';
 import { closeOverlayKey } from './ui/composables/overlay.ts';
+import { useDocumentVisible } from './ui/composables/useDocumentVisible.ts';
+import { useCompletionSeen } from './features/sessions/useCompletionSeen.ts';
+import { sync } from './core/state/syncSlice.ts';
 useMobileNavigationMotion();
 const ProviderSetup = defineAsyncComponent(() => import('./features/onboarding/ProviderSetup.vue'));
 const ConnectView = defineAsyncComponent(() => import('./features/connection/ConnectView.vue'));
@@ -82,6 +85,17 @@ onBeforeUnmount(() => clearTimeout(overlayExitTimer));
 provide(closeOverlayKey, () => router.push(backgroundRoute.value.fullPath));
 const { exitRequested, confirmExit } = useMobileBackNavigation(router, isMobile, () => backgroundRoute.value.fullPath);
 const overlayOpen = computed(() => isOverlay(route));
+const documentVisible = useDocumentVisible();
+const foregroundConversation = computed(() =>
+  documentVisible.value &&
+  gate?.state.value === 'ready' &&
+  !editingSetup.value &&
+  route.name === 'chat' &&
+  typeof route.params.id === 'string'
+    ? route.params.id
+    : undefined,
+);
+useCompletionSeen(foregroundConversation, sync.snapshotRevision);
 </script>
 
 <template>

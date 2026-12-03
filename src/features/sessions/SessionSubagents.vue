@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, onScopeDispose, watch } from 'vue';
+import { defineAsyncComponent, ref, onScopeDispose, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { childLists, childRead, type ChildRow } from '../../core/state/subagents.ts';
+import { childLists, type ChildRow } from '../../core/state/subagents.ts';
 import { sessionTitle } from '../../core/state/sessionsSlice.ts';
 import { sessionInterrupt } from '../../core/api/endpoints.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
@@ -12,6 +12,8 @@ import { confirmArchive, groupLabel } from './sessionPackages.ts';
 import { modelLabel } from '../../domain/providers/modelLabel.ts';
 import { toast } from '../../ui/toast.ts';
 import WorkGlyph from './WorkGlyph.vue';
+import { runAttention } from '../../core/state/runAttention.ts';
+import { sessionStatusGlyph, sessionStatusLabel } from './sessionWorkStatus.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
 const SessionListAction = defineAsyncComponent(() => import('./SessionListAction.vue'));
@@ -26,10 +28,6 @@ watch(
   { immediate: true },
 );
 onScopeDispose(childLists.detach);
-const unread = computed(() => {
-  void childRead.revision.value;
-  return new Set(childRead.read(props.session));
-});
 const now = ref(Date.now());
 watch(
   () => page.value.rows.some((row) => row.running),
@@ -42,31 +40,21 @@ watch(
   },
   { immediate: true },
 );
-watch(
-  () => page.value.rows,
-  (rows) => {
-    for (const r of rows) if (r.state === 'running') childRead.observe(r, false);
-  },
-  { immediate: true },
-);
-function status(r: ChildRow) {
-  switch (r.state) {
-    case 'running':
-      return tr('运行中', 'Running');
-    case 'failed':
-      return tr('失败', 'Failed');
-    case 'question':
-      return tr('等待回答', 'Awaiting answer');
-    default:
-      return i18n.t(`phase.${r.state}`);
-  }
+function glyph(row: ChildRow) {
+  return sessionStatusGlyph({
+    phase: row.phase,
+    waiting: row.state === 'question',
+    outcome: runAttention.status(row.id).last_run?.outcome ?? (row.state === 'failed' ? 'failed' : undefined),
+  });
+}
+function unread(row: ChildRow) {
+  return glyph(row) === 'completed' && runAttention.unread(row.id);
 }
 function duration(r: ChildRow) {
   const sec = Math.max(0, Math.floor((now.value - (r.running_since ?? r.updated_at)) / 1000));
   return (r.running_since == null ? '≈' : '') + (sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${sec % 60}s`);
 }
 function open(r: ChildRow) {
-  childRead.seen(props.session, r.id);
   emit('opening', r.id);
   void router.push({ name: 'chat', params: { id: r.id } });
 }
@@ -97,22 +85,11 @@ async function stop(r: ChildRow) {
     <ul>
       <li v-for="r in page.rows" :key="r.id" :data-child-id="r.id">
         <button class="subagent-open" @click="open(r)">
-          <WorkGlyph
-            :kind="
-              r.state === 'question'
-                ? 'question'
-                : r.state === 'failed'
-                  ? 'failed'
-                  : r.running
-                    ? 'working'
-                    : r.state === 'suspended'
-                      ? 'stopped'
-                      : 'idle'
-            "
-          /><span
-            ><strong>{{ sessionTitle(r) }} <i v-if="unread.has(r.id)" :aria-label="tr('未读', 'Unread')">●</i></strong
-            ><small
-              >{{ modelLabel(r.model) }} · {{ status(r) }} ·
+          <WorkGlyph :kind="glyph(r)" :unread="unread(r)" />
+          <span
+            ><strong>{{ sessionTitle(r) }}</strong
+            ><small>
+              {{ modelLabel(r.model) }} · {{ sessionStatusLabel(glyph(r), unread(r)) }} ·
               {{ r.running ? duration(r) : relTime(r.updated_at, i18n.t) }}</small
             ></span
           >
@@ -193,9 +170,5 @@ small {
 }
 small {
   color: var(--fg-muted);
-}
-i {
-  font-size: 10px;
-  color: var(--accent);
 }
 </style>

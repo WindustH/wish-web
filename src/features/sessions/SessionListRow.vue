@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { sessionNaming } from '../../core/state/sessionNaming.ts';
-import Spinner from '../../ui/components/Spinner.vue';
+import WorkGlyph from './WorkGlyph.vue';
+import { runAttention } from '../../core/state/runAttention.ts';
+import { awaitsAnswer } from '../../core/questionWatch.ts';
+import { sessionStatusGlyph, sessionStatusLabel } from './sessionWorkStatus.ts';
 import FadeText from '../../ui/components/FadeText.vue';
 import Hint from '../../ui/components/Hint.vue';
 import { computed } from 'vue';
@@ -31,6 +34,17 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ action: [kind: RowAction]; toggle: []; activate: [event: MouseEvent] }>();
 const name = computed(() => sessionTitle(props.row));
+const naming = computed(() => sessionNaming.pending.value.has(props.row.id));
+const lastRun = computed(() => runAttention.status(props.row.id).last_run);
+const statusGlyph = computed(() =>
+  sessionStatusGlyph({ phase: props.row.phase, waiting: awaitsAnswer(props.row), outcome: lastRun.value?.outcome }),
+);
+const unread = computed(() => statusGlyph.value === 'completed' && runAttention.unread(props.row.id));
+const statusLabel = computed(() =>
+  naming.value
+    ? tr('正在生成会话名称', 'Generating session title')
+    : sessionStatusLabel(statusGlyph.value, unread.value),
+);
 const tags = computed<string[]>(() =>
   props.row.kind === 'session' && Array.isArray(props.row.metadata?.tags) ? props.row.metadata.tags : [],
 );
@@ -84,7 +98,7 @@ const linkAttrs = computed(() =>
       :data-session-id="row.id"
       @click.capture="activate"
     >
-      <Hint :text="`${name} · ${relTime(row.updated_at, i18n.t)}`"
+      <Hint :text="`${name} · ${statusLabel} · ${relTime(row.updated_at, i18n.t)}`"
         ><component
           :is="link"
           v-bind="linkAttrs"
@@ -93,10 +107,9 @@ const linkAttrs = computed(() =>
           @click="selecting && !$event.defaultPrevented && emit('toggle')"
         >
           <span v-if="selecting" class="sl-check" aria-hidden="true"><Icon v-if="chosen" name="check" /></span>
-          <Spinner v-else-if="sessionNaming.pending.value.has(row.id)" />
-          <Hint v-else :text="i18n.t(`phase.${row.phase}`)"
-            ><span class="sl-status phase-dot" :class="row.phase" :aria-label="i18n.t(`phase.${row.phase}`)"
-          /></Hint>
+          <span v-else class="sl-status" role="img" :aria-label="statusLabel">
+            <WorkGlyph :kind="naming ? 'working' : statusGlyph" :size="18" :unread="!naming && unread" />
+          </span>
           <span class="sl-main">
             <FadeText class="sl-name" :text="name" />
             <Icon v-if="pinMark && row.pinned" name="pin" class="sl-pin" :aria-label="tr('已置顶', 'Pinned')" />

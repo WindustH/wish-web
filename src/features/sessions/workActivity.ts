@@ -3,6 +3,7 @@ import { extensionTool } from '../../extensions/registry.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import type { StreamState } from '../../core/state/chatStream.ts';
 import { toolTitle } from './entries/processDetails.ts';
+import type { SessionStatusGlyph } from './sessionWorkStatus.ts';
 
 const actions = {
   search: ['搜索网页', 'Searching the web'],
@@ -23,8 +24,13 @@ const actions = {
   tool: ['调用工具', 'Running a tool'],
 } as const;
 type Action = keyof typeof actions;
-export type WorkGlyphKind =
-  Action | 'thinking' | 'writing' | 'working' | 'prepare' | 'waiting' | 'recovery' | 'compact' | 'stopped';
+export type WorkGlyphKind = Action | SessionStatusGlyph | 'thinking' | 'writing' | 'prepare' | 'recovery';
+export interface WorkActivity {
+  glyph: WorkGlyphKind;
+  label: string;
+  detail?: string;
+  unread?: boolean;
+}
 function toolAction(name: string): Action {
   const tags = extensionTool(name)?.tags ?? [];
   if (tags.includes('search') || name === 'web_search') return 'search';
@@ -62,10 +68,7 @@ function toolSubject(action: Action, args: Record<string, unknown> | undefined):
         : args.model;
   return typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
 }
-export function workActivity(
-  state: StreamState,
-  waiting: boolean,
-): { glyph: WorkGlyphKind; label: string; detail?: string } {
+export function workActivity(state: StreamState, waiting: boolean): WorkActivity {
   if (waiting) return { glyph: 'waiting', label: tr('等待你回答', 'Waiting for your answer') };
   if (state.recovery)
     return {

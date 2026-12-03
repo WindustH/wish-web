@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import WorkGlyph from './WorkGlyph.vue';
-import type { WorkGlyphKind } from './workActivity.ts';
-defineProps<{ activity: { glyph: WorkGlyphKind; label: string; detail?: string }; note?: string }>();
+import type { WorkActivity } from './workActivity.ts';
+defineProps<{ activity: WorkActivity; note?: string }>();
 </script>
 <template>
   <div class="work-readout" :data-activity="activity.glyph" role="status" aria-live="polite" aria-atomic="true">
     <div class="work-symbol">
-      <Transition name="work-crossfade"><WorkGlyph :key="activity.glyph" :kind="activity.glyph" /></Transition>
+      <Transition name="work-crossfade">
+        <WorkGlyph :key="activity.glyph" :kind="activity.glyph" :unread="activity.unread" />
+      </Transition>
     </div>
     <div class="work-copy">
       <Transition name="work-crossfade"
@@ -50,7 +52,7 @@ defineProps<{ activity: { glyph: WorkGlyphKind; label: string; detail?: string }
 }
 .work-crossfade-enter-active,
 .work-crossfade-leave-active {
-  transition: opacity 160ms ease;
+  transition: opacity 150ms ease;
 }
 .work-crossfade-enter-from,
 .work-crossfade-leave-to {
@@ -63,5 +65,11 @@ defineProps<{ activity: { glyph: WorkGlyphKind; label: string; detail?: string }
 .work-copy > .work-crossfade-leave-active {
   top: 0;
   left: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .work-crossfade-enter-active,
+  .work-crossfade-leave-active {
+    transition: none;
+  }
 }
 </style>

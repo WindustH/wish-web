@@ -149,6 +149,7 @@ if (!isSignedOut()) {
     (id) => router.currentRoute.value.params.id === id,
     (parent) => void router.push({ name: 'chat', params: { id: parent }, query: { panel: 'subagents' } }),
     (id) => chat.sessionId.value === id,
+    (id) => router.currentRoute.value.name === 'chat' && router.currentRoute.value.params.id === id,
   );
   sync.start();
   nativeRecovery?.checkNow();

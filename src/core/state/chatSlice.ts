@@ -15,6 +15,7 @@ import { sessionNaming } from './sessionNaming.ts';
 import * as api from '../api/endpoints.ts';
 import { createReconciliation } from './reconciliation.ts';
 import { createChatHistory } from './chatHistory.ts';
+import { runAttention } from './runAttention.ts';
 import { createEmptyStream, createStreamProcessor } from './chatStream.ts';
 import type { EntryView, SessionView } from '../api/projections.ts';
 import type { SessionUpsert } from './syncSlice.ts';
@@ -362,8 +363,11 @@ ${id}`;
 
   // Only a session lookup can establish that the session itself is missing.
   async function getSession(id: string, own: number): Promise<SessionView> {
+    const accept = runAttention.read();
     try {
-      return await requests.sessionGet(id, options());
+      const view = await requests.sessionGet(id, options());
+      if (current(own)) accept(id, view);
+      return view;
     } catch (cause: any) {
       if (current(own) && [404, 410].includes(cause?.status)) markMissing();
       throw cause;
@@ -491,11 +495,17 @@ ${id}`;
     const deleted = bus.on('tombstone.session', (e) => {
       if (e.parent_id === id) refreshCounts();
     });
+    const lifecycle = bus.on('session.lifecycles', ({ ids, restored }) => {
+      if (!current(own)) return;
+      if (restored && ids?.includes(id)) void reload(false);
+      else if (!ids?.includes(id)) refreshCounts();
+    });
     const reset = bus.on('sync.snapshot', refreshCounts);
     offSync = () => {
       stopUpsert();
       relationship();
       deleted();
+      lifecycle();
       reset();
       clearTimeout(timer);
     };

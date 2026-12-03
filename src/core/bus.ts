@@ -1,10 +1,11 @@
 // DOM-free application events. Publishers and subscribers share one payload contract.
-import type { SessionView } from './api/projections.ts';
+import type { LastRun, SessionView } from './api/projections.ts';
 import type { UpstreamRetry } from './upstreamRetry.ts';
 import type { DisplayFailure } from './api/failures.ts';
 import type { LibraryBookmark } from './api/types.ts';
 export interface BusEvents {
   'archives.changed': undefined;
+  'session.lifecycles': { ids: string[] | null; restored: boolean };
   'library.files.changed': { session: string };
   'library.quick-switch': { session: string; open?: boolean };
   'session.command-palette': { open?: boolean } | undefined;
@@ -19,6 +20,12 @@ export interface BusEvents {
   'session.retry': { id: string; name: string; retry: UpstreamRetry };
   'session.recovery': { id: string; name: string; attempt: number };
   'session.failed': { id: string; name: string; failure: DisplayFailure };
+  'session.run_settled': {
+    id: string;
+    name: string;
+    parent_id?: string | null;
+    lastRun: LastRun;
+  };
   'session.provider_unavailable': { phase: 'input' | 'run' };
   'configuration.changed': Record<string, never>;
 }

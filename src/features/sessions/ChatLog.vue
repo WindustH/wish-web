@@ -13,7 +13,9 @@ import { pendingUserContent } from '../../core/state/pendingMessages.ts';
 import { userInputRequestId, type ContentBlock } from '../../core/api/userContent.ts';
 import UserEntry from '../../domain/chat/entries/UserEntry.vue';
 import WorkStatus from './WorkStatus.vue';
-import { workActivity } from './workActivity.ts';
+import { workActivity, type WorkActivity } from './workActivity.ts';
+import { runAttention } from '../../core/state/runAttention.ts';
+import { sessionStatusLabel } from './sessionWorkStatus.ts';
 import { chatWorkIndicator } from './phaseIndicator.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -248,6 +250,18 @@ const workIndicator = computed(() =>
     queue: chat.snapshot.value?.queue,
   }),
 );
+const footerStatus = computed<WorkActivity | null>(() => {
+  const snapshot = chat.snapshot.value;
+  if (chat.sessionId.value !== props.sessionId || snapshot?.id !== props.sessionId) return null;
+  if (workIndicator.value === 'compacting') return { glyph: 'compact', label: i18n.t('chat.compacting') };
+  if (running.value || snapshot.running || snapshot.phase === 'queued' || retries.value.length) return null;
+  const outcome = runAttention.status(props.sessionId).last_run?.outcome;
+  const detail = workIndicator.value === 'stoppedResume' ? i18n.t('chat.resumeHint', { n: snapshot.queue }) : undefined;
+  if (outcome === 'interrupted') return { glyph: 'stopped', label: sessionStatusLabel('stopped'), detail };
+  if (detail) return { glyph: 'paused', label: sessionStatusLabel('paused'), detail };
+  if (outcome === 'completed') return { glyph: 'completed', label: sessionStatusLabel('completed') };
+  return null; // Failure already has a distinct transcript card; idle needs no footer.
+});
 const streamText = computed(() => streamState.value?.text || '');
 const streamReasoning = computed(() => streamState.value?.reasoning || '');
 const workStatus = computed(() => workActivity(streamState.value, awaitsAnswer(chat.snapshot.value)));
@@ -717,21 +731,9 @@ watch(
             </Transition>
           </div>
           <RetryStatus v-if="retries.length" class="live-row" :retries="retries" />
-          <Transition name="live-work">
-            <div
-              v-if="workIndicator === 'compacting' || workIndicator === 'stoppedResume'"
-              :key="sessionId"
-              class="live-row"
-            >
-              <WorkStatus
-                :activity="
-                  workIndicator === 'compacting'
-                    ? { glyph: 'compact', label: i18n.t('chat.compacting') }
-                    : { glyph: 'stopped', label: i18n.t('chat.resumeHint', { n: chat.snapshot.value?.queue ?? 0 }) }
-                "
-              />
-            </div>
-          </Transition>
+          <div v-if="footerStatus" :key="sessionId" class="live-row">
+            <WorkStatus :activity="footerStatus" />
+          </div>
           <!-- Font-instance warmup: instantiates variable font styles once to prevent frame drops -->
           <div class="font-warmup" aria-hidden="true">
             <b>永</b><i>永</i><b><i>永</i></b

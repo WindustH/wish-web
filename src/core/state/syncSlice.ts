@@ -6,7 +6,8 @@ import { createSse, type SseConnection, type SseFrame, type SseOptions } from '.
 import { absUrl } from '../api/client.ts';
 import { sessionGet } from '../api/endpoints.ts';
 import { createKeyedRefresh } from '../util/keyedRefresh.ts';
-import type { SessionView } from '../api/projections.ts';
+import { readRunStatus, type SessionView } from '../api/projections.ts';
+import { runAttention } from './runAttention.ts';
 
 // Bus payloads published by this slice.
 export interface SessionUpsert {
@@ -46,7 +47,10 @@ export function createSync({
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   const sessions = createKeyedRefresh(
     (id: string, signal: AbortSignal): Promise<SessionView> => readSession(id, signal),
-    (id: string, body: SessionView) => emit('upsert.session', { id, body }),
+    (id: string, body: SessionView) => {
+      runAttention.merge(id, body);
+      emit('upsert.session', { id, body });
+    },
     (id: string, error: unknown) => {
       const status = (error as { status?: number } | null)?.status;
       if (status === 404 || status === 410) emit('tombstone.session', { id });
@@ -78,6 +82,7 @@ export function createSync({
       const event = JSON.parse(frame.data);
       if (event.type === 'snapshot' || event.type === 'gap') {
         sessions.clear();
+        runAttention.reset();
         snapshotRevision.value++;
         emit('sync.snapshot', { sessionFailures: event.session_failures === true });
       } else if (event.type === 'session_retry' && event.id) {
@@ -90,6 +95,10 @@ export function createSync({
         event.attempt > 0
       ) {
         emit('session.recovery', { id: event.id, name: event.name, attempt: event.attempt });
+      } else if (event.type === 'session_run_settled' && typeof event.id === 'string') {
+        const { last_run: lastRun, unseen_completion: unseen } = readRunStatus(event);
+        if (lastRun && runAttention.record(event.id, lastRun, unseen))
+          emit('session.run_settled', { id: event.id, name: event.name, parent_id: event.parent_id, lastRun });
       } else if (event.type === 'session_failed' && event.id) {
         const failure = operationFailure(event.ending);
         if (failure) emit('session.failed', { id: event.id, name: event.name, failure });
@@ -100,11 +109,30 @@ export function createSync({
         event.type === 'folder_archived' ||
         event.type === 'archive_restored'
       ) {
+        const ids = Array.isArray(event.session_ids)
+          ? event.session_ids.filter((id: unknown): id is string => typeof id === 'string')
+          : event.type === 'session_archived' && typeof event.id === 'string'
+            ? [event.id]
+            : null;
+        if (ids) {
+          for (const id of ids) {
+            sessions.invalidate(id);
+            runAttention.forget(id);
+          }
+        } else {
+          // Older servers only announce the archive ID. The next complete reads
+          // must be allowed to describe any restored ID, even at a lower sequence.
+          sessions.clear();
+          runAttention.reset();
+        }
+        emit('session.lifecycles', { ids, restored: event.type === 'archive_restored' });
         emit('archives.changed');
       } else if (event.type === 'session_deleted') {
         sessions.invalidate(event.id);
+        runAttention.forget(event.id);
         emit('tombstone.session', { id: event.id, parent_id: event.parent_id });
       } else if (event.type === 'session_changed') {
+        runAttention.merge(event.id, readRunStatus(event.status));
         if ('previous_parent_id' in event) sessions.invalidate(event.id);
         if ('parent_id' in event)
           emit('session.relationship', {
@@ -159,6 +187,7 @@ export function createSync({
     connection?.close();
     connection = undefined;
     sessions.clear();
+    runAttention.reset();
     resetLoss();
     state.value = 'reconnecting';
     authorizationDenied.value = false;

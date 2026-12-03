@@ -5,7 +5,7 @@ import type { SessionView } from '../api/projections.ts';
 import { bus } from '../bus.ts';
 import { cfg } from '../config.ts';
 import { createBoundedCache } from '../util/boundedCache.ts';
-import { readWorkspaceState, writeWorkspaceState } from '../util/workspaceState.ts';
+import { runAttention } from './runAttention.ts';
 
 export function childRow(s: SessionView) {
   const state = s.pending_questions?.length ? 'question' : s.running ? 'running' : s.last_error ? 'failed' : s.phase;
@@ -16,6 +16,9 @@ export function childRow(s: SessionView) {
     model: s.model,
     running: s.running,
     state,
+    phase: s.phase,
+    last_run: s.last_run,
+    unseen_completion: s.unseen_completion,
     updated_at: s.updated_at,
     children: s.children,
     running_since: s.running_since,
@@ -50,6 +53,7 @@ export function createChildLists(read = sessionChildren) {
     if (!active || (more && (loading.value || page.value.next == null))) return;
     controller?.abort();
     const own = (controller = new AbortController());
+    const accept = runAttention.read();
     const changes = (edits = new Map<string, ChildRow | null>());
     error.value = null;
     loading.value = true;
@@ -62,7 +66,10 @@ export function createChildLists(read = sessionChildren) {
       do {
         const p = await read(active, { start: cursor, limit: cfg.sessions.pageSize }, { signal: own.signal });
         if (own.signal.aborted) return;
-        for (const s of p.items) rows.set(s.id, childRow(s));
+        for (const s of p.items) {
+          accept(s.id, s);
+          rows.set(s.id, childRow(s));
+        }
         loaded += p.items.length;
         if (p.next_cursor === cursor) throw new Error('Unchanged session cursor');
         cursor = p.next_cursor;
@@ -124,7 +131,6 @@ export const childLists = createChildLists();
 bus.on('session.relationship', (e) => {
   if (e.previous_parent_id && e.previous_parent_id !== e.parent_id) {
     childLists.patch(e.previous_parent_id, e.id, null);
-    childRead.forget(e.previous_parent_id, e.id);
   }
 });
 bus.on('tombstone.session', (e) => childLists.patch(e.parent_id, e.id, null));
@@ -132,45 +138,4 @@ bus.on('upsert.session', ({ body }) => {
   if (body.parent_id) childLists.patch(body.parent_id, body.id, childRow(body));
 });
 bus.on('sync.snapshot', childLists.reset);
-
-// Outstanding completions are the complement of the parent's read set. Initial idle snapshots never add dots.
-export function createChildReadState() {
-  const working = new Set<string>();
-  const revision = shallowRef(0);
-  function read(parent: string): string[] {
-    try {
-      const ids = JSON.parse(readWorkspaceState(key(parent), { unread: '[]' }).unread);
-      return Array.isArray(ids) ? ids : [];
-    } catch {
-      return [];
-    }
-  }
-  function set(parent: string, id: string, unread: boolean) {
-    const ids = new Set(read(parent));
-    if (ids.has(id) === unread) return;
-    if (unread) ids.add(id);
-    else ids.delete(id);
-    writeWorkspaceState(key(parent), { unread: JSON.stringify([...ids]) });
-    revision.value++;
-  }
-  function observe(row: ChildRow, viewed: boolean) {
-    if (!row.parent_id) return;
-    const token = JSON.stringify([row.parent_id, row.id]);
-    const was = working.has(token);
-    if (row.state === 'running') working.add(token);
-    else working.delete(token);
-    if (was && ['question', 'idle', 'failed'].includes(row.state)) set(row.parent_id, row.id, !viewed);
-  }
-  return {
-    revision,
-    read,
-    observe,
-    seen: (p: string, id: string) => set(p, id, false),
-    forget: (p: string, id: string) => {
-      working.delete(JSON.stringify([p, id]));
-      set(p, id, false);
-    },
-    reset: () => working.clear(),
-  };
-}
-export const childRead = createChildReadState();
+bus.on('session.lifecycles', childLists.reset);

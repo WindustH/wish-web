@@ -52,6 +52,46 @@ export interface PendingQuestion {
   timeout_seconds: number | null;
   timed_out: boolean;
 }
+export interface LastRun {
+  sequence: number;
+  outcome: 'completed' | 'interrupted' | 'failed';
+}
+export interface UnseenCompletion {
+  sequence: number;
+  token: string;
+}
+export interface RunStatus {
+  last_run?: LastRun;
+  /** null = authoritative absence for the projected run; undefined = no marker in a partial update. */
+  unseen_completion?: UnseenCompletion | null;
+}
+export function readUnseenCompletion(value: unknown, run: LastRun | undefined): UnseenCompletion | null {
+  if (run?.outcome !== 'completed' || !value || typeof value !== 'object') return null;
+  const { sequence, token } = value as Partial<UnseenCompletion>;
+  return sequence === run.sequence && typeof token === 'string' && token.length > 0 ? { sequence, token } : null;
+}
+export function readRunStatus(data: any, complete = false): RunStatus {
+  const last_run = readLastRun(data?.last_run);
+  if (!last_run) return {};
+  return {
+    last_run,
+    unseen_completion:
+      complete || Object.hasOwn(data, 'unseen_completion')
+        ? readUnseenCompletion(data.unseen_completion, last_run)
+        : undefined,
+  };
+}
+function runSequence(value: unknown) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+export function readLastRun(value: unknown): LastRun | undefined {
+  if (!value || typeof value !== 'object') return;
+  const candidate = value as Partial<LastRun>;
+  const { outcome } = candidate;
+  const sequence = runSequence(candidate.sequence);
+  if (sequence === undefined) return;
+  if (outcome === 'completed' || outcome === 'interrupted' || outcome === 'failed') return { sequence, outcome };
+}
 export type SessionPhase = 'compacting' | 'running' | 'queued' | 'idle' | 'suspended';
 export interface ChildCounts {
   total: number;
@@ -59,7 +99,7 @@ export interface ChildCounts {
   attention: number;
   descendants?: number;
 }
-export interface SessionView {
+export interface SessionView extends RunStatus {
   parent_id: string | null;
   parent_name?: string | null;
   depth?: number;
@@ -181,6 +221,7 @@ export function sessionView(value: any): SessionView {
     pending_questions: status.pending_questions ?? [],
     background_tools: status.background_tools ?? [],
     last_error: operationFailure(status.last_operation),
+    ...readRunStatus(status, true),
     agent_custom: status.metadata?.agent_custom,
     config,
     descriptor: session,

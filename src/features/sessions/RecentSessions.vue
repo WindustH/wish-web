@@ -4,6 +4,7 @@ import { sessionNaming } from '../../core/state/sessionNaming.ts';
 import { computed, defineAsyncComponent, onScopeDispose, ref, watch } from 'vue';
 import { conversationsList } from '../../core/api/endpoints.ts';
 import { bus } from '../../core/bus.ts';
+import { runAttention } from '../../core/state/runAttention.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { createCachedResource } from '../../core/util/cachedResource.ts';
@@ -11,17 +12,24 @@ import SessionListRow, { type RowAction } from './SessionListRow.vue';
 import type { ActionTarget } from './SessionListAction.vue';
 import Icon from '../../ui/components/Icon.vue';
 import { tr } from '../../core/i18n/tr.ts';
-import { sessions, sessionTitle, type ListRow, type SessionRow } from '../../core/state/sessionsSlice.ts';
+import { sessions, sessionTitle, type ListRow } from '../../core/state/sessionsSlice.ts';
 const SessionListAction = defineAsyncComponent(() => import('./SessionListAction.vue'));
 const PruneDialog = defineAsyncComponent(() => import('./PruneDialog.vue'));
 const active = usePageActivity();
 // The home page comes and goes with every trip to a conversation or a setting; it shows the last
 // session list at once, even after a reload, and swaps in the fresh one when it arrives.
 const recent = createCachedResource(
-  (_: void, signal) =>
-    conversationsList({ limit: 5, order: 'desc', flat: true }, { signal }).then((page) =>
-      (page.items as ListRow[]).filter((row): row is SessionRow => row.kind !== 'folder'),
-    ),
+  async (_: void, signal) => {
+    const accept = runAttention.read();
+    const page = await conversationsList({ limit: 5, order: 'desc', flat: true }, { signal });
+    return page.items.flatMap((item) => {
+      if (item.kind !== 'session') return [];
+      const { last_run, unseen_completion, ...row } = item;
+      if (!signal.aborted) accept(row.id, { last_run, unseen_completion });
+      // Cache row chrome only, never attention or opaque tokens on this device.
+      return [row];
+    });
+  },
   () => ({ key: 'recent-sessions', persist: true }),
 );
 const rows = computed(() => (recent.data.value ?? []).filter((row) => !sessions.removing.value.has(row.id)));
@@ -42,12 +50,21 @@ function refresh() {
   clearTimeout(timer);
   if (active.value) timer = setTimeout(() => recent.load(), 200);
 }
-const off = (['upsert.session', 'tombstone.session', 'list.changed', 'sync.snapshot'] as const).map((topic) =>
-  bus.on(topic, refresh),
-);
+const off = (['upsert.session', 'list.changed'] as const).map((topic) => bus.on(topic, refresh));
 off.push(
   bus.on('tombstone.session', ({ id }) => {
+    recent.cancel();
     if (recent.data.value) recent.data.value = recent.data.value.filter((row) => row.id !== id);
+    refresh();
+  }),
+  bus.on('sync.snapshot', () => {
+    recent.cancel();
+    refresh();
+  }),
+  bus.on('session.lifecycles', ({ ids }) => {
+    recent.cancel();
+    if (ids && recent.data.value) recent.data.value = recent.data.value.filter((row) => !ids.includes(row.id));
+    refresh();
   }),
 );
 watch(
@@ -115,7 +132,7 @@ onScopeDispose(() => {
 .recent-sessions {
   margin-top: 28px;
 }
-/* The heading and the rows' dots share one edge with the text in the composer above. */
+/* The heading and the row indicators share one edge with the text in the composer above. */
 .recent-head {
   display: flex;
   align-items: center;

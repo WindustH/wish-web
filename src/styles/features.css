@@ -279,7 +279,26 @@
   }
 }
 .sl-status {
-  margin-top: 7px;
+  --glyph-surface: var(--bg);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 22px;
+  color: var(--fg-muted);
+}
+.sl-item.active .sl-status {
+  --glyph-surface: var(--bg-sunken);
+}
+.sl-status:has([data-glyph='idle']) {
+  color: var(--fg-subtle);
+}
+.sl-status:has([data-glyph='working'], [data-glyph='compact'], [data-glyph='waiting']) {
+  color: var(--accent);
+}
+.sl-status:has([data-glyph='failed']) {
+  color: var(--err);
 }
 /* Folders: a row that opens one in place of the list, as a file manager opens a directory. */
 .sl-folder .sl-row {
@@ -355,34 +374,10 @@ button.sl-row {
   height: 12px;
   stroke-width: 3;
 }
-.sl-status.idle {
-  background: transparent;
-  border: 1px solid var(--fg-faint);
-}
 @media (min-width: 900px) and ((hover: none) or (pointer: coarse)) {
   .sl-row {
     min-height: 44px;
   }
-}
-.phase-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--fg-subtle);
-  flex: none;
-}
-.phase-dot.queued {
-  background: var(--warn);
-}
-.phase-dot.running,
-.phase-dot.compacting {
-  background: transparent;
-  border: 1px solid var(--line);
-  border-top-color: var(--accent);
-  animation: spin 0.8s linear infinite;
-}
-.phase-dot.compacting {
-  border-top-color: var(--ok);
 }
 .sl-state {
   padding: 24px 12px;
@@ -1682,9 +1677,6 @@ button.sl-row {
     display: block;
     font-size: 15px;
     line-height: 22px;
-  }
-  .sl-status {
-    margin-top: 8px;
   }
   .chatbar {
     padding: 0 12px;

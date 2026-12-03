@@ -57,9 +57,6 @@ import { touchButton } from '../../ui/touchButton.ts';
 import { prefersReducedMotion } from '../../ui/motion/reducedMotion.ts';
 import { useWorkspaceState } from '../../ui/composables/useWorkspaceState.ts';
 import SessionBrowser from './SessionBrowser.vue';
-import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
-import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
-import { childRead } from '../../core/state/subagents.ts';
 import SessionTasks from './SessionTasks.vue';
 import { useBackgroundTaskCount } from './useBackgroundTaskCount.ts';
 import SessionLibrary from './SessionLibrary.vue';
@@ -154,13 +151,6 @@ function navigateBack(event: MouseEvent) {
   else void router.replace(parentId.value ? { name: 'chat', params: { id: parentId.value } } : sessionParent.value);
 }
 
-watch(
-  [usePageActivity(), useDocumentVisible(), id, () => snapshot.value?.parent_id, () => snapshot.value?.id],
-  ([active, visible, current, parent, child]) => {
-    if (active && visible && parent && child && child === current) childRead.seen(parent, child);
-  },
-  { immediate: true },
-);
 const changingSelection = computed(() => sessionSelectionChange(id.value));
 const shownSelection = computed(() => changingSelection.value ?? snapshot.value);
 const renameTarget = ref<ActionTarget | null>(null);

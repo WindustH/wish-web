@@ -33,11 +33,16 @@ import type { SessionUpsert, SessionTombstone } from './syncSlice.ts';
 import { platform } from '../../platform/index.ts';
 import { createOptimisticRows } from './optimisticRows.ts';
 import { requestId } from '../util/requestId.ts';
+import { runAttention } from './runAttention.ts';
 
 // One list row: the list-facing fields of a session snapshot or a folder, with where it
 // is. Rows fetched from GET /conversations carry the whole snapshot.
 export type SessionRow = { kind: 'session' } & Placement &
-  Pick<SessionView, 'id' | 'name' | 'phase' | 'updated_at' | 'revision' | 'metadata' | 'children'>;
+  Pick<
+    SessionView,
+    'id' | 'name' | 'phase' | 'updated_at' | 'revision' | 'metadata' | 'children' | 'last_run' | 'unseen_completion'
+  > &
+  Partial<Pick<SessionView, 'pending_questions' | 'background_tools'>>;
 export type FolderRow = { kind: 'folder'; pending?: boolean } & FolderView;
 export type ListRow = SessionRow | FolderRow;
 // Opaque server pagination token, bound to the current folder, filter and sort.
@@ -169,6 +174,7 @@ export const sessions = (() => {
   async function loadFirst(): Promise<void> {
     bump();
     const myGen = gen;
+    const accept = runAttention.read();
     loading.value = true;
     loadingMore.value = false;
     error.value = null;
@@ -176,6 +182,7 @@ export const sessions = (() => {
     try {
       const page = await api.conversationsList(requestParams(), { signal: listController.signal });
       if (myGen !== gen) return;
+      for (const item of page.items) if (item.kind === 'session') accept(item.id, item);
       items.value = page.items as ListRow[];
       cursor.value = page.next_cursor ?? null;
       hasMore.value = Boolean(page.has_more);
@@ -193,6 +200,7 @@ export const sessions = (() => {
   async function rebuild(): Promise<void> {
     bump();
     const myGen = gen;
+    const accept = runAttention.read();
     loading.value = true;
     loadingMore.value = false;
     error.value = null;
@@ -209,6 +217,7 @@ export const sessions = (() => {
           { signal: listController.signal },
         );
         if (myGen !== gen) return;
+        for (const item of page.items) if (item.kind === 'session') accept(item.id, item);
         rows = rows.concat(page.items as ListRow[]);
         cur = page.next_cursor ?? null;
         more = Boolean(page.has_more);
@@ -227,6 +236,7 @@ export const sessions = (() => {
   async function loadMore(): Promise<boolean> {
     if (loading.value || loadingMore.value || !hasMore.value || cursor.value == null) return false;
     const myGen = gen;
+    const accept = runAttention.read();
     loadingMore.value = true;
     try {
       const page = await api.conversationsList(
@@ -234,6 +244,7 @@ export const sessions = (() => {
         { signal: listController.signal },
       );
       if (myGen !== gen) return false;
+      for (const item of page.items) if (item.kind === 'session') accept(item.id, item);
       items.value = uniqueById([...items.value, ...(page.items as ListRow[])]);
       cursor.value = page.next_cursor ?? null;
       hasMore.value = Boolean(page.has_more);
@@ -492,18 +503,22 @@ export const sessions = (() => {
     if (!u.body.parent_id || resident(u.body.parent_id)) debouncedRebuild();
   });
   bus.on('tombstone.session', (t: SessionTombstone) => {
+    bump();
     if (t?.id) dropRow(t.id);
-    if (t.parent_id && resident(t.parent_id)) debouncedRebuild();
+    debouncedRebuild();
   });
   bus.on('list.changed', () => debouncedRebuild());
+  bus.on('session.lifecycles', ({ ids }) => {
+    bump();
+    if (ids) items.value = items.value.filter((row) => !ids.includes(row.id));
+    debouncedRebuild();
+  });
   // Authoritative snapshot (reconnect / cursor reset): rebuild the
   // collection — membership, order and cursor are all re-derived.
-  bus.on(
-    'sync.snapshot',
-    debounce(() => {
-      rebuild();
-    }, 300),
-  );
+  bus.on('sync.snapshot', () => {
+    bump();
+    debouncedRebuild();
+  });
 
   return {
     hydrate,

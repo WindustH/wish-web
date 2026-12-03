@@ -1,7 +1,8 @@
 import { tr } from '../../core/i18n/tr.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { createEmptyStream, type StreamState } from '../../core/state/chatStream.ts';
-import { workActivity, type WorkGlyphKind } from '../sessions/workActivity.ts';
+import { workActivity, type WorkActivity, type WorkGlyphKind } from '../sessions/workActivity.ts';
+import { sessionStatusLabel } from '../sessions/sessionWorkStatus.ts';
 
 export function workStatusExamples() {
   const base = createEmptyStream();
@@ -36,6 +37,11 @@ export function workStatusExamples() {
     tool: call('custom_lookup'),
     recovery: state({ recovery: { attempt: 2, delayMs: 1000 } }),
     compact: { glyph: 'compact', label: i18n.t('chat.compacting') },
-    stopped: { glyph: 'stopped', label: i18n.t('chat.resumeHint', { n: 1 }) },
-  } satisfies Record<WorkGlyphKind, ReturnType<typeof workActivity>>;
+    paused: { glyph: 'paused', label: sessionStatusLabel('paused'), detail: i18n.t('chat.resumeHint', { n: 1 }) },
+    stopped: { glyph: 'stopped', label: sessionStatusLabel('stopped') },
+    completed: { glyph: 'completed', label: sessionStatusLabel('completed', true), unread: true },
+    failed: { glyph: 'failed', label: sessionStatusLabel('failed') },
+    queued: { glyph: 'queued', label: sessionStatusLabel('queued') },
+    idle: { glyph: 'idle', label: sessionStatusLabel('idle') },
+  } satisfies Record<WorkGlyphKind, WorkActivity>;
 }
