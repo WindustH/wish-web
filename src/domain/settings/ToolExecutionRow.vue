@@ -3,7 +3,7 @@ import ToolRowLabel from './ToolRowLabel.vue';
 import { computed } from 'vue';
 import SelectField from '../providers/SelectField.vue';
 import { tr } from '../../core/i18n/tr.ts';
-defineProps<{ disabled?: boolean; note?: string }>();
+defineProps<{ disabled?: boolean }>();
 const mode = defineModel<'Serial' | 'Parallel'>({ required: true });
 const options = computed(() => [
   { value: 'Parallel', label: tr('并行', 'Parallel') },
@@ -15,16 +15,7 @@ function select(value: string) {
 </script>
 <template>
   <div class="set-row inline tool-execution-row">
-    <ToolRowLabel
-      :title="tr('工具执行方式', 'Tool execution')"
-      :hint="
-        note ||
-        tr(
-          '同一轮的多个工具调用：并行同时启动，串行依次执行。',
-          'Multiple tool calls in one turn: start together or execute in order.',
-        )
-      "
-    />
+    <ToolRowLabel :title="tr('工具执行方式', 'Tool execution')" />
     <SelectField
       segmented
       :model-value="mode"
