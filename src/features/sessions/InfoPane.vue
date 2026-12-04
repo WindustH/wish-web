@@ -255,9 +255,14 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
           </dl>
         </section>
 
-        <section v-if="snapshot.agent_custom?.trim()" class="info-card info-instructions">
+        <section
+          v-if="
+            (snapshot.custom_instructions === undefined ? snapshot.agent_custom : snapshot.custom_instructions)?.trim()
+          "
+          class="info-card info-instructions"
+        >
           <h4>{{ i18n.t('info.agentCustom') }}</h4>
-          <p>{{ snapshot.agent_custom }}</p>
+          <p>{{ snapshot.custom_instructions === undefined ? snapshot.agent_custom : snapshot.custom_instructions }}</p>
         </section>
       </template>
 

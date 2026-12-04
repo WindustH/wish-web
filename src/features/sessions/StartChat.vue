@@ -38,6 +38,8 @@ import ReasoningSettings from './ReasoningSettings.vue';
 import Icon from '../../ui/components/Icon.vue';
 import Wordmark from '../../ui/components/Wordmark.vue';
 import AppMenu from '../shell/AppMenu.vue';
+import StartSessionSettings from './StartSessionSettings.vue';
+import type { EffectiveConfig, StartOverrides } from '../../core/api/types.ts';
 
 const route = useRoute(),
   router = useRouter();
@@ -63,6 +65,7 @@ onDeactivated(() => {
   active.value = false;
   modelOpen.value = false;
   reasoningOpen.value = false;
+  settingsOpen.value = false;
 });
 const catalog = useModelCatalog();
 const selection = ref<ModelSelection>({ provider: '', model: '' });
@@ -71,6 +74,27 @@ const composer = ref<InstanceType<typeof Composer>>();
 const modelOpen = ref(false),
   reasoningOpen = ref(false),
   busy = ref(false);
+
+const settingsOpen = ref(false);
+const settingsTitle = computed(() => tr('本次会话设置', 'Settings for this session'));
+const settings = ref<StartOverrides>({});
+const baseSettings = ref<EffectiveConfig>();
+const supportsInstructions = ref(false);
+const editableSettings = computed(() => !!baseSettings.value && !preview.value && !busy.value);
+const mobileActions = computed(() => [
+  { key: 'start-settings', label: settingsTitle.value, icon: 'settings', disabled: !editableSettings.value },
+]);
+async function openSettings() {
+  if (!editableSettings.value) return;
+  // The Reka menu may restore focus and release its dismiss layer on the next frame.
+  // Let it finish before opening the same controlled dialog used on desktop.
+  await nextTick();
+  await new Promise<void>((done) => requestAnimationFrame(() => done()));
+  if (visible.value && editableSettings.value) settingsOpen.value = true;
+}
+function applySettings(value: StartOverrides) {
+  settings.value = value;
+}
 
 const defaultModel = ref<ModelSelection>();
 const defaultReady = ref(false);
@@ -88,8 +112,13 @@ async function readDefaultModel() {
   defaultReady.value = false;
   defaultError.value = undefined;
   try {
-    const config = await api.configEffective();
+    const [config, supported] = await Promise.all([
+      api.configEffective(),
+      api.supportsSessionCustomInstructions().catch(() => false),
+    ]);
     if (generation !== defaultGeneration) return;
+    baseSettings.value = config;
+    supportsInstructions.value = supported;
     defaultModel.value = config.defaults.model
       ? {
           provider: config.defaults.provider,
@@ -193,6 +222,7 @@ function send(text: string, attachments: AttachmentInput[], draft: MessageDraft)
   const name = initialSessionName(text, attachments);
   creation = {
     request: {
+      ...settings.value,
       provider,
       model,
       reasoning_effort: reasoning_effort ?? effectiveEffort.value,
@@ -286,6 +316,7 @@ async function finishSession(
     .catch((error) => {
       defaultError.value = error;
     });
+  settings.value = {};
   manuallySelected.value = false;
   manuallySetCwd.value = false;
   cwd.value = defaultCwd.value;
@@ -373,8 +404,26 @@ onScopeDispose(() => {
         :mobile="mobile"
         start
         :send-message="send"
+        :mobile-actions="mobileActions"
+        @mobile-action="$event === 'start-settings' && openSettings()"
         :disabled="!selection.model || !cwd.trim() || !!preview || busy || (!manuallySelected && !defaultReady)"
       >
+        <template v-if="!mobile" #tools>
+          <Hint :text="settingsTitle">
+            <button
+              type="button"
+              class="btn ghost icon-only start-settings-button"
+              :aria-label="settingsTitle"
+              aria-haspopup="dialog"
+              :aria-expanded="settingsOpen"
+              :disabled="!editableSettings"
+              :class="{ selected: Object.keys(settings).length }"
+              @click="openSettings"
+            >
+              <Icon name="settings" />
+            </button>
+          </Hint>
+        </template>
         <template #selection>
           <div
             class="start-model-controls model-selection"
@@ -445,6 +494,15 @@ onScopeDispose(() => {
       </template>
       <RecentSessions v-if="mobile && home" />
     </div>
+    <StartSessionSettings
+      v-if="settingsOpen && baseSettings"
+      :base="baseSettings"
+      :value="settings"
+      :supports-instructions="supportsInstructions"
+      :mobile="mobile"
+      @apply="applySettings"
+      @close="settingsOpen = false"
+    />
     <ModelSettings v-if="modelOpen" :selection="selection" @select="selectModel" @close="modelOpen = false" />
     <ReasoningSettings
       v-if="reasoningOpen"
@@ -456,6 +514,9 @@ onScopeDispose(() => {
 </template>
 
 <style scoped>
+.start-settings-button.selected {
+  color: var(--accent);
+}
 .start-chat.forming {
   align-items: flex-start;
 }

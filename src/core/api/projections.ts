@@ -123,6 +123,8 @@ export interface SessionView extends RunStatus {
   pending_questions: PendingQuestion[];
   background_tools?: { id: string; call_id: string; name: string; status: string }[];
   last_error: DisplayFailure | null;
+  /** undefined: legacy API; null: an old instruction source cannot safely be edited. */
+  custom_instructions?: string | null;
   agent_custom: any;
   config: SessionConfig;
   descriptor: SessionDescriptor;
@@ -222,6 +224,9 @@ export function sessionView(value: any): SessionView {
     background_tools: status.background_tools ?? [],
     last_error: operationFailure(status.last_operation),
     ...readRunStatus(status, true),
+    ...(typeof status.custom_instructions === 'string' || status.custom_instructions === null
+      ? { custom_instructions: status.custom_instructions }
+      : {}),
     agent_custom: status.metadata?.agent_custom,
     config,
     descriptor: session,

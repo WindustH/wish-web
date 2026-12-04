@@ -26,6 +26,7 @@ import ToolSettingsEntry from '../../domain/settings/ToolSettingsEntry.vue';
 import SwitchRow from '../../domain/settings/SwitchRow.vue';
 import ToolBackgroundRow from '../../domain/settings/ToolBackgroundRow.vue';
 import ToolExecutionRow from '../../domain/settings/ToolExecutionRow.vue';
+import SessionInstructionsEditor from './SessionInstructionsEditor.vue';
 
 const props = withDefaults(defineProps<{ sidebar?: boolean; open?: boolean; embedded?: boolean }>(), { open: true });
 defineEmits<{ close: [] }>();
@@ -296,6 +297,8 @@ async function act(kind: 'compact' | 'clear') {
         )
       }}
     </p>
+
+    <SessionInstructionsEditor v-if="snapshot && open" :key="snapshot.id" :session="snapshot" :locked="running" />
 
     <section class="set-section">
       <header class="set-section-head">

@@ -12,7 +12,7 @@ export {
 import { createAbortScope } from '../util/abortScope.ts';
 // One function per server endpoint, grouped by what they act on. Most are thin; the few that
 // combine requests say so. The shapes they take and return are in types.ts.
-import { get, post, patch, put, del, api, getBaseUrl, apiFetch, isApiUrl, isApiError } from './client.ts';
+import { get, post, patch, put, del, api, getBaseUrl, apiFetch, isApiUrl, isApiError, ApiError } from './client.ts';
 import { sessionView, entryView, type EntryView, type UnseenCompletion } from './projections.ts';
 import { completeHistoryContext } from './historyContext.ts';
 import type { ShellSettings, ToolSwitches } from '../sessionExecutionTypes.ts';
@@ -122,15 +122,27 @@ export const sessionSetParent = async (id: string, parent: string | null) =>
   sessionView(await post(path(id) + '/parent', { parent }));
 // Combines requests: the defaults and the provider decide the new session's configuration.
 export async function prepareSessionCreate(body: CreateSessionBody) {
-  const [{ defaults, session_config }, providers] = await Promise.all([get('/defaults'), get('/providers')]);
+  const [{ defaults, session_config }, providers, customInstructions] = await Promise.all([
+    get('/defaults'),
+    get('/providers'),
+    supportsSessionCustomInstructions(),
+  ]);
+  if (!customInstructions && body.custom_instructions !== undefined)
+    throw new WebError(
+      'web.session_instructions_unsupported',
+      'This server does not support session custom instructions.',
+    );
   const provider = providers.items.find((p: { id: string }) => p.id === body.provider);
   if (body.provider && (!provider || provider.enabled === false))
     throw new WebError(SESSION_PROVIDER_UNAVAILABLE, 'The selected provider is unavailable.');
   const model = await requireAvailableModel(provider, body.model);
   const effort = body.reasoning_effort ?? model.default_reasoning_effort ?? session_config.reasoning?.effort;
-  const instructions = body.agent_custom ?? defaults.instructions;
+  const instructions = body.custom_instructions ?? defaults.instructions ?? '';
   const config = {
     ...session_config,
+    tools: [], // The server installs tools from the native ToolChanges below.
+    ...(body.run ? { run: { ...session_config.run, ...body.run } } : {}),
+    ...(body.compaction !== undefined ? { compaction: body.compaction } : {}),
     model: body.model,
     max_output_tokens: model.max_output_tokens ?? provider?.max_output_tokens ?? session_config.max_output_tokens,
     reasoning: effort ? { ...session_config.reasoning, effort } : session_config.reasoning,
@@ -140,11 +152,15 @@ export async function prepareSessionCreate(body: CreateSessionBody) {
     name: body.name ?? '',
     cwd: body.cwd ?? defaults.cwd,
     first_input: body.first_input,
-    tools: defaults.tools,
+    tools: { ...defaults.tools, ...body.tools },
     config,
-    metadata: { agent_custom: instructions },
     folder: body.folder ?? null,
-    initial_messages: instructions ? [{ System: { content: [{ Text: { text: instructions } }] } }] : [],
+    ...(customInstructions
+      ? { custom_instructions: instructions }
+      : {
+          metadata: { agent_custom: instructions },
+          initial_messages: instructions ? [{ System: { content: [{ Text: { text: instructions } }] } }] : [],
+        }),
   };
 }
 export async function submitSessionCreate(body: Awaited<ReturnType<typeof prepareSessionCreate>>) {
@@ -160,6 +176,21 @@ export const sessionGenerateName = (
   id: string,
   input: { mode: 'context' } | { mode: 'first_message'; entry: number },
 ): Promise<{ name: string; revision: number }> => post(`${path(id)}/generate-name`, input);
+export async function supportsSessionCustomInstructions(opts?: EndpointOptions): Promise<boolean> {
+  try {
+    const version = await get('/version', { timeoutMs: 2000, ...opts });
+    // The first production format-20 server already has the instructions slot
+    // (introduced in format 19), but advertised only the queue capability.
+    return typeof version.session_custom_instructions === 'boolean'
+      ? version.session_custom_instructions
+      : version.name === 'wish' && version.version === '0.2.12' && version.input_queue_mode === true;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return false;
+    throw error;
+  }
+}
+export const sessionUpdateInstructions = async (id: string, custom_instructions: string, revision: number) =>
+  sessionView(await patch(path(id), { custom_instructions }, revisionOptions(revision)));
 export const sessionUpdateMeta = async (
   id: string,
   metadata: unknown,

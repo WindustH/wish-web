@@ -321,7 +321,7 @@ export const sessions = (() => {
     if (name) body.name = name;
     if (cwd != null) body.cwd = cwd;
     if (reasoningEffort) body.reasoning_effort = reasoningEffort;
-    if (agentCustom != null && agentCustom !== '') body.agent_custom = agentCustom;
+    if (agentCustom != null) body.custom_instructions = agentCustom;
     const snap = await api.sessionCreate(body);
     // The new row's position depends on the active collection (folder, filters,
     // ordering) — the server is the single sorting authority.

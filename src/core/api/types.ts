@@ -1,7 +1,7 @@
 import type { SettingsConfig } from '../configTypes.ts';
 // The shapes the endpoints take and return. Session and entry views are in projections.ts.
 import type { RequestOptions } from './client.ts';
-import type { ChildCounts, SessionView } from './projections.ts';
+import type { ChildCounts, SessionConfig, SessionView } from './projections.ts';
 import type { ToolSwitches } from '../sessionExecutionTypes.ts';
 export type { ShellSettings } from '../sessionExecutionTypes.ts';
 
@@ -83,9 +83,13 @@ export interface CreateSessionBody {
   name?: string;
   cwd?: string;
   reasoning_effort?: string;
-  agent_custom?: string;
+  custom_instructions?: string;
+  tools?: Partial<ToolSwitches>;
+  run?: Partial<SessionConfig['run']>;
+  compaction?: SessionConfig['compaction'];
   folder?: string | null;
 }
+export type StartOverrides = Pick<CreateSessionBody, 'custom_instructions' | 'tools' | 'run' | 'compaction'>;
 export interface ModelChange {
   provider?: string;
   model?: string;
@@ -212,7 +216,7 @@ export interface EffectiveConfig {
     cwd: string;
     tools: ToolSwitches;
   };
-  session_config?: { compaction?: any };
+  session_config?: SessionConfig;
 }
 export interface DefaultModel {
   provider: string;
