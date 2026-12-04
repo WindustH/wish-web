@@ -469,7 +469,9 @@ async function act(kind: 'compact' | 'clear') {
 
     <section class="set-section">
       <header class="set-section-head">
-        <h3>{{ tr('工作目录', 'Working directory') }}</h3>
+        <h3>
+          <label for="session-working-directory">{{ tr('工作目录', 'Working directory') }}</label>
+        </h3>
         <p>
           {{
             tr(
@@ -481,10 +483,7 @@ async function act(kind: 'compact' | 'clear') {
       </header>
       <div class="set-card">
         <div class="set-row stacked">
-          <label class="set-label" for="session-working-directory">{{
-            tr('服务器上的目录', 'Directory on the server')
-          }}</label
-          ><input id="session-working-directory" v-model="cwd" class="input" :disabled="busy" />
+          <input id="session-working-directory" v-model="cwd" class="input" :disabled="busy" />
         </div>
       </div>
     </section>
