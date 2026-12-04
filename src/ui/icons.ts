@@ -172,8 +172,8 @@ export const ICONS: Record<string, string> = {
   eraser: `<path d="M7.8 19.5 3.9 15.6a2 2 0 0 1 0-2.8l8.9-8.9a2 2 0 0 1 2.8 0l4.5 4.5a2 2 0 0 1 0 2.8l-8.3 8.3" ${SOFT}/><path d="m8 10 6.5 6.5M7.8 19.5h12.7"/>`,
   // Account status uses the profile silhouette.
   account: `<circle cx="12" cy="12" r="9" ${SOFT}/><circle cx="12" cy="9" r="2.8"/><path d="M5.8 18.3a6.9 6.9 0 0 1 12.4 0"/>`,
-  // One swept, solid glint for a thought, distinct from the paired setup sparkles.
-  thinking: `<path d="M13.55 2.45c.1-.55.85-.52.88.04.28 6.17 1.89 8.67 7.08 10.37.53.18.42.89-.13.93-5.73.38-8.06 2.3-10.25 7.95-.2.5-.89.38-.9-.16-.12-5.91-1.94-8.48-7.71-10.43-.51-.17-.42-.85.12-.91 6.38-.65 9.16-2.61 10.91-7.79Z" ${SOLID}/>`,
+  // An open orbit sweeps past the glint; the detached point keeps its direction clear at rail size.
+  thinking: `<path d="M20.2 9.3c.4 2.8-3.1 6.7-7.9 9.2-4.1 2.1-8 2.4-9.1.5-.8-1.3.2-3.5 2-5.3" stroke-width="1.7" stroke-opacity=".78"/><circle cx="19.4" cy="5.6" r="1.3" ${SOLID}/><path d="M11.5 2.3q.22-.55.42.04c.42 3.85 1.77 5.63 5.41 6.8q.6.2-.04.39c-3.94.54-5.54 2.16-7.05 6.12q-.22.53-.4-.04c-.27-3.97-1.73-5.7-5.55-6.99q-.56-.2.03-.37c4.14-.52 5.96-2.15 7.18-5.95Z" ${SOLID}/>`,
   // A dial sets effort; it is not the activity of thinking itself.
   effort: `<path d="M4 17.5a9 9 0 1 1 16 0"/><path d="M6.5 18.5h11"/><path d="m12 13 3.8-4.8"/><circle cx="12" cy="13" r="1.7" ${SOLID}/>`,
   // A summary page, a stack of context sheets, and sheets being condensed.
