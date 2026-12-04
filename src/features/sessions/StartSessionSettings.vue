@@ -6,6 +6,9 @@ import { tr } from '../../core/i18n/tr.ts';
 import { searchProviders } from '../../core/api/endpoints.ts';
 import { extensionSwitchRows } from '../../extensions/settings.ts';
 import Modal from '../../ui/components/Modal.vue';
+import Icon from '../../ui/components/Icon.vue';
+import ToolSettingsEntry from '../../domain/settings/ToolSettingsEntry.vue';
+import ToolSettingsDialog from '../../domain/settings/ToolSettingsDialog.vue';
 import BuiltinToolSettings from '../../domain/settings/BuiltinToolSettings.vue';
 import ToolSwitchRows from '../../domain/settings/ToolSwitchRows.vue';
 import ToolExecutionRow from '../../domain/settings/ToolExecutionRow.vue';
@@ -46,6 +49,7 @@ const autoCompact = computed({
   },
 });
 const searchAvailable = ref<boolean | null>(null);
+const extensionsOpen = ref(false);
 onMounted(() => {
   void searchProviders()
     .then((result) => (searchAvailable.value = result.available))
@@ -86,7 +90,23 @@ function apply() {
 </script>
 
 <template>
-  <Modal ref="modal" open :page="mobile" :title="title" content-class="start-session-settings" @close="emit('close')">
+  <Modal
+    ref="modal"
+    open
+    compact
+    :sheet="mobile"
+    :title="title"
+    content-class="start-session-settings settings-editor"
+    @close="emit('close')"
+  >
+    <template #compact-heading>
+      <div class="dialog-topline start-settings-heading">
+        <h2 aria-hidden="true">{{ title }}</h2>
+        <button type="button" class="btn ghost icon-only" :aria-label="tr('关闭', 'Close')" @click="modal?.close()">
+          <Icon name="x" />
+        </button>
+      </div>
+    </template>
     <p class="start-settings-note" tabindex="-1" data-initial-focus>
       {{
         tr(
@@ -147,18 +167,25 @@ function apply() {
         <BuiltinToolSettings v-model="tools" />
         <SwitchRow v-model="tools.mcp" name="MCP" :disabled="!tools.shell" />
         <SwitchRow v-model="tools.skills" name="Skill" :disabled="!tools.shell" />
+        <ToolSettingsEntry
+          v-if="extensionSwitchRows.length"
+          :title="tr('扩展工具', 'Extension tools')"
+          icon="tune"
+          @click="extensionsOpen = true"
+        />
       </div>
-      <details v-if="extensionSwitchRows.length" class="start-settings-extensions">
-        <summary>{{ tr('扩展工具', 'Extension tools') }}</summary>
-        <div class="set-card">
-          <ToolSwitchRows
-            v-model="tools"
-            :extension-rows="extensionSwitchRows"
-            :search-available="searchAvailable"
-            short-labels
-          />
-        </div>
-      </details>
+      <ToolSettingsDialog
+        :open="extensionsOpen"
+        :title="tr('扩展工具', 'Extension tools')"
+        @close="extensionsOpen = false"
+      >
+        <ToolSwitchRows
+          v-model="tools"
+          :extension-rows="extensionSwitchRows"
+          :search-available="searchAvailable"
+          short-labels
+        />
+      </ToolSettingsDialog>
     </section>
     <section class="set-section">
       <header class="set-section-head">
@@ -205,11 +232,18 @@ function apply() {
   color: var(--accent);
   background: var(--bg-sunken);
 }
-.start-settings-extensions {
-  margin-top: 12px;
+/* Keep the title and actions in the same surface as the grouped settings. */
+:global(.modal-card.start-session-settings:not(.modal-sheet)) {
+  width: min(94vw, 37rem);
+  max-height: min(84dvh, 46rem);
+  border: 0;
+  border-radius: 20px;
+  background: var(--bg);
 }
-.start-settings-extensions > summary {
-  cursor: pointer;
-  margin-bottom: 8px;
+.start-settings-heading {
+  margin-bottom: 4px;
+}
+.start-settings-heading .btn {
+  flex: none;
 }
 </style>
