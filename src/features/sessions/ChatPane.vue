@@ -174,20 +174,6 @@ function titleAction(key: string) {
 watch(id, () => {
   renameTarget.value = null;
 });
-const modelActions = computed(() => [
-  {
-    key: 'model',
-    icon: 'bot',
-    label: modelLabel(shownSelection.value?.model || '') || '—',
-    disabled: !!changingSelection.value,
-  },
-  {
-    key: 'reasoning',
-    icon: 'thinking',
-    label: effortLabel(effort.value).toUpperCase(),
-    disabled: !!changingSelection.value,
-  },
-]);
 const chatbar = ref<HTMLElement>();
 const toolbarWidth = ref(Infinity);
 const workspace = ref<HTMLElement>();
@@ -214,7 +200,6 @@ const visiblePins = computed(() => {
 });
 const compactModel = computed(() => isMobile.value || toolbarWidth.value < 420);
 const headerActions = computed(() => [
-  ...(!isMobile.value && compactModel.value ? modelActions.value : []),
   ...sidebarViews.value
     .filter((v) => !visiblePins.value.some((p) => p.key === v.key))
     .map((v) => ({
@@ -240,9 +225,7 @@ const headerActions = computed(() => [
     : []),
 ]);
 function headerAction(key: string) {
-  if (key === 'model') modelOpen.value = true;
-  else if (key === 'reasoning') reasoningOpen.value = true;
-  else if (key.startsWith('pin:')) {
+  if (key.startsWith('pin:')) {
     const id = key.slice(4);
     if (!sidebarViews.value.some((v) => v.key === id)) return;
     pins.value.keys = (
