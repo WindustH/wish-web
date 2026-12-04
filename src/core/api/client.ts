@@ -151,16 +151,15 @@ export async function apiFetch(url: string, init: RequestInit = {}) {
     return fetch(url, init);
   }
   const epoch = pairedSignal();
-  const scope = createAbortScope([epoch, init.signal].filter((s): s is AbortSignal => !!s));
+  const signals = [epoch, init.signal].filter((s): s is AbortSignal => !!s);
+  // A fetch resolves at headers, not end of body. Its signal must keep following
+  // both sources through media reads, SSE heartbeats, and stream cancellation.
+  const fallback = signals.length > 1 && typeof AbortSignal.any !== 'function' ? createAbortScope(signals) : undefined;
+  const signal = fallback?.signal ?? (signals.length > 1 ? AbortSignal.any(signals) : signals[0]);
   try {
-    scope.signal.throwIfAborted();
-    const response = await fetch(url, {
-      ...init,
-      headers: managementHeaders(init.headers),
-      signal: scope.signal,
-      redirect: 'error',
-    });
-    scope.signal.throwIfAborted();
+    signal?.throwIfAborted();
+    const response = await fetch(url, { ...init, headers: managementHeaders(init.headers), signal, redirect: 'error' });
+    signal?.throwIfAborted();
     if (
       response.status === 409 &&
       (
@@ -171,11 +170,45 @@ export async function apiFetch(url: string, init: RequestInit = {}) {
       )?.error?.code === CONTRACT_MISMATCH
     )
       throw managementRefused(epoch);
-    scope.signal.throwIfAborted();
+    signal?.throwIfAborted();
+    if (fallback && response.body) return releaseWithBody(response, fallback.dispose);
+    fallback?.dispose();
     return response;
-  } finally {
-    scope.dispose();
+  } catch (error) {
+    fallback?.dispose();
+    throw error;
   }
+}
+
+/** Older WebViews lack signal.any; own the listener lifetime through the body instead. */
+function releaseWithBody(response: Response, dispose: () => void): Response {
+  const reader = response.body!.getReader();
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          dispose();
+          controller.close();
+        } else controller.enqueue(value);
+      } catch (error) {
+        dispose();
+        controller.error(error);
+      }
+    },
+    cancel(reason) {
+      dispose();
+      return reader.cancel(reason);
+    },
+  });
+  const wrapped = new Response(stream, {
+    headers: response.headers,
+    status: response.status,
+    statusText: response.statusText,
+  });
+  for (const field of ['url', 'redirected', 'type'] as const)
+    Object.defineProperty(wrapped, field, { value: response[field] });
+  return wrapped;
 }
 
 function text(value: unknown): string | undefined {

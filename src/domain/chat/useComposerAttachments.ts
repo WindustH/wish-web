@@ -35,13 +35,27 @@ export interface AttachmentLimits {
 
 export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<AttachmentLimits>) {
   let attachmentEpoch = 0;
-  const pendingReferences = new Set<AbortController>();
+  let reads = new AbortController();
   let pastedTextNumber = 0;
   const attachmentsOwnerId = ref(sessionId.value);
 
   const attachments = ref<Attachment[]>(attachmentDraftsFor<Attachment>(sessionId.value));
   const readingAttachments = ref(0);
   const deletedAttachments = new Map<string, Attachment>();
+
+  function invalidateReads() {
+    attachmentEpoch++;
+    reads.abort();
+    reads = new AbortController();
+    readingAttachments.value = 0;
+  }
+  function beginRead() {
+    const epoch = attachmentEpoch;
+    readingAttachments.value++;
+    return () => {
+      if (epoch === attachmentEpoch) readingAttachments.value--;
+    };
+  }
 
   const revokeAll = (items: Attachment[]) => {
     for (const i of items) {
@@ -94,9 +108,8 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
     if (!attachmentAccepted(file)) return;
     const placeholder = `<${kind}-${reference.id}>`;
     const epoch = attachmentEpoch;
-    const controller = new AbortController();
-    const scope = createAbortScope([controller.signal], 60000);
-    pendingReferences.add(controller);
+    const complete = beginRead();
+    const scope = createAbortScope([reads.signal], 60_000);
     let localUrl = '';
     let previewBlob: Blob | undefined;
     try {
@@ -109,7 +122,11 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
           localUrl = URL.createObjectURL(previewBlob);
         }
       }
-      if (epoch !== attachmentEpoch || controller.signal.aborted || reference.owner !== attachmentsOwnerId.value) {
+      if (epoch !== attachmentEpoch || scope.signal.aborted || reference.owner !== attachmentsOwnerId.value) {
+        if (localUrl) URL.revokeObjectURL(localUrl);
+        return;
+      }
+      if (attachments.value.some((item) => item.placeholder === placeholder) || !hasAttachmentSpace(kind)) {
         if (localUrl) URL.revokeObjectURL(localUrl);
         return;
       }
@@ -126,21 +143,26 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
       ];
       saveAttachmentDrafts(attachmentsOwnerId.value, attachments.value);
       inserted(placeholder);
+    } catch (error) {
+      if (epoch === attachmentEpoch) throw error;
     } finally {
       scope.dispose();
-      pendingReferences.delete(controller);
+      complete();
     }
   }
 
   async function refillAttachments(items: QueuedAttachment[]) {
     deletedAttachments.clear();
-    const epoch = ++attachmentEpoch;
+    invalidateReads();
+    const epoch = attachmentEpoch;
+    const signal = reads.signal;
     revokeAll(attachments.value);
     attachments.value = [];
     saveAttachmentDrafts(attachmentsOwnerId.value, []);
-    readingAttachments.value = 1;
+    const complete = beginRead();
     try {
       for (const item of items) {
+        if (signal.aborted) return;
         const kind = item.kind;
         if (kind !== 'image' && kind !== 'file') continue;
         try {
@@ -159,9 +181,17 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
             saveAttachmentDrafts(attachmentsOwnerId.value, attachments.value);
             continue;
           }
-          const response = await apiFetch(imagePreviewUrl(blobUrl(item.blob_id), 384, false));
-          if (!response.ok) throw new Error(`blob ${item.blob_id}: ${response.status}`);
-          const previewBlob = await response.blob();
+          const scope = createAbortScope([signal], 60_000);
+          let previewBlob: Blob;
+          try {
+            const response = await apiFetch(imagePreviewUrl(blobUrl(item.blob_id), 384, false), {
+              signal: scope.signal,
+            });
+            if (!response.ok) throw new Error(`blob ${item.blob_id}: ${response.status}`);
+            previewBlob = await response.blob();
+          } finally {
+            scope.dispose();
+          }
           if (epoch !== attachmentEpoch || !hasAttachmentSpace(kind)) continue;
           const mime = item.mime_type || 'image/png';
           attachments.value = [
@@ -203,13 +233,12 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
         }
       }
     } finally {
-      if (epoch === attachmentEpoch) readingAttachments.value = 0;
+      complete();
     }
   }
 
   function replaceAttachments(items: AttachmentInput[]) {
-    attachmentEpoch++;
-    readingAttachments.value = 0;
+    invalidateReads();
     deletedAttachments.clear();
     revokeAll(attachments.value);
     attachments.value = items.map((item) => ({
@@ -266,7 +295,7 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
 
   async function readAttachments(files: PickedAttachment[], inserted?: (placeholder: string) => void) {
     const epoch = attachmentEpoch;
-    readingAttachments.value++;
+    const complete = beginRead();
     try {
       for (const file of files) {
         if (epoch !== attachmentEpoch) return;
@@ -327,7 +356,7 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
     } catch (error) {
       if (epoch === attachmentEpoch) showError({ title: tr('无法读取附件', 'Could not read attachment'), error });
     } finally {
-      if (epoch === attachmentEpoch) readingAttachments.value--;
+      complete();
     }
   }
 
@@ -377,9 +406,7 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
     (id) => {
       deletedAttachments.clear();
       pastedTextNumber = 0;
-      attachmentEpoch++;
-      for (const request of pendingReferences) request.abort();
-      readingAttachments.value = 0;
+      invalidateReads();
       saveAttachmentDrafts(attachmentsOwnerId.value, attachments.value);
       attachmentsOwnerId.value = id;
       attachments.value = attachmentDraftsFor<Attachment>(id);
@@ -387,10 +414,7 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
     { flush: 'sync' },
   );
 
-  onBeforeUnmount(() => {
-    attachmentEpoch++;
-    for (const request of pendingReferences) request.abort();
-  });
+  onBeforeUnmount(invalidateReads);
 
   return {
     attachments,

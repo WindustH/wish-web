@@ -27,7 +27,6 @@ import {
   linkLibraryPath,
   blobMetadata,
   updateBlobLibrary,
-  deleteBlob,
   moveLibraryItems,
   batchLibraryItems,
   MAX_BATCH_IDS,
@@ -867,31 +866,19 @@ function previewAction(key: string) {
     });
   else if (key === 'wrap') prefs.setSourceWrap(!prefs.sourceWrap.value);
   else if (key === 'download') void downloadPreview(blob);
-  else if (key === 'delete') deleteTargets.value = [blob];
   else void act(key, blob);
 }
-async function changeBlob(key: LibraryBatchAction, blob: LibraryBlob, owner: string) {
-  const change =
-    key === 'delete'
-      ? null
-      : key === 'pin' || key === 'unpin'
-        ? { pinned: key === 'pin' }
-        : { visible: key === 'show' };
+async function changeBlob(key: Exclude<LibraryBatchAction, 'delete'>, blob: LibraryBlob, owner: string) {
+  const change = key === 'pin' || key === 'unpin' ? { pinned: key === 'pin' } : { visible: key === 'show' };
   const clear = setBlobEdit(blob.id, owner, change);
-  const preview = !change && owner === props.session && selected.value?.id === blob.id ? selected.value : null;
-  if (preview) selectBlob(null);
   try {
-    const updated = change
-      ? await updateBlobLibrary(`${owner}/${blob.id}`, change)
-      : (await deleteBlob(`${owner}/${blob.id}`), null);
+    const updated = await updateBlobLibrary(`${owner}/${blob.id}`, change);
     applyLibraryActions(owner, new Map([[blob.id, updated]]));
-  } catch (cause) {
-    if (preview && owner === props.session && !selected.value) selectBlob(preview);
-    throw cause;
   } finally {
     clear();
   }
 }
+
 async function act(key: string, blob: LibraryBlob) {
   if (key === 'select') {
     startSelecting();
@@ -908,12 +895,16 @@ async function act(key: string, blob: LibraryBlob) {
     folderAction.value = { kind: 'move', ids: [blob.id], from: blob.folder ?? null };
     return;
   }
-  if (!['pin', 'unpin', 'show', 'hide', 'delete'].includes(key)) return;
-  if (updating.value.has(blob.id)) return;
+  if (updating.value.has(blob.id) || blobEdits.value.has(blob.id)) return;
+  if (key === 'delete') {
+    deleteTargets.value = [blob];
+    return;
+  }
+  if (key !== 'pin' && key !== 'unpin' && key !== 'show' && key !== 'hide') return;
   const owner = props.session;
   updating.value.add(blob.id);
   try {
-    await changeBlob(key as LibraryBatchAction, blob, owner);
+    await changeBlob(key, blob, owner);
   } catch (cause) {
     toast(describeError(cause).message, { tone: 'error' });
   } finally {
@@ -1887,7 +1878,11 @@ watch(
   <Modal
     compact
     :open="deleteTargets.length > 0"
-    :title="tr(`删除 ${deleteTargets.length} 个文件？`, `Delete ${deleteTargets.length} files?`)"
+    :title="
+      deleteTargets.length === 1
+        ? tr(`删除「${filename(deleteTargets[0]!)}」？`, `Delete “${filename(deleteTargets[0]!)}”?`)
+        : tr(`删除 ${deleteTargets.length} 个文件？`, `Delete ${deleteTargets.length} files?`)
+    "
     @close="deleteTargets = []"
   >
     <p>

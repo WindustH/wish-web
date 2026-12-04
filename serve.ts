@@ -59,6 +59,9 @@ const HOSTS = new Set([
     .filter(Boolean),
 ]);
 const MUTATION = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const PREVIEW_READ = new Set(['GET', 'HEAD', 'OPTIONS']);
+const ownOrigin = (origin: string | undefined, host: string) =>
+  origin === `http://${host}` || origin === `https://${host}`;
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -144,24 +147,36 @@ async function sendStatic(
   if (gzip) await pipeline(source, createGzip(), res);
   else await pipeline(source, res);
 }
-const viewLabel = (host: string) => /^(ws-[a-f0-9]{32})\./.exec(host)?.[1];
+const previewHostParts = (host: string) => /^(ws-[a-f0-9]{32})\.(.+)$/.exec(host);
+const viewLabel = (host: string) => {
+  const parts = previewHostParts(host);
+  return parts && HOSTS.has(parts[2]!) ? parts[1] : undefined;
+};
 const server = createServer(async (req, res) => {
   try {
     // ── boundary checks (before any proxying / token injection) ──────────
     const host = String(req.headers.host || '').toLowerCase();
     if (req.headers['x-wish-site-hop']) return reject(res, 403, 'recursive website preview');
-    if (viewLabel(host))
+    const origin = req.headers.origin;
+    const fetchSite = req.headers['sec-fetch-site'];
+    if (previewHostParts(host)) {
+      if (!viewLabel(host)) return reject(res, 421, 'unexpected host');
+      const method = req.method ?? '';
+      // A preview is a different origin. Navigation and assets can be embedded;
+      // mutations must originate on that exact preview, not on a sibling or host UI.
+      if (!PREVIEW_READ.has(method)) {
+        const sameOrigin = origin === undefined ? fetchSite === 'same-origin' : ownOrigin(origin, host);
+        if (!MUTATION.has(method) || !sameOrigin || (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none'))
+          return reject(res, 403, 'cross-origin preview mutation');
+      }
       return proxyApi(req, res, new URL(req.url || '/', 'http://preview.invalid'), BACKENDS[0]!, host);
+    }
     if (!HOSTS.has(host)) return reject(res, 421, 'unexpected host');
 
-    const origin = req.headers.origin ? String(req.headers.origin) : null;
-    const fetchSite = req.headers['sec-fetch-site'] ? String(req.headers['sec-fetch-site']) : null;
     if (MUTATION.has(req.method ?? '')) {
-      if (origin && origin !== `http://${host}` && origin !== `https://${host}`)
-        return reject(res, 403, 'cross-origin mutation');
-      if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
-        return reject(res, 403, `cross-site mutation (${fetchSite})`);
-      }
+      if (origin && !ownOrigin(origin, host)) return reject(res, 403, 'cross-origin mutation');
+      if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none')
+        return reject(res, 403, 'cross-site mutation');
     }
 
     const url = new URL(req.url ?? '/', `http://${host}`);
@@ -282,38 +297,44 @@ function proxyApi(req: IncomingMessage, res: ServerResponse, url: URL, backend: 
       const contentType = String(h['content-type'] || '');
       const lengthHeader = h['content-length'];
       const contentLength = typeof lengthHeader === 'string' ? Number(lengthHeader) : Number.NaN;
-      const shouldCompress =
+      const mayNegotiate =
         !previewHost &&
         !streamRequest &&
-        req.method !== 'HEAD' &&
         pr.statusCode === 200 &&
-        !h['content-encoding'] &&
-        acceptsGzip(req) &&
+        !/\bno-transform\b/i.test(String(h['cache-control'] ?? '')) &&
         COMPRESSIBLE.test(contentType) &&
         (Number.isFinite(contentLength) ? contentLength >= 1024 : true);
-      if (shouldCompress) {
+      if (mayNegotiate) addVary(h, 'Accept-Encoding');
+      const gzip = mayNegotiate && !h['content-encoding'] && acceptsGzip(req);
+      if (gzip) {
         delete h['content-length'];
         h['content-encoding'] = 'gzip';
-        addVary(h, 'Accept-Encoding');
-        res.writeHead(200, h);
-        pr.pipe(createGzip()).pipe(res);
-      } else {
-        res.writeHead(pr.statusCode || 502, h);
-        pr.pipe(res); // streams SSE frames unbuffered
       }
+      res.writeHead(pr.statusCode || 502, h);
+      // Pipeline owns teardown in both directions, including a failed upstream
+      // body or a browser closing mid-compression. SSE never enters gzip.
+      const transfer = gzip && req.method !== 'HEAD' ? pipeline(pr, createGzip(), res) : pipeline(pr, res);
+      void transfer.catch((error) => {
+        if (error?.code !== 'ERR_STREAM_PREMATURE_CLOSE' && !req.aborted)
+          console.error('[serve:proxy body]', error?.message || error);
+      });
     },
   );
 
   // Browser disconnected (SSE closed, tab killed) → release the upstream
   // connection immediately instead of pinning daemon streams.
   const killUpstream = () => prox.destroy();
-  res.on('close', killUpstream);
-  req.on('aborted', killUpstream);
+  res.once('close', () => {
+    if (!res.writableFinished) killUpstream();
+  });
+  req.once('aborted', killUpstream);
+  req.once('error', killUpstream);
   prox.on('error', (err) => {
     console.error('[serve:proxy]', err?.message || err);
+    if (res.destroyed) return;
     if (!res.headersSent) {
       res.writeHead(502, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ error: 'upstream_unreachable', detail: String(err.message || 'unreachable') }));
+      res.end(JSON.stringify({ error: 'upstream_unreachable' }));
     } else {
       res.destroy();
     }
@@ -331,11 +352,7 @@ server.on('upgrade', (req, socket, head) => {
     return refuse(421);
   const origin = req.headers.origin;
   const site = req.headers['sec-fetch-site'];
-  if (
-    (origin && origin !== `http://${host}` && origin !== `https://${host}`) ||
-    (site && site !== 'same-origin' && site !== 'none')
-  )
-    return refuse(403);
+  if ((origin && !ownOrigin(origin, host)) || (site && site !== 'same-origin' && site !== 'none')) return refuse(403);
   let url: URL;
   try {
     url = new URL(req.url || '/', `http://${host}`);

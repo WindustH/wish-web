@@ -60,6 +60,9 @@ const copyShell = (value?: Shell | null): Shell => ({
   env: value?.env ? { ...value.env } : undefined,
   use_network_proxy: value?.use_network_proxy ?? false,
 });
+// Config is JSON on the wire, but Vue refs hand back proxies that structuredClone rejects.
+const cloneCompaction = (value?: Compaction | null): Compaction | null =>
+  value ? JSON.parse(JSON.stringify(value)) : null;
 const compaction = ref<Compaction | null>(null);
 const tools = ref<ToolSwitches>({
   image_generate: false,
@@ -99,7 +102,7 @@ function reset() {
   loadedFor = current.id;
   execution.value = current.config?.run?.tools ?? 'Parallel';
   backgroundTools.value = current.config?.run?.background_tools_on_input ?? false;
-  compaction.value = current.config?.compaction ? structuredClone(current.config.compaction) : null;
+  compaction.value = cloneCompaction(current.config?.compaction);
   const switches = current.descriptor?.tools;
   tools.value = {
     ...switches,
@@ -169,7 +172,7 @@ function setOwnShell(own: boolean) {
     Object.assign(shell.value, copyShell(globalShell.value));
 }
 const useDefaults = () => {
-  compaction.value = structuredClone(defaults.value);
+  compaction.value = cloneCompaction(defaults.value);
 };
 function setCompaction(enabled: boolean) {
   const template = snapshot.value?.config?.compaction ?? defaults.value;
@@ -179,7 +182,7 @@ function setCompaction(enabled: boolean) {
     );
     return;
   }
-  compaction.value = enabled ? structuredClone(template) : null;
+  compaction.value = enabled ? cloneCompaction(template) : null;
 }
 
 const busy = ref(false);
