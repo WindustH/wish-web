@@ -118,7 +118,7 @@ const commandIcons: Record<string, string> = {
   term: 'terminal',
   task: 'briefcase',
   overview: 'info',
-  context: 'layers',
+  context: 'storage',
   queue: 'queue',
   btw: 'question',
   rename: 'pencil',
