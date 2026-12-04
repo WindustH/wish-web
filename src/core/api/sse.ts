@@ -8,7 +8,7 @@
 // non-browser hosts (see client.js absUrl()).
 import { cfg } from '../config.ts';
 import { apiFetch } from './client.ts';
-import { pairedSignal, PairingError, verifyStreamReconnect } from './pairing.ts';
+import { pairedSignal, PairingError } from './pairing.ts';
 import { createAbortScope } from '../util/abortScope.ts';
 
 const GONE_STATUSES = new Set([404, 410]); // resource no longer exists
@@ -123,7 +123,6 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
       if (lastEventId) headers['last-event-id'] = lastEventId;
       scope = createAbortScope(epoch ? [epoch, active.signal] : [active.signal]);
       const signal = scope.signal;
-      if (attempt) await verifyStreamReconnect(epoch);
       signal.throwIfAborted();
       const res = await apiFetch(url, { headers, signal });
       if (!current() || signal.aborted) {

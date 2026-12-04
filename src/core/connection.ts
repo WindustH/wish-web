@@ -19,8 +19,7 @@ import {
   approvePairing,
   beginPairing,
   PairingError,
-  pairing,
-  pausePairing,
+  pairedSignal,
   probePairing,
   rejectPairing,
   signOutPairing,
@@ -60,6 +59,14 @@ export function isDeviceSshClient() {
 }
 
 type SshRestore = (signal: AbortSignal, resumeBase?: string) => Promise<string>;
+// A different tab can switch accounts while this tab is asleep. Only an actual
+// selection change needs fresh account-scoped state, not an ordinary resume.
+const savedSelection = () => [storage()?.get(activeAccountKey), storage()?.get(CONNECTION)];
+let admittedSelection: ReturnType<typeof savedSelection> | undefined;
+export const accountSelectionChanged = () => {
+  const current = savedSelection();
+  return admittedSelection?.some((value, i) => value !== current[i]) ?? false;
+};
 let verifiedNativeBase: string | undefined;
 type ResolvedConnection = Connection & { scope?: string };
 async function resolveConnection(
@@ -104,13 +111,17 @@ async function resolveConnection(
   return { baseUrl: saved?.baseUrl ?? cfg.api.baseUrl, token, scope: account?.scope };
 }
 
-/** Startup/resume share one probe. Approval of an older generation cannot activate newer transport. */
-let applying: Promise<void> | undefined;
-export function suspendConnection() {
-  if (pairing.value.status === 'blocked' || pairing.value.status === 'locked' || isSignedOut()) return;
-  applying = undefined;
-  pausePairing();
+// A broken SSH tunnel can be reattached to the same pinned host and loopback capability.
+// This does not select a new server or revoke the working UI's admission.
+export async function repairSshTransport(restore: SshRestore) {
+  const signal = pairedSignal();
+  const base = verifiedNativeBase;
+  if (!signal || !base || storage()?.get('ssh.connected') !== '1') return;
+  if ((await restore(signal, base)) !== base) throw new PairingError('identity');
+  signal.throwIfAborted();
 }
+
+let applying: Promise<void> | undefined;
 export function applyConnection(restoreSsh?: SshRestore) {
   if (applying) return applying;
   const signal = beginPairing();
@@ -148,13 +159,21 @@ export function applyConnection(restoreSsh?: SshRestore) {
       setBaseUrl(target.baseUrl, target.scope);
       setAccessToken(target.token);
       if (isNativeApp()) verifiedNativeBase = target.baseUrl;
-      approvePairing(signal, target.baseUrl, target.token);
+      admittedSelection = savedSelection();
+      approvePairing(signal);
     } catch (error) {
       if (!signal.aborted) rejectPairing(signal, error instanceof PairingError ? error : new PairingError('network'));
     }
   })();
   applying = operation;
+  // Bound the whole startup, including native bridge calls that do not observe cancellation.
+  const deadline = setTimeout(() => {
+    if (applying !== operation) return;
+    applying = undefined;
+    rejectPairing(signal, new PairingError('network'));
+  }, 45_000);
   void operation.finally(() => {
+    clearTimeout(deadline);
     if (applying === operation) applying = undefined;
   });
   return operation;

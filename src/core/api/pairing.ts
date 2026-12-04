@@ -74,38 +74,29 @@ export async function probePairing(base: string, token: string, signal?: AbortSi
 }
 
 type PairingState =
-  | { status: 'unmanaged' | 'pending' | 'paused' | 'ready' | 'signed-out' }
+  | { status: 'unmanaged' | 'pending' | 'ready' | 'signed-out' }
   | { status: 'blocked' | 'error' | 'locked'; error: PairingError };
 const state = shallowRef<PairingState>({ status: 'unmanaged' });
 export const pairing = readonly(state);
 let generation = new AbortController();
-let active: { base: string; token: string } | undefined;
-let streamProbe: Promise<unknown> | undefined;
-
-function invalidate(status: 'pending' | 'paused' | 'signed-out') {
+function invalidate(status: 'pending' | 'signed-out') {
   generation.abort();
   generation = new AbortController();
-  active = undefined;
-  streamProbe = undefined;
   state.value = { status };
   return generation.signal;
 }
 export const beginPairing = () => invalidate('pending');
-export const pausePairing = () => invalidate('paused');
 export const signOutPairing = () => invalidate('signed-out');
 
-export function approvePairing(signal: AbortSignal, base: string, token: string) {
+export function approvePairing(signal: AbortSignal) {
   signal.throwIfAborted();
   if (signal !== generation.signal) return;
-  active = { base, token };
   state.value = { status: 'ready' };
 }
 
 export function rejectPairing(signal: AbortSignal, error: PairingError) {
   if (signal !== generation.signal || signal.aborted) return;
   generation.abort();
-  active = undefined;
-  streamProbe = undefined;
   state.value = {
     status: error.kind === 'unauthorized' ? 'locked' : error.kind === 'network' ? 'error' : 'blocked',
     error,
@@ -119,22 +110,4 @@ export function pairedSignal(): AbortSignal | undefined {
   if (state.value.status === 'ready') return generation.signal;
   if (state.value.status === 'blocked') throw state.value.error;
   throw new DOMException('Connection is not paired', 'AbortError');
-}
-
-/** An SSE timer can reconnect independently of visibility/online events. Re-probe its generation. */
-export async function verifyStreamReconnect(signal?: AbortSignal) {
-  if (!signal || signal.aborted || signal !== generation.signal || !active) return;
-  if (!streamProbe) {
-    const check = probePairing(active.base, active.token, signal).catch((error: unknown) => {
-      if (error instanceof PairingError && error.kind !== 'network') rejectPairing(signal, error);
-      throw error;
-    });
-    streamProbe = check;
-    void check
-      .finally(() => {
-        if (streamProbe === check) streamProbe = undefined;
-      })
-      .catch(() => {});
-  }
-  await streamProbe;
 }

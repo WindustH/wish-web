@@ -41,21 +41,11 @@ const AccountDialog = defineAsyncComponent(() => import('./features/account/Acco
 // token this browser does not have shows that page too.
 defineProps<{ retryConnection: () => void }>();
 const admitted = computed(() => pairing.value.status === 'ready');
-const connecting = computed(() => ['pending', 'paused'].includes(pairing.value.status));
+const connecting = computed(() => pairing.value.status === 'pending');
 const signIn = computed(() => ['signed-out', 'locked'].includes(pairing.value.status));
 const connectionError = computed(() => ('error' in pairing.value ? pairing.value.error : undefined));
-const hasPaired = ref(false);
-watch(
-  pairing,
-  (state) => {
-    if (state.status === 'ready') hasPaired.value = true;
-    else if (!['pending', 'paused'].includes(state.status)) hasPaired.value = false;
-  },
-  { immediate: true },
-);
 const gate = useProviderGate(admitted);
 const native = isNativeApp();
-const showWorkspace = computed(() => admitted.value || (connecting.value && hasPaired.value));
 const editingSetup = ref(false);
 const route = useRoute();
 const router = useRouter();
@@ -127,14 +117,9 @@ useCompletionSeen(foregroundConversation, sync.snapshotRevision);
         ><component :is="Component" device-only
       /></RouterView>
     </template>
-    <main
-      v-else-if="!admitted"
-      class="provider-gate-status connection-pairing-status"
-      :class="{ 'connection-pairing-overlay': showWorkspace }"
-      aria-live="polite"
-    >
+    <main v-else-if="!admitted" class="provider-gate-status connection-pairing-status" aria-live="polite">
       <img class="brand-mark" src="/app-icons/mark.svg" alt="" />
-      <p v-if="connecting" role="status">{{ tr('正在校验服务器版本…', 'Checking server compatibility…') }}</p>
+      <p v-if="connecting" role="status">{{ tr('正在连接服务器…', 'Connecting to the server…') }}</p>
       <template v-else-if="connectionError">
         <p class="load-error" role="alert">{{ connectionError.message }}</p>
         <p v-if="connectionError.kind === 'mismatch'" data-testid="connection-contract">
@@ -151,12 +136,7 @@ useCompletionSeen(foregroundConversation, sync.snapshotRevision);
         </div>
       </template>
     </main>
-    <div
-      v-if="showWorkspace && gate.state.value !== 'locked'"
-      class="connection-workspace"
-      :inert="!admitted"
-      v-show="admitted"
-    >
+    <div v-if="admitted && gate.state.value !== 'locked'" class="connection-workspace">
       <ProviderSetup
         v-if="gate.state.value === 'required' || editingSetup"
         @editing="editingSetup = $event"
@@ -256,12 +236,6 @@ useCompletionSeen(foregroundConversation, sync.snapshotRevision);
 <style>
 .connection-workspace {
   display: contents;
-}
-.connection-pairing-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  background: var(--bg);
 }
 .connection-sign-in-error {
   position: absolute;

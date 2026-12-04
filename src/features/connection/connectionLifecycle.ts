@@ -1,6 +1,12 @@
 import { watch } from 'vue';
 import { bus } from '../../core/bus.ts';
-import { applyConnection, isSignedOut, signOut, suspendConnection } from '../../core/connection.ts';
+import {
+  accountSelectionChanged,
+  applyConnection,
+  isSignedOut,
+  signOut,
+  repairSshTransport,
+} from '../../core/connection.ts';
 import { pairing, signOutPairing } from '../../core/api/pairing.ts';
 import { errorDetail } from '../../core/errors.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -19,17 +25,18 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
   }
   let lastOperation: Promise<void> | undefined;
   let started = false;
-  let androidPaused = false;
+  let awake = false;
+  let repairing = false;
+  let repairTimer: ReturnType<typeof setTimeout> | undefined;
   function freezeStreams() {
+    clearTimeout(repairTimer);
+    awake = false;
     sync.setVisible(false);
     chat.setVisible(false);
   }
-  function suspend() {
-    freezeStreams();
-    suspendConnection();
-  }
-  function resumeStreams() {
-    if (document.hidden || androidPaused || pairing.value.status !== 'ready') return;
+  function resumeStreams(force = false) {
+    if (document.hidden || pairing.value.status !== 'ready' || (awake && !force)) return;
+    awake = true;
     sync.setVisible(true);
     chat.setVisible(true);
     if (!started) {
@@ -40,9 +47,22 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
   }
   function reconnect(manual = false) {
     const status = pairing.value.status;
-    if (document.hidden || androidPaused || isSignedOut() || (!manual && (status === 'blocked' || status === 'locked')))
+    if (isSignedOut()) {
+      if (status !== 'signed-out') signOutPairing();
       return;
-    freezeStreams();
+    }
+    if (document.hidden || (!manual && (status === 'blocked' || status === 'locked'))) return;
+    if (status === 'ready') {
+      if (accountSelectionChanged()) {
+        signOutPairing();
+        location.reload();
+        return;
+      }
+      resumeStreams(manual);
+      if (manual) void repairTunnel();
+      return;
+    }
+    if (status === 'signed-out') return;
     const operation = applyConnection(restoreSsh);
     if (operation === lastOperation) return;
     lastOperation = operation;
@@ -51,6 +71,27 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
       lastOperation = undefined;
       resumeStreams();
     });
+  }
+  async function repairTunnel() {
+    if (
+      !restoreSsh ||
+      repairing ||
+      !awake ||
+      sync.state.value !== 'disconnected' ||
+      platform('storage').get('ssh.connected') !== '1'
+    )
+      return;
+    clearTimeout(repairTimer);
+    repairing = true;
+    try {
+      await repairSshTransport(restoreSsh);
+      if (awake) resumeStreams(true);
+    } catch {
+      // SSE keeps retrying independently; a dead tunnel needs another transport attempt as well.
+      if (awake) repairTimer = setTimeout(() => void repairTunnel(), 15_000);
+    } finally {
+      repairing = false;
+    }
   }
   const stopPairing = watch(
     pairing,
@@ -66,8 +107,8 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
   );
   const stopState = watch(sync.state, (state) => {
     if (state !== 'disconnected') clearConnectionNotice();
-    else if (restoreSsh && platform('storage').get('ssh.connected') === '1') reconnect();
     else if (pairing.value.status === 'ready' && connectionNotice === undefined && authNotice === undefined) {
+      void repairTunnel();
       connectionNotice = toast(
         tr('暂时无法连接到服务器，仍在尝试重连', 'Unable to reach the server. Still trying to reconnect.'),
         {
@@ -94,44 +135,38 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
     );
   });
 
+  // Visibility/online changes resume data streams, not the version handshake. Both the
+  // WebView and Activity may report the same transition; a missed Activity event must not
+  // leave a visible page permanently paused.
   function visibilityChanged() {
-    if (document.hidden) suspend();
+    if (document.hidden) freezeStreams();
     else reconnect();
   }
-  function pageShown(event: PageTransitionEvent) {
+  const wake = () => reconnect();
+  const pageShown = (event: PageTransitionEvent) => {
     if (event.persisted) visibilityChanged();
-  }
-  const online = () => reconnect();
-  const androidPause = () => {
-    androidPaused = true;
-    suspend();
   };
-  const androidResume = () => {
-    androidPaused = false;
-    reconnect();
-  };
-  // Capture pagehide so app-owned listeners cannot send a stale-generation keepalive.
-  window.addEventListener('pagehide', suspend, true);
+  window.addEventListener('pagehide', freezeStreams, true);
   window.addEventListener('pageshow', pageShown, true);
   document.addEventListener('visibilitychange', visibilityChanged, true);
-  window.addEventListener('online', online, true);
-  window.addEventListener('offline', suspend, true);
-  window.addEventListener('wish:android-pause', androidPause);
-  window.addEventListener('wish:android-resume', androidResume);
+  window.addEventListener('online', wake, true);
+  window.addEventListener('offline', freezeStreams, true);
+  window.addEventListener('wish:android-pause', freezeStreams);
+  window.addEventListener('wish:android-resume', wake);
   if (isSignedOut()) signOutPairing();
-  else if (document.hidden) suspend();
-  else if (pairing.value.status === 'ready') resumeStreams();
-  else reconnect();
+  else visibilityChanged();
   return {
     retry: () => reconnect(true),
     dispose() {
-      window.removeEventListener('pagehide', suspend, true);
+      window.removeEventListener('pagehide', freezeStreams, true);
       window.removeEventListener('pageshow', pageShown, true);
       document.removeEventListener('visibilitychange', visibilityChanged, true);
-      window.removeEventListener('online', online, true);
-      window.removeEventListener('offline', suspend, true);
-      window.removeEventListener('wish:android-pause', androidPause);
-      window.removeEventListener('wish:android-resume', androidResume);
+      window.removeEventListener('online', wake, true);
+      window.removeEventListener('offline', freezeStreams, true);
+      window.removeEventListener('wish:android-pause', freezeStreams);
+      window.removeEventListener('wish:android-resume', wake);
+      awake = false;
+      clearTimeout(repairTimer);
       stopPairing();
       stopState();
       stopDenied();
