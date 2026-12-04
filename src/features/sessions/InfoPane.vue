@@ -25,11 +25,20 @@ import { useModelCatalog } from '../../domain/providers/useModelCatalog.ts';
 import { useSessionRequests } from './useSessionRequests.ts';
 
 const props = withDefaults(
-  defineProps<{ initialSection?: 'overview' | 'context' | 'settings'; sidebar?: boolean; open?: boolean }>(),
+  defineProps<{
+    initialSection?: 'overview' | 'context' | 'settings';
+    sidebar?: boolean;
+    open?: boolean;
+    selectionModel?: string;
+    selectionEffort?: string;
+    selectionBusy?: boolean;
+  }>(),
   { initialSection: 'overview', open: true },
 );
 const emit = defineEmits<{
   close: [];
+  editModel: [];
+  editEffort: [];
   navigate: [view: SessionPanel];
   'update:section': [value: 'overview' | 'context' | 'settings'];
 }>();
@@ -155,7 +164,16 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
     <template v-if="sidebar" #title
       ><SessionSidebarTitle :current="section" @select="emit('navigate', $event)"
     /></template>
-    <SessionSettingsPane v-if="settingsMounted" embedded :open="open && section === 'settings'" />
+    <SessionSettingsPane
+      v-if="settingsMounted"
+      embedded
+      :open="open && section === 'settings'"
+      :selection-model="selectionModel"
+      :selection-effort="selectionEffort"
+      :selection-busy="selectionBusy"
+      @edit-model="emit('editModel')"
+      @edit-effort="emit('editEffort')"
+    />
     <GenerationInspector
       v-if="contextMounted && chat.sessionId.value"
       :active="section === 'context'"

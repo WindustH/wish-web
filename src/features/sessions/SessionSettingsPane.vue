@@ -28,8 +28,18 @@ import ToolBackgroundRow from '../../domain/settings/ToolBackgroundRow.vue';
 import ToolExecutionRow from '../../domain/settings/ToolExecutionRow.vue';
 import SessionInstructionsEditor from './SessionInstructionsEditor.vue';
 
-const props = withDefaults(defineProps<{ sidebar?: boolean; open?: boolean; embedded?: boolean }>(), { open: true });
-defineEmits<{ close: [] }>();
+const props = withDefaults(
+  defineProps<{
+    sidebar?: boolean;
+    open?: boolean;
+    embedded?: boolean;
+    selectionModel?: string;
+    selectionEffort?: string;
+    selectionBusy?: boolean;
+  }>(),
+  { open: true },
+);
+const emit = defineEmits<{ close: []; editModel: []; editEffort: [] }>();
 const isMobile = useIsMobile();
 const extensionsOpen = ref(false);
 const snapshot = computed(() => chat.snapshot.value);
@@ -298,6 +308,25 @@ async function act(kind: 'compact' | 'clear') {
       }}
     </p>
 
+    <section class="set-section" v-if="snapshot">
+      <header class="set-section-head">
+        <h3>{{ tr('模型', 'Model') }}</h3>
+      </header>
+      <div class="set-card">
+        <ToolSettingsEntry
+          icon="model"
+          :title="tr('模型', 'Model') + ' · ' + (selectionModel || '—')"
+          :disabled="selectionBusy || busy"
+          @click="emit('editModel')"
+        />
+        <ToolSettingsEntry
+          icon="thinking"
+          :title="tr('推理强度', 'Reasoning effort') + ' · ' + (selectionEffort || '—')"
+          :disabled="selectionBusy || busy"
+          @click="emit('editEffort')"
+        />
+      </div>
+    </section>
     <SessionInstructionsEditor v-if="snapshot && open" :key="snapshot.id" :session="snapshot" :locked="running" />
 
     <section class="set-section">

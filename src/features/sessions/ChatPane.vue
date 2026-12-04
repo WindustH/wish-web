@@ -206,14 +206,14 @@ watch(chatbar, (element, _, onCleanup) => {
 const pins = useWorkspaceState('session-header-pins', () => 'all-sessions', { keys: 'library,overview' });
 const pinnedKeys = computed(() => pins.value.keys.split(',').filter(Boolean));
 const visiblePins = computed(() => {
-  const capacity = Number.isFinite(toolbarWidth.value)
-    ? Math.max(0, Math.floor((toolbarWidth.value - (isMobile.value ? 156 : 250)) / 42))
-    : 2;
+  if (isMobile.value || !Number.isFinite(toolbarWidth.value)) return [];
+  // Leave room for the title, model selector, overflow menu and sidebar toggle.
+  const capacity = Math.max(0, Math.floor((toolbarWidth.value - (parentId.value ? 492 : 448)) / 44));
   return pinnedKeys.value.flatMap((key) => sidebarViews.value.filter((v) => v.key === key)).slice(0, capacity);
 });
 const compactModel = computed(() => isMobile.value || toolbarWidth.value < 420);
 const headerActions = computed(() => [
-  ...(compactModel.value ? modelActions.value : []),
+  ...(!isMobile.value && compactModel.value ? modelActions.value : []),
   ...sidebarViews.value
     .filter((v) => !visiblePins.value.some((p) => p.key === v.key))
     .map((v) => ({
@@ -221,18 +221,22 @@ const headerActions = computed(() => [
       label:
         v.key === 'background' && backgroundTaskCount.value ? `${v.label} (${backgroundTaskCount.value})` : v.label,
     })),
-  {
-    key: 'pins',
-    icon: 'pin',
-    label: tr('固定到标题栏', 'Pin to header'),
-    separator: true,
-    children: sidebarViews.value.map((v) => ({
-      ...v,
-      key: 'pin:' + v.key,
-      role: 'menuitemcheckbox' as const,
-      checked: pinnedKeys.value.includes(v.key),
-    })),
-  },
+  ...(!isMobile.value
+    ? [
+        {
+          key: 'pins',
+          icon: 'pin',
+          label: tr('固定到标题栏', 'Pin to header'),
+          separator: true,
+          children: sidebarViews.value.map((v) => ({
+            ...v,
+            key: 'pin:' + v.key,
+            role: 'menuitemcheckbox' as const,
+            checked: pinnedKeys.value.includes(v.key),
+          })),
+        },
+      ]
+    : []),
 ]);
 function headerAction(key: string) {
   if (key === 'model') modelOpen.value = true;
@@ -850,6 +854,11 @@ watch(
         sidebar
         :open="sidebarOpen && sidebarDisplayedKind === 'info'"
         :initial-section="infoInitialSection"
+        :selection-model="modelLabel(shownSelection?.model || '')"
+        :selection-effort="effortLabel(effort)"
+        :selection-busy="!!changingSelection || !shownSelection"
+        @edit-model="modelOpen = true"
+        @edit-effort="reasoningOpen = true"
         @close="sidebarOpen = false"
       />
       <SessionBrowser
