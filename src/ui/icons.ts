@@ -172,8 +172,8 @@ export const ICONS: Record<string, string> = {
   eraser: `<path d="M7.8 19.5 3.9 15.6a2 2 0 0 1 0-2.8l8.9-8.9a2 2 0 0 1 2.8 0l4.5 4.5a2 2 0 0 1 0 2.8l-8.3 8.3" ${SOFT}/><path d="m8 10 6.5 6.5M7.8 19.5h12.7"/>`,
   // Account status uses the profile silhouette.
   account: `<circle cx="12" cy="12" r="9" ${SOFT}/><circle cx="12" cy="9" r="2.8"/><path d="M5.8 18.3a6.9 6.9 0 0 1 12.4 0"/>`,
-  // A single profile, with room for one thought instead of anatomical folds.
-  thinking: `<path d="M7 21v-3.1a8.1 8.1 0 1 1 12-7.1l2 3.7h-2.7v3.2a1.8 1.8 0 0 1-1.8 1.8H13V21Z" ${SOFT}/><path d="M11.5 5.5q.7 2.5 3.2 3.2-2.5.7-3.2 3.2-.7-2.5-3.2-3.2 2.5-.7 3.2-3.2Z" ${SOLID}/>`,
+  // Lateral view: one continuous cortex, a tucked hindbrain and two open sulci.
+  thinking: `<path d="M6.3 7a4.8 4.8 0 0 1 5.9-3.3c2.2-1.2 4.8-.2 5.8 1.7 2 .3 3.4 1.9 3.3 3.8 1.1 1.6 1 3.4-.2 4.7.4 2.2-.8 4-2.9 4.5l.8 1.9-1.9.9-2.8-4.9c-1.3.8-2.1 1.7-3.8 1.7-1.8 0-3-.9-3.6-2.4-2.5.6-4.7-.9-4.8-3.4-.1-2.2 1.5-4.3 4.2-5.2Z" ${SOFT}/><path d="M21.1 13.9c-1.8 1.9-4.8.4-6.8 2.4M6.1 11.6c.5-1.7 2.1-2.6 4-2.4M9 14.2c1.4 0 2.5-.9 2.9-2.5.6-2.5 2.6-3.9 5-3.4" stroke-width="1.65"/>`,
   // A dial sets effort; it is not the activity of thinking itself.
   effort: `<path d="M4 17.5a9 9 0 1 1 16 0"/><path d="M6.5 18.5h11"/><path d="m12 13 3.8-4.8"/><circle cx="12" cy="13" r="1.7" ${SOLID}/>`,
   // A summary page, a stack of context sheets, and sheets being condensed.
