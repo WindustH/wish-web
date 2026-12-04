@@ -97,15 +97,6 @@ const returns = useSettingsReturn(
 .default-model-row {
   justify-content: space-between;
 }
-.default-model-row :deep(.default-model-chip) {
-  border-color: transparent;
-  border-radius: 999px;
-  background: var(--bg-sunken);
-}
-.default-model-row :deep(.default-model-chip button) {
-  min-height: 32px;
-  padding-block: 4px;
-}
 .mobile-page-note {
   margin: 0 14px 12px;
   font-size: 12px;

@@ -37,8 +37,6 @@ const props = withDefaults(
 );
 const emit = defineEmits<{
   close: [];
-  editModel: [];
-  editEffort: [];
   navigate: [view: SessionPanel];
   'update:section': [value: 'overview' | 'context' | 'settings'];
 }>();
@@ -171,8 +169,6 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
       :selection-model="selectionModel"
       :selection-effort="selectionEffort"
       :selection-busy="selectionBusy"
-      @edit-model="emit('editModel')"
-      @edit-effort="emit('editEffort')"
     />
     <GenerationInspector
       v-if="contextMounted && chat.sessionId.value"

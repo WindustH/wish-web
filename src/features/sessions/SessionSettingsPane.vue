@@ -26,6 +26,9 @@ import ToolSettingsEntry from '../../domain/settings/ToolSettingsEntry.vue';
 import SwitchRow from '../../domain/settings/SwitchRow.vue';
 import ToolBackgroundRow from '../../domain/settings/ToolBackgroundRow.vue';
 import ToolExecutionRow from '../../domain/settings/ToolExecutionRow.vue';
+import ModelEffortChip from '../../domain/providers/ModelEffortChip.vue';
+import ModelSettings from './ModelSettings.vue';
+import ReasoningSettings from './ReasoningSettings.vue';
 import SessionInstructionsEditor from './SessionInstructionsEditor.vue';
 
 const props = withDefaults(
@@ -39,7 +42,11 @@ const props = withDefaults(
   }>(),
   { open: true },
 );
-const emit = defineEmits<{ close: []; editModel: []; editEffort: [] }>();
+defineEmits<{ close: [] }>();
+const picker = ref<'' | 'model' | 'effort'>('');
+watch([() => props.open, () => chat.sessionId.value], () => {
+  picker.value = '';
+});
 const isMobile = useIsMobile();
 const extensionsOpen = ref(false);
 const snapshot = computed(() => chat.snapshot.value);
@@ -309,23 +316,20 @@ async function act(kind: 'compact' | 'clear') {
     </p>
 
     <section class="set-section" v-if="snapshot">
-      <header class="set-section-head">
+      <header class="set-section-head session-model-row">
         <h3>{{ tr('模型', 'Model') }}</h3>
+        <ModelEffortChip
+          :model="selectionModel || '—'"
+          :effort="selectionEffort || '—'"
+          :disabled="selectionBusy || busy"
+          :model-open="picker === 'model'"
+          :effort-open="picker === 'effort'"
+          @model="picker = 'model'"
+          @effort="picker = 'effort'"
+        />
       </header>
-      <div class="set-card">
-        <ToolSettingsEntry
-          icon="model"
-          :title="tr('模型', 'Model') + ' · ' + (selectionModel || '—')"
-          :disabled="selectionBusy || busy"
-          @click="emit('editModel')"
-        />
-        <ToolSettingsEntry
-          icon="thinking"
-          :title="tr('推理强度', 'Reasoning effort') + ' · ' + (selectionEffort || '—')"
-          :disabled="selectionBusy || busy"
-          @click="emit('editEffort')"
-        />
-      </div>
+      <ModelSettings v-if="open && picker === 'model'" :session-id="snapshot.id" @close="picker = ''" />
+      <ReasoningSettings v-if="open && picker === 'effort'" :session-id="snapshot.id" @close="picker = ''" />
     </section>
     <SessionInstructionsEditor v-if="snapshot && open" :key="snapshot.id" :session="snapshot" :locked="running" />
 
@@ -561,6 +565,11 @@ async function act(kind: 'compact' | 'clear') {
 </template>
 
 <style>
+.session-model-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
 .modal-card.session-settings-window:not(.modal-page):not(.modal-sheet) {
   width: min(92vw, 30rem);
 }

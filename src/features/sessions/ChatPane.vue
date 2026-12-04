@@ -15,6 +15,7 @@ import { tr } from '../../core/i18n/tr.ts';
 import { sessionNaming } from '../../core/state/sessionNaming.ts';
 import SessionListAction, { type ActionTarget } from './SessionListAction.vue';
 import FadeText from '../../ui/components/FadeText.vue';
+import ModelEffortChip from '../../domain/providers/ModelEffortChip.vue';
 import { modelLabel } from '../../domain/providers/modelLabel.ts';
 import { sessionParent, backToVisit, previousVisit } from '../shell/sessionNavigation.ts';
 import { sessionPanelCloseKey, sessionPanelElementsKey } from '../../domain/chat/sessionPanel.ts';
@@ -761,33 +762,18 @@ watch(
               />
             </Menu>
             <template v-if="!compactModel">
-              <span v-if="!snapshot" class="chat-skeleton model-skeleton" aria-hidden="true" /><span
+              <span v-if="!snapshot" class="chat-skeleton model-skeleton" aria-hidden="true" />
+              <ModelEffortChip
                 v-else
-                class="model-selection"
-              >
-                <Hint :text="i18n.t('model.chipTitle')"
-                  ><button
-                    class="model-chip"
-                    :aria-expanded="modelOpen"
-                    :disabled="!!changingSelection"
-                    @click="modelOpen = true"
-                  >
-                    <span>{{ modelLabel(shownSelection?.model || '') || '—' }}</span>
-                  </button></Hint
-                >
-                <span class="selection-dot" aria-hidden="true">·</span>
-                <Hint :text="effortError ? describeError(effortError).message : i18n.t('reasoning.title')"
-                  ><button
-                    class="reasoning-chip"
-                    :aria-expanded="reasoningOpen"
-                    :disabled="!!changingSelection"
-                    :aria-label="`${i18n.t('reasoning.title')}: ${effortLabel(effort)}`"
-                    @click="reasoningOpen = true"
-                  >
-                    <span>{{ effortLabel(effort).toUpperCase() }}</span>
-                  </button></Hint
-                >
-              </span>
+                :model="modelLabel(shownSelection?.model || '') || '—'"
+                :effort="effortLabel(effort)"
+                :effort-hint="effortError ? describeError(effortError).message : undefined"
+                :disabled="!!changingSelection"
+                :model-open="modelOpen"
+                :effort-open="reasoningOpen"
+                @model="modelOpen = true"
+                @effort="reasoningOpen = true"
+              />
             </template>
           </div>
           <Hint v-for="item in visiblePins" :key="item.key" :text="item.label"
@@ -857,8 +843,6 @@ watch(
         :selection-model="modelLabel(shownSelection?.model || '')"
         :selection-effort="effortLabel(effort)"
         :selection-busy="!!changingSelection || !shownSelection"
-        @edit-model="modelOpen = true"
-        @edit-effort="reasoningOpen = true"
         @close="sidebarOpen = false"
       />
       <SessionBrowser
