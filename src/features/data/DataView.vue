@@ -2,7 +2,7 @@
 import { confirmArchive, exportSessions, sessionPackageActions } from '../sessions/sessionPackages.ts';
 // Session storage and usage records: a window on desktop, a page on mobile.
 // Rows show history, attachments and command output; selections support bulk deletion/pruning.
-import { computed, onActivated, onDeactivated, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onActivated, onDeactivated, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import Icon from '../../ui/components/Icon.vue';
 import Hint from '../../ui/components/Hint.vue';
@@ -14,7 +14,6 @@ import SessionListAction, { type ActionTarget } from '../sessions/SessionListAct
 import PruneDialog from '../sessions/PruneDialog.vue';
 import OverlayWindow from '../../ui/components/OverlayWindow.vue';
 import DataCheckbox from './DataCheckbox.vue';
-import StorageSessionPreview from './StorageSessionPreview.vue';
 import DataRow, { type DataItem } from './DataRow.vue';
 import ArchivesList from './ArchivesList.vue';
 import SelectField from '../../ui/components/SelectField.vue';
@@ -31,6 +30,7 @@ import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { sessions, sessionTitle } from '../../core/state/sessionsSlice.ts';
 
+const SessionTranscriptPreview = defineAsyncComponent(() => import('../sessions/SessionTranscriptPreview.vue'));
 const router = useRouter();
 const view = ref('sessions'),
   archiveCount = ref<number>();
@@ -533,9 +533,12 @@ function deleted() {
     :kind="action.kind"
     @close="actionClosed"
   />
-  <StorageSessionPreview
+  <SessionTranscriptPreview
     v-if="previewItem"
-    :item="previewItem"
+    :key="previewItem.id"
+    :session="previewItem.id"
+    :title="sessionTitle(previewItem)"
+    open-action
     @close="previewItem = undefined"
     @open="
       router.push('/s/' + previewItem.id);

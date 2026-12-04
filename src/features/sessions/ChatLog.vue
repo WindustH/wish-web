@@ -8,7 +8,7 @@ import { useRailProximity } from './useRailProximity.ts';
 import { computed, inject, nextTick, onUnmounted, provide, ref, watch } from 'vue';
 import { replyContextKey } from '../../domain/references/context.ts';
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual';
-import { chat } from '../../core/state/chatSlice.ts';
+import { useTranscriptChat } from './transcriptChat.ts';
 import { pendingUserContent } from '../../core/state/pendingMessages.ts';
 import { userInputRequestId, type ContentBlock } from '../../core/api/userContent.ts';
 import UserEntry from '../../domain/chat/entries/UserEntry.vue';
@@ -64,6 +64,7 @@ import { toolResultsKey } from './entries/processDetails.ts';
 
 const props = defineProps<{ sessionId: string }>();
 
+const { chat } = useTranscriptChat();
 const pageActive = usePageActivity();
 let epoch = 0;
 const owns = (gen: number) => gen === epoch;

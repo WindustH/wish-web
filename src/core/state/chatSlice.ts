@@ -97,6 +97,7 @@ export function createDraftWriter(store: DraftStorage, delayMs = DRAFT_PERSIST_M
 }
 
 export interface ChatDependencies {
+  previewOnly?: boolean;
   requests?: Partial<typeof api>;
   connect?: typeof createSse;
   url?: typeof absUrl;
@@ -266,7 +267,7 @@ ${id}`;
       void reload(false);
     },
     onNotice(message) {
-      bus.emit('notice', { text: message, tone: 'warning' });
+      if (!deps.previewOnly) bus.emit('notice', { text: message, tone: 'warning' });
     },
     onScheduleRefresh() {
       scheduleRefresh();
@@ -278,7 +279,7 @@ ${id}`;
       const unavailable = failure?.code === SESSION_PROVIDER_UNAVAILABLE;
       // Core sends this failure to both streams. The foreground owns the session
       // stream only. Repeated endings while blocked are not separate reports.
-      if (unavailable && !reportedProviderFailure && visible)
+      if (!deps.previewOnly && unavailable && !reportedProviderFailure && visible)
         bus.emit('session.provider_unavailable', { phase: 'run' });
       reportedProviderFailure = unavailable;
     },
@@ -375,7 +376,7 @@ ${id}`;
 
   function markMissing() {
     const id = sessionId.value;
-    if (id) forgetConversation(id);
+    if (id && !deps.previewOnly) forgetConversation(id);
     close(false);
     clearView();
     loadingInitial.value = false;
@@ -566,9 +567,10 @@ ${id}`;
       initialized = true;
       // Queue reads are independent of showing history; a slow queue must not hold
       // the initial-loading gate (and therefore pagination) closed.
-      void refreshDeliveries().catch(() => {
-        if (current(own)) scheduleRefresh();
-      });
+      if (!deps.previewOnly)
+        void refreshDeliveries().catch(() => {
+          if (current(own)) scheduleRefresh();
+        });
     } finally {
       if (current(own)) {
         loadingInitial.value = false;
@@ -619,7 +621,7 @@ ${id}`;
       const result = history.viewingPast() ? { ok: false, drained: false } : await fetchNewer({ reportError: false });
       if (!current(own)) return;
 
-      await refreshDeliveries();
+      if (!deps.previewOnly) await refreshDeliveries();
       if (!current(own)) return;
 
       if (liveVersion !== version || (snapshot.value?.revision ?? 0) > snap.revision) {

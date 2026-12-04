@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { chat } from '../../core/state/chatSlice.ts';
+import { useTranscriptChat } from './transcriptChat.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import RunRetryButton from '../../domain/chat/RunRetryButton.vue';
 const props = defineProps<{ session: string; sequence?: number }>();
+const { chat, readOnly } = useTranscriptChat();
 const failure = computed(() => {
   const snapshot = chat.snapshot.value;
-  if (snapshot?.id !== props.session || snapshot.running || chat.stream.value.active) return null;
+  if (readOnly || snapshot?.id !== props.session || snapshot.running || chat.stream.value.active) return null;
   // Suspended.outcome references an event ID, not its history sequence.
   const outcomeId = snapshot.status?.state?.Suspended?.outcome;
   if (outcomeId == null) return null;

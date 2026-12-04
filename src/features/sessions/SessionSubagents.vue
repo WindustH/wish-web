@@ -17,7 +17,7 @@ import { sessionStatusGlyph, sessionStatusLabel } from './sessionWorkStatus.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
 const SessionListAction = defineAsyncComponent(() => import('./SessionListAction.vue'));
-const SubagentPreview = defineAsyncComponent(() => import('./SubagentPreview.vue'));
+const SessionTranscriptPreview = defineAsyncComponent(() => import('./SessionTranscriptPreview.vue'));
 const preview = ref<ChildRow>();
 const deleting = ref<ChildRow>();
 const props = defineProps<{ session: string }>();
@@ -124,7 +124,7 @@ async function stop(r: ChildRow) {
         /></Menu>
       </li>
     </ul>
-    <SubagentPreview
+    <SessionTranscriptPreview
       v-if="preview"
       :key="preview.id"
       :session="preview.id"

@@ -3,7 +3,7 @@
 // a late answer), and what became of it afterwards.
 import { computed, inject, ref, shallowReactive, watch } from 'vue';
 import * as api from '../../../core/api/endpoints.ts';
-import { chat } from '../../../core/state/chatSlice.ts';
+import { useTranscriptChat } from '../transcriptChat.ts';
 import { tr, intlLocale } from '../../../core/i18n/tr.ts';
 import { useQuestionClock } from '../../../domain/chat/useQuestionClock.ts';
 import Icon from '../../../ui/components/Icon.vue';
@@ -27,6 +27,7 @@ import AnswerSummary from './AnswerSummary.vue';
 
 const props = defineProps<{ item: QuestionItem<EntryView>; session?: string }>();
 
+const { chat, readOnly } = useTranscriptChat();
 const questions = computed(() => readForm(props.item.arguments));
 const snapshot = computed(() => (chat.snapshot.value?.id === props.session ? chat.snapshot.value : null));
 const pending = computed(() => snapshot.value?.pending_questions ?? []);
@@ -51,6 +52,7 @@ const sent = ref<AnswerRecord[] | 'skipped' | 'dropped' | null>(null);
 const sending = computed(() => sendingAnswers.has(key));
 const answerable = computed(
   () =>
+    !readOnly &&
     !sending.value &&
     !sent.value &&
     (state.value.kind === 'open' || (state.value.kind === 'timed_out' && state.value.open)),

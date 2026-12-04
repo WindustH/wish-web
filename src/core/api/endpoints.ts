@@ -734,14 +734,6 @@ export const usageDaily = (
 export const storageStatus = (opts?: EndpointOptions): Promise<StorageSnapshot> => get('/storage', opts);
 /** Each database by what it holds; it reads every page of both, so it is asked for when shown. */
 export const storageDetail = (opts?: EndpointOptions): Promise<StorageDetail> => get('/storage/detail', opts);
-export interface SessionExcerpt {
-  seq: number;
-  role: 'user' | 'assistant';
-  at: number;
-  text: string;
-}
-export const storageSessionPreview = (id: string, opts?: EndpointOptions): Promise<{ messages: SessionExcerpt[] }> =>
-  get('/storage/sessions/' + encodeURIComponent(id) + '/preview', opts);
 export const sessionsStorage = (opts?: EndpointOptions): Promise<{ sessions: SessionStorage[]; bytes: SessionBytes }> =>
   get('/storage/sessions', opts);
 // `sessions` absent prunes every session; `before` (Unix ms) keeps what was recorded since.
