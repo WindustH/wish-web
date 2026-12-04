@@ -28,7 +28,7 @@ import {
   stepFailed,
   toolResultsKey,
 } from './processDetails.ts';
-import { foldWaits, quietPoll, waitLabel } from './waitRuns.ts';
+import { foldWaitRows, quietPoll, waitLabel } from './waitRuns.ts';
 import { chipFace } from './railMeta.ts';
 import VirtualRows from '../../../ui/components/VirtualRows.vue';
 
@@ -208,7 +208,7 @@ const expandedWait = ref<string>();
 const listedTimeline = computed(() =>
   props.targetSeq != null
     ? timeline.value
-    : foldWaits<any>(timeline.value).flatMap((e) => {
+    : foldWaitRows<any>([timeline.value])[0]!.flatMap((e) => {
         if (!e.polls) return [e];
         const group = {
           ...e,

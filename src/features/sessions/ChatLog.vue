@@ -60,7 +60,7 @@ import { rowBlobMentions } from './rowBlobMentions.ts';
 import { measureChatElement, observeChatRect, refreshChatViewport } from '../../domain/chat/virtualMeasurements.ts';
 import { useFreshRows } from './useFreshRows.ts';
 import { awaitsAnswer } from '../../core/questionWatch.ts';
-import { foldWaits, waitLabel } from './entries/waitRuns.ts';
+import { foldWaitRows, waitLabel } from './entries/waitRuns.ts';
 import { toolResultsKey } from './entries/processDetails.ts';
 
 const props = defineProps<{ sessionId: string }>();
@@ -192,7 +192,7 @@ function rowActivities(row: ChatRow): ChipItem<EntryView>[] {
 const activityChips = computed(() => groups.value.flatMap(rowActivities));
 const rowEvents = (row: ChatRow): RailEvent[] => {
   const chips = rowActivities(row);
-  const events = chips.flatMap((chip: any): RailEvent[] =>
+  return chips.flatMap((chip: any): RailEvent[] =>
     chip.type === 'process'
       ? chipEvents(chip, resultLookup(chip, toolResults.value)).map((event) => ({
           chipKey: chip.key,
@@ -220,15 +220,18 @@ const rowEvents = (row: ChatRow): RailEvent[] => {
           },
         ],
   );
-  return foldWaits(events).map((e) =>
-    e.polls
-      ? { ...e, icon: 'clock', tip: waitLabel(e.polls.length, i18n.locale.value === 'zh'), preview: e.waitFor }
-      : e,
-  );
 };
-// Activity metadata changes with history/results/locale, not with geometry. A resize or
-// virtual range change must not parse thousands of tool calls and previews again.
-const railEvents = computed(() => groups.value.map(rowEvents));
+// Aggregate across the session's loaded history, not per message, process group or transport page.
+// This projection depends on events, not viewport geometry.
+const railEvents = computed(() =>
+  foldWaitRows(groups.value.map(rowEvents)).map((row) =>
+    row.map((e) =>
+      e.polls
+        ? { ...e, icon: 'clock', tip: waitLabel(e.polls.length, i18n.locale.value === 'zh'), preview: e.waitFor }
+        : e,
+    ),
+  ),
+);
 
 // The rail follows the transcript's available width, independent of the shell breakpoint.
 const wrapEl = ref<HTMLElement | null>(null);

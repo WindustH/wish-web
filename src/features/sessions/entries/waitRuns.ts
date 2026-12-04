@@ -21,16 +21,24 @@ export function quietPoll(name: string | undefined, args: any, result: any): str
     return op.execution_id;
 }
 
-// Only neighbours in one transcript row coalesce. Keep every original event for inspection and search.
-export function foldWaits<T extends { waitFor?: string }>(events: T[]): (T & { polls?: T[] })[] {
-  const rows: (T & { polls?: T[] })[] = [];
-  for (let i = 0; i < events.length;) {
-    const first = events[i++]!;
-    const start = i - 1;
-    if (first.waitFor) while (i < events.length && events[i]!.waitFor === first.waitFor) i++;
-    rows.push(i - start > 1 ? { ...first, polls: events.slice(start, i) } : first);
-  }
-  return rows;
+// Keep each task's wait at its first loaded poll. Empty rows still belong to the virtual
+// transcript; all other activities stay in their own rows and original order.
+export function foldWaitRows<T extends { waitFor?: string }>(rows: readonly T[][]): (T & { polls?: T[] })[][] {
+  const waits = new Map<string, T[]>();
+  for (const row of rows)
+    for (const event of row) {
+      if (!event.waitFor) continue;
+      const group = waits.get(event.waitFor);
+      if (group) group.push(event);
+      else waits.set(event.waitFor, [event]);
+    }
+  return rows.map((row) =>
+    row.flatMap((event) => {
+      const polls = event.waitFor ? waits.get(event.waitFor) : undefined;
+      if (!polls || polls.length === 1) return [event];
+      return polls[0] === event ? [{ ...event, polls }] : [];
+    }),
+  );
 }
 export function waitLabel(count: number, zh: boolean) {
   return zh ? `等待任务 · ${count} 次轮询` : `Waiting for task · ${count} polls`;

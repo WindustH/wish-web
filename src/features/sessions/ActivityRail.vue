@@ -73,12 +73,23 @@ const railLineStyle = computed(() => {
 // it in a line; its rows are the acts, each opening a window of its own once the list has closed.
 const gathered = ref<RailNode | null>(null);
 const expandedWait = ref<string>();
-const onlyWait = computed(() => (gathered.value?.events.length === 1 ? gathered.value.events[0]?.polls : undefined));
+// An open group tracks its task, even when a prepended page moves the group's first poll.
+const currentWaits = computed(() => {
+  const waits = new Map<string, RailEvent>();
+  for (const row of props.rows) for (const event of row.events) if (event.waitFor) waits.set(event.waitFor, event);
+  return waits;
+});
+const gatheredEvents = computed(() =>
+  (gathered.value?.events ?? []).map((event) =>
+    event.waitFor ? (currentWaits.value.get(event.waitFor) ?? event) : event,
+  ),
+);
+const onlyWait = computed(() => (gatheredEvents.value.length === 1 ? gatheredEvents.value[0]?.polls : undefined));
 const listed = computed(
   () =>
     onlyWait.value ??
-    gathered.value?.events.flatMap((event) =>
-      event.polls && event.stepKey === expandedWait.value ? [event, ...event.polls] : [event],
+    gatheredEvents.value.flatMap((event) =>
+      event.polls && event.waitFor === expandedWait.value ? [event, ...event.polls] : [event],
     ) ??
     [],
 );
@@ -93,10 +104,8 @@ const relatedResult = computed(() =>
   detail.value?.block?.type === 'tool_call' ? (sessionResults?.value.get(detail.value.block.id) ?? null) : null,
 );
 const gatherTitle = computed(() => {
-  if (onlyWait.value) return gathered.value!.events[0]!.tip;
-  const steps = (gathered.value?.events ?? [])
-    .filter((event) => event.stepKey && event.step)
-    .map((event) => event.step);
+  if (onlyWait.value) return gatheredEvents.value[0]!.tip;
+  const steps = gatheredEvents.value.filter((event) => event.stepKey && event.step).map((event) => event.step);
   return steps.length ? summarizeSteps(steps, i18n.locale.value === 'zh') : tr('活动', 'Activity');
 });
 // Thinking shows as the quiet dot it shows as in a run's window, never an icon of its own.
@@ -105,7 +114,7 @@ const isThinking = (event: RailEvent) =>
 // A row of the list: the step's own window comes up over the list, which stays up.
 function pick(event: RailEvent) {
   if (event.polls) {
-    expandedWait.value = expandedWait.value === event.stepKey ? undefined : (event.stepKey ?? undefined);
+    expandedWait.value = expandedWait.value === event.waitFor ? undefined : event.waitFor;
     return;
   }
   if (!event.step) return;
@@ -182,7 +191,7 @@ const label = (node: RailNode) =>
             type="button"
             class="proc-event-button"
             :class="{ current: detail?.key === (event.stepKey ?? event.chipKey) }"
-            :aria-expanded="event.polls ? expandedWait === event.stepKey : undefined"
+            :aria-expanded="event.polls ? expandedWait === event.waitFor : undefined"
             :data-seq="event.seq"
             @click="pick(event)"
           >
