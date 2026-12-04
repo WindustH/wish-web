@@ -17,6 +17,7 @@ export interface BusEvents {
   'list.changed': Record<string, never> | undefined;
   'sync.snapshot': { sessionFailures?: boolean };
   'connection.denied': undefined;
+  'sync.transport-failure': { status?: number };
   'session.retry': { id: string; name: string; retry: UpstreamRetry };
   'session.recovery': { id: string; name: string; attempt: number };
   'session.failed': { id: string; name: string; failure: DisplayFailure };

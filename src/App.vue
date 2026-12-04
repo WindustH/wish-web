@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useMobileNavigationMotion } from './features/shell/useMobileNavigationMotion.ts';
 import SessionQuickSwitch from './features/shell/SessionQuickSwitch.vue';
+import { useLastConversation } from './features/shell/lastConversation.ts';
 import { rememberSessionVisit } from './features/shell/quickSwitch.ts';
 import { archiveRequest, exportRequest } from './features/sessions/sessionPackages.ts';
 import { busyDeletePrompts } from './features/sessions/busyDeletion.ts';
@@ -49,10 +50,11 @@ const native = isNativeApp();
 const editingSetup = ref(false);
 const route = useRoute();
 const router = useRouter();
+useLastConversation(router);
 watch(
-  () => route.params.id,
-  (id) => {
-    if (typeof id === 'string') rememberSessionVisit(id);
+  [admitted, () => route.params.id],
+  ([ready,id]) => {
+    if (ready && typeof id === 'string') rememberSessionVisit(id);
   },
   { immediate: true },
 );

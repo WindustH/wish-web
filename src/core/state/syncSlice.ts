@@ -176,7 +176,10 @@ export function createSync({
             resetLoss();
             state.value = 'reconnecting';
           }
-          if (err) failures++;
+          if (err) {
+            failures++;
+            emit('sync.transport-failure', { status: err.status });
+          }
           reportIfDisconnected();
         }
       },

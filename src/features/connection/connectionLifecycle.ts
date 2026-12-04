@@ -1,3 +1,4 @@
+import { holdForegroundReads } from '../../core/api/foregroundReads.ts';
 import { watch } from 'vue';
 import { bus } from '../../core/bus.ts';
 import {
@@ -28,22 +29,42 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
   let awake = false;
   let repairing = false;
   let repairTimer: ReturnType<typeof setTimeout> | undefined;
+  let waking = false;
+  let releaseReads: (() => void) | undefined;
+  let wakeTimer: ReturnType<typeof setTimeout> | undefined;
+  let retryMs = 1000;
+  function clearWake() {
+    clearTimeout(wakeTimer);
+    releaseReads?.();
+    releaseReads = undefined;
+    waking = false;
+  }
   function freezeStreams() {
+    clearWake();
+    retryMs = 1000;
     clearTimeout(repairTimer);
+    repairTimer = undefined;
     awake = false;
     sync.setVisible(false);
     chat.setVisible(false);
   }
   function resumeStreams(force = false) {
     if (document.hidden || pairing.value.status !== 'ready' || (awake && !force)) return;
+    const nativeWake = started && !awake && !!restoreSsh;
     awake = true;
+    if (nativeWake) {
+      waking = true;
+      releaseReads = holdForegroundReads(6500);
+      // A suspended TCP socket may not fail until the 10s SSE header timeout.
+      wakeTimer = setTimeout(() => void repairTunnel(true), 2500);
+    }
     sync.setVisible(true);
-    chat.setVisible(true);
+    chat.setVisible(!waking);
     if (!started) {
       started = true;
       sync.start();
     } else sync.reconnectNow();
-    chat.reconnectNow();
+    if (!waking) chat.reconnectNow();
   }
   function reconnect(manual = false) {
     const status = pairing.value.status;
@@ -59,7 +80,7 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
         return;
       }
       resumeStreams(manual);
-      if (manual) void repairTunnel();
+      if (manual) void repairTunnel(true);
       return;
     }
     if (status === 'signed-out') return;
@@ -72,23 +93,30 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
       resumeStreams();
     });
   }
-  async function repairTunnel() {
+  async function repairTunnel(early = false) {
     if (
       !restoreSsh ||
       repairing ||
       !awake ||
-      sync.state.value !== 'disconnected' ||
+      pairing.value.status !== 'ready' ||
+      sync.authorizationDenied.value ||
+      (sync.state.value !== 'disconnected' && !(early && sync.state.value !== 'online')) ||
       platform('storage').get('ssh.connected') !== '1'
     )
       return;
     clearTimeout(repairTimer);
+    repairTimer = undefined;
+    clearTimeout(wakeTimer);
     repairing = true;
     try {
       await repairSshTransport(restoreSsh);
       if (awake) resumeStreams(true);
     } catch {
       // SSE keeps retrying independently; a dead tunnel needs another transport attempt as well.
-      if (awake) repairTimer = setTimeout(() => void repairTunnel(), 15_000);
+      if (awake && sync.state.value !== 'online') {
+        repairTimer = setTimeout(() => void repairTunnel(true), retryMs);
+        retryMs = Math.min(15_000, retryMs * 2);
+      }
     } finally {
       repairing = false;
     }
@@ -105,7 +133,21 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
     },
     { flush: 'sync' },
   );
+  const stopTransport = bus.on('sync.transport-failure', ({ status }) => {
+    if (waking && repairTimer === undefined && (status == null || [502, 503, 504].includes(status)))
+      void repairTunnel(true);
+  });
   const stopState = watch(sync.state, (state) => {
+    if (state === 'online') {
+      clearTimeout(repairTimer);
+      repairTimer = undefined;
+      retryMs = 1000;
+      if (waking) {
+        clearWake();
+        chat.setVisible(true);
+        chat.reconnectNow();
+      }
+    }
     if (state !== 'disconnected') clearConnectionNotice();
     else if (pairing.value.status === 'ready' && connectionNotice === undefined && authNotice === undefined) {
       void repairTunnel();
@@ -120,6 +162,8 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
     }
   });
   const stopDenied = bus.on('connection.denied', () => {
+    clearWake();
+    clearTimeout(repairTimer);
     clearConnectionNotice();
     if (authNotice !== undefined) return;
     authNotice = toast(
@@ -167,6 +211,8 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
       window.removeEventListener('wish:android-resume', wake);
       awake = false;
       clearTimeout(repairTimer);
+      clearWake();
+      stopTransport();
       stopPairing();
       stopState();
       stopDenied();

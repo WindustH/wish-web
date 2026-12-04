@@ -1,5 +1,6 @@
 // HTTP client. DOM-free (fetch + AbortController only) so shells reuse it.
 // All errors normalize to ApiError {status, code, title, detail, retryable}.
+import { foregroundReadDelay } from './foregroundReads.ts';
 import { cfg } from '../config.ts';
 import { setConnectionScope } from '../connectionScope.ts';
 export { getConnectionScope } from '../connectionScope.ts';
@@ -265,6 +266,8 @@ async function request(
     timeoutMs ?? cfg.api.requestTimeoutMs,
   );
   try {
+    const delay = method === 'GET' && foregroundReadDelay(cancellation.signal);
+    if (delay) await delay;
     cancellation.signal.throwIfAborted();
     const response = await fetch(url, {
       method,
