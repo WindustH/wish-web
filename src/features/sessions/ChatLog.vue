@@ -60,7 +60,7 @@ import { rowBlobMentions } from './rowBlobMentions.ts';
 import { measureChatElement, observeChatRect, refreshChatViewport } from '../../domain/chat/virtualMeasurements.ts';
 import { useFreshRows } from './useFreshRows.ts';
 import { awaitsAnswer } from '../../core/questionWatch.ts';
-import { foldWaitRows, waitLabel } from './entries/waitRuns.ts';
+import { withoutQuietPolls } from './entries/quietPolls.ts';
 import { toolResultsKey } from './entries/processDetails.ts';
 
 const props = defineProps<{ sessionId: string }>();
@@ -106,7 +106,7 @@ type ChatRow =
 const groups = computed(() => {
   const shown = new Set<string>();
   const items: ChatRow[] = imageAlbums(
-    inlineChips(groupEntries(chat.entries.value)).map((row) => {
+    inlineChips(withoutQuietPolls(groupEntries(chat.entries.value))).map((row) => {
       if (row.type !== 'entry' || row.entry.kind !== 'user_message') return row;
       const id = userInputRequestId(row.entry.payload.metadata);
       if (!id) return row;
@@ -178,7 +178,6 @@ const rowEvents = (row: ChatRow): RailEvent[] => {
       ? chipEvents(chip, resultLookup(chip, toolResults.value)).map((event) => ({
           chipKey: chip.key,
           stepKey: event.key,
-          waitFor: event.waitFor,
           icon: event.icon,
           failed: event.failed,
           warn: false,
@@ -202,23 +201,7 @@ const rowEvents = (row: ChatRow): RailEvent[] => {
         ],
   );
 };
-// Aggregate across the session's loaded history, not per message, process group or transport page.
-// This projection depends on events, not viewport geometry.
-const waitAnchors = new Map<string, string>();
-watch(
-  () => props.sessionId,
-  () => waitAnchors.clear(),
-  { flush: 'sync' },
-);
-const railEvents = computed(() =>
-  foldWaitRows(groups.value.map(rowEvents), { anchors: waitAnchors, key: (e) => e.stepKey! }).map((row) =>
-    row.map((e) =>
-      e.polls
-        ? { ...e, icon: 'clock', tip: waitLabel(e.polls.length, i18n.locale.value === 'zh'), preview: e.waitFor }
-        : e,
-    ),
-  ),
-);
+const railEvents = computed(() => groups.value.map(rowEvents));
 
 // The rail follows the transcript's available width, independent of the shell breakpoint.
 const wrapEl = ref<HTMLElement | null>(null);
@@ -244,9 +227,7 @@ const measuredRows = computed(() => {
 });
 const railRows = computed<RailRow[]>(() => {
   const cache = measuredRows.value;
-  return railPlans.value.flatMap((plan, i) =>
-    plan && cache[i] ? [{ plan, top: cache[i]!.start, events: railEvents.value[i]! }] : [],
-  );
+  return railPlans.value.flatMap((plan, i) => (plan && cache[i] ? [{ plan, top: cache[i]!.start }] : []));
 });
 const railTotal = computed(() => Math.max(36, virtualizer.value.getTotalSize()));
 const railDrawer = computed(() =>
@@ -881,7 +862,7 @@ watch(
       </div>
     </div>
 
-    <Hint v-if="!touchLayout && railDrawer && activityChips.length" :text="railToggleLabel">
+    <Hint v-if="!touchLayout && railDrawer && railRows.length" :text="railToggleLabel">
       <button
         ref="railToggle"
         type="button"

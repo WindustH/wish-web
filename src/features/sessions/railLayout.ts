@@ -4,8 +4,6 @@ export const RAIL_PITCH = 27;
  *  `step` and `preview` ride along for the window a gathered node opens; the placing here never
  *  reads them. */
 export interface RailEvent {
-  waitFor?: string;
-  polls?: RailEvent[];
   chipKey: string;
   stepKey: string | null;
   icon: string;
@@ -35,7 +33,6 @@ export interface RailPlan {
 }
 export interface RailRow {
   top: number;
-  events: RailEvent[];
   plan: RailPlan;
 }
 
