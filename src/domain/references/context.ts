@@ -12,4 +12,4 @@ export interface ReplyContext {
   preview(seq: number, signal: AbortSignal): Promise<string>;
   jump(seq: number): void;
 }
-export const replyContextKey: InjectionKey<ReplyContext> = Symbol('reply context');
+export const replyContextKey: InjectionKey<ReplyContext | undefined> = Symbol('reply context');

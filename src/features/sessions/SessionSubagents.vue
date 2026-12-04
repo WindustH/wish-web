@@ -17,6 +17,8 @@ import { sessionStatusGlyph, sessionStatusLabel } from './sessionWorkStatus.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
 const SessionListAction = defineAsyncComponent(() => import('./SessionListAction.vue'));
+const SubagentPreview = defineAsyncComponent(() => import('./SubagentPreview.vue'));
+const preview = ref<ChildRow>();
 const deleting = ref<ChildRow>();
 const props = defineProps<{ session: string }>();
 const emit = defineEmits<{ opening: [id: string] }>();
@@ -24,7 +26,10 @@ const router = useRouter();
 const { page, loading, error } = childLists;
 watch(
   () => props.session,
-  (id) => childLists.attach(id),
+  (id) => {
+    preview.value = undefined;
+    childLists.attach(id);
+  },
   { immediate: true },
 );
 onScopeDispose(childLists.detach);
@@ -56,6 +61,7 @@ function duration(r: ChildRow) {
   return (r.running_since == null ? '≈' : '') + (sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${sec % 60}s`);
 }
 function open(r: ChildRow) {
+  preview.value = undefined;
   emit('opening', r.id);
   void router.push({ name: 'chat', params: { id: r.id } });
 }
@@ -85,7 +91,7 @@ async function stop(r: ChildRow) {
     </p>
     <ul>
       <li v-for="r in page.rows" :key="r.id" :data-child-id="r.id">
-        <button class="subagent-open" @click="open(r)">
+        <button class="subagent-open" aria-haspopup="dialog" @click="preview = r">
           <WorkGlyph :kind="glyph(r)" />
           <span
             ><strong>{{ sessionTitle(r) }}</strong
@@ -107,16 +113,24 @@ async function stop(r: ChildRow) {
         <Menu
           :label="tr('子代理操作', 'Subagent actions') + ' · ' + sessionTitle(r)"
           :items="[
+            { key: 'open', icon: 'arrow-up-right', label: tr('进入会话', 'Open conversation') },
             ...(!r.running
               ? [{ key: 'archive', icon: 'archive', label: r.children?.total ? groupLabel() : tr('归档', 'Archive') }]
               : []),
             { key: 'delete', icon: 'trash-2', danger: true, label: tr('删除', 'Delete') },
           ]"
-          @select="(key) => (key === 'delete' ? (deleting = r) : confirmArchive([r]))"
+          @select="(key) => (key === 'open' ? open(r) : key === 'delete' ? (deleting = r) : confirmArchive([r]))"
           ><Icon name="ellipsis-vertical"
         /></Menu>
       </li>
     </ul>
+    <SubagentPreview
+      v-if="preview"
+      :key="preview.id"
+      :session="preview.id"
+      :title="sessionTitle(preview)"
+      @close="preview = undefined"
+    />
     <SessionListAction
       v-if="deleting"
       :key="deleting.id"

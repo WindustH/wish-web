@@ -562,7 +562,7 @@ watch(
       </template>
     </template>
     <SessionSubagents
-      v-if="active && saved.tab === 'subagents'"
+      v-if="open && parentActive && saved.tab === 'subagents'"
       :session="session"
       @opening="emit('openingChild', $event)"
     />
