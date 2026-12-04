@@ -17,14 +17,14 @@ export function useTaskViews(owner: () => string, children: () => ChildCounts | 
   const choices = computed(() => {
     const counts = children();
     const defs = [
-      { key: 'background', title: tr('后台任务', 'Background tasks'), icon: 'steps', running: running(), attention: 0 },
+      { key: 'background', title: tr('后台任务', 'Background tasks'), icon: 'briefcase', running: running(), attention: 0 },
       { key: 'terminal', title: tr('终端', 'Terminal'), icon: 'terminal', running: 0, attention: 0 },
     ];
     if (counts?.total || saved.value.hadChildren || saved.value.tab === 'subagents')
       defs.push({
         key: 'subagents',
         title: i18n.t('tasks.subagents'),
-        icon: 'network',
+        icon: 'subagent',
         running: counts?.running ?? 0,
         attention: counts?.attention ?? 0,
       });

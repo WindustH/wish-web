@@ -93,7 +93,7 @@ const previewLinks = computed(
         </div>
         <div id="settings-debug-diagnostics" class="debug-divided">
           <DebugToolRow
-            icon="network"
+            icon="diagnostics"
             :title="tr('连接诊断', 'Connection diagnostics')"
             :description="tr('检查服务连接与浏览器环境', 'Check the service connection and browser environment')"
             @open="preview = 'diagnostics'"

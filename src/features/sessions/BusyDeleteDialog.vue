@@ -10,7 +10,7 @@ const kinds = computed(() => ({
   run: { icon: 'play', label: tr('回合', 'Run') },
   task: { icon: 'tasks', label: tr('任务', 'Task') },
   terminal: { icon: 'terminal', label: tr('终端', 'Terminal') },
-  browser: { icon: 'globe', label: tr('浏览器', 'Browser') },
+  browser: { icon: 'browser', label: tr('浏览器', 'Browser') },
 }));
 </script>
 <template>

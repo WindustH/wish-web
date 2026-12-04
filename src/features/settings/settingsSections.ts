@@ -32,7 +32,7 @@ export const sections = computed(() => [
   {
     id: 'providers',
     group: 'conversation',
-    icon: 'bot',
+    icon: 'model',
     label: tr('模型', 'Models'),
     summary: tr('连接、认证与模型管理', 'Connections, credentials and models'),
     description: tr(

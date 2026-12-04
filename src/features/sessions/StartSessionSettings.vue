@@ -170,7 +170,7 @@ function apply() {
         <ToolSettingsEntry
           v-if="extensionSwitchRows.length"
           :title="tr('扩展工具', 'Extension tools')"
-          icon="tune"
+          icon="extensions"
           @click="extensionsOpen = true"
         />
       </div>

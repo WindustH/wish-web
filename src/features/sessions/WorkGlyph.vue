@@ -24,7 +24,7 @@ const icons: Partial<Record<WorkGlyphKind, string>> = {
   file: 'file',
   session: 'chat',
   tool: 'tool',
-  compact: 'storage',
+  compact: 'compact',
   queued: 'clock',
   paused: 'pause',
   failed: 'circle-x',

@@ -11,11 +11,11 @@ export type SessionPanel =
   'library' | 'overview' | 'context' | 'settings' | 'background' | 'terminal' | 'subagents' | 'browser';
 export const sidebarViews = computed(() => [
   { key: 'library' as const, icon: 'library', label: i18n.t('library.title') },
-  { key: 'overview' as const, icon: 'info', label: tr('概览', 'Overview') },
-  { key: 'context' as const, icon: 'storage', label: tr('上下文', 'Context') },
-  { key: 'settings' as const, icon: 'settings', label: tr('会话设置', 'Session settings') },
+  { key: 'overview' as const, icon: 'overview', label: tr('概览', 'Overview') },
+  { key: 'context' as const, icon: 'context', label: tr('上下文', 'Context') },
+  { key: 'settings' as const, icon: 'tune', label: tr('会话设置', 'Session settings') },
   { key: 'background' as const, icon: 'briefcase', label: tr('后台任务', 'Background tasks') },
   { key: 'terminal' as const, icon: 'terminal', label: tr('终端', 'Terminal') },
-  { key: 'subagents' as const, icon: 'network', label: i18n.t('tasks.subagents') },
-  ...(hasDeviceBrowser ? [{ key: 'browser' as const, icon: 'globe', label: tr('浏览器', 'Browser') }] : []),
+  { key: 'subagents' as const, icon: 'subagent', label: i18n.t('tasks.subagents') },
+  ...(hasDeviceBrowser ? [{ key: 'browser' as const, icon: 'browser', label: tr('浏览器', 'Browser') }] : []),
 ]);

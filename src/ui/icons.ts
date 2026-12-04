@@ -18,8 +18,6 @@ const FOLDER = 'M3.5 17.5v-12a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v9.5a2 2 0 0 
 const folderIcon = `${wash('M3.5 10h17v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z')}<path d="${FOLDER}M3.5 10h17"/>`;
 const EYE = 'M2.5 12C4.7 7.7 8 5.5 12 5.5s7.3 2.2 9.5 6.5c-2.2 4.3-5.5 6.5-9.5 6.5S4.7 16.3 2.5 12Z';
 const TRASH = 'm6 7 .9 11.6a2 2 0 0 0 2 1.9h6.2a2 2 0 0 0 2-1.9L18 7Z';
-const BRAIN_LEFT = 'M12 4.6a2.9 2.9 0 1 0-5.8.1 3.9 3.9 0 0 0-2.4 5.6 3.9 3.9 0 0 0 .5 6.4A3.9 3.9 0 1 0 12 16.9';
-const BRAIN_RIGHT = 'M12 4.6a2.9 2.9 0 1 1 5.8.1 3.9 3.9 0 0 1 2.4 5.6 3.9 3.9 0 0 1-.5 6.4A3.9 3.9 0 1 1 12 16.9';
 // The shared conversation bubble, with a continuous round body and a short open tail.
 const BUBBLE = 'M12 3a9 9 0 0 1 0 18H3l2.6-2.9A9 9 0 0 1 12 3Z';
 
@@ -90,7 +88,10 @@ export const ICONS: Record<string, string> = {
   'history-search': `<path d="M18.5 10.5a8 8 0 1 0-8 8M2.5 6v4.5H7M10.5 6.5v4L13 12"/><circle cx="17.5" cy="17.5" r="3.5" ${SOFT}/><path d="m20 20 1.5 1.5"/>`,
   'history-read': documentIcon('<path d="M8.5 12.5h7M8.5 16.5h4"/>'),
   'history-query': `<path d="M9 6h12M9 12h8M9 18h5"/><circle cx="4" cy="6" r="1" ${SOFT}/><circle cx="4" cy="12" r="1" ${SOFT}/><circle cx="4" cy="18" r="1" ${SOFT}/>`,
-  network: `<rect x="8" y="3" width="8" height="6" rx="1.5" ${SOFT}/><path d="M12 9v5M5 17v-3h14v3"/><rect x="2" y="17" width="6" height="4" rx="1" ${SOFT}/><rect x="16" y="17" width="6" height="4" rx="1" ${SOFT}/>`,
+  // A routed mesh: three peers, not a hierarchy of agents.
+  network: `<path d="M5.5 8.5 17 5l1 13-12.5-9.5Z" ${SOFT} stroke="none"/><path d="m8.4 7.6 5.7-1.7m3.3 2.2.5 6.7M8 10.4l7.6 5.8"/><circle cx="5.5" cy="8.5" r="3"/><circle cx="17" cy="5" r="2.8"/><circle cx="18" cy="18" r="3"/>`,
+  // A delegation line leaves its parent and terminates in a small agent face.
+  subagent: `<circle cx="5.5" cy="5" r="2.5" ${SOFT}/><path d="M5.5 7.5v5a3 3 0 0 0 3 3H10m5.5-5V8"/><rect x="10" y="10.5" width="11.5" height="10" rx="3" ${SOFT}/><path d="M14 14.8v1.1m3.7-1.1v1.1"/>`,
   key: `<path d="M14.3 13.7a6 6 0 1 0-4-4L3 17v4h4v-3h3v-3Z" ${SOFT}/><path d="m15 5 4 4"/>`,
   bot: `<rect x="4" y="7" width="16" height="13" rx="3" ${SOFT}/><path d="M12 3v4M1.5 12v4m21-4v4M9 16h6"/><circle cx="8.5" cy="12" r=".8" ${SOLID}/><circle cx="15.5" cy="12" r=".8" ${SOLID}/>`,
   // Send: a folded paper plane - the crane's cousin - its upper wing solid, the lower in shade,
@@ -171,8 +172,15 @@ export const ICONS: Record<string, string> = {
   eraser: `<path d="M7.8 19.5 3.9 15.6a2 2 0 0 1 0-2.8l8.9-8.9a2 2 0 0 1 2.8 0l4.5 4.5a2 2 0 0 1 0 2.8l-8.3 8.3" ${SOFT}/><path d="m8 10 6.5 6.5M7.8 19.5h12.7"/>`,
   // Account status uses the profile silhouette.
   account: `<circle cx="12" cy="12" r="9" ${SOFT}/><circle cx="12" cy="9" r="2.8"/><path d="M5.8 18.3a6.9 6.9 0 0 1 12.4 0"/>`,
-  // One centre seam, with folds that leave room to breathe at the rail's 16px size.
-  thinking: `${wash(BRAIN_LEFT + 'Z' + BRAIN_RIGHT + 'Z')}<path d="${BRAIN_LEFT}${BRAIN_RIGHT}M12 4.6v12.3M6.2 5c0 1 .7 1.8 1.8 2M17.8 5c0 1-.7 1.8-1.8 2M4.3 10.2c1.4 0 2.5.8 2.7 2.3M19.7 10.2c-1.4 0-2.5.8-2.7 2.3M9 16c1.7 0 3-1.3 3-3M15 16c-1.7 0-3-1.3-3-3"/>`,
+  // A single profile, with room for one thought instead of anatomical folds.
+  thinking: `<path d="M7 21v-3.1a8.1 8.1 0 1 1 12-7.1l2 3.7h-2.7v3.2a1.8 1.8 0 0 1-1.8 1.8H13V21Z" ${SOFT}/><path d="M11.5 5.5q.7 2.5 3.2 3.2-2.5.7-3.2 3.2-.7-2.5-3.2-3.2 2.5-.7 3.2-3.2Z" ${SOLID}/>`,
+  // A dial sets effort; it is not the activity of thinking itself.
+  effort: `<path d="M4 17.5a9 9 0 1 1 16 0"/><path d="M6.5 18.5h11"/><path d="m12 13 3.8-4.8"/><circle cx="12" cy="13" r="1.7" ${SOLID}/>`,
+  // A summary page, a stack of context sheets, and sheets being condensed.
+  overview: `<rect x="3" y="3.5" width="18" height="17" rx="3"/><path d="M3 9h18M10 9v11"/><path d="M4 5h16v3H4Z" ${SOFT} stroke="none"/><path d="M13.5 13h4m-4 3.5h2.5"/>`,
+  context: `<rect x="7.5" y="3" width="13" height="14.5" rx="2.5" ${SOFT}/><path d="M4 7.5v11a2.5 2.5 0 0 0 2.5 2.5H16m-5-13h6m-6 4h4"/>`,
+  compact: `<path d="M12 2.5v5m-3-3 3 3 3-3M12 21.5v-5m-3 3 3-3 3 3"/><rect x="3" y="10.5" width="18" height="3" rx="1.5" ${SOFT}/>`,
+  browser: `<rect x="2.5" y="4" width="19" height="16" rx="2.8"/><path d="M3 9.5h18M6.5 6.8h3"/><path d="M4 11h16v6.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z" ${SOFT} stroke="none"/>`,
   // A tool call.
   tool: `<path d="M14.7 3.5a5 5 0 0 0-4.6 6.9l-6.2 6.2a2.1 2.1 0 0 0 3 3l6.2-6.2a5 5 0 0 0 6.9-4.6l-3.3 1.6-2.6-.6-.6-2.6Z" ${SOFT}/>`,
   // A run's work: steps climbed.

@@ -81,7 +81,7 @@ const settings = ref<StartOverrides>({});
 const baseSettings = ref<EffectiveConfig>();
 const editableSettings = computed(() => !!baseSettings.value && !preview.value && !busy.value);
 const mobileActions = computed(() => [
-  { key: 'start-settings', label: settingsTitle.value, icon: 'settings', disabled: !editableSettings.value },
+  { key: 'start-settings', label: settingsTitle.value, icon: 'tune', disabled: !editableSettings.value },
 ]);
 async function openSettings() {
   if (!editableSettings.value) return;
@@ -415,7 +415,7 @@ onScopeDispose(() => {
               :class="{ selected: Object.keys(settings).length }"
               @click="openSettings"
             >
-              <Icon name="settings" />
+              <Icon name="tune" />
             </button>
           </Hint>
         </template>

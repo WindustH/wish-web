@@ -415,7 +415,7 @@ async function act(kind: 'compact' | 'clear') {
           <ToolSettingsEntry
             v-if="snapshot && extensionSwitchRows.length"
             :title="tr('扩展工具', 'Extension tools')"
-            icon="tune"
+            icon="extensions"
             :disabled="running || busy"
             @click="extensionsOpen = true"
           />
