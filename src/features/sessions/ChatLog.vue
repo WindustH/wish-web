@@ -60,6 +60,7 @@ import { rowBlobMentions } from './rowBlobMentions.ts';
 import { measureChatElement, observeChatRect, refreshChatViewport } from '../../domain/chat/virtualMeasurements.ts';
 import { useFreshRows } from './useFreshRows.ts';
 import { awaitsAnswer } from '../../core/questionWatch.ts';
+import { foldWaits, waitLabel } from './entries/waitRuns.ts';
 import { toolResultsKey } from './entries/processDetails.ts';
 
 const props = defineProps<{ sessionId: string }>();
@@ -191,11 +192,12 @@ function rowActivities(row: ChatRow): ChipItem<EntryView>[] {
 const activityChips = computed(() => groups.value.flatMap(rowActivities));
 const rowEvents = (row: ChatRow): RailEvent[] => {
   const chips = rowActivities(row);
-  return chips.flatMap((chip: any): RailEvent[] =>
+  const events = chips.flatMap((chip: any): RailEvent[] =>
     chip.type === 'process'
       ? chipEvents(chip, resultLookup(chip, toolResults.value)).map((event) => ({
           chipKey: chip.key,
           stepKey: event.key,
+          waitFor: event.waitFor,
           icon: event.icon,
           failed: event.failed,
           warn: false,
@@ -217,6 +219,11 @@ const rowEvents = (row: ChatRow): RailEvent[] => {
             preview: noticeText(chip.entry),
           },
         ],
+  );
+  return foldWaits(events).map((e) =>
+    e.polls
+      ? { ...e, icon: 'clock', tip: waitLabel(e.polls.length, i18n.locale.value === 'zh'), preview: e.waitFor }
+      : e,
   );
 };
 // Activity metadata changes with history/results/locale, not with geometry. A resize or

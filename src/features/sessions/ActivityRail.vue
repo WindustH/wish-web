@@ -72,6 +72,20 @@ const railLineStyle = computed(() => {
 // The gathered window: what the node holds, as the run windows show a run. Its title says all of
 // it in a line; its rows are the acts, each opening a window of its own once the list has closed.
 const gathered = ref<RailNode | null>(null);
+const expandedWait = ref<string>();
+const onlyWait = computed(() => (gathered.value?.events.length === 1 ? gathered.value.events[0]?.polls : undefined));
+const listed = computed(
+  () =>
+    onlyWait.value ??
+    gathered.value?.events.flatMap((event) =>
+      event.polls && event.stepKey === expandedWait.value ? [event, ...event.polls] : [event],
+    ) ??
+    [],
+);
+const listKey = (index: number) => {
+  const e = listed.value[index]!;
+  return `${e.chipKey}:${e.stepKey ?? ''}:${e.polls ? 'group' : 'step'}`;
+};
 const solo = ref<any>(null);
 const detail = computed(() => solo.value);
 const sessionResults = inject(toolResultsKey, null);
@@ -79,6 +93,7 @@ const relatedResult = computed(() =>
   detail.value?.block?.type === 'tool_call' ? (sessionResults?.value.get(detail.value.block.id) ?? null) : null,
 );
 const gatherTitle = computed(() => {
+  if (onlyWait.value) return gathered.value!.events[0]!.tip;
   const steps = (gathered.value?.events ?? [])
     .filter((event) => event.stepKey && event.step)
     .map((event) => event.step);
@@ -89,16 +104,21 @@ const isThinking = (event: RailEvent) =>
   !!event.step && event.step.kind !== 'entry' && event.step.block?.type !== 'tool_call';
 // A row of the list: the step's own window comes up over the list, which stays up.
 function pick(event: RailEvent) {
+  if (event.polls) {
+    expandedWait.value = expandedWait.value === event.stepKey ? undefined : (event.stepKey ?? undefined);
+    return;
+  }
   if (!event.step) return;
   solo.value = event.step;
 }
 function click(node: RailNode) {
   // One thing: straight to it. Several: the window, and nothing else opening behind it.
-  if (node.events.length === 1) {
+  if (node.events.length === 1 && !node.events[0]?.polls) {
     const event = node.events[0]!;
     emit('open', { chipKey: event.chipKey, stepKey: event.stepKey, solo: true });
   } else {
     solo.value = null;
+    expandedWait.value = undefined;
     gathered.value = node;
   }
 }
@@ -149,12 +169,12 @@ const label = (node: RailNode) =>
       <VirtualRows
         v-slot="{ index }"
         class="process-virtual modal-scroll-region"
-        :count="gathered?.events.length ?? 0"
-        :item-key="(index) => `${gathered!.events[index]!.chipKey}:${gathered!.events[index]!.stepKey ?? ''}`"
+        :count="listed.length"
+        :item-key="listKey"
       >
         <div
-          v-for="event in [gathered!.events[index]!]"
-          :key="`${event.chipKey}:${event.stepKey ?? ''}`"
+          v-for="event in [listed[index]!]"
+          :key="listKey(index)"
           class="proc-event"
           :class="{ thinking: isThinking(event), failed: event.failed }"
         >
@@ -162,6 +182,7 @@ const label = (node: RailNode) =>
             type="button"
             class="proc-event-button"
             :class="{ current: detail?.key === (event.stepKey ?? event.chipKey) }"
+            :aria-expanded="event.polls ? expandedWait === event.stepKey : undefined"
             :data-seq="event.seq"
             @click="pick(event)"
           >

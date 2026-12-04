@@ -1,3 +1,4 @@
+import { quietPoll } from './waitRuns.ts';
 import type { GroupEntry } from '../../../domain/chat/grouping.ts';
 // What one chip - a run of steps, or a notice the transcript left - puts on the activity rail:
 // the first act's icon, how many things it did, whether anything went wrong, where a search finds
@@ -15,6 +16,7 @@ import {
   toolIcon,
   toolTitle,
   toolOutput,
+  toolResult,
 } from './processDetails.ts';
 
 // Transcript notices come in two severities plus the neutral system face: red = a turn failed
@@ -153,6 +155,7 @@ export function chipFace(chip: any, resultOf: (callId: string) => any): ChipFace
 }
 
 export interface ChipEvent {
+  waitFor?: string;
   key: string;
   step: any;
   icon: string;
@@ -227,6 +230,7 @@ export function chipEvents(chip: any, resultOf: (callId: string) => any): ChipEv
           icon: toolIcon(stepToolName(step)),
           title: toolTitle(stepToolName(step)) || '—',
           preview: stepPreview(step, i18n.locale.value === 'zh'),
+          waitFor: result ? quietPoll(stepToolName(step), step.block.arguments, toolResult(result)) : undefined,
           failed: !!result && stepFailed(result),
           seq: stepSeq(step),
         },

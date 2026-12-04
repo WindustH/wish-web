@@ -17,6 +17,7 @@ import {
   parseDiff,
   toolIcon,
   toolOutput,
+  toolResult,
   toolTitle,
   stepSeq,
   stepToolName,
@@ -27,6 +28,7 @@ import {
   stepFailed,
   toolResultsKey,
 } from './processDetails.ts';
+import { foldWaits, quietPoll, waitLabel } from './waitRuns.ts';
 import { chipFace } from './railMeta.ts';
 import VirtualRows from '../../../ui/components/VirtualRows.vue';
 
@@ -153,6 +155,7 @@ const timeline = computed(() =>
           step: s,
           seq: stepSeq(s),
           resultSeq: result ? stepSeq(result) : undefined,
+          waitFor: result ? quietPoll(stepToolName(s), s.block.arguments, toolResult(result)) : undefined,
           failed: !!result && stepFailed(result),
           thinking: false,
           icon: toolIcon(stepToolName(s)),
@@ -201,10 +204,30 @@ function changeCounts(change: any) {
   }
   return counts;
 }
+const expandedWait = ref<string>();
+const listedTimeline = computed(() =>
+  props.targetSeq != null
+    ? timeline.value
+    : foldWaits<any>(timeline.value).flatMap((e) => {
+        if (!e.polls) return [e];
+        const group = {
+          ...e,
+          key: `wait:${e.key}`,
+          title: waitLabel(e.polls.length, i18n.locale.value === 'zh'),
+          icon: 'clock',
+          detail: e.waitFor,
+        };
+        return expandedWait.value === group.key ? [group, ...e.polls] : [group];
+      }),
+);
+function pickEvent(event: any) {
+  if (event.polls) expandedWait.value = expandedWait.value === event.key ? undefined : event.key;
+  else show(event.step);
+}
 const windowRows = computed(() =>
   open.value
     ? [
-        ...timeline.value.map((event: any) => ({ kind: 'event', key: event.key, event })),
+        ...listedTimeline.value.map((event: any) => ({ kind: 'event', key: event.key, event })),
         ...diffs.value.map((change: any) => ({ kind: 'diff', key: `diff:${change.key}`, change })),
       ]
     : [],
@@ -304,7 +327,8 @@ function show(step: any, onlyDiff = false) {
               :class="{ current: detail?.key === event.key }"
               :data-seq="event.seq"
               :data-result-seq="event.resultSeq"
-              @click="show(event.step)"
+              :aria-expanded="event.polls ? expandedWait === event.key : undefined"
+              @click="pickEvent(event)"
             >
               <span class="proc-event-mark"><Icon v-if="event.icon" :name="event.icon" /></span>
               <span class="proc-event-text"

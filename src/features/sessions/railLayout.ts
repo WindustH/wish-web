@@ -12,6 +12,8 @@ const NODE_BOTTOM = 16; // half a 24px node, plus its badge below
  *  `step` and `preview` ride along for the window a gathered node opens; the placing here never
  *  reads them. */
 export interface RailEvent {
+  waitFor?: string;
+  polls?: RailEvent[];
   chipKey: string;
   stepKey: string | null;
   icon: string;
