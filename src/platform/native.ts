@@ -1,4 +1,3 @@
-import { API_CONTRACT, pairedSignal } from '../core/api/pairing.ts';
 // Only the bundled local WebView can call the native transport. Its ephemeral loopback
 // address is kept in memory so existing streaming fetch, media and WebSocket clients work.
 import { randomUuid } from './uuid.ts';
@@ -113,12 +112,12 @@ export async function startOAuthCallbackRelay(
   kind: 'google' | 'chatgpt',
   authorizationUrl: string,
   authorization: string | undefined,
+  apiContract: number,
   signal: AbortSignal,
   onConfirmed: () => void,
 ) {
   const { Channel, invoke } = await import('@tauri-apps/api/core');
   if (signal.aborted) return;
-  pairedSignal();
   const id = randomUuid();
   const started = await invoke<boolean>('start_oauth_callback_relay', {
     id,
@@ -126,7 +125,7 @@ export async function startOAuthCallbackRelay(
     kind,
     authorizationUrl,
     authorization,
-    apiContract: API_CONTRACT,
+    apiContract,
     confirmed: new Channel<void>(() => {
       if (!signal.aborted) onConfirmed();
     }),

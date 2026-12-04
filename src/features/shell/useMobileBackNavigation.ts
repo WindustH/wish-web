@@ -15,6 +15,7 @@ const entryHistoryLength = window.history.length;
 export function useMobileBackNavigation(router: Router, mobile: Ref<boolean>, backgroundPath: () => string) {
   const exitRequested = ref(false);
   let leaving = false;
+  const lifetime = new AbortController();
   const navigation = backLayers();
 
   function returnFromChat() {
@@ -56,6 +57,7 @@ export function useMobileBackNavigation(router: Router, mobile: Ref<boolean>, ba
     restoreBoundary();
   });
   onScopeDispose(() => {
+    lifetime.abort();
     removeRouteListener();
     navigation?.setPageBack(undefined);
     navigation?.setKeyboardPageBack(undefined);
@@ -78,8 +80,9 @@ export function useMobileBackNavigation(router: Router, mobile: Ref<boolean>, ba
     // focus and pointer locks even when the browser cannot close an installed web app.
     await nextTick();
     const removedBoundary = await navigation?.releasePageBoundary();
+    if (lifetime.signal.aborted) return;
     // Popping the sentinel leaves it in forward history; history.length still includes it.
-    const internalEntries = window.history.length - entryHistoryLength - Number(!!removedBoundary);
+    const internalEntries = Math.max(0, window.history.length - entryHistoryLength - Number(!!removedBoundary));
     if (entryHistoryLength > 1) {
       window.history.go(-(internalEntries + 1));
     } else {
@@ -94,7 +97,7 @@ export function useMobileBackNavigation(router: Router, mobile: Ref<boolean>, ba
           window.history.replaceState({ ...homeState, position: 0, back: null }, '', homeUrl);
           toast(tr('再按一次系统返回键退出', 'Press the system Back button again to exit'));
         };
-        window.addEventListener('popstate', finish, true);
+        window.addEventListener('popstate', finish, { capture: true, once: true, signal: lifetime.signal });
         window.history.go(-internalEntries);
       } else toast(tr('再按一次系统返回键退出', 'Press the system Back button again to exit'));
     }

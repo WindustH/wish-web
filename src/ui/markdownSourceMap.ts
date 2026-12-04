@@ -281,19 +281,19 @@ export function markdownSourceMap(md: MarkdownIt) {
   });
   // Preserve source runs when markdown-it coalesces adjacent text tokens.
   md.inline.ruler2.at('fragments_join', (state) => {
-    const output: Token[] = [];
+    let written = 0;
     let level = 0;
     for (const token of state.tokens) {
       if (token.nesting < 0) level--;
       token.level = level;
       if (token.nesting > 0) level++;
-      const previous = output.at(-1);
+      const previous = state.tokens[written - 1];
       if (token.type === 'text' && previous?.type === 'text') {
         merge(previous, token);
-        output[output.length - 1] = token;
-      } else output.push(token);
+        state.tokens[written - 1] = token;
+      } else state.tokens[written++] = token;
     }
-    state.tokens.splice(0, state.tokens.length, ...output);
+    state.tokens.length = written;
   });
   md.inline.ruler2.after('emphasis', 'source_delimiters', (state) => {
     for (const token of state.tokens) {
@@ -463,7 +463,7 @@ function sourceReplacements(state: StateCore) {
         value = replacement(match);
       text += input.slice(at, pos) + value;
       if (location?.runs) {
-        runs.push(...sliceRuns(location.runs, at, pos + preserve));
+        for (const run of sliceRuns(location.runs, at, pos + preserve)) runs.push(run);
         const changed = sliceRuns(location.runs, pos + preserve, pos + match[0].length);
         if (changed.length) runs.push(...atom(changed[0]!.start, changed.at(-1)!.end, value.length - preserve));
       }
@@ -473,7 +473,7 @@ function sourceReplacements(state: StateCore) {
     text += input.slice(at);
     token.content = text;
     if (location?.runs) {
-      runs.push(...sliceRuns(location.runs, at, input.length));
+      for (const run of sliceRuns(location.runs, at, input.length)) runs.push(run);
       setRuns(token, runs);
     }
   };

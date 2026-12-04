@@ -1,4 +1,5 @@
 import { onMounted, onScopeDispose, ref, watch } from 'vue';
+import { API_CONTRACT, pairedSignal } from '../../core/api/pairing.ts';
 import { ApiError, authHeaders } from '../../core/api/client.ts';
 import {
   browserLoginComplete,
@@ -201,11 +202,17 @@ export function useSubscriptionLogin(
         url.value = result.authorization_url;
         if (isNativeApp()) {
           // A busy or unavailable loopback port leaves the manual callback flow usable.
+          const epoch = pairedSignal();
+          if (epoch) {
+            const stop = () => current.abort();
+            epoch.addEventListener('abort', stop, { once: true, signal: current.signal });
+          }
           await startOAuthCallbackRelay(
             props.provider,
             props.kind,
             url.value,
             authHeaders().authorization,
+            API_CONTRACT,
             current.signal,
             () => {
               relayConfirmed = true;
