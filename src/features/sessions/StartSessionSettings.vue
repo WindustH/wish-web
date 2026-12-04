@@ -165,8 +165,8 @@ function apply() {
         <ToolExecutionRow v-model="execution" />
         <ToolBackgroundRow v-model="background" />
         <BuiltinToolSettings v-model="tools" />
-        <SwitchRow v-model="tools.mcp" name="MCP" :disabled="!tools.shell" />
-        <SwitchRow v-model="tools.skills" name="Skill" :disabled="!tools.shell" />
+        <SwitchRow icon="mcp" v-model="tools.mcp" name="MCP" :disabled="!tools.shell" />
+        <SwitchRow icon="skill" v-model="tools.skills" name="Skill" :disabled="!tools.shell" />
         <ToolSettingsEntry
           v-if="extensionSwitchRows.length"
           :title="tr('扩展工具', 'Extension tools')"

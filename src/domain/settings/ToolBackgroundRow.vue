@@ -6,6 +6,7 @@ const enabled = defineModel<boolean>({ required: true });
 </script>
 <template>
   <SwitchRow
+    icon="tasks"
     v-model="enabled"
     :disabled="disabled"
     :name="tr('有新消息时将工具转入后台', 'Background tools for new messages')"

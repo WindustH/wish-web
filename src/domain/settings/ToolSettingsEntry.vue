@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ToolRowLabel from './ToolRowLabel.vue';
 import Icon from '../../ui/components/Icon.vue';
 
 defineProps<{ title: string; icon: string; disabled?: boolean }>();
@@ -6,7 +7,7 @@ defineProps<{ title: string; icon: string; disabled?: boolean }>();
 
 <template>
   <button type="button" class="set-row inline tool-settings-entry" :disabled="disabled" aria-haspopup="dialog">
-    <span class="settings-link-label"><Icon :name="icon" />{{ title }}</span>
+    <ToolRowLabel :title="title" :icon="icon" />
     <Icon name="chevron-right" class="tool-settings-chevron" />
   </button>
 </template>

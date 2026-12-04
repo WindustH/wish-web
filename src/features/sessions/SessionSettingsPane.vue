@@ -410,8 +410,8 @@ async function act(kind: 'compact' | 'clear') {
           <ToolExecutionRow v-model="execution" :disabled="running || busy" />
           <ToolBackgroundRow v-model="backgroundTools" :disabled="running || busy" />
           <BuiltinToolSettings v-if="snapshot" v-model="tools" :disabled="running || busy" />
-          <SwitchRow v-model="tools.mcp" name="MCP" :disabled="running || busy" />
-          <SwitchRow v-model="tools.skills" name="Skill" :disabled="running || busy" />
+          <SwitchRow icon="mcp" v-model="tools.mcp" name="MCP" :disabled="running || busy" />
+          <SwitchRow icon="skill" v-model="tools.skills" name="Skill" :disabled="running || busy" />
           <ToolSettingsEntry
             v-if="snapshot && extensionSwitchRows.length"
             :title="tr('扩展工具', 'Extension tools')"
