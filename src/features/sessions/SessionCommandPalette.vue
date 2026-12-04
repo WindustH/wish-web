@@ -20,6 +20,8 @@ import { toast } from '../../ui/toast.ts';
 import {
   commandEfforts,
   commandText,
+  isPanelCommand,
+  type PanelCommand,
   parseSessionCommand,
   resolveCommandModel,
   validateCommandEffort,
@@ -28,7 +30,13 @@ import {
 const router = useRouter();
 const isMobile = useIsMobile();
 const props = defineProps<{ sessionId?: string; modelSelection?: ModelSelection }>();
-const emit = defineEmits<{ close: []; btw: []; selectModel: [value: ModelSelection]; queue: [] }>();
+const emit = defineEmits<{
+  close: [];
+  btw: [];
+  selectModel: [value: ModelSelection];
+  queue: [];
+  navigate: [command: PanelCommand];
+}>();
 const panel = ref<InstanceType<typeof Modal>>();
 const input = ref<HTMLInputElement>();
 const query = ref('');
@@ -69,6 +77,12 @@ const commands = computed(() =>
     ? [...globalCommands.value, ...(props.modelSelection ? modelCommands.value : [])]
     : [
         ...globalCommands.value,
+        { value: 'subagent', label: 'subagent', hint: tr('查看当前会话的子代理', 'Show session subagents') },
+        { value: 'library', label: 'library', hint: tr('打开当前会话的文件库', 'Open the session library') },
+        { value: 'term', label: 'term', hint: tr('打开当前会话的终端', 'Open the session terminal') },
+        { value: 'task', label: 'task', hint: tr('查看后台任务', 'Show background tasks') },
+        { value: 'overview', label: 'overview', hint: tr('查看会话概览', 'Show session overview') },
+        { value: 'context', label: 'context', hint: tr('查看会话上下文', 'Show session context') },
         {
           value: 'queue',
           label: 'queue',
@@ -99,6 +113,12 @@ const commandIcons: Record<string, string> = {
   status: 'account',
   storage: 'storage',
   stats: 'stats',
+  subagent: 'network',
+  library: 'library',
+  term: 'terminal',
+  task: 'briefcase',
+  overview: 'info',
+  context: 'layers',
   queue: 'queue',
   btw: 'question',
   rename: 'pencil',
@@ -215,13 +235,23 @@ function complete(index = selected.value) {
 }
 function choose(index: number) {
   complete(index);
-  if (query.value === 'queue') void execute();
+  if (query.value === 'queue' || isPanelCommand(query.value)) void execute();
 }
 async function execute() {
   if (busy.value) return;
   const { name, args, question } = parsed.value;
   if (shown.value.length === 1 && shown.value[0]?.value === 'queue' && name !== 'queue') {
     query.value = 'queue';
+    return execute();
+  }
+  if (
+    props.sessionId &&
+    !args.length &&
+    !isPanelCommand(name) &&
+    shown.value.length === 1 &&
+    isPanelCommand(shown.value[0]!.value)
+  ) {
+    query.value = shown.value[0]!.value;
     return execute();
   }
   if (!commands.value.some((command) => command.value.trim() === name)) {
@@ -326,6 +356,12 @@ async function execute() {
       return;
     }
     if (!owner) return;
+    if (isPanelCommand(name)) {
+      if (args.length) throw new Error(tr('此命令不接受参数。', 'This command does not accept arguments.'));
+      emit('close');
+      emit('navigate', name);
+      return;
+    }
     if (name === 'queue') {
       if (args.length) throw new Error(tr('此命令不接受参数。', 'This command does not accept arguments.'));
       const scope = getConnectionScope();

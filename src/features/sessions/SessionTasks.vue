@@ -37,6 +37,7 @@ const props = withDefaults(
   defineProps<{
     snapshot?: SessionView | null;
     requestSubagents?: boolean;
+    commandTab?: 'background' | 'terminal' | 'subagents';
     session: string;
     open: boolean;
     active?: boolean;
@@ -49,6 +50,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: [];
   consumed: [];
+  commandConsumed: [];
   openingChild: [id: string];
   navigate: [view: 'info' | 'library' | 'tasks' | 'browser'];
   count: [count: number];
@@ -88,6 +90,19 @@ watch(
 const filter = ref<'all' | 'running' | 'finished'>('all');
 const query = ref('');
 const launchOpen = ref(false);
+watch(
+  () => props.commandTab,
+  (tab) => {
+    if (!tab) return;
+    saved.value.tab = tab;
+    if (tab === 'background') {
+      saved.value.selected = '';
+      launchOpen.value = false;
+    }
+    emit('commandConsumed');
+  },
+  { immediate: true },
+);
 const launchCommand = ref('');
 const launchInput = ref<HTMLInputElement>();
 const launching = ref(false);

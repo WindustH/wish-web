@@ -41,6 +41,7 @@ import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
 import ChatLog from './ChatLog.vue';
 import SessionCommands from './SessionCommands.vue';
+import type { PanelCommand } from './sessionCommands.ts';
 const commandsRef = ref<InstanceType<typeof SessionCommands>>();
 const logRef = ref<InstanceType<typeof ChatLog>>();
 import Composer from '../../domain/chat/Composer.vue';
@@ -640,6 +641,20 @@ watch(id, () => {
   reasoningOpen.value = false;
 });
 
+const commandTaskTab = ref<'background' | 'terminal' | 'subagents'>();
+watch(id, () => {
+  commandTaskTab.value = undefined;
+});
+function navigateCommand(command: PanelCommand) {
+  if (command === 'overview' || command === 'context') {
+    infoInitialSection.value = command;
+    openSidebar('info');
+  } else if (command === 'library') openSidebar('library');
+  else {
+    commandTaskTab.value = command === 'term' ? 'terminal' : command === 'subagent' ? 'subagents' : 'background';
+    openSidebar('tasks');
+  }
+}
 const requestedSubagents = ref(false);
 watch(
   [id, () => route.query.panel],
@@ -836,6 +851,7 @@ watch(
             :mobile="isMobile"
             @focus="composerRef?.focus()"
             @queue="nextTick(() => composerRef?.focusSelection())"
+            @navigate="navigateCommand"
             @scroll="(direction, message) => logRef?.navigate(direction, message)"
           />
           <ChatLog ref="logRef" :session-id="id" />
@@ -889,6 +905,8 @@ watch(
         :key="`tasks:${id}`"
         :snapshot="snapshot?.id === id ? snapshot : null"
         :request-subagents="requestedSubagents"
+        :command-tab="commandTaskTab"
+        @command-consumed="commandTaskTab = undefined"
         @consumed="router.replace({ query: { ...route.query, panel: undefined } })"
         :session="id"
         :open="sidebarOpen && sidebarDisplayedKind === 'tasks'"

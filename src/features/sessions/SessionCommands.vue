@@ -7,6 +7,7 @@ import { bus } from '../../core/bus.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import SessionCommandPalette from './SessionCommandPalette.vue';
+import type { PanelCommand } from './sessionCommands.ts';
 import type { ModelSelection } from './useSessionSelection.ts';
 import AskContext from '../../domain/chat/AskContext.vue';
 import { btwSession, clearBtw } from '../../domain/chat/btwSessions.ts';
@@ -18,6 +19,7 @@ const emit = defineEmits<{
   scroll: [direction: -1 | 1, message: boolean];
   selectModel: [value: ModelSelection];
   queue: [];
+  navigate: [command: PanelCommand];
 }>();
 const active = usePageActivity();
 const opened = ref(false);
@@ -101,6 +103,7 @@ defineExpose({ open });
     :session-id="sessionId"
     :model-selection="modelSelection"
     @select-model="emit('selectModel', $event)"
+    @navigate="emit('navigate', $event)"
     @close="opened = false"
     @btw="btwOpen = true"
     @queue="

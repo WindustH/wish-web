@@ -1,4 +1,7 @@
 import { FALLBACK_EFFORT_LEVELS, type ModelInfo, type ProviderInfo } from '../../core/provider-catalog.ts';
+const panelCommands = ['subagent', 'library', 'term', 'task', 'overview', 'context'] as const;
+export type PanelCommand = (typeof panelCommands)[number];
+export const isPanelCommand = (name: string): name is PanelCommand => panelCommands.some((cmd) => cmd === name);
 export interface CommandModel {
   provider: ProviderInfo;
   model: ModelInfo;
