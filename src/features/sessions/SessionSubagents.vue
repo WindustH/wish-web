@@ -110,7 +110,7 @@ async function stop(r: ChildRow) {
             ...(!r.running
               ? [{ key: 'archive', icon: 'archive', label: r.children?.total ? groupLabel() : tr('归档', 'Archive') }]
               : []),
-            { key: 'delete', icon: 'trash-2', danger: true, label: i18n.t('manage.delete') },
+            { key: 'delete', icon: 'trash-2', danger: true, label: tr('删除', 'Delete') },
           ]"
           @select="(key) => (key === 'delete' ? (deleting = r) : confirmArchive([r]))"
           ><Icon name="ellipsis-vertical"
