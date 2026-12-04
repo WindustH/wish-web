@@ -173,7 +173,7 @@ export const ICONS: Record<string, string> = {
   // Account status uses the profile silhouette.
   account: `<circle cx="12" cy="12" r="9" ${SOFT}/><circle cx="12" cy="9" r="2.8"/><path d="M5.8 18.3a6.9 6.9 0 0 1 12.4 0"/>`,
   // An open orbit sweeps past the glint; the detached point keeps its direction clear at rail size.
-  thinking: `<path d="M20.2 9.3c.4 2.8-3.1 6.7-7.9 9.2-4.1 2.1-8 2.4-9.1.5-.8-1.3.2-3.5 2-5.3" stroke-width="1.7" stroke-opacity=".78"/><circle cx="19.4" cy="5.6" r="1.3" ${SOLID}/><path d="M11.5 2.3q.22-.55.42.04c.42 3.85 1.77 5.63 5.41 6.8q.6.2-.04.39c-3.94.54-5.54 2.16-7.05 6.12q-.22.53-.4-.04c-.27-3.97-1.73-5.7-5.55-6.99q-.56-.2.03-.37c4.14-.52 5.96-2.15 7.18-5.95Z" ${SOLID}/>`,
+  thinking: `<path class="thought-trail" d="M20.2 9.3c.4 2.8-3.1 6.7-7.9 9.2-4.1 2.1-8 2.4-9.1.5-.8-1.3.2-3.5 2-5.3" stroke-width="1.7" stroke-opacity=".78"/><circle class="thought-point" cx="19.4" cy="5.6" r="1.3" ${SOLID}/><path class="thought-glint" d="M11.5 2.3q.22-.55.42.04c.42 3.85 1.77 5.63 5.41 6.8q.6.2-.04.39c-3.94.54-5.54 2.16-7.05 6.12q-.22.53-.4-.04c-.27-3.97-1.73-5.7-5.55-6.99q-.56-.2.03-.37c4.14-.52 5.96-2.15 7.18-5.95Z" ${SOLID}/>`,
   // A dial sets effort; it is not the activity of thinking itself.
   effort: `<path d="M4 17.5a9 9 0 1 1 16 0"/><path d="M6.5 18.5h11"/><path d="m12 13 3.8-4.8"/><circle cx="12" cy="13" r="1.7" ${SOLID}/>`,
   // A summary page, a stack of context sheets, and sheets being condensed.

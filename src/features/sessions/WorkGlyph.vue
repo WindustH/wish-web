@@ -106,7 +106,17 @@ const icons: Partial<Record<WorkGlyphKind, string>> = {
   .glyph-beads circle:nth-child(3) {
     animation-delay: 280ms;
   }
-  [data-glyph='thinking'] :deep(path:last-child),
+  [data-glyph='thinking'] :deep(.thought-point) {
+    animation: thought-sweep 3.2s linear infinite;
+  }
+  [data-glyph='thinking'] :deep(.thought-glint) {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: thought-catch 3.2s ease-in-out infinite;
+  }
+  [data-glyph='thinking'] :deep(.thought-trail) {
+    stroke-opacity: 0.46;
+  }
   [data-glyph='compact'] :deep(svg) {
     animation: work-breathe 2.3s ease-in-out infinite;
   }
@@ -141,6 +151,60 @@ const icons: Partial<Record<WorkGlyphKind, string>> = {
     opacity: 0.48;
   }
   27% {
+    opacity: 1;
+  }
+}
+/* The point rounds the open lower arc and lifts away; only then does the main spark catch the light. */
+@keyframes thought-sweep {
+  0%,
+  8% {
+    opacity: 0;
+    transform: translate(-14.2px, 8.1px);
+  }
+  17% {
+    opacity: 1;
+    transform: translate(-15.9px, 10.3px);
+  }
+  24% {
+    transform: translate(-16.5px, 12.3px);
+  }
+  31% {
+    transform: translate(-15.4px, 14.1px);
+  }
+  40% {
+    transform: translate(-12px, 14.6px);
+  }
+  50% {
+    transform: translate(-7.1px, 12.9px);
+  }
+  62% {
+    transform: translate(-2.2px, 9.5px);
+  }
+  72% {
+    transform: translate(0.5px, 5.9px);
+  }
+  78% {
+    transform: translate(0.8px, 3.7px);
+  }
+  88%,
+  92% {
+    opacity: 1;
+    transform: translate(0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-0.5px, -0.7px);
+  }
+}
+@keyframes thought-catch {
+  0%,
+  55%,
+  100% {
+    transform: rotate(-3deg) scale(0.93);
+    opacity: 0.84;
+  }
+  84% {
+    transform: rotate(4deg) scale(1.05);
     opacity: 1;
   }
 }
