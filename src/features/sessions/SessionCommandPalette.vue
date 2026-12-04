@@ -173,11 +173,8 @@ const choices = computed(() => {
       )
       .map(({ provider, model }) => ({
         value: `model ${provider.id}/${model.id} `,
-        label: model.display_name && model.display_name !== model.id ? `${model.id} · ${model.display_name}` : model.id,
-        hint:
-          provider.display_name && provider.display_name !== provider.id
-            ? `${provider.display_name} · ${provider.id}`
-            : provider.id,
+        label: model.display_name?.trim() || model.id,
+        hint: provider.id,
       }));
   }
   if (name === 'effort' && argumentsStarted) {
