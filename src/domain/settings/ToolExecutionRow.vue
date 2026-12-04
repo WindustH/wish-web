@@ -16,7 +16,6 @@ function select(value: string) {
 <template>
   <div class="set-row inline tool-execution-row">
     <ToolRowLabel
-      icon="network"
       :title="tr('工具执行方式', 'Tool execution')"
       :hint="
         note ||
