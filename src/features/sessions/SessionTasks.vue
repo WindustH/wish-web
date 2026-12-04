@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SessionPanel } from './sidebarViews.ts';
 import SessionSubagents from './SessionSubagents.vue';
 import type { SessionView } from '../../core/api/projections.ts';
 import SessionSidebarTitle from './SessionSidebarTitle.vue';
@@ -12,7 +13,6 @@ import CopyButton from '../../ui/components/CopyButton.vue';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useVisitHistory } from '../../ui/composables/useVisitHistory.ts';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
-import SidebarViewMenu from './SidebarViewMenu.vue';
 import Menu from '../../ui/components/Menu.vue';
 import { useTaskViews } from './taskViews.ts';
 import { prefs } from '../../core/state/prefsSlice.ts';
@@ -36,7 +36,6 @@ const SessionTerminal = defineAsyncComponent(() => import('./SessionTerminal.vue
 const props = withDefaults(
   defineProps<{
     snapshot?: SessionView | null;
-    requestSubagents?: boolean;
     commandTab?: 'background' | 'terminal' | 'subagents';
     session: string;
     open: boolean;
@@ -49,10 +48,8 @@ const props = withDefaults(
 );
 const emit = defineEmits<{
   close: [];
-  consumed: [];
-  commandConsumed: [];
   openingChild: [id: string];
-  navigate: [view: 'info' | 'library' | 'tasks' | 'browser'];
+  navigate: [view: SessionPanel];
   count: [count: number];
 }>();
 const parentActive = usePageActivity();
@@ -60,25 +57,10 @@ const visible = useDocumentVisible();
 const active = computed(() => props.open && parentActive.value && visible.value);
 const tasks = ref<BackgroundTask[]>([]);
 const runningCount = computed(() => tasks.value.filter((task) => task.process.status === 'running').length);
-const {
-  saved,
-  choices,
-  current: currentView,
-} = useTaskViews(
+const { saved, current: currentView } = useTaskViews(
   () => props.session,
   () => props.snapshot?.children,
   () => runningCount.value,
-);
-watch(
-  () => props.requestSubagents,
-  (request) => {
-    if (request) {
-      saved.value.hadChildren = true;
-      saved.value.tab = 'subagents';
-      emit('consumed');
-    }
-  },
-  { immediate: true },
 );
 const terminalMounted = ref(saved.value.tab === 'terminal');
 watch(
@@ -99,7 +81,6 @@ watch(
       saved.value.selected = '';
       launchOpen.value = false;
     }
-    emit('commandConsumed');
   },
   { immediate: true },
 );
@@ -529,8 +510,11 @@ watch(
     @close="emit('close')"
     @back="back"
   >
-    <template #title><SessionSidebarTitle current="tasks" @select="emit('navigate', $event)" /></template>
-    <template #toolbar><SidebarViewMenu v-model="saved.tab" :choices="choices" /></template>
+    <template #title
+      ><SessionSidebarTitle
+        :current="saved.tab === 'terminal' || saved.tab === 'subagents' ? saved.tab : 'background'"
+        @select="emit('navigate', $event)"
+    /></template>
     <template #leading
       ><button
         v-if="saved.tab === 'background' && (saved.selected || (mobile && launchOpen))"

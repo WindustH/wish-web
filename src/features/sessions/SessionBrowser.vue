@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SessionPanel } from './sidebarViews.ts';
 import { onActivated, onDeactivated, ref, useTemplateRef, watch } from 'vue';
 import { sessionSetTools } from '../../core/api/endpoints.ts';
 import { chat } from '../../core/state/chatSlice.ts';
@@ -13,7 +14,7 @@ import { useSurfaceOcclusion } from '../../ui/composables/useSurfaceOcclusion.ts
 import SessionSidebarTitle from './SessionSidebarTitle.vue';
 
 const props = defineProps<{ session: string; mobile: boolean; enabled: boolean; open: boolean }>();
-const emit = defineEmits<{ close: []; navigate: [view: 'info' | 'library' | 'tasks' | 'browser'] }>();
+const emit = defineEmits<{ close: []; navigate: [view: SessionPanel] }>();
 const menuOpen = ref(false);
 const pageActive = usePageActivity();
 const mountedPage = ref(true);

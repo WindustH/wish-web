@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import type { SessionPanel } from './sidebarViews.ts';
 import SessionSidebarTitle from './SessionSidebarTitle.vue';
 import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
 import SessionSettingsPane from './SessionSettingsPane.vue';
-import SidebarViewMenu from './SidebarViewMenu.vue';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 const errorDetail = (error: unknown) => describeError(error).message;
 import SessionPanelModal from '../../domain/chat/SessionPanelModal.vue';
@@ -30,17 +30,9 @@ const props = withDefaults(
 );
 const emit = defineEmits<{
   close: [];
-  navigate: [view: 'info' | 'library' | 'tasks' | 'browser'];
+  navigate: [view: SessionPanel];
   'update:section': [value: 'overview' | 'context' | 'settings'];
 }>();
-const sections = computed(
-  () =>
-    [
-      { key: 'overview', title: tr('概览', 'Overview') },
-      { key: 'context', title: tr('上下文', 'Context') },
-      { key: 'settings', title: tr('设置', 'Settings') },
-    ] as const,
-);
 const section = ref(props.initialSection);
 const settingsMounted = ref(false);
 const contextMounted = ref(false);
@@ -160,8 +152,9 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
     :page="isMobile"
     @close="$emit('close')"
   >
-    <template v-if="sidebar" #title><SessionSidebarTitle current="info" @select="emit('navigate', $event)" /></template>
-    <template #view><SidebarViewMenu v-model="section" :choices="sections" /></template>
+    <template v-if="sidebar" #title
+      ><SessionSidebarTitle :current="section" @select="emit('navigate', $event)"
+    /></template>
     <SessionSettingsPane v-if="settingsMounted" embedded :open="open && section === 'settings'" />
     <GenerationInspector
       v-if="contextMounted && chat.sessionId.value"

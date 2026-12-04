@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SessionPanel } from './sidebarViews.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { computed } from 'vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
@@ -6,8 +7,8 @@ import { sidebarViews as choices } from './sidebarViews.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
 
-const props = defineProps<{ current: 'info' | 'library' | 'tasks' | 'browser' }>();
-const emit = defineEmits<{ openChange: [open: boolean]; select: [view: 'info' | 'library' | 'tasks' | 'browser'] }>();
+const props = defineProps<{ current: SessionPanel }>();
+const emit = defineEmits<{ openChange: [open: boolean]; select: [view: SessionPanel] }>();
 const current = computed(() => choices.value.find((choice) => choice.key === props.current) ?? choices.value[0]);
 const items = computed<MenuItem[]>(() =>
   choices.value.map((c) => ({ ...c, role: 'menuitemradio', checked: c.key === props.current })),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SessionPanel } from './sidebarViews.ts';
 import LibraryWebsiteDialog from './LibraryWebsiteDialog.vue';
 import SessionSidebarTitle from './SessionSidebarTitle.vue';
 import { bus } from '../../core/bus.ts';
@@ -190,7 +191,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   close: [];
-  navigate: [view: 'info' | 'library' | 'tasks' | 'browser'];
+  navigate: [view: SessionPanel];
   targetHandled: [request: number];
   mention: [files: StoredAttachmentReference[]];
 }>();

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { sessionPackageActions } from './sessionPackages.ts';
 import { drawerWorkspaceWidth } from '../../ui/composables/useSidebarResize.ts';
-import { hasDeviceBrowser, sidebarViews } from './sidebarViews.ts';
+import { hasDeviceBrowser, sidebarViews, type SessionPanel } from './sidebarViews.ts';
 import { replyContextKey } from '../../domain/references/context.ts';
 import { validReference, type ReplyReference, type ReplyLink } from '../../core/replyReferences.ts';
 import { replyLinks, replyMessage, sessionEnvironment } from '../../core/api/endpoints.ts';
@@ -75,7 +75,7 @@ function rememberPanelButton(key: string, element: Element | ComponentPublicInst
   else panelButtons.delete(key);
 }
 provide(sessionPanelElementsKey, {
-  anchor: () => panelButtons.get(tab.value ?? '') ?? null,
+  anchor: () => panelButtons.get(panelKey.value) ?? null,
   contains: (target) => [...panelButtons.values()].some((button) => button.contains(target)),
 });
 const route = useRoute();
@@ -87,19 +87,12 @@ const id = computed(() =>
 );
 const taskPanelOpen = ref(false);
 const backgroundTaskCount = useBackgroundTaskCount(id, () => taskPanelOpen.value);
-const backgroundTaskLabel = computed(
-  () => i18n.t('tasks.title') + (backgroundTaskCount.value ? ` (${backgroundTaskCount.value})` : ''),
-);
 type SessionTab = 'info' | 'settings';
-type SidebarView = SessionTab | 'library' | 'tasks' | 'browser';
+
 const routeTab = computed<SessionTab | null>(() => {
   const n = route.name as string;
   return n === 'chat-info' ? 'info' : n === 'chat-settings' ? 'settings' : null;
 });
-const tab = computed(() =>
-  sidebarOpen.value && (sidebarKind.value === 'info' || sidebarKind.value === 'settings') ? sidebarKind.value : null,
-);
-
 let openedSession: string | undefined;
 watch(
   id,
@@ -113,7 +106,7 @@ watch(
       if (returning) {
         router.options.history.replace(route.fullPath, { subagentVisit: null });
         void nextTick(() => {
-          if (id.value === next) openSidebar('tasks');
+          if (id.value === next) openSidebar('subagents');
         });
         if (visit.reading)
           void opened.then(async () => {
@@ -180,14 +173,6 @@ function titleAction(key: string) {
 watch(id, () => {
   renameTarget.value = null;
 });
-const tabs = computed(() => [{ key: 'info', icon: 'info', label: i18n.t('chatbar.info') }]);
-const mobileActions = computed(() => [
-  ...desktopCommandAction.value,
-  ...tabs.value,
-  { key: 'library', icon: 'library', label: i18n.t('library.title') },
-  { key: 'tasks', icon: 'briefcase', label: backgroundTaskLabel.value },
-  ...sidebarViews.value.filter((view) => view.key === 'browser'),
-]);
 const modelActions = computed(() => [
   {
     key: 'model',
@@ -218,18 +203,51 @@ watch(chatbar, (element, _, onCleanup) => {
   if (workspace.value) observer.observe(workspace.value);
   onCleanup(() => observer.disconnect());
 });
-const compactActions = computed(() => isMobile.value || toolbarWidth.value < 620);
+const pins = useWorkspaceState('session-header-pins', () => 'all-sessions', { keys: 'library,overview' });
+const pinnedKeys = computed(() => pins.value.keys.split(',').filter(Boolean));
+const visiblePins = computed(() => {
+  const capacity = Number.isFinite(toolbarWidth.value)
+    ? Math.max(0, Math.floor((toolbarWidth.value - (isMobile.value ? 156 : 250)) / 42))
+    : 2;
+  return pinnedKeys.value.flatMap((key) => sidebarViews.value.filter((v) => v.key === key)).slice(0, capacity);
+});
 const compactModel = computed(() => isMobile.value || toolbarWidth.value < 420);
-const headerActions = computed(() =>
-  compactModel.value
-    ? [...modelActions.value, ...mobileActions.value.map((item, index) => ({ ...item, separator: index === 0 }))]
-    : mobileActions.value,
-);
+const headerActions = computed(() => [
+  ...(compactModel.value ? modelActions.value : []),
+  ...sidebarViews.value
+    .filter((v) => !visiblePins.value.some((p) => p.key === v.key))
+    .map((v) => ({
+      ...v,
+      label:
+        v.key === 'background' && backgroundTaskCount.value ? `${v.label} (${backgroundTaskCount.value})` : v.label,
+    })),
+  {
+    key: 'pins',
+    icon: 'pin',
+    label: tr('固定到标题栏', 'Pin to header'),
+    separator: true,
+    children: sidebarViews.value.map((v) => ({
+      ...v,
+      key: 'pin:' + v.key,
+      role: 'menuitemcheckbox' as const,
+      checked: pinnedKeys.value.includes(v.key),
+    })),
+  },
+]);
 function headerAction(key: string) {
-  if (key === 'commands') commandsRef.value?.open();
-  else if (key === 'model') modelOpen.value = true;
+  if (key === 'model') modelOpen.value = true;
   else if (key === 'reasoning') reasoningOpen.value = true;
-  else if (['library', 'tasks', 'info', 'settings', 'browser'].includes(key)) openSidebar(key as SidebarView);
+  else if (key.startsWith('pin:')) {
+    const id = key.slice(4);
+    if (!sidebarViews.value.some((v) => v.key === id)) return;
+    pins.value.keys = (
+      pinnedKeys.value.includes(id) ? pinnedKeys.value.filter((k) => k !== id) : [...pinnedKeys.value, id]
+    ).join(',');
+    pins.flush();
+  } else {
+    const view = sidebarViews.value.find((v) => v.key === key);
+    if (view) openSidebar(view.key);
+  }
 }
 const queued = computed(() => chat.deliveries.value);
 const pendingQueue = computed(() =>
@@ -490,29 +508,26 @@ const sidebarState = useWorkspaceState('library-open', () => id.value, {
   view: 'library',
   section: 'overview',
 });
-// Older workspaces used a separate settings sidebar.
-watch(
-  () => sidebarState.value.view,
-  (view) => {
-    if (view === 'settings') {
-      sidebarState.value.section = 'settings';
-      sidebarState.value.view = 'info';
-    }
-  },
-  { immediate: true, flush: 'sync' },
-);
-const infoInitialSection = computed({
-  get: () => {
-    const section = sidebarState.value.section;
-    return section === 'context' || section === 'settings' ? section : 'overview';
-  },
-  set: (value) => {
-    sidebarState.value.section = value;
-  },
+const panelKey = computed<SessionPanel>(() => {
+  const { view, section } = sidebarState.value;
+  if (view === 'info') return section === 'settings' || section === 'context' ? section : 'overview';
+  if (view === 'tasks') return 'background';
+  return sidebarViews.value.find((item) => item.key === view)?.key ?? 'library';
 });
-const sidebarKind = computed(() =>
-  sidebarViews.value.some((view) => view.key === sidebarState.value.view) ? sidebarState.value.view : 'library',
+const infoInitialSection = computed(() =>
+  panelKey.value === 'settings' || panelKey.value === 'context' ? panelKey.value : 'overview',
 );
+const taskTab = computed(() =>
+  panelKey.value === 'subagents' || panelKey.value === 'terminal'
+    ? panelKey.value
+    : panelKey.value === 'background'
+      ? 'background'
+      : undefined,
+);
+const sidebarKind = computed(() => {
+  const key = panelKey.value;
+  return key === 'library' || key === 'browser' ? key : taskTab.value ? 'tasks' : 'info';
+});
 const sidebarOpen = computed({
   get: () => sidebarState.value.open,
   set: (value) => {
@@ -617,7 +632,7 @@ watch(
 const libraryRevision = ref(0);
 function cycleSidebar(direction: number) {
   const views = sidebarViews.value;
-  const index = views.findIndex((view) => view.key === sidebarKind.value);
+  const index = views.findIndex((view) => view.key === panelKey.value);
   openSidebar(views[(index + direction + views.length) % views.length].key);
 }
 function openingChild(child: string) {
@@ -626,12 +641,8 @@ function openingChild(child: string) {
   });
   if (isMobile.value) sidebarOpen.value = false;
 }
-function openSidebar(kind: SidebarView) {
+function openSidebar(kind: SessionPanel) {
   if (kind === 'browser' && !hasDeviceBrowser) return;
-  if (kind === 'settings') {
-    infoInitialSection.value = 'settings';
-    kind = 'info';
-  }
   if (kind === 'library' && sidebarOpen.value && sidebarKind.value === kind) libraryRevision.value++;
   sidebarState.value.view = kind;
   sidebarOpen.value = true;
@@ -641,26 +652,24 @@ watch(id, () => {
   reasoningOpen.value = false;
 });
 
-const commandTaskTab = ref<'background' | 'terminal' | 'subagents'>();
-watch(id, () => {
-  commandTaskTab.value = undefined;
-});
 function navigateCommand(command: PanelCommand) {
-  if (command === 'overview' || command === 'context') {
-    infoInitialSection.value = command;
-    openSidebar('info');
-  } else if (command === 'library') openSidebar('library');
-  else {
-    commandTaskTab.value = command === 'term' ? 'terminal' : command === 'subagent' ? 'subagents' : 'background';
-    openSidebar('tasks');
-  }
+  openSidebar(
+    command === 'term'
+      ? 'terminal'
+      : command === 'task'
+        ? 'background'
+        : command === 'subagent'
+          ? 'subagents'
+          : command,
+  );
 }
-const requestedSubagents = ref(false);
 watch(
   [id, () => route.query.panel],
   ([session, panel]) => {
-    requestedSubagents.value = !!session && panel === 'subagents';
-    if (requestedSubagents.value) openSidebar('tasks');
+    if (session && panel === 'subagents') {
+      openSidebar('subagents');
+      void router.replace({ query: { ...route.query, panel: undefined } });
+    }
   },
   { immediate: true },
 );
@@ -669,9 +678,7 @@ watch(
   [routeTab, id],
   ([child, session]) => {
     if (!child || !session) return;
-    infoInitialSection.value = child === 'settings' ? 'settings' : 'overview';
-    sidebarState.value.view = 'info';
-    sidebarOpen.value = true;
+    openSidebar(child === 'settings' ? 'settings' : 'overview');
     void router.replace({ name: 'chat', params: { id: session } });
   },
   { immediate: true },
@@ -779,70 +786,29 @@ watch(
               </span>
             </template>
           </div>
-          <template v-if="!compactActions">
-            <Hint v-for="item in tabs" :key="item.key" :text="item.label"
-              ><button
-                class="btn ghost icon-only"
-                :aria-label="item.label"
-                :class="{ selected: tab === item.key }"
-                :data-session-panel="item.key"
-                :ref="(element) => rememberPanelButton(item.key, element)"
-                :aria-pressed="tab === item.key"
-                aria-controls="session-sidebar"
-                :aria-expanded="tab === item.key"
-                @click="openSidebar(item.key as SessionTab)"
-              >
-                <Icon :name="item.icon" /></button
-            ></Hint>
-          </template>
-          <Menu v-else :items="headerActions" :label="i18n.t('chatbar.more')" @select="headerAction">
-            <template #label="{ item }"
-              ><span :class="{ 'header-model-value': item.key === 'model' || item.key === 'reasoning' }">{{
-                item.label
-              }}</span></template
-            >
-            <Icon name="ellipsis-vertical" />
-          </Menu>
-          <Hint v-if="!compactActions" :text="i18n.t('library.title')"
+          <Hint v-for="item in visiblePins" :key="item.key" :text="item.label"
             ><button
-              class="btn ghost icon-only"
-              :aria-label="i18n.t('library.title')"
-              aria-controls="session-sidebar"
-              :aria-expanded="sidebarOpen && sidebarKind === 'library'"
-              :class="{ selected: sidebarOpen && sidebarKind === 'library' }"
-              @click="openSidebar('library')"
-            >
-              <Icon name="library" /></button
-          ></Hint>
-          <Hint v-if="!compactActions" :text="backgroundTaskLabel">
-            <button
+              type="button"
               class="btn ghost icon-only task-count-button"
-              data-background-tasks
-              :aria-label="backgroundTaskLabel"
+              :aria-label="item.label"
+              :data-session-panel="item.key"
+              :ref="(element) => rememberPanelButton(item.key, element)"
+              :class="{ selected: sidebarOpen && panelKey === item.key }"
               aria-controls="session-sidebar"
-              :aria-expanded="sidebarOpen && sidebarKind === 'tasks'"
-              :class="{ selected: sidebarOpen && sidebarKind === 'tasks' }"
-              @click="openSidebar('tasks')"
+              :aria-expanded="sidebarOpen && panelKey === item.key"
+              @click="openSidebar(item.key)"
             >
-              <Icon name="briefcase" />
-              <span v-if="backgroundTaskCount" class="task-count-badge" aria-hidden="true">{{
-                backgroundTaskCount
-              }}</span>
-            </button>
-          </Hint>
-          <Hint v-if="hasDeviceBrowser && !compactActions" :text="tr('浏览器', 'Browser')">
-            <button
-              class="btn ghost icon-only"
-              data-session-panel="browser"
-              :aria-label="tr('浏览器', 'Browser')"
-              aria-controls="session-sidebar"
-              :aria-expanded="sidebarOpen && sidebarKind === 'browser'"
-              :class="{ selected: sidebarOpen && sidebarKind === 'browser' }"
-              @click="openSidebar('browser')"
-            >
-              <Icon name="globe" />
-            </button>
-          </Hint>
+              <Icon :name="item.icon" /><span
+                v-if="item.key === 'background' && backgroundTaskCount"
+                class="task-count-badge"
+                aria-hidden="true"
+                >{{ backgroundTaskCount }}</span
+              >
+            </button></Hint
+          >
+          <Menu :items="headerActions" :label="i18n.t('chatbar.more')" @select="headerAction"
+            ><Icon name="ellipsis-vertical"
+          /></Menu>
         </div>
         <div class="chat-pane" ref="paneEl">
           <SessionCommands
@@ -883,7 +849,6 @@ watch(
         :key="`info:${id}`"
         sidebar
         :open="sidebarOpen && sidebarDisplayedKind === 'info'"
-        @update:section="infoInitialSection = $event"
         :initial-section="infoInitialSection"
         @close="sidebarOpen = false"
       />
@@ -904,10 +869,7 @@ watch(
         v-if="tasksMounted && id"
         :key="`tasks:${id}`"
         :snapshot="snapshot?.id === id ? snapshot : null"
-        :request-subagents="requestedSubagents"
-        :command-tab="commandTaskTab"
-        @command-consumed="commandTaskTab = undefined"
-        @consumed="router.replace({ query: { ...route.query, panel: undefined } })"
+        :command-tab="taskTab"
         :session="id"
         :open="sidebarOpen && sidebarDisplayedKind === 'tasks'"
         :active="sidebarOpen && sidebarDisplayedKind === 'tasks'"
