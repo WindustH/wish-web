@@ -17,17 +17,14 @@ import { sessionStatusGlyph, sessionStatusLabel } from './sessionWorkStatus.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
 const SessionListAction = defineAsyncComponent(() => import('./SessionListAction.vue'));
-const SessionTranscriptPreview = defineAsyncComponent(() => import('./SessionTranscriptPreview.vue'));
-const preview = ref<ChildRow>();
 const deleting = ref<ChildRow>();
 const props = defineProps<{ session: string }>();
-const emit = defineEmits<{ opening: [id: string] }>();
+const emit = defineEmits<{ opening: [id: string]; preview: [row: ChildRow] }>();
 const router = useRouter();
 const { page, loading, error } = childLists;
 watch(
   () => props.session,
   (id) => {
-    preview.value = undefined;
     childLists.attach(id);
   },
   { immediate: true },
@@ -61,7 +58,6 @@ function duration(r: ChildRow) {
   return (r.running_since == null ? '≈' : '') + (sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${sec % 60}s`);
 }
 function open(r: ChildRow) {
-  preview.value = undefined;
   emit('opening', r.id);
   void router.push({ name: 'chat', params: { id: r.id } });
 }
@@ -91,7 +87,7 @@ async function stop(r: ChildRow) {
     </p>
     <ul>
       <li v-for="r in page.rows" :key="r.id" :data-child-id="r.id">
-        <button class="subagent-open" aria-haspopup="dialog" @click="preview = r">
+        <button class="subagent-open" @click="emit('preview', r)">
           <WorkGlyph :kind="glyph(r)" />
           <span
             ><strong>{{ sessionTitle(r) }}</strong
@@ -124,13 +120,6 @@ async function stop(r: ChildRow) {
         /></Menu>
       </li>
     </ul>
-    <SessionTranscriptPreview
-      v-if="preview"
-      :key="preview.id"
-      :session="preview.id"
-      :title="sessionTitle(preview)"
-      @close="preview = undefined"
-    />
     <SessionListAction
       v-if="deleting"
       :key="deleting.id"

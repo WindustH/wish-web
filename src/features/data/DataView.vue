@@ -538,7 +538,6 @@ function deleted() {
     :key="previewItem.id"
     :session="previewItem.id"
     :title="sessionTitle(previewItem)"
-    open-action
     @close="previewItem = undefined"
     @open="
       router.push('/s/' + previewItem.id);

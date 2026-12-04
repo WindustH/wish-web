@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { SessionPanel } from './sidebarViews.ts';
 import SessionSubagents from './SessionSubagents.vue';
+import type { ChildRow } from '../../core/state/subagents.ts';
+import { sessionTitle } from '../../core/state/sessionsSlice.ts';
 import type { SessionView } from '../../core/api/projections.ts';
 import SessionSidebarTitle from './SessionSidebarTitle.vue';
 import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
@@ -61,6 +63,16 @@ const { saved, current: currentView } = useTaskViews(
   () => props.session,
   () => props.snapshot?.children,
   () => runningCount.value,
+);
+const ReadOnlyTranscript = defineAsyncComponent(() => import('./ReadOnlyTranscript.vue'));
+const childPreview = ref<ChildRow>();
+const showingChildren = computed(() => props.open && parentActive.value && saved.value.tab === 'subagents');
+watch(
+  [showingChildren, () => props.session],
+  () => {
+    childPreview.value = undefined;
+  },
+  { flush: 'sync' },
 );
 const terminalMounted = ref(saved.value.tab === 'terminal');
 watch(
@@ -369,6 +381,10 @@ function jumpBottom() {
 }
 
 function back() {
+  if (childPreview.value) {
+    childPreview.value = undefined;
+    return;
+  }
   if (visit.back()) return;
   if (saved.value.tab === 'background' && saved.value.selected) saved.value.selected = '';
   else if (saved.value.tab === 'background' && launchOpen.value) launchOpen.value = false;
@@ -377,7 +393,8 @@ function back() {
 useBackLayer(
   () => props.open && props.mobile,
   () => {
-    if (!visit.back()) emit('close');
+    if (childPreview.value) childPreview.value = undefined;
+    else if (!visit.back()) emit('close');
   },
   () => 45,
 );
@@ -510,14 +527,16 @@ watch(
     @close="emit('close')"
     @back="back"
   >
-    <template #title
-      ><SessionSidebarTitle
+    <template #title>
+      <span v-if="childPreview">{{ sessionTitle(childPreview) }}</span>
+      <SessionSidebarTitle
+        v-else
         :current="saved.tab === 'terminal' || saved.tab === 'subagents' ? saved.tab : 'background'"
         @select="emit('navigate', $event)"
     /></template>
     <template #leading
       ><button
-        v-if="saved.tab === 'background' && (saved.selected || (mobile && launchOpen))"
+        v-if="childPreview || (saved.tab === 'background' && (saved.selected || (mobile && launchOpen)))"
         class="btn ghost icon-only"
         :aria-label="tr('返回', 'Back')"
         @click="back"
@@ -562,10 +581,13 @@ watch(
       </template>
     </template>
     <SessionSubagents
-      v-if="open && parentActive && saved.tab === 'subagents'"
+      v-if="showingChildren"
+      v-show="!childPreview"
+      @preview="childPreview = $event"
       :session="session"
       @opening="emit('openingChild', $event)"
     />
+    <ReadOnlyTranscript v-if="showingChildren && childPreview" :key="childPreview.id" :session="childPreview.id" />
     <SessionTerminal
       v-if="terminalMounted"
       v-show="saved.tab === 'terminal'"
