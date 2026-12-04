@@ -31,10 +31,13 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
   let repairTimer: ReturnType<typeof setTimeout> | undefined;
   let waking = false;
   let releaseReads: (() => void) | undefined;
+  let chatFallback: ReturnType<typeof setTimeout> | undefined;
   let wakeTimer: ReturnType<typeof setTimeout> | undefined;
   let retryMs = 1000;
+  const offlineStream = () => sync.state.value !== 'online';
   function clearWake() {
     clearTimeout(wakeTimer);
+    clearTimeout(chatFallback);
     releaseReads?.();
     releaseReads = undefined;
     waking = false;
@@ -55,6 +58,13 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
     if (nativeWake) {
       waking = true;
       releaseReads = holdForegroundReads(6500);
+      chatFallback = setTimeout(() => {
+        if (waking && awake) {
+          clearWake();
+          chat.setVisible(true);
+          chat.reconnectNow();
+        }
+      }, 6500);
       // A suspended TCP socket may not fail until the 10s SSE header timeout.
       wakeTimer = setTimeout(() => void repairTunnel(true), 2500);
     }
@@ -113,12 +123,12 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
       if (awake) resumeStreams(true);
     } catch {
       // SSE keeps retrying independently; a dead tunnel needs another transport attempt as well.
-      if (awake && sync.state.value !== 'online') {
+    } finally {
+      repairing = false;
+      if (awake && offlineStream() && pairing.value.status === 'ready' && !sync.authorizationDenied.value) {
         repairTimer = setTimeout(() => void repairTunnel(true), retryMs);
         retryMs = Math.min(15_000, retryMs * 2);
       }
-    } finally {
-      repairing = false;
     }
   }
   const stopPairing = watch(
