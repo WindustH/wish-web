@@ -3,7 +3,7 @@ import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { archivesList, archiveDelete, archiveDownloadGrant } from '../../core/api/endpoints.ts';
 import type { ArchiveRecord, ArchiveKind, ArchiveRestoreResult } from '../../core/api/types.ts';
-import { absUrl, getConnectionScope, needsAccessToken } from '../../core/api/client.ts';
+import { getConnectionScope } from '../../core/api/client.ts';
 import { fmtBytes } from '../../core/util/fmt.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { i18n } from '../../core/i18n/index.ts';
@@ -133,9 +133,7 @@ async function download(row: ArchiveRecord) {
   const scope = getConnectionScope();
   const path = '/archives/' + encodeURIComponent(row.archive_id) + '/download';
   try {
-    const url = needsAccessToken(absUrl(path))
-      ? packageUrl((await archiveDownloadGrant(row.archive_id)).download_url, path)
-      : absUrl(path);
+    const url = packageUrl((await archiveDownloadGrant(row.archive_id)).download_url, path);
     if (scope === getConnectionScope()) await savePackage(url, 'archive-' + row.kind + '-' + row.archive_id + '.zip');
   } catch (e) {
     toast(nameOf(row) + ' · ' + describeError(e).message, { tone: 'error' });

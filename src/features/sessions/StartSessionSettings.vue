@@ -17,7 +17,6 @@ import '../../domain/settings/settings.css';
 const props = defineProps<{
   base: EffectiveConfig;
   value: StartOverrides;
-  supportsInstructions: boolean;
   mobile: boolean;
 }>();
 const emit = defineEmits<{ apply: [value: StartOverrides]; close: [] }>();
@@ -75,7 +74,7 @@ function apply() {
   if (background.value !== (props.base.session_config?.run?.background_tools_on_input ?? false))
     run.background_tools_on_input = background.value;
   emit('apply', {
-    ...(overriding.value && props.supportsInstructions ? { custom_instructions: instructions.value } : {}),
+    ...(overriding.value ? { custom_instructions: instructions.value } : {}),
     ...(Object.keys(changes).length ? { tools: changes } : {}),
     ...(Object.keys(run).length ? { run } : {}),
     ...(JSON.stringify(compaction.value) !== JSON.stringify(baseCompaction)
@@ -100,53 +99,43 @@ function apply() {
       <header class="set-section-head">
         <h3>{{ instructionTitle }}</h3>
       </header>
-      <p v-if="!supportsInstructions" class="start-settings-note">
+      <div class="instruction-controls">
+        <button type="button" class="btn ghost sm" :aria-pressed="!overriding" @click="useDefaultInstructions">
+          {{ tr('使用全局默认', 'Use global defaults') }}
+        </button>
+        <button
+          type="button"
+          class="btn ghost sm"
+          @click="
+            overriding = true;
+            instructions = '';
+          "
+        >
+          {{ tr('清空本次提示词', 'Clear for this session') }}
+        </button>
+      </div>
+      <textarea
+        class="input start-settings-instructions"
+        :aria-label="instructionTitle"
+        :value="instructions"
+        :placeholder="tr('此会话不附加提示词', 'No additional instructions')"
+        @input="
+          overriding = true;
+          instructions = ($event.target as HTMLTextAreaElement).value;
+        "
+      />
+      <p v-if="invalidInstructions" class="start-settings-note" role="alert">
+        {{ tr('提示词不能超过 64 KiB。', 'Instructions cannot exceed 64 KiB.') }}
+      </p>
+      <p v-else class="start-settings-note" aria-live="polite">
         {{
-          tr(
-            '此服务器不支持单独设置本会话的附加提示词。',
-            'This server does not support instructions specific to this session.',
-          )
+          !overriding
+            ? tr('发送时复制当前全局默认值。', 'Copy the current global default when sending.')
+            : instructions === ''
+              ? tr('本会话不使用任何附加提示词。', 'This session will not use additional instructions.')
+              : tr('使用本次自定义内容。', 'Use these custom instructions for this session.')
         }}
       </p>
-      <template v-else>
-        <div class="instruction-controls">
-          <button type="button" class="btn ghost sm" :aria-pressed="!overriding" @click="useDefaultInstructions">
-            {{ tr('使用全局默认', 'Use global defaults') }}
-          </button>
-          <button
-            type="button"
-            class="btn ghost sm"
-            @click="
-              overriding = true;
-              instructions = '';
-            "
-          >
-            {{ tr('清空本次提示词', 'Clear for this session') }}
-          </button>
-        </div>
-        <textarea
-          class="input start-settings-instructions"
-          :aria-label="instructionTitle"
-          :value="instructions"
-          :placeholder="tr('此会话不附加提示词', 'No additional instructions')"
-          @input="
-            overriding = true;
-            instructions = ($event.target as HTMLTextAreaElement).value;
-          "
-        />
-        <p v-if="invalidInstructions" class="start-settings-note" role="alert">
-          {{ tr('提示词不能超过 64 KiB。', 'Instructions cannot exceed 64 KiB.') }}
-        </p>
-        <p v-else class="start-settings-note" aria-live="polite">
-          {{
-            !overriding
-              ? tr('发送时复制当前全局默认值。', 'Copy the current global default when sending.')
-              : instructions === ''
-                ? tr('本会话不使用任何附加提示词。', 'This session will not use additional instructions.')
-                : tr('使用本次自定义内容。', 'Use these custom instructions for this session.')
-          }}
-        </p>
-      </template>
     </section>
     <section class="set-section">
       <header class="set-section-head">

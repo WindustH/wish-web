@@ -12,7 +12,7 @@ export {
 import { createAbortScope } from '../util/abortScope.ts';
 // One function per server endpoint, grouped by what they act on. Most are thin; the few that
 // combine requests say so. The shapes they take and return are in types.ts.
-import { get, post, patch, put, del, api, getBaseUrl, apiFetch, isApiUrl, isApiError, ApiError } from './client.ts';
+import { get, post, patch, put, del, api, absUrl, apiFetch, isApiUrl, isApiError } from './client.ts';
 import { sessionView, entryView, type EntryView, type UnseenCompletion } from './projections.ts';
 import { completeHistoryContext } from './historyContext.ts';
 import type { ShellSettings, ToolSwitches } from '../sessionExecutionTypes.ts';
@@ -122,16 +122,7 @@ export const sessionSetParent = async (id: string, parent: string | null) =>
   sessionView(await post(path(id) + '/parent', { parent }));
 // Combines requests: the defaults and the provider decide the new session's configuration.
 export async function prepareSessionCreate(body: CreateSessionBody) {
-  const [{ defaults, session_config }, providers, customInstructions] = await Promise.all([
-    get('/defaults'),
-    get('/providers'),
-    supportsSessionCustomInstructions(),
-  ]);
-  if (!customInstructions && body.custom_instructions !== undefined)
-    throw new WebError(
-      'web.session_instructions_unsupported',
-      'This server does not support session custom instructions.',
-    );
+  const [{ defaults, session_config }, providers] = await Promise.all([get('/defaults'), get('/providers')]);
   const provider = providers.items.find((p: { id: string }) => p.id === body.provider);
   if (body.provider && (!provider || provider.enabled === false))
     throw new WebError(SESSION_PROVIDER_UNAVAILABLE, 'The selected provider is unavailable.');
@@ -155,12 +146,7 @@ export async function prepareSessionCreate(body: CreateSessionBody) {
     tools: { ...defaults.tools, ...body.tools },
     config,
     folder: body.folder ?? null,
-    ...(customInstructions
-      ? { custom_instructions: instructions }
-      : {
-          metadata: { agent_custom: instructions },
-          initial_messages: instructions ? [{ System: { content: [{ Text: { text: instructions } }] } }] : [],
-        }),
+    custom_instructions: instructions,
   };
 }
 export async function submitSessionCreate(body: Awaited<ReturnType<typeof prepareSessionCreate>>) {
@@ -176,19 +162,6 @@ export const sessionGenerateName = (
   id: string,
   input: { mode: 'context' } | { mode: 'first_message'; entry: number },
 ): Promise<{ name: string; revision: number }> => post(`${path(id)}/generate-name`, input);
-export async function supportsSessionCustomInstructions(opts?: EndpointOptions): Promise<boolean> {
-  try {
-    const version = await get('/version', { timeoutMs: 2000, ...opts });
-    // The first production format-20 server already has the instructions slot
-    // (introduced in format 19), but advertised only the queue capability.
-    return typeof version.session_custom_instructions === 'boolean'
-      ? version.session_custom_instructions
-      : version.name === 'wish' && version.version === '0.2.12' && version.input_queue_mode === true;
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return false;
-    throw error;
-  }
-}
 export const sessionUpdateInstructions = async (id: string, custom_instructions: string, revision: number) =>
   sessionView(await patch(path(id), { custom_instructions }, revisionOptions(revision)));
 export const sessionUpdateMeta = async (
@@ -643,7 +616,7 @@ export const cleanupLibrary = (
   opts?: EndpointOptions,
 ): Promise<import('./types.ts').LibraryCleanup> =>
   post(`${path(session)}/library/cleanup`, body, { timeoutMs: body.archive ? packageTimeout : 120_000, ...opts });
-export const blobUrl = (reference: string) => `${getBaseUrl()}${blobPath(reference)}`;
+export const blobUrl = (reference: string) => absUrl(blobPath(reference));
 export const createWebsite = (
   session: string,
   website: { url: string; name?: string; parent: string | null },

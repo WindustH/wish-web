@@ -4,6 +4,15 @@ import { cfg } from '../config.ts';
 import { setConnectionScope } from '../connectionScope.ts';
 export { getConnectionScope } from '../connectionScope.ts';
 import { outcomeUnknown } from '../errors.ts';
+import {
+  API_CONTRACT,
+  CONTRACT_HEADER,
+  CONTRACT_MISMATCH,
+  MANAGEMENT_PREFIX,
+  pairedSignal,
+  PairingError,
+  rejectPairing,
+} from './pairing.ts';
 import { createAbortScope } from '../util/abortScope.ts';
 
 export class ApiError extends Error {
@@ -70,7 +79,8 @@ function createClient(initialBase: string) {
     }
     return resolvedBase;
   }
-  const absUrl = (path: string) => absoluteBase() + path;
+  const grantUrl = (path: string) => absoluteBase() + path;
+  const absUrl = (path: string) => grantUrl(path === '/version' ? path : MANAGEMENT_PREFIX + path);
   const api = async (method: string, path: string, opts?: RequestOptions) => request(method, absUrl(path), opts);
   // Whether a URL addresses this backend, so it may carry the access token.
   const isApiUrl = (url: string | URL) => {
@@ -84,6 +94,7 @@ function createClient(initialBase: string) {
     setBaseUrl,
     getBaseUrl,
     absUrl,
+    grantUrl,
     api,
     isApiUrl,
     get: (path: string, opts?: RequestOptions) => api('GET', path, opts),
@@ -94,7 +105,7 @@ function createClient(initialBase: string) {
   };
 }
 
-export const { get, post, patch, put, del, api, absUrl, getBaseUrl, setBaseUrl, isApiUrl } = createClient(
+export const { get, post, patch, put, del, api, absUrl, grantUrl, getBaseUrl, setBaseUrl, isApiUrl } = createClient(
   cfg.api.baseUrl,
 );
 
@@ -106,15 +117,65 @@ export const setAccessToken = (token: string | null | undefined) => {
 };
 export const authHeaders = (): Record<string, string> =>
   accessToken ? { authorization: `Bearer ${accessToken}` } : {};
-/** Whether loading this URL needs the token, which an <img> or <a> cannot send. */
-export const needsAccessToken = (url: string) => !!accessToken && isApiUrl(url);
+function isManagementUrl(url: string | URL) {
+  try {
+    const target = new URL(String(url), globalThis.location?.href);
+    return target.href.startsWith(absUrl('/')) || (isApiUrl(url) && target.href === absUrl('/version'));
+  } catch {
+    return false;
+  }
+}
 
-/** fetch() that adds the access token to requests for the backend, e.g. attachments. */
-export function apiFetch(url: string, init: RequestInit = {}) {
-  if (!accessToken || !isApiUrl(url)) return fetch(url, init);
-  const headers = new Headers(init.headers);
-  headers.set('authorization', `Bearer ${accessToken}`);
-  return fetch(url, { ...init, headers });
+/** An <img> or <a> cannot send the management header, even with no configured bearer. */
+export const needsAccessToken = (url: string) => isManagementUrl(url);
+
+function managementHeaders(init?: HeadersInit) {
+  const headers = new Headers(init);
+  for (const [name, value] of Object.entries(authHeaders())) headers.set(name, value);
+  headers.set(CONTRACT_HEADER, String(API_CONTRACT));
+  return headers;
+}
+
+export function managementRefused(signal?: AbortSignal) {
+  const error = new PairingError('mismatch');
+  if (signal) rejectPairing(signal, error);
+  return error;
+}
+
+/** Browser resources and SSE reuse the same admission and header policy as JSON requests. */
+export async function apiFetch(url: string, init: RequestInit = {}) {
+  if (!isManagementUrl(url)) {
+    // Packaged links only use this branch for already signed read grants. Never
+    // send a management mutation to the old namespace, even by accident.
+    if (!['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase())) throw new PairingError('mismatch');
+    return fetch(url, init);
+  }
+  const epoch = pairedSignal();
+  const scope = createAbortScope([epoch, init.signal].filter((s): s is AbortSignal => !!s));
+  try {
+    scope.signal.throwIfAborted();
+    const response = await fetch(url, {
+      ...init,
+      headers: managementHeaders(init.headers),
+      signal: scope.signal,
+      redirect: 'error',
+    });
+    scope.signal.throwIfAborted();
+    if (
+      response.status === 409 &&
+      (
+        await response
+          .clone()
+          .json()
+          .catch(() => null)
+      )?.error?.code === CONTRACT_MISMATCH
+    )
+      throw managementRefused(epoch);
+    scope.signal.throwIfAborted();
+    return response;
+  } finally {
+    scope.dispose();
+  }
 }
 
 function text(value: unknown): string | undefined {
@@ -151,33 +212,51 @@ async function request(
   { body, query, signal, headers, raw, timeoutMs }: RequestOptions = {},
 ): Promise<any> {
   const url = new URL(target);
+  if (!isManagementUrl(url) || (url.href === absUrl('/version') && method !== 'GET'))
+    throw new PairingError('mismatch');
   if (query) {
     for (const [k, v] of Object.entries(query)) {
       if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
     }
   }
-  const requestHeaders: Record<string, string> = { ...authHeaders(), ...(headers || {}) };
-  if (body !== undefined && !raw) requestHeaders['content-type'] = 'application/json';
+  const epoch = pairedSignal();
+  const requestHeaders = managementHeaders(headers);
+  if (body !== undefined && !raw) requestHeaders.set('content-type', 'application/json');
 
   // A request that can never settle (sleep/wake, a proxy black hole) would
   // pin every busy flag behind it forever, so every call carries the
   // configured timeout alongside the caller's signal. A timeout surfaces as
   // a retryable network error; a caller abort stays a plain AbortError.
-  const cancellation = createAbortScope(signal ? [signal] : [], timeoutMs ?? cfg.api.requestTimeoutMs);
+  const cancellation = createAbortScope(
+    [epoch, signal].filter((s): s is AbortSignal => !!s),
+    timeoutMs ?? cfg.api.requestTimeoutMs,
+  );
   try {
+    cancellation.signal.throwIfAborted();
     const response = await fetch(url, {
       method,
+      redirect: 'error',
+      cache: target === absUrl('/version') ? 'no-store' : undefined,
       headers: requestHeaders,
       signal: cancellation.signal,
       body: raw ? (body as BodyInit) : body !== undefined ? JSON.stringify(body) : undefined,
     });
-    if (!response.ok) throw await readApiError(response);
+    cancellation.signal.throwIfAborted();
+    if (!response.ok) {
+      const error = await readApiError(response);
+      cancellation.signal.throwIfAborted();
+      if (error.code === CONTRACT_MISMATCH && response.status === 409) throw managementRefused(epoch);
+      throw error;
+    }
     if (response.status === 204) return null;
     const contentType = response.headers.get('content-type') || '';
-    return await (contentType.includes('json') ? response.json() : response.text());
+    const result = await (contentType.includes('json') ? response.json() : response.text());
+    cancellation.signal.throwIfAborted();
+    return result;
   } catch (error: unknown) {
     if (cancellation.timedOut) throw new ApiError(0, 'web.timeout', 'The request timed out', '', true);
-    if (signal?.aborted) throw signal.reason ?? error;
+    if (error instanceof PairingError) throw error;
+    if (cancellation.signal.aborted) throw cancellation.signal.reason ?? error;
     if (error instanceof ApiError || (error instanceof Error && error.name === 'AbortError')) throw error;
     throw new ApiError(0, 'web.network', 'Could not reach the service', '', true);
   } finally {

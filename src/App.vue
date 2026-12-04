@@ -24,7 +24,9 @@ import ErrorDialogHost from './ui/components/ErrorDialogHost.vue';
 import CachedPage from './ui/components/CachedPage.vue';
 import { useProviderGate } from './domain/providers/useProviderGate.ts';
 import { tr } from './core/i18n/tr.ts';
-import { isSignedOut } from './core/connection.ts';
+import { API_CONTRACT, pairing } from './core/api/pairing.ts';
+import { refreshApp } from './ui/pwa.ts';
+import { isNativeApp } from './platform/native.ts';
 import { accountDialogOpen } from './features/account/accountDialog.ts';
 import SignOutButton from './features/connection/SignOutButton.vue';
 import { closeOverlayKey } from './ui/composables/overlay.ts';
@@ -37,8 +39,23 @@ const ConnectView = defineAsyncComponent(() => import('./features/connection/Con
 const AccountDialog = defineAsyncComponent(() => import('./features/account/AccountDialog.vue'));
 // Signed out, nothing talks to a server until the sign-in page picks one. A server that wants a
 // token this browser does not have shows that page too.
-const signedOut = isSignedOut();
-const gate = signedOut ? null : useProviderGate();
+defineProps<{ retryConnection: () => void }>();
+const admitted = computed(() => pairing.value.status === 'ready');
+const connecting = computed(() => ['pending', 'paused'].includes(pairing.value.status));
+const signIn = computed(() => ['signed-out', 'locked'].includes(pairing.value.status));
+const connectionError = computed(() => ('error' in pairing.value ? pairing.value.error : undefined));
+const hasPaired = ref(false);
+watch(
+  pairing,
+  (state) => {
+    if (state.status === 'ready') hasPaired.value = true;
+    else if (!['pending', 'paused'].includes(state.status)) hasPaired.value = false;
+  },
+  { immediate: true },
+);
+const gate = useProviderGate(admitted);
+const native = isNativeApp();
+const showWorkspace = computed(() => admitted.value || (connecting.value && hasPaired.value));
 const editingSetup = ref(false);
 const route = useRoute();
 const router = useRouter();
@@ -88,7 +105,8 @@ const overlayOpen = computed(() => isOverlay(route));
 const documentVisible = useDocumentVisible();
 const foregroundConversation = computed(() =>
   documentVisible.value &&
-  gate?.state.value === 'ready' &&
+  admitted.value &&
+  gate.state.value === 'ready' &&
   !editingSetup.value &&
   route.name === 'chat' &&
   typeof route.params.id === 'string'
@@ -100,79 +118,113 @@ useCompletionSeen(foregroundConversation, sync.snapshotRevision);
 
 <template>
   <TooltipProvider :delay-duration="450" :skip-delay-duration="150">
-    <template v-if="!gate || gate.state.value === 'locked'">
+    <template v-if="signIn || (admitted && gate.state.value === 'locked')">
+      <p v-if="connectionError" class="connection-sign-in-error load-error" role="alert">
+        {{ connectionError.message }}
+      </p>
       <ConnectView v-show="!isMobile || route.name !== 'settings'" @settings="router.push('/settings')" />
       <RouterView v-if="route.name === 'settings'" v-slot="{ Component }"
         ><component :is="Component" device-only
       /></RouterView>
     </template>
-    <ProviderSetup
-      v-else-if="gate.state.value === 'required' || editingSetup"
-      @editing="editingSetup = $event"
-      @complete="
-        async () => {
-          await router.replace('/new');
-          await gate!.refresh();
-          editingSetup = false;
-        }
-      "
-    />
-    <main v-else-if="gate.state.value !== 'ready'" class="provider-gate-status" aria-live="polite">
+    <main
+      v-else-if="!admitted"
+      class="provider-gate-status connection-pairing-status"
+      :class="{ 'connection-pairing-overlay': showWorkspace }"
+      aria-live="polite"
+    >
       <img class="brand-mark" src="/app-icons/mark.svg" alt="" />
-      <p>
-        {{
-          gate.state.value === 'error'
-            ? tr('无法读取服务配置', 'Unable to read server configuration')
-            : tr('正在读取配置…', 'Loading configuration…')
-        }}
-      </p>
-      <p v-if="gate.error.value" class="load-error" role="alert">{{ gate.error.value }}</p>
-      <div class="provider-gate-actions">
-        <button v-if="gate.state.value === 'error'" class="btn" @click="gate!.refresh()">
-          {{ tr('重试', 'Retry') }}
-        </button>
-        <SignOutButton button-class="btn ghost">{{ tr('切换账户', 'Switch account') }}</SignOutButton>
-      </div>
-    </main>
-    <div v-else class="shell" :class="isMobile ? 'mobile' : 'desktop'">
-      <SessionQuickSwitch />
-      <div class="main">
-        <div class="main-col">
-          <RouterView
-            v-if="!isOverlay(backgroundRoute)"
-            :route="backgroundRoute"
-            v-slot="{ Component, route: pageRoute }"
-          >
-            <KeepAlive :max="4">
-              <CachedPage
-                v-if="Component"
-                v-show="!overlayOpen || !isMobile"
-                :key="pageRoute.matched[0].path"
-                :view="Component"
-                :route="pageRoute"
-              />
-            </KeepAlive>
-          </RouterView>
-          <RouterView v-if="overlayRoute" :route="overlayRoute" v-slot="{ Component, route: pageRoute }">
-            <KeepAlive
-              ><CachedPage
-                class="overlay-route-host"
-                :class="{ 'is-closing': !overlayOpen }"
-                v-if="Component && overlayVisible"
-                :key="pageRoute.meta.section"
-                :view="Component"
-                :route="pageRoute"
-            /></KeepAlive>
-          </RouterView>
+      <p v-if="connecting" role="status">{{ tr('正在校验服务器版本…', 'Checking server compatibility…') }}</p>
+      <template v-else-if="connectionError">
+        <p class="load-error" role="alert">{{ connectionError.message }}</p>
+        <p v-if="connectionError.kind === 'mismatch'" data-testid="connection-contract">
+          {{ tr('本客户端要求协议：', 'This client requires contract:') }} {{ API_CONTRACT }} ·
+          {{ tr('服务器声明：', 'Server reports:') }}
+          {{ connectionError.serverContract ?? tr('未提供', 'not advertised') }}
+        </p>
+        <div class="provider-gate-actions">
+          <button v-if="!native && connectionError.kind === 'mismatch'" class="btn primary" @click="refreshApp()">
+            {{ tr('重新载入网页', 'Reload web app') }}
+          </button>
+          <button class="btn" @click="retryConnection()">{{ tr('重新校验', 'Check again') }}</button>
+          <SignOutButton button-class="btn ghost">{{ tr('切换账户', 'Switch account') }}</SignOutButton>
         </div>
-      </div>
-      <AccountDialog v-if="!isMobile" :open="accountDialogOpen" @close="accountDialogOpen = false" />
+      </template>
+    </main>
+    <div
+      v-if="showWorkspace && gate.state.value !== 'locked'"
+      class="connection-workspace"
+      :inert="!admitted"
+      v-show="admitted"
+    >
+      <ProviderSetup
+        v-if="gate.state.value === 'required' || editingSetup"
+        @editing="editingSetup = $event"
+        @complete="
+          async () => {
+            await router.replace('/new');
+            await gate.refresh();
+            editingSetup = false;
+          }
+        "
+      />
+      <main v-else-if="gate.state.value !== 'ready'" class="provider-gate-status" aria-live="polite">
+        <img class="brand-mark" src="/app-icons/mark.svg" alt="" />
+        <p>
+          {{
+            gate.state.value === 'error'
+              ? tr('无法读取服务配置', 'Unable to read server configuration')
+              : tr('正在读取配置…', 'Loading configuration…')
+          }}
+        </p>
+        <p v-if="gate.error.value" class="load-error" role="alert">{{ gate.error.value }}</p>
+        <div class="provider-gate-actions">
+          <button v-if="gate.state.value === 'error'" class="btn" @click="gate.refresh()">
+            {{ tr('重试', 'Retry') }}
+          </button>
+          <SignOutButton button-class="btn ghost">{{ tr('切换账户', 'Switch account') }}</SignOutButton>
+        </div>
+      </main>
+      <div v-else class="shell" :class="isMobile ? 'mobile' : 'desktop'">
+        <SessionQuickSwitch />
+        <div class="main">
+          <div class="main-col">
+            <RouterView
+              v-if="!isOverlay(backgroundRoute)"
+              :route="backgroundRoute"
+              v-slot="{ Component, route: pageRoute }"
+            >
+              <KeepAlive :max="4">
+                <CachedPage
+                  v-if="Component"
+                  v-show="!overlayOpen || !isMobile"
+                  :key="pageRoute.matched[0].path"
+                  :view="Component"
+                  :route="pageRoute"
+                />
+              </KeepAlive>
+            </RouterView>
+            <RouterView v-if="overlayRoute" :route="overlayRoute" v-slot="{ Component, route: pageRoute }">
+              <KeepAlive
+                ><CachedPage
+                  class="overlay-route-host"
+                  :class="{ 'is-closing': !overlayOpen }"
+                  v-if="Component && overlayVisible"
+                  :key="pageRoute.meta.section"
+                  :view="Component"
+                  :route="pageRoute"
+              /></KeepAlive>
+            </RouterView>
+          </div>
+        </div>
+        <AccountDialog v-if="!isMobile" :open="accountDialogOpen" @close="accountDialogOpen = false" />
 
-      <AttachmentPreview />
-      <TouchSelection />
+        <AttachmentPreview />
+        <TouchSelection />
+      </div>
     </div>
     <Modal
-      v-if="exitRequested"
+      v-if="exitRequested && admitted"
       compact
       content-class="exit-confirmation"
       :open="true"
@@ -185,19 +237,37 @@ useCompletionSeen(foregroundConversation, sync.snapshotRevision);
         <button class="btn primary" @click="confirmExit">{{ tr('退出', 'Leave') }}</button>
       </template>
     </Modal>
-    <TreeDeleteDialog v-if="treeDeleteRequest" :request="treeDeleteRequest" @close="treeDeleteRequest = null" />
-    <BusyDeleteDialog v-if="busyDeletePrompts[0]" :prompt="busyDeletePrompts[0]" />
-    <ArchiveSessionsDialog v-if="archiveRequest" :request="archiveRequest" @close="archiveRequest = null" />
-    <ExportSessionsDialog v-if="exportRequest" :request="exportRequest" @close="exportRequest = null" />
-    <ImageSidebar />
-    <ToastHost />
-    <HoverHintHost />
+    <TreeDeleteDialog
+      v-if="admitted && treeDeleteRequest"
+      :request="treeDeleteRequest"
+      @close="treeDeleteRequest = null"
+    />
+    <BusyDeleteDialog v-if="admitted && busyDeletePrompts[0]" :prompt="busyDeletePrompts[0]" />
+    <ArchiveSessionsDialog v-if="admitted && archiveRequest" :request="archiveRequest" @close="archiveRequest = null" />
+    <ExportSessionsDialog v-if="admitted && exportRequest" :request="exportRequest" @close="exportRequest = null" />
+    <ImageSidebar v-if="admitted" />
+    <ToastHost v-if="admitted" />
+    <HoverHintHost v-if="admitted" />
     <!-- Outside the shell so onboarding errors are reported too. -->
-    <ErrorDialogHost />
+    <ErrorDialogHost v-if="admitted || signIn" />
   </TooltipProvider>
 </template>
 
 <style>
+.connection-workspace {
+  display: contents;
+}
+.connection-pairing-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: var(--bg);
+}
+.connection-sign-in-error {
+  position: absolute;
+  z-index: 5;
+  margin: 12px;
+}
 .provider-gate-status {
   height: 100%;
   min-height: 0;

@@ -7,7 +7,9 @@
 // DOM-free: fetch/AbortController only; callers pass an absolute URL in
 // non-browser hosts (see client.js absUrl()).
 import { cfg } from '../config.ts';
-import { authHeaders } from './client.ts';
+import { apiFetch } from './client.ts';
+import { pairedSignal, PairingError, verifyStreamReconnect } from './pairing.ts';
+import { createAbortScope } from '../util/abortScope.ts';
 
 const GONE_STATUSES = new Set([404, 410]); // resource no longer exists
 const DENIED_STATUSES = new Set([401, 403]); // auth failure — never retried
@@ -51,6 +53,7 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
   const stateListeners = new Set<(event: SseStateEvent) => void>();
   if (onState) stateListeners.add(onState); // constructor-level listener
   let lastEventId = '';
+  let previousEpoch: AbortSignal | undefined;
   let attempt = 0;
   let aborted = false; // user-initiated close
   let terminal = false; // gone/denied — never reconnect
@@ -101,8 +104,8 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
     internalAbort = null;
     const active = (controller = new AbortController());
     const current = () => controller === active;
-    const headers: Record<string, string> = { accept: 'text/event-stream', ...authHeaders(), ...(extraHeaders || {}) };
-    if (lastEventId) headers['last-event-id'] = lastEventId;
+    let scope: ReturnType<typeof createAbortScope> | undefined;
+    let epoch: AbortSignal | undefined;
     emitState(attempt ? 'reconnecting' : 'connecting');
     if (!current()) return;
     // Connect timeout: headers must arrive within this window or we abort
@@ -113,8 +116,17 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
       active.abort(internalAbort);
     }, connectDeadline);
     try {
-      const res = await fetch(url, { headers, signal: active.signal });
-      if (!current()) {
+      epoch = pairedSignal();
+      if (epoch !== previousEpoch) lastEventId = '';
+      previousEpoch = epoch;
+      const headers: Record<string, string> = { accept: 'text/event-stream', ...(extraHeaders || {}) };
+      if (lastEventId) headers['last-event-id'] = lastEventId;
+      scope = createAbortScope(epoch ? [epoch, active.signal] : [active.signal]);
+      const signal = scope.signal;
+      if (attempt) await verifyStreamReconnect(epoch);
+      signal.throwIfAborted();
+      const res = await apiFetch(url, { headers, signal });
+      if (!current() || signal.aborted) {
         void res.body?.cancel().catch(() => {});
         return;
       }
@@ -136,7 +148,8 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
           return;
         }
       }
-      if (!res.ok || !res.body) throw Object.assign(new Error(`SSE ${res.status}`), { status: res.status });
+      if (!res.ok || !res.body || (epoch && !res.headers.get('content-type')?.includes('text/event-stream')))
+        throw Object.assign(new Error(`SSE ${res.status}`), { status: res.status });
       clearTimeout(connectTimer);
       emitState('open');
       if (!current()) return;
@@ -148,11 +161,11 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
 
       while (true) {
         const { done, value } = await reader.read();
-        if (done || !current()) break;
+        if (done || !current() || signal.aborted) break;
         attempt = 0;
         armHeartbeat(); // bytes = alive (frames, partials, comments)
         for (const frame of splitter.push(dec.decode(value, { stream: true }))) {
-          if (!current()) break;
+          if (!current() || signal.aborted) break;
           if (frame.id) lastEventId = frame.id;
           onFrame?.(frame);
         }
@@ -161,14 +174,21 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
           return;
         }
       }
-      if (!current()) return;
+      if (!current() || signal.aborted) return;
       // Server closed the stream cleanly: reconnect (durable tails end).
       scheduleReconnect(new SseInternalError('stream ended'));
     } catch (err) {
       if (!current() || terminal) return;
+      if (err instanceof PairingError && err.kind !== 'network') {
+        terminal = true;
+        lastEventId = '';
+        return;
+      }
+      if (epoch?.aborted || (!scope && err instanceof Error && err.name === 'AbortError')) return;
       scheduleReconnect((internalAbort ?? err) as SseError);
     } finally {
       active.abort();
+      scope?.dispose();
       if (current()) clearTimeout(connectTimer);
     }
   }

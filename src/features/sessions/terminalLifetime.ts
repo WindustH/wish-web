@@ -5,7 +5,7 @@ import type { TerminalSettings } from '../../core/configTypes.ts';
 import type { TerminalEngine } from '../../core/state/prefsSlice.ts';
 import type { TerminalView } from './gpuTerminal.ts';
 import { bus } from '../../core/bus.ts';
-import { ApiError, authHeaders, absUrl } from '../../core/api/client.ts';
+import { ApiError, apiFetch, absUrl } from '../../core/api/client.ts';
 import {
   pauseTerminalOutput,
   terminalSocket,
@@ -16,7 +16,6 @@ interface Owner {
   session: string;
   state: TerminalState;
   url: string;
-  headers: Record<string, string>;
   socket?: WebSocket;
   controller?: AbortController;
   timer?: ReturnType<typeof setTimeout>;
@@ -110,9 +109,9 @@ function stopTransport(owner: Owner, preserve?: WebSocket) {
 function closeOnExit(owner: Owner) {
   // keepalive works during pagehide and supports Authorization for direct servers.
   // If delivery fails, the server's disconnect grace period is the fallback.
-  void fetch(owner.url, {
+  void apiFetch(owner.url, {
     method: 'POST',
-    headers: owner.headers,
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'leave', id: owner.state.id, force: true }),
     keepalive: true,
   }).catch(() => {});
@@ -138,7 +137,6 @@ export function rememberTerminal(session: string, state: TerminalState) {
       session,
       state,
       url: absUrl(`/sessions/${encodeURIComponent(session)}/terminal`),
-      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       background: false,
       offset: 0,
       retries: 0,

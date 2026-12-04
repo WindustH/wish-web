@@ -19,10 +19,9 @@ fn native_http(
   proxy: tauri::State<device_proxy::DeviceProxy>,
   bridge: tauri::State<Bridge>,
   address: String,
-) -> Result<(), String> {
+) -> Result<String, String> {
   proxy.require_valid()?;
-  bridge.install(http_target(&address).map_err(|e| e.to_string())?);
-  Ok(())
+  Ok(bridge.install(http_target(&address).map_err(|e| e.to_string())?))
 }
 #[tauri::command]
 async fn native_logout(

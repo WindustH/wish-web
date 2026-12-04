@@ -12,7 +12,6 @@ import { tr } from '../../core/i18n/tr.ts';
 import {
   apiBaseFor,
   httpAccount,
-  checkConnection,
   disconnectBrowserSsh,
   connect,
   isDeviceSshClient,
@@ -136,7 +135,6 @@ async function choose(a: SavedAccount) {
       const { loginSavedSsh } = await import('./loginSsh.ts');
       await loginSavedSsh(a, signal);
     } else {
-      await checkConnection(a.address, a.token, signal);
       await connect(a.address, a.token, a.name, a.id, signal);
     }
   } catch (cause) {
@@ -196,7 +194,6 @@ async function submit(signal: AbortSignal) {
   const target = address.value;
   const credential = token.value.trim();
   try {
-    await checkConnection(target, credential, signal);
     await connect(target, credential, accountName.value, selected.value?.id, signal);
   } catch (cause) {
     if (signal.aborted) return;

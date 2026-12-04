@@ -15,6 +15,16 @@ import {
   rememberAccount,
   type AccountLogin,
 } from './connectionAccounts.ts';
+import {
+  approvePairing,
+  beginPairing,
+  PairingError,
+  pairing,
+  pausePairing,
+  probePairing,
+  rejectPairing,
+  signOutPairing,
+} from './api/pairing.ts';
 import { suspendCached } from './util/responseCache.ts';
 import { tr } from './i18n/tr.ts';
 
@@ -49,54 +59,105 @@ export function isDeviceSshClient() {
     .catch(() => false));
 }
 
-/** A device switched to SSH mode must not resume a previously saved direct HTTP connection. */
-export async function applyConnection(restoreSsh?: () => Promise<void>, signal?: AbortSignal) {
-  if (isSignedOut()) {
-    // Older native builds could mark the account signed out while leaving its key in use.
-    if (isNativeApp()) storage()?.remove('ssh.connected');
-    return;
-  }
+type SshRestore = (signal: AbortSignal, resumeBase?: string) => Promise<string>;
+let verifiedNativeBase: string | undefined;
+type ResolvedConnection = Connection & { scope?: string };
+async function resolveConnection(
+  restoreSsh: SshRestore | undefined,
+  signal: AbortSignal,
+): Promise<ResolvedConnection | null> {
   const saved = read();
   const account = savedAccounts().find((a) => a.id === storage()?.get(activeAccountKey));
+  const token = saved?.token || '';
   if (isNativeApp()) {
     const ssh = storage()?.get('ssh.connected') === '1';
-    let base = await nativeSession();
-    signal?.throwIfAborted();
-    if (!base && ssh) {
-      if (restoreSsh) await restoreSsh();
-      base = await nativeSession();
-      if (!base) throw new Error(tr('SSH 连接尚未恢复。', 'The SSH connection could not be restored.'));
-    } else if (!base && saved && saved.baseUrl !== cfg.api.baseUrl) {
-      await nativeHttp(saved.baseUrl);
-      base = await nativeSession();
-    }
-    signal?.throwIfAborted();
-    if (base) {
-      // The loopback capability changes on login. Never use it as a persisted cache key.
-      const identity = storage()?.get('ssh.address') || '';
-      const scope = ssh
-        ? 'ssh:' + identity + ':' + (storage()?.get('ssh.apiPort') || '9780')
-        : (saved?.baseUrl ?? cfg.api.baseUrl);
-      setBaseUrl(base, account?.scope ?? scope);
-      setAccessToken(saved?.token);
-    } else {
+    const session = await nativeSession();
+    signal.throwIfAborted();
+    // Cold start (including a WebView process restore) binds the saved account
+    // explicitly. An in-memory bridge may belong to an interrupted sign-in.
+    let base = session && session === verifiedNativeBase ? session : undefined;
+    if (!base && ssh && restoreSsh) base = await restoreSsh(signal);
+    else if (!base && !ssh && saved && saved.baseUrl !== cfg.api.baseUrl)
+      base = await nativeHttp(saved.baseUrl, signal);
+    signal.throwIfAborted();
+    if (!base) {
+      if (ssh || saved) throw new PairingError('network');
       storage()?.set(SIGNED_OUT, '1');
+      return null;
     }
-    return;
+    // The loopback capability changes on login. Never use it as a persisted cache key.
+    const identity = storage()?.get('ssh.address') || '';
+    const scope = ssh
+      ? 'ssh:' + identity + ':' + (storage()?.get('ssh.apiPort') || '9780')
+      : (saved?.baseUrl ?? cfg.api.baseUrl);
+    return { baseUrl: base, token, scope: account?.scope ?? scope };
   }
-  if (!saved) {
-    if (account) setBaseUrl(cfg.api.baseUrl, account.scope);
-    return;
-  }
-  if (saved.baseUrl !== cfg.api.baseUrl && (await isDeviceSshClient())) {
+  // A device switched to SSH mode must not resume a saved direct HTTP connection.
+  if (saved && saved.baseUrl !== cfg.api.baseUrl && (await isDeviceSshClient())) {
+    signal.throwIfAborted();
     storage()?.remove(CONNECTION);
     storage()?.remove('wish.providerGate.ready');
     storage()?.remove(activeAccountKey);
     storage()?.set(SIGNED_OUT, '1');
-    return;
+    return null;
   }
-  setBaseUrl(saved.baseUrl, account?.scope);
-  setAccessToken(saved.token);
+  return { baseUrl: saved?.baseUrl ?? cfg.api.baseUrl, token, scope: account?.scope };
+}
+
+/** Startup/resume share one probe. Approval of an older generation cannot activate newer transport. */
+let applying: Promise<void> | undefined;
+export function suspendConnection() {
+  if (pairing.value.status === 'blocked' || pairing.value.status === 'locked' || isSignedOut()) return;
+  applying = undefined;
+  pausePairing();
+}
+export function applyConnection(restoreSsh?: SshRestore) {
+  if (applying) return applying;
+  const signal = beginPairing();
+  const operation = (async () => {
+    if (isSignedOut()) {
+      if (isNativeApp()) storage()?.remove('ssh.connected');
+      signOutPairing();
+      return;
+    }
+    try {
+      const target = await resolveConnection(restoreSsh, signal);
+      signal.throwIfAborted();
+      if (!target) {
+        signOutPairing();
+        return;
+      }
+      try {
+        await probePairing(target.baseUrl, target.token, signal);
+      } catch (error) {
+        if (
+          !(error instanceof PairingError) ||
+          error.kind !== 'network' ||
+          !restoreSsh ||
+          !isNativeApp() ||
+          storage()?.get('ssh.connected') !== '1'
+        )
+          throw error;
+        const base = await restoreSsh(signal, target.baseUrl);
+        signal.throwIfAborted();
+        if (!base) throw new PairingError('network');
+        await probePairing(base, target.token, signal);
+        target.baseUrl = base;
+      }
+      signal.throwIfAborted();
+      setBaseUrl(target.baseUrl, target.scope);
+      setAccessToken(target.token);
+      if (isNativeApp()) verifiedNativeBase = target.baseUrl;
+      approvePairing(signal, target.baseUrl, target.token);
+    } catch (error) {
+      if (!signal.aborted) rejectPairing(signal, error instanceof PairingError ? error : new PairingError('network'));
+    }
+  })();
+  applying = operation;
+  void operation.finally(() => {
+    if (applying === operation) applying = undefined;
+  });
+  return operation;
 }
 
 export const isSignedOut = () => storage()?.get(SIGNED_OUT) === '1';
@@ -141,75 +202,33 @@ export function keepConnection() {
   };
 }
 
-/** Checks that a Wish server answers at this address with this token; throws a readable error otherwise. */
-export async function checkConnection(address: string, token: string, signal?: AbortSignal) {
-  let base: string;
+/** Probe a candidate using its own credentials, before committing any selection. */
+async function checkConnection(address: string, token: string, signal: AbortSignal, nativeSshBase?: string) {
+  let apiBase: string;
   try {
-    let apiBase = apiBaseFor(address);
-    if (isNativeApp()) {
-      if (address.trim()) await nativeHttp(apiBase, signal);
-      const session = await nativeSession();
-      if (!session) throw new Error('No native connection');
-      apiBase = session;
-    }
-    base = new URL(apiBase, location.href).href.replace(/\/+$/, '');
+    apiBase = apiBaseFor(address);
   } catch {
+    throw new Error(tr('请输入有效的服务器地址。', 'Enter a valid server address.'));
+  }
+  if (isNativeApp()) {
+    const session = address.trim() ? await nativeHttp(apiBase, signal) : nativeSshBase;
+    if (!session) throw new PairingError('network');
+    apiBase = session;
+  }
+  const target = new URL(apiBase, location.href);
+  if (location.protocol === 'https:' && target.protocol === 'http:' && !loopback(target.hostname)) {
     throw new Error(
       tr(
-        '请输入有效的服务器地址，例如 https://wish.example.com。',
-        'Enter a valid server address, such as https://wish.example.com.',
+        '此网页通过 HTTPS 打开。请使用 HTTPS 服务器地址。',
+        'This page was opened over HTTPS. Use an HTTPS server address.',
       ),
     );
   }
-  const target = new URL(base);
-  if (location.protocol === 'https:' && target.protocol === 'http:' && !loopback(target.host.replace(/:\d+$/, ''))) {
-    throw new Error(
-      tr(
-        '此页面通过 HTTPS 打开，浏览器不允许它连接 HTTP 地址。请使用 HTTPS 地址。',
-        'This page was opened over HTTPS, so the browser will not let it connect to an HTTP address. Use an HTTPS address.',
-      ),
-    );
-  }
-  const cancellation = createAbortScope(signal ? [signal] : [], 10_000);
-  try {
-    let response: Response;
-    try {
-      response = await fetch(`${base}/version`, {
-        headers: token ? { authorization: `Bearer ${token}` } : {},
-        signal: cancellation.signal,
-      });
-    } catch {
-      throw new Error(
-        target.origin === location.origin
-          ? tr('无法连接到服务器。请确认服务器正在运行。', 'Could not reach the server. Check that it is running.')
-          : tr(
-              '无法连接到这个地址。请确认地址正确、服务器正在运行，并且它设置了访问令牌：未设置令牌的 Wish 服务器不接受来自其他网页的连接。',
-              'Could not reach this address. Check that it is correct, that the server is running, and that it requires an access token: a Wish server without one does not accept connections from other web pages.',
-            ),
-      );
-    }
-    if (response.status === 401) {
-      throw new Error(
-        token
-          ? tr('访问令牌不正确。', 'The access token is not correct.')
-          : tr('这个服务器需要访问令牌。', 'This server requires an access token.'),
-      );
-    }
-    const identity = response.ok ? await response.json().catch(() => null) : null;
-    if (identity?.name !== 'wish') {
-      throw new Error(
-        tr(
-          `这个地址上没有找到 Wish 服务器（HTTP ${response.status}）。`,
-          `No Wish server was found at this address (HTTP ${response.status}).`,
-        ),
-      );
-    }
-  } finally {
-    cancellation.dispose();
-  }
+  await probePairing(target.href.replace(/\/+$/, ''), token, signal);
 }
 
-/** Saves a checked connection and restarts the app on it. */
+/** Only the newest candidate can commit selection and reload the app. */
+let candidate: AbortController | undefined;
 export async function connect(
   address: string,
   token: string,
@@ -217,28 +236,38 @@ export async function connect(
   existingId?: string,
   signal?: AbortSignal,
   ssh?: AccountLogin,
+  nativeSshBase?: string,
 ) {
-  await suspendCached();
-  signal?.throwIfAborted();
-  const baseUrl = apiBaseFor(address);
-  const store = storage();
-  const login = ssh ?? httpAccount(baseUrl, token);
-  if (ssh) {
-    store?.set(hostPinKey(ssh.address), ssh.fingerprint);
-    store?.set('ssh.address', ssh.address);
-    if (isNativeApp()) store?.set('ssh.apiPort', String(ssh.apiPort));
-    store?.set('ssh.identity', ssh.identity);
-    store?.set('ssh.connected', '1');
-  } else store?.remove('ssh.connected');
-  if (existingId) {
-    updateAccount(existingId, login, name);
-    store?.set(activeAccountKey, existingId);
-  } else rememberAccount(login, name);
-  if (baseUrl === cfg.api.baseUrl && !token) store?.remove(CONNECTION);
-  else store?.set(CONNECTION, JSON.stringify({ baseUrl, token }));
-  store?.set(LAST_ADDRESS, address.trim());
-  store?.remove(SIGNED_OUT);
-  location.replace(location.pathname + location.search);
+  candidate?.abort();
+  const attempt = (candidate = new AbortController());
+  const scope = createAbortScope(signal ? [attempt.signal, signal] : [attempt.signal]);
+  try {
+    await checkConnection(address, token, scope.signal, nativeSshBase);
+    await suspendCached();
+    scope.signal.throwIfAborted();
+    const baseUrl = apiBaseFor(address);
+    const store = storage();
+    const login = ssh ?? httpAccount(baseUrl, token);
+    if (ssh) {
+      store?.set(hostPinKey(ssh.address), ssh.fingerprint);
+      store?.set('ssh.address', ssh.address);
+      if (isNativeApp()) store?.set('ssh.apiPort', String(ssh.apiPort));
+      store?.set('ssh.identity', ssh.identity);
+      store?.set('ssh.connected', '1');
+    } else store?.remove('ssh.connected');
+    if (existingId) {
+      updateAccount(existingId, login, name);
+      store?.set(activeAccountKey, existingId);
+    } else rememberAccount(login, name);
+    if (baseUrl === cfg.api.baseUrl && !token) store?.remove(CONNECTION);
+    else store?.set(CONNECTION, JSON.stringify({ baseUrl, token }));
+    store?.set(LAST_ADDRESS, address.trim());
+    store?.remove(SIGNED_OUT);
+    location.replace(location.pathname + location.search);
+  } finally {
+    scope.dispose();
+    if (candidate === attempt) candidate = undefined;
+  }
 }
 
 function accountLogin(baseUrl: string, token: string): AccountLogin {
@@ -302,6 +331,10 @@ export async function disconnectBrowserSsh() {
 
 /** Disconnect the transport while preserving this account and its on-device cache. */
 export async function signOut() {
+  applying = undefined;
+  verifiedNativeBase = undefined;
+  candidate?.abort();
+  signOutPairing();
   const store = storage();
   if (!isSignedOut() && !store?.get(activeAccountKey)) {
     const saved = read();

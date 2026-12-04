@@ -243,8 +243,10 @@ function proxyApi(req: IncomingMessage, res: ServerResponse, url: URL, backend: 
   delete headers['sec-fetch-site'];
   delete headers['sec-fetch-mode'];
   if (!previewHost) delete headers['sec-fetch-dest'];
-  if (previewHost) delete headers.authorization;
-  else if (backend.token) headers.authorization = `Bearer ${backend.token}`;
+  if (previewHost) {
+    delete headers.authorization;
+    delete headers['x-wish-api-contract'];
+  } else if (backend.token) headers.authorization = `Bearer ${backend.token}`;
 
   const doRequest = up.protocol === 'https:' ? httpsRequest : httpRequest;
   const prox = doRequest(
@@ -261,7 +263,7 @@ function proxyApi(req: IncomingMessage, res: ServerResponse, url: URL, backend: 
       if (
         !previewHost &&
         req.method === 'POST' &&
-        /^\/api\/sessions\/[^/]+\/blobs\/[a-f0-9]{64}\/website$/.test(url.pathname) &&
+        /^\/api\/v1\/sessions\/[^/]+\/blobs\/[a-f0-9]{64}\/website$/.test(url.pathname) &&
         pr.statusCode === 200
       ) {
         const key = h['x-wish-site'];
@@ -271,7 +273,7 @@ function proxyApi(req: IncomingMessage, res: ServerResponse, url: URL, backend: 
         }
       }
       if (!previewHost && req.method === 'DELETE' && pr.statusCode === 204) {
-        const closed = /^\/api\/sessions\/[^/]+\/blobs\/[a-f0-9]{64}\/website\/(ws-[a-f0-9]{32})$/.exec(
+        const closed = /^\/api\/v1\/sessions\/[^/]+\/blobs\/[a-f0-9]{64}\/website\/(ws-[a-f0-9]{32})$/.exec(
           url.pathname,
         )?.[1];
         if (closed && views.get(closed)?.agent === agent) views.delete(closed);
@@ -340,14 +342,18 @@ server.on('upgrade', (req, socket, head) => {
   } catch {
     return refuse(400);
   }
-  if (!view && !/^\/api\/sessions\/[^/]+\/(?:terminal|browser)\/socket$/.test(url.pathname)) return refuse(404);
+  if (!view && !/^\/api\/v1\/sessions\/[^/]+\/(?:terminal|browser)\/socket$/.test(url.pathname)) return refuse(404);
   const backend = view ? BACKENDS[0] : BACKENDS.find((item) => url.pathname.startsWith(item.prefix + '/'));
   if (!backend) return refuse(404);
   const agent = view?.agent ?? ssh?.proxyAgent(req);
   if (ssh && !agent) return refuse(401);
-  const headers = { ...req.headers, host: view ? host : backend.url.host };
+  const headers: OutgoingHttpHeaders = { ...req.headers, host: view ? host : backend.url.host };
   if (ssh && !view) delete headers.cookie;
   if (!view) delete headers.origin;
+  else {
+    delete headers.authorization;
+    delete headers['x-wish-api-contract'];
+  }
   delete headers['sec-fetch-site'];
   const request = (backend.url.protocol === 'https:' ? httpsRequest : httpRequest)({
     agent,

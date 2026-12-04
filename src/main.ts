@@ -29,8 +29,8 @@ import { showError } from './ui/errorDialog.ts';
 import { tr } from './core/i18n/tr.ts';
 import { router } from './router.ts';
 import { installExternalLinks, isNativeApp, setAndroidSurfaceColor } from './platform/native.ts';
-import { applyConnection, isSignedOut } from './core/connection.ts';
-import { installConnectionLifecycle, reconnectStreams } from './features/connection/connectionLifecycle.ts';
+import { beginPairing, pairing } from './core/api/pairing.ts';
+import { installConnectionLifecycle } from './features/connection/connectionLifecycle.ts';
 
 import './generated/fonts/montserrat.css';
 import './generated/fonts/bitter.css';
@@ -44,6 +44,7 @@ import './styles/features.css';
 import { installActivityRecorder } from './domain/diagnostics/activityRecorder.ts';
 import { installScrollStallLog } from './domain/diagnostics/scrollStalls.ts';
 
+beginPairing();
 applyTokens();
 const stopViewport = installViewport();
 registerBrowserPlatform({ namespace: cfg.meta.storageNamespace, version: cfg.meta.storageVersion });
@@ -119,42 +120,32 @@ const stopLocale = watch(
 );
 
 const sshRecovery = isNativeApp() ? await import('./features/connection/nativeSshRecovery.ts') : null;
-if (sshRecovery && !isSignedOut() && platform('storage').get('ssh.connected') === '1') {
-  const { default: Startup } = await import('./features/connection/SshStartup.vue');
-  let gate: ReturnType<typeof createApp>;
-  await new Promise<void>((resolve) => {
-    gate = createApp(Startup, {
-      restore: (signal: AbortSignal) => applyConnection(() => sshRecovery.restoreSsh(undefined, signal), signal),
-      onReady: resolve,
-    });
-    gate.mount('#app');
-  });
-  gate!.unmount();
-} else {
-  await applyConnection();
-}
-sessions.hydrate();
+const restoreSsh = sshRecovery
+  ? (signal: AbortSignal, base?: string) => sshRecovery.restoreSsh(base, signal)
+  : undefined;
+let hydrated = false;
+const stopHydration = watch(
+  pairing,
+  (state) => {
+    if (!hydrated && state.status === 'ready') {
+      // The verified account scope is now installed. Never hydrate the previous account by default.
+      hydrated = true;
+      sessions.hydrate();
+    }
+  },
+  { flush: 'sync' },
+);
 prefs.load();
-
-// Background notifier FIRST: its sync.snapshot baseline must be established
-// before the control plane starts streaming.
-// Signed out, the sign-in page picks a server first.
-let stopBackgroundNotify = () => {};
 const stopProviderReports = installProviderUnavailableReports();
-const nativeRecovery = sshRecovery?.watchNativeConnection(reconnectStreams);
-const stopConnectionLifecycle = installConnectionLifecycle(nativeRecovery?.checkNow);
-if (!isSignedOut()) {
-  const { installBackgroundNotify } = await import('./domain/chat/notify.ts');
-  stopBackgroundNotify = installBackgroundNotify(
-    (id) => router.currentRoute.value.params.id === id,
-    (parent) => void router.push({ name: 'chat', params: { id: parent }, query: { panel: 'subagents' } }),
-    (id) => chat.sessionId.value === id,
-    (id) => router.currentRoute.value.name === 'chat' && router.currentRoute.value.params.id === id,
-  );
-  sync.start();
-  nativeRecovery?.checkNow();
-}
-
+// Establish the notifier's snapshot baseline before the first admitted stream.
+const { installBackgroundNotify } = await import('./domain/chat/notify.ts');
+const stopBackgroundNotify = installBackgroundNotify(
+  (id) => router.currentRoute.value.params.id === id,
+  (parent) => void router.push({ name: 'chat', params: { id: parent }, query: { panel: 'subagents' } }),
+  (id) => chat.sessionId.value === id,
+  (id) => router.currentRoute.value.name === 'chat' && router.currentRoute.value.params.id === id,
+);
+const connectionLifecycle = installConnectionLifecycle(restoreSsh);
 const stopProtocolError = watch(sync.protocolError, (err) => {
   if (err) toast(i18n.t('sync.protocolError'), { tone: 'error' });
 });
@@ -172,7 +163,7 @@ let stopKeepAwake = () => {};
   };
 }
 
-const app = createApp(App);
+const app = createApp(App, { retryConnection: connectionLifecycle.retry });
 app.config.errorHandler = (error, _instance, info) => {
   console.error('Vue error:', info, error);
   showError({ title: tr('界面发生错误', 'Interface error'), error });
@@ -182,8 +173,8 @@ window.addEventListener('unhandledrejection', reportRejection);
 let stopShortcuts = () => {};
 let stopTouchGestures = () => {};
 app.onUnmount(() => {
-  nativeRecovery?.dispose();
-  stopConnectionLifecycle();
+  connectionLifecycle.dispose();
+  stopHydration();
   stopBackgroundNotify();
   stopProviderReports();
   stopTheme();
@@ -238,7 +229,7 @@ stopShortcuts = installShortcuts({
 });
 
 stopTouchGestures = installTouchGestures({
-  canTrigger: () => !isSignedOut(),
+  canTrigger: () => pairing.value.status === 'ready',
   canRun: (action) => {
     const { meta, params } = router.currentRoute.value;
     if (action === 'commandPalette') return meta.section === 'sessions';

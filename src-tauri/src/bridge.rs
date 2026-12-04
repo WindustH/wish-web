@@ -101,16 +101,18 @@ impl Bridge {
       old.stop.cancel();
     }
   }
-  pub fn install(&self, target: Target) {
+  pub fn install(&self, target: Target) -> String {
     let session = Arc::new(Session {
       secret: Uuid::new_v4().to_string(),
       views: Default::default(),
       target,
       stop: CancellationToken::new(),
     });
+    let base = format!("http://{}/{}/api", self.authority, session.secret);
     if let Some(old) = self.current.write().unwrap().replace(session) {
       old.stop.cancel();
     }
+    base
   }
 }
 fn app_origin(s: &str) -> bool {
@@ -181,10 +183,10 @@ async fn dispatch(State(bridge): State<Bridge>, req: Request) -> Response {
     None => suffix.to_owned(),
   };
   let opening_view = req.method() == Method::POST
-    && suffix.starts_with("/sessions/")
+    && suffix.starts_with("/v1/sessions/")
     && suffix.ends_with("/website")
     && suffix.contains("/blobs/");
-  let closing_view = (req.method() == Method::DELETE)
+  let closing_view = (req.method() == Method::DELETE && suffix.starts_with("/v1/sessions/"))
     .then(|| {
       suffix
         .rsplit_once("/website/")
@@ -236,7 +238,7 @@ async fn dispatch(State(bridge): State<Bridge>, req: Request) -> Response {
     );
     h.insert(
       header::ACCESS_CONTROL_ALLOW_HEADERS,
-      HeaderValue::from_static("*, Authorization"),
+      HeaderValue::from_static("*, Authorization, X-Wish-Api-Contract"),
     );
     h.insert(
       header::ACCESS_CONTROL_EXPOSE_HEADERS,
@@ -326,6 +328,10 @@ async fn forward(
     if !preview || !matches!(name, "origin" | "cookie") {
       h.remove(name);
     }
+  }
+  if preview {
+    h.remove(header::AUTHORIZATION);
+    h.remove("x-wish-api-contract");
   }
   let mut preview_origin = None;
   if preview

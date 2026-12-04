@@ -16,12 +16,24 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
 class MainActivity : TauriActivity() {
+  private var hostWebView: WebView? = null
   private var browser: DeviceBrowser? = null
   private val packageDownloads = PackageDownloads(this)
 
   override fun onDestroy() {
+    hostWebView = null
     browser?.close()
     super.onDestroy()
+  }
+
+  override fun onPause() {
+    hostWebView?.evaluateJavascript("window.dispatchEvent(new Event('wish:android-pause'))", null)
+    super.onPause()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    hostWebView?.evaluateJavascript("window.dispatchEvent(new Event('wish:android-resume'))", null)
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +61,7 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    hostWebView = webView
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
     packageDownloads.install(webView)
     ExternalBrowser(this).install(webView)

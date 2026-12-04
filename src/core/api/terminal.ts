@@ -1,4 +1,6 @@
 import type { TerminalSettings } from '../configTypes.ts';
+import { pairedWebSocket } from './browser.ts';
+import { pairedSignal } from './pairing.ts';
 import { post, absUrl } from './client.ts';
 
 export interface TerminalState {
@@ -44,6 +46,7 @@ export function pauseTerminalOutput(socket: WebSocket) {
     socket.send(JSON.stringify({ type: 'pause', paused: true }));
 }
 export async function terminalSocket(session: string, id: string, offset: number, signal: AbortSignal) {
+  const epoch = pairedSignal();
   const { ticket, replay_until, pause_output }: { ticket: string; replay_until: number; pause_output?: boolean } =
     await post(`/sessions/${encodeURIComponent(session)}/terminal/connect`, { id }, { signal });
   if (!Number.isSafeInteger(replay_until) || replay_until < 0)
@@ -53,7 +56,7 @@ export async function terminalSocket(session: string, id: string, offset: number
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   url.searchParams.set('ticket', ticket);
   url.searchParams.set('offset', String(offset));
-  const socket = new WebSocket(url);
+  const socket = pairedWebSocket(url, epoch);
   if (pause_output) pausableSockets.add(socket);
   return { socket, replayUntil: replay_until };
 }

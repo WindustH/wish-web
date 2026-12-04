@@ -95,7 +95,7 @@ impl Grant {
     endpoint
       .path_segments_mut()
       .expect("HTTP bridge URL")
-      .extend(["providers", provider, route, "complete"]);
+      .extend(["v1", "providers", provider, route, "complete"]);
     Ok(Self {
       redirect,
       state,
@@ -113,7 +113,7 @@ impl Grant {
       .build()?;
     let payload = serde_json::json!({"callback_url": self.redirect.as_str()});
     for attempt in 0..2 {
-      let mut request = client.post(self.endpoint.clone());
+      let mut request = client.post(self.endpoint.clone()).header("X-Wish-Api-Contract", "1");
       if let Some(auth) = &self.authorization {
         request = request.header(header::AUTHORIZATION, auth);
       }
@@ -344,9 +344,13 @@ pub async fn start_oauth_callback_relay(
   provider: String,
   kind: Kind,
   authorization_url: Url,
+  api_contract: u32,
   confirmed: Channel<()>,
   authorization: Option<String>,
 ) -> Result<bool, String> {
+  if api_contract != 1 {
+    return Err("Unsupported Wish pairing contract".into());
+  }
   let base = bridge.base().ok_or("No active Wish connection")?;
   let grant = Grant::from_login(&base, &provider, kind, authorization_url, authorization)
     .map_err(|e| e.to_string())?;
@@ -550,7 +554,7 @@ mod tests {
     assert_eq!(recorded.len(), 1);
     assert_eq!(
       recorded[0].0,
-      "/api/providers/account:work%2Fqa/chatgpt-login/complete"
+      "/api/v1/providers/account:work%2Fqa/chatgpt-login/complete"
     );
     assert_eq!(recorded[0].1, "Bearer fixture");
     assert_eq!(recorded[0].2["callback_url"], callback);

@@ -79,7 +79,6 @@ const settingsOpen = ref(false);
 const settingsTitle = computed(() => tr('本次会话设置', 'Settings for this session'));
 const settings = ref<StartOverrides>({});
 const baseSettings = ref<EffectiveConfig>();
-const supportsInstructions = ref(false);
 const editableSettings = computed(() => !!baseSettings.value && !preview.value && !busy.value);
 const mobileActions = computed(() => [
   { key: 'start-settings', label: settingsTitle.value, icon: 'settings', disabled: !editableSettings.value },
@@ -112,13 +111,9 @@ async function readDefaultModel() {
   defaultReady.value = false;
   defaultError.value = undefined;
   try {
-    const [config, supported] = await Promise.all([
-      api.configEffective(),
-      api.supportsSessionCustomInstructions().catch(() => false),
-    ]);
+    const config = await api.configEffective();
     if (generation !== defaultGeneration) return;
     baseSettings.value = config;
-    supportsInstructions.value = supported;
     defaultModel.value = config.defaults.model
       ? {
           provider: config.defaults.provider,
@@ -498,7 +493,6 @@ onScopeDispose(() => {
       v-if="settingsOpen && baseSettings"
       :base="baseSettings"
       :value="settings"
-      :supports-instructions="supportsInstructions"
       :mobile="mobile"
       @apply="applySettings"
       @close="settingsOpen = false"

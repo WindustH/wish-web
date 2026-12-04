@@ -1,4 +1,4 @@
-import { checkConnection, connect, disconnectBrowserSsh } from '../../core/connection.ts';
+import { connect, disconnectBrowserSsh } from '../../core/connection.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import type { SavedAccount } from '../../core/connectionAccounts.ts';
 import { platform } from '../../platform/index.ts';
@@ -49,16 +49,23 @@ export async function loginSsh(
   }
   if (!result.ok) throw new Error('SSH login failed');
   try {
-    await checkConnection('', token, signal);
     await withStoredKey(key?.id || '', () =>
-      connect('', token, existingId ? name : name || key?.name || '', existingId, signal, {
-        method: 'ssh',
-        address: text,
+      connect(
+        '',
         token,
-        identity: key?.id || '',
-        apiPort,
-        fingerprint: pin,
-      }),
+        existingId ? name : name || key?.name || '',
+        existingId,
+        signal,
+        {
+          method: 'ssh',
+          address: text,
+          token,
+          identity: key?.id || '',
+          apiPort,
+          fingerprint: pin,
+        },
+        isNativeApp() ? result.base : undefined,
+      ),
     );
   } catch (e) {
     if (signal?.aborted) throw e;

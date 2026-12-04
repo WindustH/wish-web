@@ -7,7 +7,7 @@ import type { BlobMetadata, LibraryBlob } from '../../core/api/types.ts';
 import { blobMetadata, blobUrl } from '../../core/api/endpoints.ts';
 import WebsitePreview from '../../domain/media/WebsitePreview.vue';
 import { previewSubdomainBase } from '../../domain/media/previewOrigin.ts';
-import { absUrl } from '../../core/api/client.ts';
+import { grantUrl } from '../../core/api/client.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
@@ -163,7 +163,7 @@ watch(
         else pages.value = document;
       } else if (kind.value !== 'website' && kind.value !== 'file' && kind.value !== 'pdf') {
         const grant = await mediaPlayback(props.session, props.blob.id, { signal: controller.signal }, info.version);
-        if (!controller.signal.aborted) source.value = absUrl(grant.path);
+        if (!controller.signal.aborted) source.value = grantUrl(grant.path);
       }
     } catch (cause) {
       if (!controller.signal.aborted) void handleLoadFailure(cause);

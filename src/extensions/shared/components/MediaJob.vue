@@ -3,7 +3,7 @@ import { mediaPlayback } from '../../../domain/media/requests.ts';
 import { mediaJob as validMediaJob } from '../validation.ts';
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { blobUrl, mediaJobStatus } from '../../../core/api/endpoints.ts';
-import { absUrl } from '../../../core/api/client.ts';
+import { grantUrl } from '../../../core/api/client.ts';
 import type { MediaJob } from '../../../core/mediaGeneration.ts';
 import { describeEmbeddedError } from '../../../core/i18n/errorMessages.ts';
 import { tr } from '../../../core/i18n/tr.ts';
@@ -62,7 +62,7 @@ watch(
       if (!alive) break;
       try {
         const grant = await mediaPlayback(session, artifact.id, { signal: playbackController.signal });
-        if (alive) sources.value[artifact.id] = absUrl(grant.path);
+        if (alive) sources.value[artifact.id] = grantUrl(grant.path);
       } catch (error) {
         if (alive) errors.push(error);
       }
@@ -93,7 +93,7 @@ async function reloadMedia(id: string) {
   try {
     const grant = await mediaPlayback(props.session, id, { signal: controller.signal });
     if (own !== generation) return;
-    sources.value[id] = absUrl(grant.path);
+    sources.value[id] = grantUrl(grant.path);
     playbackErrors.value[id] = false;
   } catch (error) {
     if (own !== generation) return;

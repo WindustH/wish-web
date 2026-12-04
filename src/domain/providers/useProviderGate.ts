@@ -1,4 +1,4 @@
-import { onScopeDispose, shallowRef } from 'vue';
+import { onScopeDispose, shallowRef, watch, type Ref } from 'vue';
 import { getConnectionScope } from '../../core/api/client.ts';
 import { bus } from '../../core/bus.ts';
 import { hasReadyProvider } from '../../core/providerReadiness.ts';
@@ -28,14 +28,13 @@ function remember(ready: boolean) {
   }
 }
 
-export function useProviderGate() {
-  const state = shallowRef<'checking' | 'required' | 'ready' | 'error' | 'locked'>(
-    rememberedReady() ? 'ready' : 'checking',
-  );
+export function useProviderGate(enabled: Readonly<Ref<boolean>>) {
+  const state = shallowRef<'checking' | 'required' | 'ready' | 'error' | 'locked'>('checking');
   const error = shallowRef('');
   let controller: AbortController | undefined;
   let generation = 0;
   async function refresh() {
+    if (!enabled.value) return;
     controller?.abort();
     controller = new AbortController();
     const own = ++generation;
@@ -58,10 +57,23 @@ export function useProviderGate() {
     }
   }
   const offs = [bus.on('configuration.changed', refresh), bus.on('sync.snapshot', refresh)];
-  void refresh();
+  const stop = watch(
+    enabled,
+    (ready) => {
+      if (ready) {
+        if (state.value === 'checking' && rememberedReady()) state.value = 'ready';
+        void refresh();
+      } else {
+        generation++;
+        controller?.abort();
+      }
+    },
+    { immediate: true },
+  );
   onScopeDispose(() => {
     generation++;
     controller?.abort();
+    stop();
     offs.forEach((off) => off());
   });
   return { state, error, refresh };

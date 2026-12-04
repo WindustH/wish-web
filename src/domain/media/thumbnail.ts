@@ -1,6 +1,6 @@
 // The last cover can be displayed immediately. Mutable local links are revalidated before decoding.
 import type { LibraryBlob } from '../../core/api/types.ts';
-import { absUrl } from '../../core/api/client.ts';
+import { grantUrl } from '../../core/api/client.ts';
 import { blobMetadata, blobUrl } from '../../core/api/endpoints.ts';
 import { acquireImageLoad } from '../../core/util/imageLoad.ts';
 import { previewCache } from '../../core/util/previewCache.ts';
@@ -38,7 +38,7 @@ export async function thumbnail(session: string, blob: LibraryBlob, signal: Abor
           metadata?.mime_type ?? blob.mime_type,
           signal,
         )
-      : await videoThumbnail(absUrl((await mediaPlayback(session, blob.id, { signal }, version)).path), signal);
+      : await videoThumbnail(grantUrl((await mediaPlayback(session, blob.id, { signal }, version)).path), signal);
     signal.throwIfAborted();
     previewCache.set(key, cover, version);
     return cover;

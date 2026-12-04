@@ -45,10 +45,6 @@ const labels = new Map<string, readonly [zh: string, en: string]>([
     ['会话已在其他地方修改，请重新打开会话设置后再保存。', 'Session settings changed. Reload before saving.'],
   ],
   [
-    'web.session_instructions_unsupported',
-    ['此服务器不支持设置会话附加提示词。', 'This server does not support session custom instructions.'],
-  ],
-  [
     'session.instructions_legacy_ambiguous',
     [
       '旧提示词的来源无法确认，原会话保持不变。',

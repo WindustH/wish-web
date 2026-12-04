@@ -233,12 +233,13 @@ async fn connect(
       .success()
   };
   ensure!(ok, "SSH public key was not accepted");
-  if let Some(base) = input.resume_base {
+  let base = if let Some(base) = input.resume_base {
     bridge.resume_ssh(&base, handle, input.api_port)?;
+    base
   } else {
-    bridge.install(Target::Ssh(handle, input.api_port));
-  }
-  Ok(serde_json::json!({"ok":true}))
+    bridge.install(Target::Ssh(handle, input.api_port))
+  };
+  Ok(serde_json::json!({"ok":true,"base":base}))
 }
 #[tauri::command]
 pub async fn ssh_login(

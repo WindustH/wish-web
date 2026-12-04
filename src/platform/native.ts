@@ -1,3 +1,4 @@
+import { API_CONTRACT, pairedSignal } from '../core/api/pairing.ts';
 // Only the bundled local WebView can call the native transport. Its ephemeral loopback
 // address is kept in memory so existing streaming fetch, media and WebSocket clients work.
 import { randomUuid } from './uuid.ts';
@@ -117,6 +118,7 @@ export async function startOAuthCallbackRelay(
 ) {
   const { Channel, invoke } = await import('@tauri-apps/api/core');
   if (signal.aborted) return;
+  pairedSignal();
   const id = randomUuid();
   const started = await invoke<boolean>('start_oauth_callback_relay', {
     id,
@@ -124,6 +126,7 @@ export async function startOAuthCallbackRelay(
     kind,
     authorizationUrl,
     authorization,
+    apiContract: API_CONTRACT,
     confirmed: new Channel<void>(() => {
       if (!signal.aborted) onConfirmed();
     }),
@@ -166,7 +169,7 @@ export async function nativeSession(): Promise<string | null> {
 export async function nativeHttp(address: string, signal?: AbortSignal) {
   const { invoke } = await import('@tauri-apps/api/core');
   signal?.throwIfAborted();
-  await invoke('native_http', { address });
+  return invoke<string>('native_http', { address });
 }
 export async function nativeLogout() {
   const { invoke } = await import('@tauri-apps/api/core');
@@ -195,7 +198,7 @@ export async function nativeSshLogin(
     await invoke('ssh_prove', { id, signature }).catch(() => {});
   };
   try {
-    return await invoke<{ fingerprint?: string; ok?: boolean }>('ssh_login', { input, events });
+    return await invoke<{ fingerprint?: string; ok?: boolean; base?: string }>('ssh_login', { input, events });
   } catch (e) {
     throw new Error(String(signingError || e));
   }
