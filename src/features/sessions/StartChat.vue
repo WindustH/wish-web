@@ -76,7 +76,7 @@ const modelOpen = ref(false),
   busy = ref(false);
 
 const settingsOpen = ref(false);
-const settingsTitle = computed(() => tr('本次会话设置', 'Settings for this session'));
+const settingsTitle = computed(() => tr('设置', 'Settings'));
 const settings = ref<StartOverrides>({});
 const baseSettings = ref<EffectiveConfig>();
 const editableSettings = computed(() => !!baseSettings.value && !preview.value && !busy.value);

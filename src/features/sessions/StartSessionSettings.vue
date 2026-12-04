@@ -21,7 +21,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ apply: [value: StartOverrides]; close: [] }>();
 const modal = ref<InstanceType<typeof Modal>>();
-const title = computed(() => tr('本次会话设置', 'Settings for this session'));
+const title = computed(() => tr('设置', 'Settings'));
 const instructionTitle = computed(() => tr('附加系统提示词', 'Additional system instructions'));
 const overriding = ref(props.value.custom_instructions !== undefined);
 const instructions = ref(props.value.custom_instructions ?? props.base.defaults.instructions ?? '');
