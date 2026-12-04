@@ -1358,17 +1358,17 @@ button.sl-row {
   display: flex;
   flex: 1;
   min-width: 0;
-  --delivery-chip-width: 72px;
 }
-.composer-field.has-delivery-chip .composer-input {
-  text-indent: calc(var(--delivery-chip-width) + 6px);
+/* Keep the mode outside the editable value, but align its label with the first line of the draft. */
+.composer-field.has-delivery-chip {
+  align-items: baseline;
+  padding-inline-start: 4px;
+  column-gap: 2px;
 }
 .composer-delivery-chip {
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block-start: 4px;
-  width: var(--delivery-chip-width);
-  height: 23px;
+  flex: none;
+  white-space: nowrap;
+  padding-inline: 6px 4px;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
   background: var(--bg-hover);
@@ -1378,11 +1378,11 @@ button.sl-row {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: 12.75px;
+  line-height: 1.6;
 }
-.composer.mobile .composer-delivery-chip {
-  inset-inline-start: 4px;
-  inset-block-start: 7px;
+.composer-delivery-chip > span {
+  align-self: baseline;
 }
 .composer-delivery-clear {
   border: 0;

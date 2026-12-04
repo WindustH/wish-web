@@ -356,7 +356,7 @@ const canSend = computed(
 const queueable = computed(() => running.value && (text.value.trim().length > 0 || attachments.value.length > 0));
 
 // The field grows with its text; the start page's larger one on a desktop keeps its height.
-useAutoGrow(() => ta.value?.el, [editorText, () => props.mobile], {
+useAutoGrow(() => ta.value?.el, [editorText, deliveryMode, () => props.mobile], {
   mobile: () => props.mobile,
   fixed: () => props.start && !props.mobile,
 });
@@ -673,7 +673,7 @@ function onKeydown(e: KeyboardEvent) {
       <div class="composer-field" :class="{ 'has-delivery-chip': deliveryMode === 'queue' }">
         <span v-if="deliveryMode === 'queue'" class="composer-delivery-chip" draggable="false" @dragstart.prevent>
           <Icon name="queue" />
-          <span>{{ tr('排队', 'queue') }}</span>
+          <span>queue</span>
           <button
             type="button"
             class="composer-delivery-clear"
