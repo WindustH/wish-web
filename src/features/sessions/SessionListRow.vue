@@ -37,7 +37,12 @@ const name = computed(() => sessionTitle(props.row));
 const naming = computed(() => sessionNaming.pending.value.has(props.row.id));
 const lastRun = computed(() => runAttention.status(props.row.id).last_run);
 const statusGlyph = computed(() =>
-  sessionStatusGlyph({ phase: props.row.phase, waiting: awaitsAnswer(props.row), outcome: lastRun.value?.outcome }),
+  sessionStatusGlyph({
+    phase: props.row.phase,
+    waiting: awaitsAnswer(props.row),
+    outcome: lastRun.value?.outcome,
+    unseenCompletion: runAttention.unread(props.row.id),
+  }),
 );
 const unread = computed(() => statusGlyph.value === 'completed' && runAttention.unread(props.row.id));
 const statusLabel = computed(() =>
@@ -108,7 +113,7 @@ const linkAttrs = computed(() =>
         >
           <span v-if="selecting" class="sl-check" aria-hidden="true"><Icon v-if="chosen" name="check" /></span>
           <span v-else class="sl-status" role="img" :aria-label="statusLabel">
-            <WorkGlyph :kind="naming ? 'working' : statusGlyph" :size="18" :unread="!naming && unread" />
+            <WorkGlyph :kind="naming ? 'working' : statusGlyph" :size="18" />
           </span>
           <span class="sl-main">
             <FadeText class="sl-name" :text="name" />

@@ -43,6 +43,7 @@ watch(
 function glyph(row: ChildRow) {
   return sessionStatusGlyph({
     phase: row.phase,
+    unseenCompletion: runAttention.unread(row.id),
     waiting: row.state === 'question',
     outcome: runAttention.status(row.id).last_run?.outcome ?? (row.state === 'failed' ? 'failed' : undefined),
   });
@@ -85,7 +86,7 @@ async function stop(r: ChildRow) {
     <ul>
       <li v-for="r in page.rows" :key="r.id" :data-child-id="r.id">
         <button class="subagent-open" @click="open(r)">
-          <WorkGlyph :kind="glyph(r)" :unread="unread(r)" />
+          <WorkGlyph :kind="glyph(r)" />
           <span
             ><strong>{{ sessionTitle(r) }}</strong
             ><small>

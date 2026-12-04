@@ -2,7 +2,7 @@
 import Icon from '../../ui/components/Icon.vue';
 import type { WorkGlyphKind } from './workActivity.ts';
 
-withDefaults(defineProps<{ kind: WorkGlyphKind; size?: number; unread?: boolean }>(), { size: 20 });
+withDefaults(defineProps<{ kind: WorkGlyphKind; size?: number }>(), { size: 20 });
 const icons: Partial<Record<WorkGlyphKind, string>> = {
   recovery: 'refresh-cw',
   thinking: 'thinking',
@@ -58,11 +58,7 @@ const icons: Partial<Record<WorkGlyphKind, string>> = {
         <circle cx="12" cy="12" r="1.55" />
         <circle cx="18.5" cy="12" r="1.55" />
       </g>
-      <g v-else-if="kind === 'completed'">
-        <circle cx="11.5" cy="12.5" r="7.6" />
-        <path d="m8.1 12.6 2.2 2.2 4.5-4.6" />
-        <circle v-if="unread" class="glyph-unread" cx="19.4" cy="5.15" r="2.3" />
-      </g>
+      <path v-else-if="kind === 'completed'" d="m5 12 4.5 4.5L19 7" />
       <rect
         v-else-if="kind === 'stopped'"
         x="6.25"
@@ -87,11 +83,6 @@ const icons: Partial<Record<WorkGlyphKind, string>> = {
 .work-glyph > svg {
   width: 100%;
   height: 100%;
-}
-.glyph-unread {
-  fill: var(--accent);
-  stroke: var(--glyph-surface, var(--bg));
-  stroke-width: 1.55;
 }
 .glyph-parameter {
   stroke-width: 1.4;

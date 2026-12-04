@@ -7,7 +7,7 @@ defineProps<{ activity: WorkActivity; note?: string }>();
   <div class="work-readout" :data-activity="activity.glyph" role="status" aria-live="polite" aria-atomic="true">
     <div class="work-symbol">
       <Transition name="work-crossfade">
-        <WorkGlyph :key="activity.glyph" :kind="activity.glyph" :unread="activity.unread" />
+        <WorkGlyph :key="activity.glyph" :kind="activity.glyph" />
       </Transition>
     </div>
     <div class="work-copy">

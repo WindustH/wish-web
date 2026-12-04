@@ -8,6 +8,7 @@ export type SessionStatusGlyph =
 export function sessionStatusGlyph(input: {
   phase: SessionPhase;
   waiting?: boolean;
+  unseenCompletion?: boolean;
   outcome?: 'completed' | 'interrupted' | 'failed';
 }): SessionStatusGlyph {
   if (input.waiting) return 'waiting';
@@ -17,7 +18,7 @@ export function sessionStatusGlyph(input: {
   if (input.outcome === 'interrupted') return 'stopped';
   if (input.outcome === 'failed') return 'failed';
   if (input.phase === 'suspended') return 'paused';
-  if (input.outcome === 'completed') return 'completed';
+  if (input.outcome === 'completed' && input.unseenCompletion) return 'completed';
   return 'idle';
 }
 
