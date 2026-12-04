@@ -35,7 +35,7 @@ useRailProximity(
   computed(() => !props.drawer && !props.permanent),
 );
 const rail = computed(() => {
-  const layout = layoutRail(props.rows, props.total);
+  const layout = layoutRail(props.rows);
   return {
     ...layout,
     nodes: layout.nodes.map((node) => ({

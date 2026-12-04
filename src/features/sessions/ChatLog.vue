@@ -32,7 +32,7 @@ import { imageAlbums, type ImageAlbumItem, type ImageStripItem } from '../../dom
 import ActivityRail from './ActivityRail.vue';
 import ActivityDialogs from './ActivityDialogs.vue';
 import { openActivityKey, type ActivityRequest } from './activityDialogs.ts';
-import type { RailEvent, RailRow } from './railLayout.ts';
+import { planRailRow, type RailEvent, type RailRow } from './railLayout.ts';
 import {
   chipEvents,
   noticeFailed,
@@ -163,25 +163,6 @@ watch(
   { flush: 'sync' },
 );
 
-// The rail's rows: where each row starts and how tall it is - measured where the log has
-// measured it, estimated where it has not - with the events that came in it.
-const railRows = computed<RailRow[]>(() => {
-  // The virtualizer's cache holds its VirtualItem records, not bare numbers: the height of a
-  // measured row is its `size`. A measured row of height 0 - an unseen chips host - stays 0
-  // (`??` catches only the unmeasured), so the running top never drifts or turns NaN.
-  // Refresh the lazy cache before reading it: history can replace a chips host with reply
-  // text (or prepend a page) before this render has asked the virtualizer for its new total.
-  virtualizer.value.getTotalSize();
-  const cache = virtualizer.value.measurementsCache;
-  const width = columnWidth.value || innerEl.value?.clientWidth || 736;
-  let top = 0;
-  return groups.value.map((row, index) => {
-    const height = cache?.[index]?.size ?? estimateRow(row, width, compactImages.value);
-    const placed = { top: cache[index]?.start ?? top, height, events: railEvents.value[index] ?? [] };
-    top = placed.top + height;
-    return placed;
-  });
-});
 function rowActivities(row: ChatRow): ChipItem<EntryView>[] {
   if (row.type === 'chips') return row.chips;
   if (row.type === 'process') return [row];
@@ -223,8 +204,14 @@ const rowEvents = (row: ChatRow): RailEvent[] => {
 };
 // Aggregate across the session's loaded history, not per message, process group or transport page.
 // This projection depends on events, not viewport geometry.
+const waitAnchors = new Map<string, string>();
+watch(
+  () => props.sessionId,
+  () => waitAnchors.clear(),
+  { flush: 'sync' },
+);
 const railEvents = computed(() =>
-  foldWaitRows(groups.value.map(rowEvents)).map((row) =>
+  foldWaitRows(groups.value.map(rowEvents), { anchors: waitAnchors, key: (e) => e.stepKey! }).map((row) =>
     row.map((e) =>
       e.polls
         ? { ...e, icon: 'clock', tip: waitLabel(e.polls.length, i18n.locale.value === 'zh'), preview: e.waitFor }
@@ -242,6 +229,25 @@ const coarse = useMedia('(any-pointer: coarse)');
 const compactImages = useMedia('(max-width: 599px)');
 const touchLayout = computed(() => coarse.value || navigator.maxTouchPoints > 0);
 const permanentTouchRail = computed(() => touchLayout.value && paneWidth.value >= 600);
+const railPlans = computed(() => {
+  const width = columnWidth.value || 736;
+  return railEvents.value.map((events, index) =>
+    events.length ? planRailRow(events, estimateRow(groups.value[index]!, width, compactImages.value)) : undefined,
+  );
+});
+// Pure scroll ticks do not replace the measurement snapshot. Only row origins, never
+// node identities or offsets within a row, follow real height corrections.
+const measuredRows = computed(() => {
+  const v = virtualizer.value;
+  v.getTotalSize();
+  return v.measurementsCache;
+});
+const railRows = computed<RailRow[]>(() => {
+  const cache = measuredRows.value;
+  return railPlans.value.flatMap((plan, i) =>
+    plan && cache[i] ? [{ plan, top: cache[i]!.start, events: railEvents.value[i]! }] : [],
+  );
+});
 const railTotal = computed(() => Math.max(36, virtualizer.value.getTotalSize()));
 const railDrawer = computed(() =>
   touchLayout.value ? !permanentTouchRail.value : paneWidth.value > 0 && (paneWidth.value - columnWidth.value) / 2 < 64,
@@ -326,7 +332,8 @@ const virtualizer = useVirtualizer(
       // Row measurements can change the sizer and mounted range. Apply observer
       // results on the next frame rather than re-entering layout delivery itself.
       useAnimationFrameWithResizeObserver: true,
-      estimateSize: (i: number) => estimateChatRow(items[i]!, width, measure),
+      estimateSize: (i: number) =>
+        Math.max(railPlans.value[i]?.minHeight ?? 0, estimateChatRow(items[i]!, width, measure)),
       overscan: 6,
       rangeExtractor:
         pinned < 0
@@ -799,7 +806,14 @@ watch(
                 'history-target': holdsTarget(groups[v.index]),
                 'row-enter': fresh.has(groups[v.index]?.key ?? ''),
               }"
-              :style="{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${v.start}px)` }"
+              :style="{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100%',
+                minHeight: railPlans[v.index]?.minHeight ? `${railPlans[v.index]!.minHeight}px` : undefined,
+                transform: `translateY(${v.start}px)`,
+              }"
             >
               <div
                 v-if="userMessageAt(v.index)"
