@@ -224,13 +224,23 @@ export async function conversationsList(
     },
     ...opts,
   });
-  const items: Conversation[] = page.items.map((item: any) => {
-    const placement = { parent: item.parent ?? null, pinned: !!item.pinned };
-    if (item.kind === 'folder') return { kind: 'folder', ...item.folder };
-    return { kind: 'session', ...sessionView(item), ...placement };
+  const browsingFolder = !params.flat && !params.query && !params.tag && !params.parent;
+  const items: Conversation[] = page.items.flatMap((item: any): Conversation[] => {
+    if (item.kind === 'folder') return browsingFolder ? [{ kind: 'folder', ...item.folder }] : [];
+    const row = sessionView(item);
+    if (!inScope(row.parent_id, params) || (browsingFolder && row.parent_id)) return [];
+    // Folder placement is independent of the hierarchy in the wire format. A child
+    // can be found globally, but it has no independent folder or pin.
+    return [
+      {
+        kind: 'session',
+        ...row,
+        parent: row.parent_id ? null : (item.parent ?? null),
+        pinned: !row.parent_id && Boolean(item.pinned),
+      },
+    ];
   });
-  const visible = items.filter((row) => (row.kind === 'folder' ? !params.parent : inScope(row.parent_id, params)));
-  return { items: visible, next_cursor: page.next, has_more: page.next != null };
+  return { items, next_cursor: page.next, has_more: page.next != null };
 }
 
 // Folders, and where the list's entries are: sessions and folders move and pin alike.

@@ -15,8 +15,10 @@ import Hint from '../../ui/components/Hint.vue';
 import { computed, defineAsyncComponent, ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useVirtualizer } from '@tanstack/vue-virtual';
+import { bus } from '../../core/bus.ts';
 import { cfg } from '../../core/config.ts';
 import {
+  canArrangeRow,
   sessions,
   sessionTitle,
   type FolderRow,
@@ -131,6 +133,7 @@ const entries = computed(() =>
 const touchSelection = useTouchRangeSelection(listEl, selecting, () => entries.value.map((row) => row.id), chosen);
 const sessionRows = computed(() => entries.value.filter((row) => row.kind === 'session'));
 const chosenRows = computed(() => entries.value.filter((row) => chosen.value.has(row.id)));
+const canMoveChosen = computed(() => chosenRows.value.length > 0 && chosenRows.value.every(canArrangeRow));
 const chosenSessions = computed(() => chosenRows.value.filter((row) => row.kind === 'session'));
 const allChosen = computed(() => entries.value.length > 0 && entries.value.every((row) => chosen.value.has(row.id)));
 const chosenLabel = computed(() =>
@@ -183,6 +186,7 @@ function batchDone() {
   if (ended) stopSelecting();
 }
 function onRowAction(row: SessionRow, kind: RowAction) {
+  if ((kind === 'move' || kind === 'pin' || kind === 'unpin') && !canArrangeRow(row)) return;
   if (kind === 'archive' || kind === 'export') {
     sessionPackageActions[kind]([row]);
     return;
@@ -220,6 +224,7 @@ function pin(ids: string[], pinned: boolean) {
 // Moving: one row from its menu, or the chosen ones from the bar.
 const moving = ref<{ ids: string[]; title: string; from: string | null } | null>(null);
 function moveChosen() {
+  if (!canMoveChosen.value) return;
   moving.value = {
     ids: chosenRows.value.map((row) => row.id),
     title: tr(`移动 ${chosenRows.value.length} 项`, `Move ${chosenRows.value.length} items`),
@@ -263,10 +268,21 @@ const drag = useListDrag(
   },
   (folder) => sessions.open(folder),
 );
+// Placement UI may outlive its source list (spring-open or a concurrent reparent).
+const stopPlacement = bus.on('session.relationship', ({ id, parent_id }) => {
+  if (!parent_id) return;
+  if (moving.value?.ids.includes(id)) moving.value = null;
+  drag.cancel();
+});
+onBeforeUnmount(stopPlacement);
 // What dragging a row takes: a chosen row takes every chosen one with it.
+function rowCanDrag(row: ListRow) {
+  return canArrangeRow(row) && (!selecting.value || !chosen.value.has(row.id) || canMoveChosen.value);
+}
 function dragged(row: SessionRow | FolderRow) {
-  const ids = selecting.value && chosen.value.has(row.id) ? [...chosen.value] : [row.id];
-  const parents = new Set(rows.value.filter((item) => ids.includes(item.id)).map((item) => item.parent));
+  const targets = selecting.value && chosen.value.has(row.id) ? chosenRows.value : [row];
+  const ids = targets.map((item) => item.id);
+  const parents = new Set(targets.map((item) => item.parent));
   const label =
     ids.length > 1
       ? tr(`${ids.length} 项`, `${ids.length} items`)
@@ -276,7 +292,7 @@ function dragged(row: SessionRow | FolderRow) {
   return { ids, from: parents.size === 1 ? [...parents][0] : undefined, label };
 }
 function startDrag(row: SessionRow | FolderRow, event: DragEvent) {
-  if (row.kind === 'folder' && row.pending) {
+  if (!rowCanDrag(row)) {
     event.preventDefault();
     return;
   }
@@ -285,8 +301,7 @@ function startDrag(row: SessionRow | FolderRow, event: DragEvent) {
   drag.start(event, ids, from, link);
 }
 function pressRow(row: SessionRow | FolderRow, event: TouchEvent) {
-  if (row.kind === 'folder' && row.pending) return;
-  if (selecting.value) return;
+  if (!rowCanDrag(row) || selecting.value) return;
   const { ids, from, label } = dragged(row);
   drag.press(event, ids, from, label);
 }
@@ -599,7 +614,7 @@ onMounted(() => {
                   paddingBottom: `${cfg.design.sessionRowGap}px`,
                   transform: `translateY(${v.start}px)`,
                 }"
-                :draggable="canDrag && !(line.row.kind === 'folder' && line.row.pending)"
+                :draggable="canDrag && rowCanDrag(line.row)"
                 :class="{
                   'sl-drop': drag.over.value === line.row.id,
                   'sl-dragged': drag.dragging.value?.ids.includes(line.row.id),
@@ -677,7 +692,7 @@ onMounted(() => {
               type="button"
               class="btn"
               :aria-label="tr('移动到…', 'Move to…')"
-              :disabled="!chosenRows.length"
+              :disabled="!canMoveChosen"
               @click="moveChosen"
             >
               <Icon name="folder" /><span class="sl-action-label">{{ tr('移动到…', 'Move to…') }}</span>

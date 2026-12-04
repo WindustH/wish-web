@@ -16,22 +16,19 @@ import { sessions, sessionTitle, type ListRow } from '../../core/state/sessionsS
 const SessionListAction = defineAsyncComponent(() => import('./SessionListAction.vue'));
 const PruneDialog = defineAsyncComponent(() => import('./PruneDialog.vue'));
 const active = usePageActivity();
-// The home page comes and goes with every trip to a conversation or a setting; it shows the last
-// session list at once, even after a reload, and swaps in the fresh one when it arrives.
-const recent = createCachedResource(
-  async (_: void, signal) => {
-    const accept = runAttention.read();
-    const page = await conversationsList({ limit: 5, order: 'desc', flat: true }, { signal });
-    return page.items.flatMap((item) => {
-      if (item.kind !== 'session') return [];
-      const { last_run, unseen_completion, ...row } = item;
-      if (!signal.aborted) accept(row.id, { last_run, unseen_completion });
-      // Cache row chrome only, never attention or opaque tokens on this device.
-      return [row];
-    });
-  },
-  () => ({ key: 'recent-sessions', persist: true }),
-);
+// Root-session membership can change on another device. Do not hydrate an old unverified
+// folder list from IndexedDB; kept-alive views retain their in-memory rows while refreshing.
+const recent = createCachedResource(async (_: void, signal) => {
+  const accept = runAttention.read();
+  const page = await conversationsList({ limit: 5, order: 'desc', flat: true, scope: 'root' }, { signal });
+  return page.items.flatMap((item) => {
+    if (item.kind !== 'session' || item.parent_id) return [];
+    const { last_run, unseen_completion, ...row } = item;
+    if (!signal.aborted) accept(row.id, { last_run, unseen_completion });
+    // Keep row chrome separate from live run attention.
+    return [row];
+  });
+});
 const rows = computed(() => (recent.data.value ?? []).filter((row) => !sessions.removing.value.has(row.id)));
 const action = ref<{ target: ActionTarget; kind: 'rename' | 'tags' | 'delete' }>();
 const clearing = ref<{ id: string; name: string }>();
@@ -50,15 +47,27 @@ function refresh() {
   clearTimeout(timer);
   if (active.value) timer = setTimeout(() => recent.load(), 200);
 }
-const off = (['upsert.session', 'list.changed'] as const).map((topic) => bus.on(topic, refresh));
+const off = [bus.on('list.changed', refresh)];
 off.push(
+  bus.on('upsert.session', ({ id, body }) => {
+    if (body.parent_id && recent.data.value?.some((row) => row.id === id)) {
+      recent.cancel();
+      recent.data.value = recent.data.value.filter((row) => row.id !== id);
+    }
+    refresh();
+  }),
+  bus.on('session.relationship', ({ id, parent_id }) => {
+    recent.cancel();
+    if (parent_id && recent.data.value) recent.data.value = recent.data.value.filter((row) => row.id !== id);
+    refresh();
+  }),
   bus.on('tombstone.session', ({ id }) => {
     recent.cancel();
     if (recent.data.value) recent.data.value = recent.data.value.filter((row) => row.id !== id);
     refresh();
   }),
   bus.on('sync.snapshot', () => {
-    recent.cancel();
+    recent.reset();
     refresh();
   }),
   bus.on('session.lifecycles', ({ ids }) => {

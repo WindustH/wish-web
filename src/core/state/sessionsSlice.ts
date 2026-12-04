@@ -40,11 +40,23 @@ import { runAttention } from './runAttention.ts';
 export type SessionRow = { kind: 'session' } & Placement &
   Pick<
     SessionView,
-    'id' | 'name' | 'phase' | 'updated_at' | 'revision' | 'metadata' | 'children' | 'last_run' | 'unseen_completion'
+    | 'id'
+    | 'name'
+    | 'phase'
+    | 'updated_at'
+    | 'revision'
+    | 'metadata'
+    | 'children'
+    | 'last_run'
+    | 'unseen_completion'
+    | 'parent_id'
+    | 'parent_name'
   > &
   Partial<Pick<SessionView, 'pending_questions' | 'background_tools'>>;
 export type FolderRow = { kind: 'folder'; pending?: boolean } & FolderView;
 export type ListRow = SessionRow | FolderRow;
+/** Only folders and root sessions have independent list placement. */
+export const canArrangeRow = (row: ListRow) => (row.kind === 'folder' ? !row.pending : !row.parent_id);
 // Opaque server pagination token, bound to the current folder, filter and sort.
 type SessionsCursor = NonNullable<SessionsListParams['cursor']>;
 export interface SessionCreateInput {
@@ -124,7 +136,9 @@ export const sessions = (() => {
 
   const filtered = computed(() => Boolean(query.value || tagFilter.value));
   const list = computed(() => {
-    const authoritative = items.value.filter((row) => !removing.value.has(row.id));
+    const authoritative = items.value.filter(
+      (row) => !removing.value.has(row.id) && (filtered.value || row.kind === 'folder' || !row.parent_id),
+    );
     const projected = authoritative.map(edits.project);
     if (tagFilter.value)
       return projected.filter((row, index) => {
@@ -155,6 +169,7 @@ export const sessions = (() => {
     const p: SessionsListParams & { folder?: string } = {
       limit: cfg.sessions.pageSize,
       order: 'desc',
+      scope: filtered.value ? 'all' : 'root',
       query: query.value || undefined,
     };
     if (tagFilter.value) p.tag = tagFilter.value;
@@ -456,6 +471,7 @@ export const sessions = (() => {
    *  shown leaves the list at once, and the folder it goes into counts it; the server's reading
    *  follows and settles both. */
   async function move(ids: string[], into: string | null): Promise<void> {
+    if (!allowsPlacement(ids)) return;
     if (!filtered.value && into !== folder.value) {
       const leaving = new Set(ids);
       items.value = items.value
@@ -471,13 +487,16 @@ export const sessions = (() => {
     }
   }
   async function pin(ids: string[], pinned: boolean): Promise<void> {
+    if (!allowsPlacement(ids)) return;
     const targets = new Set(ids);
     await edits.run(
       ids,
       (row) => ({ ...row, pinned }),
       () => api.entriesPin(ids, pinned),
       () => {
-        const updated = items.value.map((row) => (targets.has(row.id) ? { ...row, pinned } : row));
+        const updated = items.value.map((row) =>
+          targets.has(row.id) && canArrangeRow(row) ? { ...row, pinned } : row,
+        );
         items.value = filtered.value ? updated : updated.sort(placementOrder);
         debouncedRebuild();
       },
@@ -490,17 +509,35 @@ export const sessions = (() => {
     rebuild();
   }, cfg.sessions.searchDebounceMs * 2);
   const resident = (id: string) => items.value.some((row) => row.id === id);
-  bus.on('session.relationship', ({ id, parent_id, previous_parent_id }) => {
-    if (parent_id && (previous_parent_id === null || resident(id))) {
-      bump();
-      dropRow(id);
-      debouncedRebuild();
-    } else if (previous_parent_id && resident(previous_parent_id)) debouncedRebuild();
+  function allowsPlacement(ids: string[]) {
+    return ids.length > 0 && !items.value.some((row) => ids.includes(row.id) && !canArrangeRow(row));
+  }
+  function applyParent(id: string, parent_id: string | null, parent_name?: string | null) {
+    if (!parent_id) return; // only a fresh root result may restore folder placement or a pin
+    if (!filtered.value) dropRow(id);
+    else
+      patchRow(id, (row) =>
+        row.kind !== 'session'
+          ? row
+          : {
+              ...row,
+              parent_id,
+              parent_name: parent_name ?? (row.parent_id === parent_id ? row.parent_name : undefined),
+              parent: null,
+              pinned: false,
+            },
+      );
+  }
+  bus.on('session.relationship', ({ id, parent_id }) => {
+    // Abort any page already in flight; its old placement can never undo this event.
+    bump();
+    applyParent(id, parent_id);
+    debouncedRebuild();
   });
   bus.on('upsert.session', (u: SessionUpsert) => {
     if (!u.body?.id) return;
-    if (u.body.parent_id && resident(u.id)) dropRow(u.id);
-    if (!u.body.parent_id || resident(u.body.parent_id)) debouncedRebuild();
+    if (u.body.parent_id && resident(u.id)) applyParent(u.id, u.body.parent_id, u.body.parent_name);
+    if (filtered.value || !u.body.parent_id || resident(u.body.parent_id)) debouncedRebuild();
   });
   bus.on('tombstone.session', (t: SessionTombstone) => {
     bump();

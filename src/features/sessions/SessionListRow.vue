@@ -15,7 +15,7 @@ import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { relTime } from '../../core/util/fmt.ts';
 import { useMedia } from '../../ui/composables/useMedia.ts';
-import { sessionTitle, type SessionRow } from '../../core/state/sessionsSlice.ts';
+import { canArrangeRow, sessionTitle, type SessionRow } from '../../core/state/sessionsSlice.ts';
 export type RowAction =
   'generate-name' | 'rename' | 'tags' | 'prune' | 'archive' | 'export' | 'select' | 'pin' | 'unpin' | 'move' | 'delete';
 // A list that can choose several (`selectable`) offers it in a row's menu; while it is choosing,
@@ -56,8 +56,10 @@ const tags = computed<string[]>(() =>
 // The menu opens with a right click, or a long press on a touch screen. Only with a mouse is there
 // also a button, shown on hover.
 const withButton = useMedia('(min-width: 900px), (pointer: coarse)');
+const arrange = computed(() => props.arranged && canArrangeRow(props.row));
+const parentName = computed(() => props.row.parent_name || props.row.parent_id?.slice(0, 8));
 const actions = computed<MenuItem[]>(() => [
-  ...(props.arranged
+  ...(arrange.value
     ? [
         props.row.pinned
           ? { key: 'unpin', icon: 'pin', label: tr('取消置顶', 'Unpin') }
@@ -101,6 +103,7 @@ const linkAttrs = computed(() =>
       class="sl-item"
       :class="{ active: active && !selecting, chosen }"
       :data-session-id="row.id"
+      :data-parent-session-id="row.parent_id || undefined"
       @click.capture="activate"
     >
       <Hint :text="`${name} · ${statusLabel} · ${relTime(row.updated_at, i18n.t)}`"
@@ -117,7 +120,19 @@ const linkAttrs = computed(() =>
           </span>
           <span class="sl-main">
             <FadeText class="sl-name" :text="name" />
-            <Icon v-if="pinMark && row.pinned" name="pin" class="sl-pin" :aria-label="tr('已置顶', 'Pinned')" />
+            <span
+              v-if="parentName"
+              class="sl-tag"
+              :title="tr(`父会话：${parentName}`, `Parent session: ${parentName}`)"
+            >
+              {{ tr('子代理', 'Subagent') }} · {{ parentName }}
+            </span>
+            <Icon
+              v-if="pinMark && arrange && row.pinned"
+              name="pin"
+              class="sl-pin"
+              :aria-label="tr('已置顶', 'Pinned')"
+            />
             <span v-for="tag in tags" :key="tag" class="sl-tag">{{ tag }}</span>
           </span>
         </component></Hint

@@ -7,6 +7,7 @@ import Modal from '../../ui/components/Modal.vue';
 import Icon from '../../ui/components/Icon.vue';
 import { conversationsList, foldersList } from '../../core/api/endpoints.ts';
 import type { ConversationsPage, FolderView } from '../../core/api/types.ts';
+import { bus } from '../../core/bus.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { peekCached, writeCached } from '../../core/util/responseCache.ts';
@@ -23,9 +24,16 @@ const failed = ref(false);
 const folders = shallowRef<FolderView[]>([]);
 const paths = computed(() => folderPathLabels(folders.value));
 function folderPath(row: SessionRow) {
-  return row.parent ? (paths.value.get(row.parent) ?? '') : '';
+  return !row.parent_id && row.parent ? (paths.value.get(row.parent) ?? '') : '';
 }
-const matches = computed(() => rankQuickSwitchSessions(rows.value, query.value, visits.value, folderPath));
+const names = computed(() => new Map(rows.value.map(({ id, name }) => [id, name])));
+function parentLabel(row: SessionRow) {
+  return row.parent_name || (row.parent_id && names.value.get(row.parent_id)) || row.parent_id?.slice(0, 8);
+}
+const matches = computed(() => {
+  const candidates = query.value.trim() ? rows.value : rows.value.filter((row) => !row.parent_id);
+  return rankQuickSwitchSessions(candidates, query.value, visits.value, folderPath);
+});
 function workState(row: SessionRow) {
   if (row.pending_questions?.length) return 'waiting';
   if (row.phase === 'compacting') return 'compacting';
@@ -52,22 +60,22 @@ function workLabel(row: SessionRow) {
       : i18n.t(`phase.${state}`);
 }
 const { active, visible, reset, showMore, keyboard } = useQuickSwitchList(query, matches, choose);
-const cacheKey = 'quick-switch';
+const cacheKey = 'quick-switch:session-hierarchy';
 type QuickSwitchSnapshot = { rows: SessionRow[]; folders: FolderView[] };
 let controller: AbortController | undefined;
-async function load() {
+async function load(useCache = true) {
   controller?.abort();
   const request = new AbortController();
   controller = request;
   loading.value = true;
   failed.value = false;
-  const cached = peekCached<QuickSwitchSnapshot>(cacheKey);
+  const cached = useCache ? peekCached<QuickSwitchSnapshot>(cacheKey) : undefined;
   rows.value = cached?.rows ?? [];
   folders.value = cached?.folders ?? [];
   try {
     let cursor: number | string | null = null;
     const [first, directory] = await Promise.all([
-      conversationsList({ flat: true, limit: 1000, order: 'desc' }, { signal: request.signal }),
+      conversationsList({ flat: true, scope: 'all', limit: 1000, order: 'desc' }, { signal: request.signal }),
       foldersList({ signal: request.signal }),
     ]);
     if (request.signal.aborted) return;
@@ -78,7 +86,10 @@ async function load() {
       const page: ConversationsPage =
         cursor == null
           ? first
-          : await conversationsList({ flat: true, limit: 1000, cursor, order: 'desc' }, { signal: request.signal });
+          : await conversationsList(
+              { flat: true, scope: 'all', limit: 1000, cursor, order: 'desc' },
+              { signal: request.signal },
+            );
       if (request.signal.aborted) return;
       for (const row of page.items) {
         if (row.kind === 'session' && !known.has(row.id)) {
@@ -113,7 +124,16 @@ watch(
   },
   { immediate: true },
 );
-onScopeDispose(() => controller?.abort());
+function invalidate() {
+  controller?.abort();
+  writeCached(cacheKey, undefined, { persist: false });
+  if (open.value) void load(false);
+}
+const off = [bus.on('session.relationship', invalidate), bus.on('sync.snapshot', invalidate)];
+onScopeDispose(() => {
+  controller?.abort();
+  off.forEach((stop) => stop());
+});
 async function choose(row?: SessionRow) {
   if (!row) return;
   navigated.value = router.currentRoute.value.params.id !== row.id;
@@ -187,7 +207,8 @@ async function choose(row?: SessionRow) {
           />
         </span>
         <strong>{{ row.name || row.id.slice(0, 8) }}</strong>
-        <span v-if="folderPath(row)" class="quick-path" :title="folderPath(row)">{{ folderPath(row) }}</span>
+        <span v-if="row.parent_id" class="quick-path">{{ tr('子代理', 'Subagent') }} · {{ parentLabel(row) }}</span>
+        <span v-else-if="folderPath(row)" class="quick-path" :title="folderPath(row)">{{ folderPath(row) }}</span>
         <span class="quick-enter launcher-key" aria-hidden="true">↵</span>
       </button>
       <div v-if="!visible.length" class="quick-empty" role="status">
@@ -205,7 +226,7 @@ async function choose(row?: SessionRow) {
     </div>
     <div class="quick-footer launcher-footer">
       <span role="status">
-        <button v-if="failed" class="quick-retry" @click="load">
+        <button v-if="failed" class="quick-retry" @click="load(false)">
           {{ tr('加载失败，重试', 'Loading failed. Retry') }}
         </button>
         <template v-else>{{
