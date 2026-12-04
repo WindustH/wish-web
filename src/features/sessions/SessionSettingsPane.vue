@@ -132,9 +132,6 @@ const defaults = ref<Compaction | null>(null);
 const catalog = ref<ShellCatalog | null>(null);
 const globalShell = ref<Shell | null>(null);
 const savedLater = () => tr('运行结束后才能保存这项修改', 'Can be saved once the current run ends');
-// MCP and skills work through the shell for now; their switches say so while it is off.
-const switchHint = (what: string) =>
-  running.value ? savedLater() : tools.value.shell ? what : tr('目前需要先开启 Shell', 'Needs the shell on for now');
 // Whether any search provider could answer a search now; unknown until read.
 const searchAvailable = ref<boolean | null>(null);
 let alive = true;
@@ -401,24 +398,20 @@ async function act(kind: 'compact' | 'clear') {
     <section class="set-section">
       <header class="set-section-head">
         <h3>{{ tr('工具', 'Tools') }}</h3>
-        <p>
-          {{ tr('配置模型在这个会话里可以使用的工具。', 'Configure the tools the model can use in this session.') }}
+        <p v-if="running">
+          {{ tr('本轮运行结束后可修改工具设置。', 'Tool settings can be changed when this run ends.') }}
+        </p>
+        <p v-if="!tools.shell">
+          {{ tr('MCP 和 Skill 需要开启 Shell 才能使用。', 'MCP and Skill require Shell to be enabled.') }}
         </p>
       </header>
       <fieldset class="settings-form" :disabled="running || busy">
         <div class="set-card">
-          <ToolExecutionRow
-            v-model="execution"
-            :disabled="running || busy"
-            :note="running ? savedLater() : undefined"
-          />
+          <ToolExecutionRow v-model="execution" :disabled="running || busy" />
           <ToolBackgroundRow v-model="backgroundTools" :disabled="running || busy" />
-          <BuiltinToolSettings
-            v-if="snapshot"
-            v-model="tools"
-            :disabled="running || busy"
-            :note="running ? savedLater() : undefined"
-          />
+          <BuiltinToolSettings v-if="snapshot" v-model="tools" :disabled="running || busy" />
+          <SwitchRow v-model="tools.mcp" name="MCP" :disabled="running || busy" />
+          <SwitchRow v-model="tools.skills" name="Skill" :disabled="running || busy" />
           <ToolSettingsEntry
             v-if="snapshot && extensionSwitchRows.length"
             :title="tr('扩展工具', 'Extension tools')"
@@ -445,54 +438,31 @@ async function act(kind: 'compact' | 'clear') {
     </section>
 
     <section class="set-section">
-      <header class="set-section-head"><h3>MCP</h3></header>
-      <div class="set-card">
-        <SwitchRow
-          v-model="tools.mcp"
-          :disabled="running || busy"
-          :name="tr('MCP 服务器', 'MCP servers')"
-          :hint="switchHint(tr('调用已配置的 MCP 服务器', 'Call the configured MCP servers'))"
-        />
-      </div>
-    </section>
-    <section class="set-section">
-      <header class="set-section-head"><h3>Skill</h3></header>
-      <div class="set-card">
-        <SwitchRow
-          v-model="tools.skills"
-          :disabled="running || busy"
-          name="Skill"
-          :hint="switchHint(tr('查找和读取 Skill', 'Find and read skills'))"
-        />
-      </div>
-    </section>
-
-    <section class="set-section">
       <header class="set-section-head">
-        <h3>
-          <label for="session-working-directory">{{ tr('工作目录', 'Working directory') }}</label>
-        </h3>
+        <h3>{{ tr('命令环境', 'Command environment') }}</h3>
         <p>
           {{
             tr(
-              '影响后续命令；当前运行的进程保持原目录。',
-              'Applies to subsequent commands; running processes keep their original directory.',
+              '修改从下一条命令生效，不影响正在运行的进程。',
+              'Changes apply to the next command. Running processes are unaffected.',
             )
           }}
         </p>
       </header>
       <div class="set-card">
-        <div class="set-row stacked">
-          <input id="session-working-directory" v-model="cwd" class="input" :disabled="busy" />
-        </div>
-      </div>
-    </section>
-    <section class="set-section">
-      <header class="set-section-head">
-        <h3>Shell</h3>
-        <p>{{ tr('修改后从这个会话的下一条命令开始生效。', "Applies from this session's next command.") }}</p>
-      </header>
-      <div class="set-card">
+        <label class="set-row">
+          <span class="set-label"
+            ><span>{{ tr('工作目录', 'Working directory') }}</span></span
+          >
+          <input
+            id="session-working-directory"
+            v-model="cwd"
+            class="input"
+            :disabled="busy"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+        </label>
         <ServerShellSettings
           v-model:following="followGlobal"
           :follow="tr('跟随全局设置', 'Follow the global setting')"
@@ -564,6 +534,14 @@ async function act(kind: 'compact' | 'clear') {
 </template>
 
 <style>
+.session-settings-window .set-row + .shell-fields > .set-row:first-child {
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 899px) {
+  .session-settings-window .set-row + .shell-fields > .set-row:first-child {
+    border-top: 2px solid transparent;
+  }
+}
 .session-model-row {
   display: flex;
   align-items: center;
