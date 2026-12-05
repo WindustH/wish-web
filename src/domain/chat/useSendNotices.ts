@@ -1,12 +1,12 @@
 import { onScopeDispose, watch } from 'vue';
 import type { PendingMessage } from '../../core/state/pendingMessages.ts';
-import { modelSelectionFailure } from '../../core/errors.ts';
+import { isUnavailableProvider } from '../../core/errors.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { toast, dismissToast } from '../../ui/toast.ts';
 
 export const asSendNotice = (m: PendingMessage) =>
-  m.state === 'failed' && (m.uncertain || modelSelectionFailure(m.error));
+  m.state === 'failed' && (m.uncertain || isUnavailableProvider(m.error));
 /** Notices own presentation only. The outbox still owns retry identity, attachments, and echo reconciliation. */
 export function useSendNotices(
   messages: () => PendingMessage[],

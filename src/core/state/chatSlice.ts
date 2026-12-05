@@ -4,7 +4,7 @@ import { cfg } from '../config.ts';
 import { bus } from '../bus.ts';
 import { platform } from '../../platform/index.ts';
 import { createSse, type SseConnection } from '../api/sse.ts';
-import { errorDetail, modelSelectionFailure } from '../errors.ts';
+import { errorDetail, isUnavailableProvider } from '../errors.ts';
 import { absUrl, getConnectionScope } from '../api/client.ts';
 import { createBoundedCache } from '../util/boundedCache.ts';
 import { createChatDeliveries } from './chatDeliveries.ts';
@@ -272,7 +272,7 @@ ${id}`;
       reportedProviderFailure = false;
     },
     onOperationEnding(failure) {
-      const unavailable = modelSelectionFailure(failure);
+      const unavailable = isUnavailableProvider(failure);
       // Core sends this failure to both streams. The foreground owns the session
       // stream only. Repeated endings while blocked are not separate reports.
       if (!deps.previewOnly && unavailable && !reportedProviderFailure && visible)

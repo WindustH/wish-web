@@ -130,6 +130,8 @@ onBeforeUnmount(() => clearTimeout(timer));
   }
 }
 .toast-actions {
+  flex-wrap: wrap;
+  gap: 4px;
   grid-column: 2 / -1;
   display: flex;
   justify-content: flex-end;

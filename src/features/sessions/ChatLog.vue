@@ -9,7 +9,7 @@ import { computed, inject, nextTick, onUnmounted, provide, ref, watch } from 'vu
 import { replyContextKey } from '../../domain/references/context.ts';
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual';
 import { useTranscriptChat } from './transcriptChat.ts';
-import { modelSelectionFailure } from '../../core/errors.ts';
+import { isUnavailableProvider } from '../../core/errors.ts';
 import { pendingUserContent } from '../../core/state/pendingMessages.ts';
 import { userInputRequestId, type ContentBlock } from '../../core/api/userContent.ts';
 import UserEntry from '../../domain/chat/entries/UserEntry.vue';
@@ -92,7 +92,7 @@ const runFailure = computed(() => {
   const last = chat.entries.value.findLast((entry) => entry.kind !== 'history_event');
   if (last?.kind === 'run_error') return null;
   const failure = streamState.value?.error || chat.snapshot.value?.last_error;
-  return modelSelectionFailure(failure) ? null : failure;
+  return isUnavailableProvider(failure) ? null : failure;
 });
 // Keep status cards inside the measured list so its size matches the scroll
 // container's actual content height.
@@ -111,7 +111,7 @@ const groups = computed(() => {
     inlineChips(
       withoutQuietPolls(
         groupEntries(
-          chat.entries.value.filter((e) => e.kind !== 'run_error' || !modelSelectionFailure(e.payload.failure)),
+          chat.entries.value.filter((e) => e.kind !== 'run_error' || !isUnavailableProvider(e.payload.failure)),
         ),
       ),
     ).map((row) => {

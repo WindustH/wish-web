@@ -21,7 +21,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { sessions } from '../../core/state/sessionsSlice.ts';
 import * as api from '../../core/api/endpoints.ts';
 import { i18n } from '../../core/i18n/index.ts';
-import { errorText, modelSelectionFailure } from '../../core/errors.ts';
+import { errorText, isUnavailableProvider } from '../../core/errors.ts';
 import { asSendNotice, useSendNotices } from '../../domain/chat/useSendNotices.ts';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { pageActivityKey, usePageActivity } from '../../ui/composables/usePageActivity.ts';
@@ -141,8 +141,8 @@ function selectModel(value: ModelSelection) {
   if (
     preview.value?.state === 'failed' &&
     !preview.value.uncertain &&
-    modelSelectionFailure(preview.value.error) &&
-    (creation?.request.provider !== value.provider || creation?.request.model !== value.model)
+    isUnavailableProvider(preview.value.error) &&
+    creation?.request.provider !== value.provider
   )
     clearPreview(true);
   manuallySelected.value = true;
