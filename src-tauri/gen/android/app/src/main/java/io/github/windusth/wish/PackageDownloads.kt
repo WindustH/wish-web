@@ -23,9 +23,9 @@ import java.net.HttpURLConnection
 import java.net.Proxy
 import java.net.URI
 
-/** The login's loopback bridge and its ZIP stream both belong to the app process. */
+/** The login's loopback bridge and its signed file streams both belong to the app process. */
 internal class PackageDownloads(private val activity: MainActivity) {
-  private class Download(val id: String, val uri: URI, val filename: String, val reply: JavaScriptReplyProxy) {
+  private class Download(val id: String, val uri: URI, val filename: String, val blob: Boolean, val reply: JavaScriptReplyProxy) {
     fun finish(field: String, value: Any) {
       reply.postMessage(JSONObject().put("id", id).put(field, value).toString())
     }
@@ -33,17 +33,25 @@ internal class PackageDownloads(private val activity: MainActivity) {
 
   private val zipMime = "application/zip"
   private val uuid = "[0-9a-fA-F-]{36}"
-  private val packagePath = Regex("/$uuid/api/(exports/$uuid|archives/$uuid/download)")
+  private val packagePath = Regex("/$uuid/api/(?:v1/)?(exports/$uuid|archives/$uuid/download)")
+  private val blobPath = Regex("/$uuid/api/(?:v1/)?sessions/$uuid/blobs/[A-Fa-f0-9]{64}")
+  private val blobGrant = Regex("expires=[0-9]+&v=[a-f0-9]{32}&signature=[a-f0-9]{64}")
   private val packageName = Regex("[A-Za-z0-9_-]+[.]zip")
   private var active: Download? = null
-  private val pickDocument =
-    activity.registerForActivityResult(ActivityResultContracts.CreateDocument(zipMime)) { destination ->
-      val download = active ?: return@registerForActivityResult
-      if (destination == null) {
-        active = null
-        download.finish("cancelled", true)
-      } else save(download, destination)
-    }
+  // Older Android versions use the system picker, without requesting broad storage access.
+  private fun picker(mime: String) = activity.registerForActivityResult(ActivityResultContracts.CreateDocument(mime)) { destination ->
+    val download = active ?: return@registerForActivityResult
+    if (destination == null) {
+      active = null
+      download.finish("cancelled", true)
+    } else save(download, destination)
+  }
+  private val pickZip = picker(zipMime)
+  private val pickFile = picker("application/octet-stream")
+
+  private fun safeName(value: String): String = value.substringAfterLast('/').substringAfterLast('\\')
+    .filterNot { it.isISOControl() || it in "\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069" }
+    .trim().trim('.').take(200).ifBlank { "download" }
 
   fun install(webView: WebView) {
     WebViewCompat.addWebMessageListener(
@@ -53,19 +61,21 @@ internal class PackageDownloads(private val activity: MainActivity) {
       val input = runCatching { JSONObject(message.data ?: "") }.getOrNull() ?: return@addWebMessageListener
       val id = input.optString("id")
       if (active != null) {
-        reply.postMessage(JSONObject().put("id", id).put("error", "Another ZIP download is in progress").toString())
+        reply.postMessage(JSONObject().put("id", id).put("error", "Another file download is in progress").toString())
         return@addWebMessageListener
       }
       try {
         val uri = URI(input.getString("url"))
-        val filename = input.getString("filename")
+        val blob = input.optString("kind") == "blob"
+        val filename = if (blob) safeName(input.getString("filename")) else input.getString("filename")
         require(uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port in 1..65535 &&
-          uri.rawUserInfo == null && uri.rawFragment == null && packagePath.matches(uri.rawPath.orEmpty()) &&
-          packageName.matches(filename)) { "Invalid package download" }
-        val download = Download(id, uri, filename, reply)
+          uri.rawUserInfo == null && uri.rawFragment == null &&
+          (if (blob) blobPath.matches(uri.rawPath.orEmpty()) && blobGrant.matches(uri.rawQuery.orEmpty())
+           else packagePath.matches(uri.rawPath.orEmpty()) && packageName.matches(filename))) { "Invalid download" }
+        val download = Download(id, uri, filename, blob, reply)
         active = download
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) save(download)
-        else pickDocument.launch(filename)
+        else (if (blob) pickFile else pickZip).launch(filename)
       } catch (error: Exception) {
         active = null
         reply.postMessage(JSONObject().put("id", id).put("error", error.message ?: "Download failed").toString())
@@ -100,10 +110,13 @@ internal class PackageDownloads(private val activity: MainActivity) {
     try {
       val status = connection.responseCode
       check(status == HttpURLConnection.HTTP_OK) { "HTTP $status" }
-      check(connection.contentType == zipMime) { "Expected ZIP download" }
+      val mime = connection.contentType?.substringBefore(';')?.trim()?.takeIf {
+        it.matches(Regex("[A-Za-z0-9.+_-]+/[A-Za-z0-9.+_-]+"))
+      } ?: "application/octet-stream"
+      if (!download.blob) check(mime == zipMime) { "Expected ZIP download" }
       val output = document ?: run {
         check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-        createDownload(download.filename)
+        createDownload(download.filename, mime)
       }
       destination = output
       val expected = connection.contentLengthLong
@@ -118,12 +131,12 @@ internal class PackageDownloads(private val activity: MainActivity) {
             sink.write(buffer, 0, count)
             written += count
           }
-          check(expected < 0 || expected == written) { "Incomplete ZIP download" }
+          check(expected < 0 || expected == written) { "Incomplete download" }
         }
       }
       if (document == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val published = resolver.update(output, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
-        check(published == 1) { "Unable to finish saving ZIP" }
+        check(published == 1) { "Unable to finish saving file" }
       }
       complete = true
       val name = runCatching {
@@ -139,10 +152,10 @@ internal class PackageDownloads(private val activity: MainActivity) {
   }
 
   @RequiresApi(Build.VERSION_CODES.Q)
-  private fun createDownload(filename: String): Uri {
+  private fun createDownload(filename: String, mime: String): Uri {
     val values = ContentValues().apply {
       put(MediaStore.Downloads.DISPLAY_NAME, filename)
-      put(MediaStore.Downloads.MIME_TYPE, zipMime)
+      put(MediaStore.Downloads.MIME_TYPE, mime)
       put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
       put(MediaStore.Downloads.IS_PENDING, 1)
     }

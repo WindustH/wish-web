@@ -1,5 +1,6 @@
-import { apiFetch, needsAccessToken } from '../core/api/client.ts';
-import { isNativeApp, saveNativePackage } from '../platform/native.ts';
+import { absUrl, apiFetch, grantUrl, needsAccessToken } from '../core/api/client.ts';
+import { mediaPlayback } from '../core/api/endpoints.ts';
+import { isAndroidApp, isNativeApp, saveAndroidDownload, saveNativePackage } from '../platform/native.ts';
 import { toast } from './toast.ts';
 import { describeError } from '../core/i18n/errorMessages.ts';
 import { tr } from '../core/i18n/tr.ts';
@@ -23,6 +24,20 @@ export async function saveApiFile(url: string, filename: string, signal?: AbortS
     return;
   }
   try {
+    if (isAndroidApp()) {
+      const prefix = absUrl('/sessions/');
+      const file = url.startsWith(prefix) && /^([a-f0-9-]{36})\/blobs\/([a-f0-9]{64})$/i.exec(url.slice(prefix.length));
+      if (!file) throw new Error(tr('无效的文件下载地址', 'Invalid file download address'));
+      // Mint a fresh single-file read grant. The OS writer never receives the account token
+      // or a WebView blob URL, and never needs the whole file in memory.
+      const { path } = await mediaPlayback(file[1]!, file[2]!, { signal });
+      if (signal?.aborted || absUrl('/sessions/') !== prefix) return;
+      if (path.split('?')[0] !== `/sessions/${file[1]}/blobs/${file[2]}`)
+        throw new Error(tr('下载地址与文件不匹配', 'Download does not match the selected file'));
+      const location = await saveAndroidDownload(grantUrl(path), filename, 'blob');
+      if (location) toast(tr('文件已保存', 'File saved'), { detail: location, tone: 'success', icon: 'download' });
+      return;
+    }
     const response = await apiFetch(url, { signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const blob = await response.blob();

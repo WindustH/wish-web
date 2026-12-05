@@ -799,6 +799,9 @@ function libraryAction(key: string) {
 }
 const menuItems = (blob: LibraryBlob) => [
   { key: 'rename', label: tr('重命名', 'Rename'), icon: 'pencil' },
+  ...(blobKind(blob) === 'website'
+    ? []
+    : [{ key: 'download', label: i18n.t('library.download'), icon: 'download', disabled: !!downloading.value }]),
   { key: 'select', label: tr('多选文件', 'Select files'), icon: 'check' },
   { key: 'mention', label: i18n.t('library.mention'), icon: 'at-sign' },
   { key: 'move', label: tr('移动到…', 'Move to…'), icon: 'folder' },
@@ -823,9 +826,6 @@ const previewActions = computed(() =>
         ...(previewRef.value?.canWrap
           ? [{ key: 'wrap', label: tr('自动换行', 'Wrap lines'), icon: 'wrap-text', checked: prefs.sourceWrap.value }]
           : []),
-        ...(blobKind(selected.value) === 'website'
-          ? []
-          : [{ key: 'download', label: i18n.t('library.download'), icon: 'download' }]),
         ...menuItems(selected.value).filter((item) => item.key !== 'select'),
       ]
     : [],
@@ -865,7 +865,6 @@ function previewAction(key: string) {
       if (copied) toast(tr('已复制', 'Copied'));
     });
   else if (key === 'wrap') prefs.setSourceWrap(!prefs.sourceWrap.value);
-  else if (key === 'download') void downloadPreview(blob);
   else void act(key, blob);
 }
 async function changeBlob(key: Exclude<LibraryBatchAction, 'delete'>, blob: LibraryBlob, owner: string) {
@@ -880,6 +879,7 @@ async function changeBlob(key: Exclude<LibraryBatchAction, 'delete'>, blob: Libr
 }
 
 async function act(key: string, blob: LibraryBlob) {
+  if (key === 'download') return downloadPreview(blob);
   if (key === 'select') {
     startSelecting();
     chosen.value = new Set([blob.id]);

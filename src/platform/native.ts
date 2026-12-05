@@ -219,8 +219,10 @@ export async function deviceBrowserProxy(): Promise<string | null> {
 type DownloadBridge = { postMessage(data: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 let pendingDownload: Promise<void> = Promise.resolve();
 let downloadId = 0;
-export function saveNativePackage(url: string, filename: string): Promise<string | null> {
-  const android = (window as Window & { wishPackageDownload?: DownloadBridge }).wishPackageDownload;
+const androidDownloads = () => (window as Window & { wishPackageDownload?: DownloadBridge }).wishPackageDownload;
+export const isAndroidApp = () => isNativeApp() && (!!androidDownloads() || /Android/.test(navigator.userAgent));
+export function saveAndroidDownload(url: string, filename: string, kind: 'blob' | 'package'): Promise<string | null> {
+  const android = androidDownloads();
   if (android) {
     const result = pendingDownload.then(
       () =>
@@ -238,7 +240,7 @@ export function saveNativePackage(url: string, filename: string): Promise<string
             if (response.error) reject(new Error(response.error));
             else resolve(response.location ?? null);
           };
-          android.postMessage(JSON.stringify({ id, url, filename }));
+          android.postMessage(JSON.stringify({ id, url, filename, kind }));
         }),
     );
     pendingDownload = result.then(
@@ -247,6 +249,9 @@ export function saveNativePackage(url: string, filename: string): Promise<string
     );
     return result;
   }
-  if (/Android/.test(navigator.userAgent)) return Promise.reject(new Error('Android ZIP saving is unavailable'));
+  return Promise.reject(new Error('Android file saving is unavailable'));
+}
+export function saveNativePackage(url: string, filename: string): Promise<string | null> {
+  if (isAndroidApp()) return saveAndroidDownload(url, filename, 'package');
   return import('@tauri-apps/api/core').then(({ invoke }) => invoke<string>('save_session_package', { url }));
 }
