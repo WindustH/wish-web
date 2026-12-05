@@ -27,7 +27,7 @@ export interface BusEvents {
     parent_id?: string | null;
     lastRun: LastRun;
   };
-  'session.provider_unavailable': { phase: 'input' | 'run' };
+  'session.provider_unavailable': { phase: 'input' | 'run'; failure?: DisplayFailure };
   'configuration.changed': Record<string, never>;
 }
 type Topic = keyof BusEvents;

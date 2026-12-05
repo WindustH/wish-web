@@ -10,6 +10,8 @@ export interface ToastItem {
   text: string;
   sessionId?: string;
   persistent?: boolean;
+  actions?: { label: string; run: () => unknown }[];
+  onDismiss?: () => void;
   action?: { label: string; run: () => void; keepOpen?: boolean };
   tone?: ToastTone;
   icon?: string;
@@ -26,11 +28,15 @@ export function toast(text: string, options: Omit<ToastItem, 'id' | 'text'> = {}
 }
 
 export function dismissAllToasts() {
+  const removed = items.value;
   items.value = [];
+  for (const item of removed) item.onDismiss?.();
 }
 
-export function dismissToast(id: number) {
+export function dismissToast(id: number, byUser = false) {
+  const item = byUser ? items.value.find((x) => x.id === id) : undefined;
   items.value = items.value.filter((item) => item.id !== id);
+  item?.onDismiss?.();
 }
 
 bus.on('notice', (notice) => {

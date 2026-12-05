@@ -43,6 +43,8 @@ import ComposerSendButtons from './ComposerSendButtons.vue';
 import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
 import ComposerAttachmentTray from './ComposerAttachmentTray.vue';
+import { asSendNotice, useSendNotices } from './useSendNotices.ts';
+import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import PendingMessageCard from './PendingMessageCard.vue';
 import { useAutoGrow } from './useAutoGrow.ts';
 import './composerIsland.css';
@@ -84,6 +86,14 @@ const failedDrafts = computed(() =>
     ? chat.pendingMessages.value.filter((message) => message.owner === props.owner && message.state === 'failed')
     : [],
 );
+const activePage = usePageActivity();
+useSendNotices(() => (activePage.value ? failedDrafts.value : []), {
+  retry: chat.retryPendingMessage,
+  check: chat.checkPendingMessage,
+  edit: restorePending,
+  remove: chat.discardPendingMessage,
+});
+const inlineFailures = computed(() => failedDrafts.value.filter((m) => !asSendNotice(m)));
 const submitting = ref(false);
 const stream = computed(() => (live.value ? chat.stream.value : null));
 const sending = computed(() => submitting.value || (live.value && chat.sending.value));
@@ -563,9 +573,9 @@ function onKeydown(e: KeyboardEvent) {
       { 'composer-start': start, 'composer-empty': !editorText && !attachments.length },
     ]"
   >
-    <div v-if="failedDrafts.length" class="composer-recovery" :aria-label="tr('待处理草稿', 'Drafts to review')">
+    <div v-if="inlineFailures.length" class="composer-recovery" :aria-label="tr('待处理草稿', 'Drafts to review')">
       <PendingMessageCard
-        v-for="message in failedDrafts"
+        v-for="message in inlineFailures"
         :key="message.id"
         :message="message"
         compact

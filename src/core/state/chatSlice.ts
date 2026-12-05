@@ -4,8 +4,8 @@ import { cfg } from '../config.ts';
 import { bus } from '../bus.ts';
 import { platform } from '../../platform/index.ts';
 import { createSse, type SseConnection } from '../api/sse.ts';
-import { errorDetail, SESSION_PROVIDER_UNAVAILABLE } from '../errors.ts';
-import { absUrl, getConnectionScope, isApiError } from '../api/client.ts';
+import { errorDetail, modelSelectionFailure } from '../errors.ts';
+import { absUrl, getConnectionScope } from '../api/client.ts';
 import { createBoundedCache } from '../util/boundedCache.ts';
 import { createChatDeliveries } from './chatDeliveries.ts';
 import { createPendingMessages, type MessageDraft } from './pendingMessages.ts';
@@ -203,10 +203,6 @@ ${id}`;
     settled: (owner) => {
       if (sessionId.value === owner) scheduleRefresh();
     },
-    rejected(owner, error) {
-      if (visible && sessionId.value === owner && isApiError(error, SESSION_PROVIDER_UNAVAILABLE, 409))
-        bus.emit('session.provider_unavailable', { phase: 'input' });
-    },
     accepted(owner, receipt) {
       if (receipt.first_user_message) void sessionNaming.generate(owner, receipt.entry);
       if (sessionId.value === owner) scheduleRefresh();
@@ -276,11 +272,11 @@ ${id}`;
       reportedProviderFailure = false;
     },
     onOperationEnding(failure) {
-      const unavailable = failure?.code === SESSION_PROVIDER_UNAVAILABLE;
+      const unavailable = modelSelectionFailure(failure);
       // Core sends this failure to both streams. The foreground owns the session
       // stream only. Repeated endings while blocked are not separate reports.
       if (!deps.previewOnly && unavailable && !reportedProviderFailure && visible)
-        bus.emit('session.provider_unavailable', { phase: 'run' });
+        bus.emit('session.provider_unavailable', { phase: 'run', failure: failure ?? undefined });
       reportedProviderFailure = unavailable;
     },
     onTurnComplete(kind, turnVersion) {

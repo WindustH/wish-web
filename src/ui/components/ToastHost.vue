@@ -19,9 +19,14 @@ const items = useToasts();
       :icon="item.icon"
       :tone="item.tone"
       :persistent="item.persistent"
-      @dismiss="dismissToast(item.id)"
+      @dismiss="dismissToast(item.id, true)"
     >
-      <template v-if="item.action" #default
+      <template v-if="item.actions?.length" #default>
+        <button v-for="action in item.actions" :key="action.label" class="btn ghost" @click="action.run()">
+          {{ action.label }}
+        </button>
+      </template>
+      <template v-else-if="item.action" #default
         ><button
           class="btn ghost"
           @click="

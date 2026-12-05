@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ApiError, getConnectionScope, isApiError } from '../../core/api/client.ts';
+import { ApiError, getConnectionScope } from '../../core/api/client.ts';
 import { chat } from '../../core/state/chatSlice.ts';
 import {
   captureMessageDraft,
@@ -21,8 +21,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { sessions } from '../../core/state/sessionsSlice.ts';
 import * as api from '../../core/api/endpoints.ts';
 import { i18n } from '../../core/i18n/index.ts';
-import { errorText, SESSION_PROVIDER_UNAVAILABLE, WebError } from '../../core/errors.ts';
-import { reportUnavailableProvider } from '../../domain/chat/providerUnavailable.ts';
+import { errorText, modelSelectionFailure } from '../../core/errors.ts';
+import { asSendNotice, useSendNotices } from '../../domain/chat/useSendNotices.ts';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { pageActivityKey, usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useModelCatalog } from '../../domain/providers/useModelCatalog.ts';
@@ -141,8 +141,8 @@ function selectModel(value: ModelSelection) {
   if (
     preview.value?.state === 'failed' &&
     !preview.value.uncertain &&
-    unavailableProvider(preview.value.error) &&
-    creation?.request.provider !== value.provider
+    modelSelectionFailure(preview.value.error) &&
+    (creation?.request.provider !== value.provider || creation?.request.model !== value.model)
   )
     clearPreview(true);
   manuallySelected.value = true;
@@ -235,12 +235,6 @@ function send(text: string, attachments: AttachmentInput[], draft: MessageDraft)
   void createPendingSession();
   return id;
 }
-function unavailableProvider(error: unknown) {
-  return (
-    isApiError(error, SESSION_PROVIDER_UNAVAILABLE, 404) ||
-    (error instanceof WebError && error.code === SESSION_PROVIDER_UNAVAILABLE)
-  );
-}
 async function createPendingSession() {
   const owner = creation;
   const message = preview.value;
@@ -280,14 +274,6 @@ async function createPendingSession() {
       uncertain: owner.uncertain,
       retryable: getConnectionScope() === owner.scope,
     };
-    if (
-      !owner.uncertain &&
-      visible.value &&
-      route.fullPath === owner.route &&
-      unavailableProvider(error) &&
-      getConnectionScope() === owner.scope
-    )
-      reportUnavailableProvider('input');
   } finally {
     busy.value = false;
   }
@@ -339,6 +325,12 @@ async function checkPendingSession() {
     busy.value = false;
   }
 }
+useSendNotices(() => (visible.value && preview.value?.state === 'failed' ? [preview.value] : []), {
+  check: checkPendingSession,
+  retry: createPendingSession,
+  edit: () => clearPreview(true),
+  remove: () => clearPreview(),
+});
 onScopeDispose(() => {
   if (preview.value) releaseMessageDraft(preview.value.draft);
 });
@@ -384,7 +376,7 @@ onScopeDispose(() => {
         <img class="start-mark" src="/app-icons/mark.svg" alt="" /><Wordmark class="start-wordmark" />
       </div>
       <PendingMessageCard
-        v-if="preview?.state === 'failed'"
+        v-if="preview?.state === 'failed' && !asSendNotice(preview)"
         :message="preview"
         :busy="busy"
         compact

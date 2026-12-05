@@ -28,3 +28,27 @@ export const SESSION_PROVIDER_UNAVAILABLE = 'session.provider_unavailable';
 
 export const outcomeUnknown = (code: unknown) =>
   code === 'operation.outcome_unknown' || code === 'mcp.outcome_unknown' || code === 'terminal.input_writer_closed';
+
+/** Model-selection failures have a dedicated UI notice, not a transcript entry. Upstream
+ * adapters sometimes wrap the provider's model_not_found code in a generic HTTP failure. */
+export function modelSelectionFailure(error: unknown): boolean {
+  const e = error as {
+    code?: string;
+    message?: string;
+    detail?: string;
+    details?: { code?: string; error?: { code?: string } };
+  } | null;
+  const missing = new Set([
+    'web.model_unavailable',
+    'web.model_provider_required',
+    SESSION_PROVIDER_UNAVAILABLE,
+    'model_not_found',
+    'model_not_exist',
+    'model.not_found',
+    'session.model_unavailable',
+  ]);
+  if ([e?.code, e?.details?.code, e?.details?.error?.code].some((code) => code && missing.has(code))) return true;
+  return /\bmodel_not_found\b|\bmodel_not_exist\b|\b(?:unknown model|model(?: id)?(?: [^\n]{1,100}?)? (?:does not exist|not found|was not found))\b|模型不存在/i.test(
+    `${e?.message ?? ''} ${e?.detail ?? ''}`,
+  );
+}

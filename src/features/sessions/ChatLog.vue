@@ -9,6 +9,7 @@ import { computed, inject, nextTick, onUnmounted, provide, ref, watch } from 'vu
 import { replyContextKey } from '../../domain/references/context.ts';
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual';
 import { useTranscriptChat } from './transcriptChat.ts';
+import { modelSelectionFailure } from '../../core/errors.ts';
 import { pendingUserContent } from '../../core/state/pendingMessages.ts';
 import { userInputRequestId, type ContentBlock } from '../../core/api/userContent.ts';
 import UserEntry from '../../domain/chat/entries/UserEntry.vue';
@@ -90,7 +91,8 @@ const runFailure = computed(() => {
   if (running.value) return null;
   const last = chat.entries.value.findLast((entry) => entry.kind !== 'history_event');
   if (last?.kind === 'run_error') return null;
-  return streamState.value?.error || chat.snapshot.value?.last_error;
+  const failure = streamState.value?.error || chat.snapshot.value?.last_error;
+  return modelSelectionFailure(failure) ? null : failure;
 });
 // Keep status cards inside the measured list so its size matches the scroll
 // container's actual content height.
@@ -106,7 +108,13 @@ type ChatRow =
 const groups = computed(() => {
   const shown = new Set<string>();
   const items: ChatRow[] = imageAlbums(
-    inlineChips(withoutQuietPolls(groupEntries(chat.entries.value))).map((row) => {
+    inlineChips(
+      withoutQuietPolls(
+        groupEntries(
+          chat.entries.value.filter((e) => e.kind !== 'run_error' || !modelSelectionFailure(e.payload.failure)),
+        ),
+      ),
+    ).map((row) => {
       if (row.type !== 'entry' || row.entry.kind !== 'user_message') return row;
       const id = userInputRequestId(row.entry.payload.metadata);
       if (!id) return row;
