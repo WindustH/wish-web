@@ -13,6 +13,7 @@ import {
 } from '../../ui/imageFrame.ts';
 import { computed, onBeforeUnmount, onMounted, ref, useAttrs, watch } from 'vue';
 import { apiFetch, needsAccessToken } from '../../core/api/client.ts';
+import { getConnectionScope } from '../../core/connectionScope.ts';
 import { imagePreviewUrl } from '../../core/api/endpoints.ts';
 import { prefs } from '../../core/state/prefsSlice.ts';
 import { acquireImageLoad } from '../../core/util/imageLoad.ts';
@@ -49,7 +50,7 @@ const sizeIdentity = computed<ImageSizeIdentity>(() => ({
   previewWidth: preview.value !== props.src ? props.previewWidth : undefined,
 }));
 watch(
-  () => [props.src, props.dimensions, props.immutable] as const,
+  () => [props.src, props.dimensions, props.immutable, getConnectionScope()] as const,
   ([src, declared, immutable]) => {
     if (immutable) rememberImageDimensions(src, declared, { immutable });
   },
@@ -84,7 +85,7 @@ function onOpen() {
   void openImage(props.src, String(attrs.alt ?? ''), undefined, dimensions);
 }
 watch(
-  [preview, visible],
+  [preview, visible, getConnectionScope],
   async ([src, shown], _, onCleanup) => {
     const controller = new AbortController();
     let objectUrl = '';

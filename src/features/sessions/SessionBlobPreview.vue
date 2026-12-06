@@ -82,6 +82,8 @@ const imageSizeIdentity = computed<ImageSizeIdentity | undefined>(() => {
   return version ? { version } : undefined;
 });
 // Only a confirmed version may restore a linked file's previously measured geometry.
+// A native img cannot read its own ETag, so linked reads never write back a size
+// under the metadata probe's version: the source can change between the two.
 const imageSize = computed(() => (props.blob.linked === true ? undefined : imageDimensions(imageIdentity.value)));
 const player = ref<HTMLMediaElement | null>(null);
 onBeforeUnmount(() => {
@@ -264,6 +266,7 @@ async function handleLoadFailure(cause?: unknown) {
       :src="source"
       :source-key="blob.linked === true && !imageSizeIdentity ? '' : imageIdentity"
       :size-identity="imageSizeIdentity"
+      :remember-size="blob.linked === false"
       :dimensions="imageSize"
       :alt="name"
       :state-key="`${session}/${blob.id}`"

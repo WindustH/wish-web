@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { tr } from '../../core/i18n/tr.ts';
+import { getConnectionScope } from '../../core/connectionScope.ts';
 import ImageLoadingTile from './ImageLoadingTile.vue';
 import RegionSelection from './RegionSelection.vue';
 import type { ReplyReference } from '../../core/replyReferences.ts';
@@ -18,6 +19,7 @@ const props = defineProps<{
   src: string;
   sourceKey?: string;
   sizeIdentity?: ImageSizeIdentity;
+  rememberSize?: boolean;
   dimensions?: readonly number[];
   alt: string;
   stateKey?: string;
@@ -41,9 +43,11 @@ const zoom = ref(1),
 const viewport = shallowRef({ width: 0, height: 0 });
 const intrinsic = shallowRef<readonly [number, number]>();
 const imageState = ref<'pending' | 'ready' | 'failed'>('pending');
+let requestScope = getConnectionScope();
 watch(
   () => props.src,
   () => {
+    requestScope = getConnectionScope();
     imageState.value = 'pending';
     intrinsic.value = undefined;
   },
@@ -52,7 +56,11 @@ watch(
 const dimensions = computed(
   () => intrinsic.value ?? imageDimensions(props.sourceKey ?? props.src, props.dimensions, props.sizeIdentity),
 );
-const needsIntrinsicSize = computed(() => imageState.value === 'pending' && !dimensions.value);
+const needsIntrinsicSize = computed(
+  () =>
+    imageState.value === 'pending' &&
+    (!dimensions.value || (!intrinsic.value && !!props.sizeIdentity?.version && !props.sizeIdentity.immutable)),
+);
 const fitted = computed(() => {
   const size = dimensions.value;
   if (!size) return;
@@ -96,7 +104,8 @@ function observeIntrinsic(img: HTMLImageElement) {
 function finish(event: Event) {
   const img = event.currentTarget as HTMLImageElement;
   if (img !== picture.value || img.getAttribute('src') !== props.src || !observeIntrinsic(img)) return;
-  rememberImage(props.sourceKey ?? props.src, img, false, undefined, props.sizeIdentity);
+  if (props.rememberSize !== false && requestScope === getConnectionScope())
+    rememberImage(props.sourceKey ?? props.src, img, false, undefined, props.sizeIdentity);
   imageState.value = 'ready';
 }
 function fail(event: Event) {

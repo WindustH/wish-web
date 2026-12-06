@@ -8,6 +8,7 @@ import { prefs } from '../../core/state/prefsSlice.ts';
 import { cfg } from '../../core/config.ts';
 import { acquireImageLoad } from '../../core/util/imageLoad.ts';
 import { apiFetch, needsAccessToken } from '../../core/api/client.ts';
+import { getConnectionScope } from '../../core/connectionScope.ts';
 import {
   imageDimensions,
   imagePreviewDimensions,
@@ -52,7 +53,7 @@ function failed() {
 const preview = computed(() => imagePreviewUrl(props.src, 768, prefs.originalImages.value));
 const identity = computed<ImageSizeIdentity>(() => ({ previewWidth: preview.value !== props.src ? 768 : undefined }));
 watch(
-  [preview, visible],
+  [preview, visible, getConnectionScope],
   async ([src, ready], _, onCleanup) => {
     const controller = new AbortController();
     let objectUrl = '';

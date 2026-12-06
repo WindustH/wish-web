@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { frameSize, rememberImage, type ImageSizeIdentity } from '../imageFrame.ts';
 import { watchImageHeader } from '../imageHeader.ts';
 import { tr } from '../../core/i18n/tr.ts';
+import { getConnectionScope } from '../../core/connectionScope.ts';
 import Icon from './Icon.vue';
 
 const props = defineProps<{
@@ -24,9 +25,11 @@ const emit = defineEmits<{ load: [event: Event]; error: [] }>();
 const picture = ref<HTMLImageElement>();
 const headerSize = ref<readonly [number, number]>();
 const state = ref<'pending' | 'ready' | 'broken'>('pending');
+let requestScope = getConnectionScope();
 watch(
   () => props.url,
   () => {
+    requestScope = getConnectionScope();
     state.value = 'pending';
     headerSize.value = undefined;
   },
@@ -55,13 +58,14 @@ watch(
 function finish(event: Event) {
   const img = event.target as HTMLImageElement;
   if (img.getAttribute('src') !== props.url) return;
-  rememberImage(
-    props.source,
-    img,
-    props.resizedPreview,
-    props.dimensions,
-    props.measuredIdentity ?? props.sizeIdentity,
-  );
+  if (requestScope === getConnectionScope())
+    rememberImage(
+      props.source,
+      img,
+      props.resizedPreview,
+      props.dimensions,
+      props.measuredIdentity ?? props.sizeIdentity,
+    );
   state.value = 'ready';
   emit('load', event);
 }
