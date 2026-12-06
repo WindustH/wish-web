@@ -1,8 +1,15 @@
 diff --git a/dist/cjs/index.cjs b/dist/cjs/index.cjs
-index b3b63c5..a32b04c 100644
+index b3b63c5..1e1ce71 100644
 --- a/dist/cjs/index.cjs
 +++ b/dist/cjs/index.cjs
-@@ -716,7 +716,7 @@ class Virtualizer {
+@@ -713,10 +713,14 @@ class Virtualizer {
+       if (this._clampedAdjustment === null || !this.scrollElement || !this.options.enabled || !this._canWriteScroll()) {
+         return;
+       }
++      if (this.now() - this._clampedAdjustment.at > 1000) {
++        this._clampedAdjustment = null;
++        return;
++      }
        const { target, maxAtWrite } = this._clampedAdjustment;
        const max = this.getMaxScrollOffset();
        if (max > maxAtWrite + 0.5) {
@@ -11,7 +18,15 @@ index b3b63c5..a32b04c 100644
          this._scrollToOffset(target);
        }
      };
-@@ -1362,7 +1362,7 @@ class Virtualizer {
+@@ -1145,6 +1149,7 @@ class Virtualizer {
+     this.onlyPendingResizesSinceBuild = () => this.itemSizeCacheVersion === this.builtItemSizeCacheVersion + this.pendingResizes.length;
+     this.canShiftFromPendingResizes = () => this.options.lanes === 1 && this._singleLaneMeasurements !== null && this.shouldAdjustScrollPositionOnItemSizeChange === void 0 && !this.lanesChangedFlag && !this.lanesSettling && this.getMeasurementOptions() === this.builtMeasurementOptions && this.onlyPendingResizesSinceBuild();
+     this.resizeItem = (index, size) => {
++      if (this.scrollElement && "isConnected" in this.scrollElement && !this.scrollElement.isConnected) return;
+       var _a, _b, _c;
+       if (!this.isIndexInRange(index)) return;
+       if (this.getMeasurementOptions() !== this.builtMeasurementOptions || !this.onlyPendingResizesSinceBuild()) {
+@@ -1362,7 +1367,7 @@ class Virtualizer {
        const elementMax = this._elementMaxScrollOffset();
        if (elementMax === null) return null;
        const maxAtWrite = elementMax + this._holdOffset;
@@ -20,20 +35,29 @@ index b3b63c5..a32b04c 100644
      };
      this.getVirtualDistanceFromEnd = () => {
        return Math.max(
-@@ -1526,7 +1526,10 @@ class Virtualizer {
+@@ -1526,6 +1531,8 @@ class Virtualizer {
        adjustments,
        behavior
      } = {}) => {
--      const write = {
-+      // Keep unadjusted scroll commands within the scrollable range. Compensation writes
-+    // track their unclamped target separately for the growing-sizer retry.
-+    if (!adjustments) offset = Math.max(0, Math.min(offset, this.getMaxScrollOffset()))
-+    const write = {
++      // Compensation writes retain their unclamped target for the growing-sizer retry.
++      if (!adjustments) offset = Math.max(0, Math.min(offset, this.getMaxScrollOffset()));
+       const write = {
          target: offset + (adjustments ?? 0),
          smooth: behavior === "smooth"
-       };
+@@ -1579,6 +1586,11 @@ class Virtualizer {
+   // synchronous so the grown transforms commit in the same paint (#1227).
+   applyScrollAdjustment(delta, behavior) {
+     if (delta === 0) return false;
++    if (this.scrollElement && "isConnected" in this.scrollElement && !this.scrollElement.isConnected) {
++      this._clampedAdjustment = null;
++      this.pendingWrite = null;
++      return false;
++    }
+     if (process.env.NODE_ENV !== "production" && this.options.debug) {
+       console.info("correction", delta);
+     }
 diff --git a/dist/esm/index.js b/dist/esm/index.js
-index 6ebab5f..7ca746b 100644
+index 6ebab5f..513a1fc 100644
 --- a/dist/esm/index.js
 +++ b/dist/esm/index.js
 @@ -712,10 +712,14 @@ class Virtualizer {
@@ -52,7 +76,15 @@ index 6ebab5f..7ca746b 100644
          this._scrollToOffset(target);
        }
      };
-@@ -1361,7 +1365,7 @@ class Virtualizer {
+@@ -1144,6 +1148,7 @@ class Virtualizer {
+     this.onlyPendingResizesSinceBuild = () => this.itemSizeCacheVersion === this.builtItemSizeCacheVersion + this.pendingResizes.length;
+     this.canShiftFromPendingResizes = () => this.options.lanes === 1 && this._singleLaneMeasurements !== null && this.shouldAdjustScrollPositionOnItemSizeChange === void 0 && !this.lanesChangedFlag && !this.lanesSettling && this.getMeasurementOptions() === this.builtMeasurementOptions && this.onlyPendingResizesSinceBuild();
+     this.resizeItem = (index, size) => {
++      if (this.scrollElement && "isConnected" in this.scrollElement && !this.scrollElement.isConnected) return;
+       var _a, _b, _c;
+       if (!this.isIndexInRange(index)) return;
+       if (this.getMeasurementOptions() !== this.builtMeasurementOptions || !this.onlyPendingResizesSinceBuild()) {
+@@ -1361,7 +1366,7 @@ class Virtualizer {
        const elementMax = this._elementMaxScrollOffset();
        if (elementMax === null) return null;
        const maxAtWrite = elementMax + this._holdOffset;
@@ -61,24 +93,21 @@ index 6ebab5f..7ca746b 100644
      };
      this.getVirtualDistanceFromEnd = () => {
        return Math.max(
-@@ -1525,7 +1529,10 @@ class Virtualizer {
+@@ -1525,6 +1530,8 @@ class Virtualizer {
        adjustments,
        behavior
      } = {}) => {
--      const write = {
-+      // Keep unadjusted scroll commands within the scrollable range. Compensation writes
-+    // track their unclamped target separately for the growing-sizer retry.
-+    if (!adjustments) offset = Math.max(0, Math.min(offset, this.getMaxScrollOffset()))
-+    const write = {
++      // Compensation writes retain their unclamped target for the growing-sizer retry.
++      if (!adjustments) offset = Math.max(0, Math.min(offset, this.getMaxScrollOffset()));
+       const write = {
          target: offset + (adjustments ?? 0),
          smooth: behavior === "smooth"
-       };
 @@ -1578,6 +1585,11 @@ class Virtualizer {
    // synchronous so the grown transforms commit in the same paint (#1227).
    applyScrollAdjustment(delta, behavior) {
      if (delta === 0) return false;
 +    if (this.scrollElement && "isConnected" in this.scrollElement && !this.scrollElement.isConnected) {
-+      this._clampedAdjustment = null
++      this._clampedAdjustment = null;
 +      this.pendingWrite = null;
 +      return false;
 +    }
@@ -86,7 +115,7 @@ index 6ebab5f..7ca746b 100644
        console.info("correction", delta);
      }
 diff --git a/src/index.ts b/src/index.ts
-index 292f67a..8863300 100644
+index 292f67a..c14d7e9 100644
 --- a/src/index.ts
 +++ b/src/index.ts
 @@ -667,7 +667,7 @@ export class Virtualizer<
@@ -103,7 +132,7 @@ index 292f67a..8863300 100644
    ): boolean {
      if (delta === 0) return false
 +    // Detached (KeepAlive): the write would land nowhere while its
-+    // bookkeeping (scrollAdjustments / intended offset) survives and
++    // bookkeeping (pending clamp / expected read-back) survives and
 +    // corrupts the first scrolls after the return visit.
 +    if (
 +      this.scrollElement &&

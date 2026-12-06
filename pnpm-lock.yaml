@@ -187,7 +187,7 @@ overrides:
 packageExtensionsChecksum: sha256-syO7Q41dcgXcQEUOgwejvC80I0xYrIws/2mjPntVzpo=
 
 patchedDependencies:
-  '@tanstack/virtual-core@3.19.17': 55ff689286b064251751efffb350994540d6bb81b2295e340808d64f071e0502
+  '@tanstack/virtual-core@3.19.17': f761826bc11e7af399df11990210fa67a4b00422fee27a0da26add3ba79e2dfd
   '@xterm/addon-image@0.10.0-beta.335': 954ae83f7a44a48702ae0cf82a5ddd5e1a26c801a55361700de3d3df428fdb3c
   pdfjs-dist@6.5.438: c3e969cdaabfb6e91a86463668c362f6efbd34955b3c023bb4c4e8364adef44b
   reka-ui@2.12.0: 07bfb5d429f5e4bb8bdddc4b5fd4eeb6cca9ee2d38ef276bd8b196d92642d4f7
@@ -3938,11 +3938,11 @@ snapshots:
     dependencies:
       tslib: 2.8.1
 
-  '@tanstack/virtual-core@3.19.17(patch_hash=55ff689286b064251751efffb350994540d6bb81b2295e340808d64f071e0502)': {}
+  '@tanstack/virtual-core@3.19.17(patch_hash=f761826bc11e7af399df11990210fa67a4b00422fee27a0da26add3ba79e2dfd)': {}
 
   '@tanstack/vue-virtual@3.13.58(vue@3.5.47(typescript@6.0.3))':
     dependencies:
-      '@tanstack/virtual-core': 3.19.17(patch_hash=55ff689286b064251751efffb350994540d6bb81b2295e340808d64f071e0502)
+      '@tanstack/virtual-core': 3.19.17(patch_hash=f761826bc11e7af399df11990210fa67a4b00422fee27a0da26add3ba79e2dfd)
       vue: 3.5.47(typescript@6.0.3)
 
   '@tauri-apps/api@2.13.0': {}
