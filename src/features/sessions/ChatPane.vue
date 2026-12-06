@@ -269,6 +269,9 @@ async function mentionBlobs(files: StoredAttachmentReference[]) {
 }
 
 const libraryTarget = shallowRef<LibraryTarget>();
+// A mobile file visit can read a different session's Library without navigating the chat.
+const visitingLibrary = ref<string>();
+const libraryOwner = computed(() => visitingLibrary.value ?? id.value);
 const fileQuickSwitchOpen = ref(false);
 let openingFile = 0;
 onBeforeUnmount(
@@ -306,24 +309,27 @@ provide(inlineImageKey, (image) => {
 provide(fileMentionKey, async (file, view, source) => {
   const request = ++openingFile;
   const sourceSession = id.value;
+  const fileOwner = source === 'library' ? libraryOwner.value : sourceSession;
+  const readingAtTap = isMobile.value && !source && !sidebarOpen.value ? logRef.value?.holdSheetReading() : undefined;
   if (file.kind === 'environment') {
-    const resolved = resolveEnvironmentMention(file.href, await sessionEnvironment(sourceSession), sourceSession);
+    const resolved = resolveEnvironmentMention(file.href, await sessionEnvironment(fileOwner), fileOwner);
     if (!resolved) throw new Error(tr('此会话没有对应的文件变量', 'This session has no matching file variable'));
     file = resolved;
   }
   if (request !== openingFile || sourceSession !== id.value) return;
-  const blob = file.kind === 'local' ? await openLocalMention(sourceSession, file) : file;
+  const blob = file.kind === 'local' ? await openLocalMention(fileOwner, file) : file;
   if (request !== openingFile || sourceSession !== id.value) return;
-  if (blob.owner !== id.value) await router.push({ name: 'chat', params: { id: blob.owner } });
-  if (request !== openingFile || blob.owner !== id.value) return;
+  if (!isMobile.value && blob.owner !== id.value) await router.push({ name: 'chat', params: { id: blob.owner } });
+  if (request !== openingFile || (isMobile.value ? sourceSession : blob.owner) !== id.value) return;
   const withinVisit =
     source === 'library' &&
     isMobile.value &&
-    blob.owner === sourceSession &&
+    blob.owner === fileOwner &&
     sidebarOpen.value &&
     sidebarDisplayedKind.value === 'library';
-  if (!withinVisit) await openSidebar('library');
-  if (request !== openingFile || blob.owner !== id.value) return;
+  if (!withinVisit) openSidebar('library');
+  visitingLibrary.value = blob.owner !== id.value ? blob.owner : undefined;
+  if (readingAtTap) sheetReading = readingAtTap;
   libraryTarget.value = { request, target: blob, view, withinVisit };
 });
 const replyRevision = ref(0);
@@ -526,6 +532,7 @@ let sheetReading: (() => void) | undefined;
 watch(
   [sidebarOpen, isMobile, id],
   ([open, mobile, owner], [wasOpen, , prior]) => {
+    if (!open || owner !== prior) visitingLibrary.value = undefined;
     sheetReading = open && mobile && owner === prior && !wasOpen ? logRef.value?.holdSheetReading() : undefined;
   },
   { flush: 'sync' },
@@ -643,6 +650,7 @@ function openingChild(child: string) {
   if (isMobile.value) sidebarOpen.value = false;
 }
 function openSidebar(kind: SessionPanel) {
+  visitingLibrary.value = undefined;
   if (kind === 'browser' && !hasDeviceBrowser) return;
   if (kind === 'library' && sidebarOpen.value && sidebarKind.value === kind) libraryRevision.value++;
   sidebarState.value.view = kind;
@@ -869,10 +877,10 @@ watch(
         @navigate="openSidebar"
         v-if="libraryMounted && id"
         :open="sidebarOpen && sidebarDisplayedKind === 'library'"
-        :key="`library:${id}`"
-        :session="id"
+        :key="`library:${libraryOwner}`"
+        :session="libraryOwner"
         :mobile="isMobile"
-        :entries="chat.entries.value"
+        :entries="libraryOwner === id ? chat.entries.value : []"
         :library-revision="libraryRevision"
         :pending-target="libraryTarget"
         @target-handled="

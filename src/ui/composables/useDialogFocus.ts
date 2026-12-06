@@ -39,6 +39,7 @@ export function useDialogFocus() {
   trackInputModality();
   const mobile = useIsMobile();
   let opener: HTMLElement | null = null;
+  let touchReadingSurface: HTMLElement | null = null;
   function opened(event: Event) {
     opener =
       !lastInputWasKeyboard && pointerOpener?.isConnected
@@ -46,6 +47,12 @@ export function useDialogFocus() {
         : document.activeElement instanceof HTMLElement
           ? document.activeElement
           : null;
+    // A touch-opened transcript link is not a keyboard navigation target. Refocusing
+    // that inline link after the exit animation can reveal its row in Android WebView.
+    touchReadingSurface =
+      mobile.value && !lastInputWasKeyboard && opener?.matches('a[data-file-mention],.blob-mention-card')
+        ? opener.closest<HTMLElement>('[data-selection-viewport]')
+        : null;
     pointerOpener = null;
     const content = event.target as HTMLElement;
     const initial = content.querySelector<HTMLElement>('[data-initial-focus]:not(:disabled)');
@@ -64,11 +71,16 @@ export function useDialogFocus() {
     const active = document.activeElement;
     const content = event.target as HTMLElement;
     event.preventDefault();
-    if (!opener?.isConnected) return;
+    if (!opener?.isConnected && !touchReadingSurface?.isConnected) return;
     // Preserve an explicitly focused control when outside interaction or navigation closes it.
     if (active && active !== document.body && !content.contains(active) && active !== opener) return;
     // Restore buttons for pointer/assistive users too, but do not reopen a phone keyboard
     // by focusing an editor that happened to be active before a pointer opened the dialog.
+    if (touchReadingSurface?.isConnected) {
+      touchReadingSurface.focus({ preventScroll: true });
+      return;
+    }
+    if (!opener) return;
     if (!lastInputWasKeyboard && opener.matches('input, textarea, [contenteditable]:not([contenteditable="false"])')) {
       if (active instanceof HTMLElement && content.contains(active)) active.blur();
       return;
