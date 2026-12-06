@@ -60,6 +60,7 @@ const router = useRouter();
 // On a desktop the list is the app's sidebar, with its brand, a new-session row and the app menu;
 // on a phone it is a page of its own under the start page's header.
 const isMobile = useIsMobile();
+sessions.hydrate();
 const query = ref(sessions.query.value);
 const searchInput = ref<HTMLInputElement | null>(null);
 useSearchFocus(searchInput, 'list');
@@ -387,15 +388,14 @@ watch(entries, (rows) => {
   if (retained.size !== chosen.value.size) chosen.value = retained;
 });
 const rowFingerprint = () => rows.value.map((row) => row.id).join('|');
-const awaitingFolderRows = ref(false);
-const folderContentKey = computed(
-  () => (awaitingFolderRows.value ? 'loading:' : 'folder:') + (sessions.folder.value ?? ''),
-);
-watch([sessions.folder, rowFingerprint, sessions.loading], ([folder, ids, loading], [previousFolder, previousIds]) => {
-  if (folder !== previousFolder || awaitingFolderRows.value) {
+const coldFolderTransition = ref(true);
+const folderContentKey = computed(() => JSON.stringify([getConnectionScope(), sessions.folder.value]));
+watch(folderContentKey, () => listEl.value?.scrollTo(0, 0), { flush: 'post' });
+watch([sessions.folder, rowFingerprint], ([folder, ids], [previousFolder, previousIds]) => {
+  if (folder !== previousFolder) {
     clearTimeout(motionTimer);
     rearranging.value = false;
-    awaitingFolderRows.value = loading && !sessions.hasSnapshot.value;
+    coldFolderTransition.value = !sessions.hasSnapshot.value;
     return;
   }
   if (ids === previousIds || prefersReducedMotion()) return;
@@ -458,6 +458,7 @@ function onListScroll() {
 watch(getConnectionScope, () => {
   // No previous-account row or action may linger through a keyed leave transition.
   composing.value = false;
+  coldFolderTransition.value = !sessions.hasSnapshot.value;
   stopSelecting();
   action.value = null;
   moving.value = null;
@@ -578,89 +579,81 @@ onMounted(sessions.reopen);
       @dragleave="drag.leave($event, here)"
       @drop="dropHere"
     >
-      <Transition
-        :key="getConnectionScope()"
-        name="sl-folder"
-        mode="out-in"
-        @after-leave="listEl?.scrollTo(0, 0)"
-        @before-leave="(el) => el.setAttribute('inert', '')"
-      >
-        <div :key="folderContentKey">
-          <SessionListSkeleton v-if="sessions.loading.value && !sessions.hasSnapshot.value && !rows.length" />
-          <div v-else-if="sessions.error.value" class="sl-state load-error" role="alert">
-            <span>{{
-              String(sessions.error.value?.detail || sessions.error.value?.message || sessions.error.value)
-            }}</span>
-            <button class="btn ghost sm" @click="() => sessions.refresh()">{{ i18n.t('common.retry') }}</button>
-          </div>
-          <div v-else-if="!rows.length" class="sl-state hint">
-            {{ here ? tr('这个文件夹是空的', 'This folder is empty') : i18n.t('sessions.empty') }}
-          </div>
-          <div :class="{ rearranging }" :style="{ height: `${virtualizer.getTotalSize()}px`, position: 'relative' }">
-            <template v-for="{ v, line } in shown" :key="line.key">
-              <div
-                v-if="line.kind === 'heading'"
-                :ref="(el) => el && virtualizer.measureElement(el as HTMLElement)"
-                :data-index="v.index"
-                class="sl-heading"
-                :style="{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${v.start}px)` }"
-              >
-                <button type="button" :aria-expanded="!line.folded" @click="fold(line.section)">
-                  {{ line.label }}<Icon name="chevron-down" />
-                </button>
-              </div>
-              <div
-                v-else
-                :ref="(el) => el && virtualizer.measureElement(el as HTMLElement)"
-                :data-index="v.index"
-                :style="{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  paddingBottom: `${cfg.design.sessionRowGap}px`,
-                  transform: `translateY(${v.start}px)`,
-                }"
-                :draggable="canDrag && rowCanDrag(line.row)"
-                :class="{
-                  'sl-drop': drag.over.value === line.row.id,
-                  'sl-dragged': drag.dragging.value?.ids.includes(line.row.id),
-                }"
-                :data-drop-place="line.row.kind === 'folder' && !line.row.pending ? line.row.id : undefined"
-                :data-drop-opens="line.row.kind === 'folder' && !line.row.pending ? '' : undefined"
-                @touchstart.passive="pressRow(line.row, $event)"
-                @dragstart="startDrag(line.row, $event)"
-                @dragenter="line.row.kind === 'folder' && !line.row.pending && drag.hover($event, line.row.id, true)"
-                @dragover="line.row.kind === 'folder' && !line.row.pending && drag.hover($event, line.row.id)"
-                @dragleave="line.row.kind === 'folder' && !line.row.pending && drag.leave($event, line.row.id)"
-                @drop="line.row.kind === 'folder' && !line.row.pending && drag.drop($event, line.row.id)"
-              >
-                <FolderListRow
-                  v-if="line.row.kind === 'folder'"
-                  :row="line.row"
-                  :selecting="selecting"
-                  @open="browseFolder(line.row.id)"
-                  @action="(kind) => onFolderAction(line.row as FolderRow, kind)"
-                />
-                <SessionListRow
-                  v-else
-                  :row="line.row"
-                  :index="v.index"
-                  :active="line.row.id === activeId"
-                  arranged
-                  :pin-mark="sessions.filtered.value"
-                  selectable
-                  :selecting="selecting"
-                  :chosen="chosen.has(line.row.id)"
-                  @activate="(event) => activateRow(line.row.id, event)"
-                  @action="(kind) => onRowAction(line.row as SessionRow, kind)"
-                  @toggle="toggle(line.row.id)"
-                />
-              </div>
-            </template>
-          </div>
+      <div :key="folderContentKey" :class="{ 'sl-folder-arrive': coldFolderTransition }">
+        <SessionListSkeleton v-if="sessions.loading.value && !sessions.hasSnapshot.value && !rows.length" />
+        <div v-else-if="sessions.error.value" class="sl-state load-error" role="alert">
+          <span>{{
+            String(sessions.error.value?.detail || sessions.error.value?.message || sessions.error.value)
+          }}</span>
+          <button class="btn ghost sm" @click="() => sessions.refresh()">{{ i18n.t('common.retry') }}</button>
         </div>
-      </Transition>
+        <div v-else-if="!rows.length" class="sl-state hint">
+          {{ here ? tr('这个文件夹是空的', 'This folder is empty') : i18n.t('sessions.empty') }}
+        </div>
+        <div :class="{ rearranging }" :style="{ height: `${virtualizer.getTotalSize()}px`, position: 'relative' }">
+          <template v-for="{ v, line } in shown" :key="line.key">
+            <div
+              v-if="line.kind === 'heading'"
+              :ref="(el) => el && virtualizer.measureElement(el as HTMLElement)"
+              :data-index="v.index"
+              class="sl-heading"
+              :style="{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${v.start}px)` }"
+            >
+              <button type="button" :aria-expanded="!line.folded" @click="fold(line.section)">
+                {{ line.label }}<Icon name="chevron-down" />
+              </button>
+            </div>
+            <div
+              v-else
+              :ref="(el) => el && virtualizer.measureElement(el as HTMLElement)"
+              :data-index="v.index"
+              :style="{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100%',
+                paddingBottom: `${cfg.design.sessionRowGap}px`,
+                transform: `translateY(${v.start}px)`,
+              }"
+              :draggable="canDrag && rowCanDrag(line.row)"
+              :class="{
+                'sl-drop': drag.over.value === line.row.id,
+                'sl-dragged': drag.dragging.value?.ids.includes(line.row.id),
+              }"
+              :data-drop-place="line.row.kind === 'folder' && !line.row.pending ? line.row.id : undefined"
+              :data-drop-opens="line.row.kind === 'folder' && !line.row.pending ? '' : undefined"
+              @touchstart.passive="pressRow(line.row, $event)"
+              @dragstart="startDrag(line.row, $event)"
+              @dragenter="line.row.kind === 'folder' && !line.row.pending && drag.hover($event, line.row.id, true)"
+              @dragover="line.row.kind === 'folder' && !line.row.pending && drag.hover($event, line.row.id)"
+              @dragleave="line.row.kind === 'folder' && !line.row.pending && drag.leave($event, line.row.id)"
+              @drop="line.row.kind === 'folder' && !line.row.pending && drag.drop($event, line.row.id)"
+            >
+              <FolderListRow
+                v-if="line.row.kind === 'folder'"
+                :row="line.row"
+                :selecting="selecting"
+                @open="browseFolder(line.row.id)"
+                @action="(kind) => onFolderAction(line.row as FolderRow, kind)"
+              />
+              <SessionListRow
+                v-else
+                :row="line.row"
+                :index="v.index"
+                :active="line.row.id === activeId"
+                arranged
+                :pin-mark="sessions.filtered.value"
+                selectable
+                :selecting="selecting"
+                :chosen="chosen.has(line.row.id)"
+                @activate="(event) => activateRow(line.row.id, event)"
+                @action="(kind) => onRowAction(line.row as SessionRow, kind)"
+                @toggle="toggle(line.row.id)"
+              />
+            </div>
+          </template>
+        </div>
+      </div>
     </div>
     <Transition name="sl-dock">
       <div v-if="selecting" class="sl-select-bar" role="toolbar" :aria-label="tr('已选的会话', 'Chosen sessions')">
@@ -792,13 +785,13 @@ onMounted(sessions.reopen);
 /* When rows come and go, a row leaving is simply gone, and the rows after it slide up into its
    place: each row's place is its transform, which only moves smoothly just after the rows change,
    never as the list measures itself. */
-.sl-folder-enter-active,
-.sl-folder-leave-active {
-  transition: opacity var(--dur-fast) var(--ease-out);
+.sl-folder-arrive {
+  animation: sl-folder-arrive var(--dur-fast) var(--ease-out) both;
 }
-.sl-folder-enter-from,
-.sl-folder-leave-to {
-  opacity: 0;
+@keyframes sl-folder-arrive {
+  from {
+    opacity: 0;
+  }
 }
 .rearranging {
   transition: height 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -807,6 +800,9 @@ onMounted(sessions.reopen);
   transition: transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 @media (prefers-reduced-motion: reduce) {
+  .sl-folder-arrive {
+    animation: none;
+  }
   .rearranging,
   .rearranging > div {
     transition: none;
