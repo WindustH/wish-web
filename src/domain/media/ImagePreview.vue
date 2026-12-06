@@ -12,11 +12,12 @@ import { zoomAt } from './imageTransform.ts';
 import { usePinchZoom } from '../../ui/composables/usePinchZoom.ts';
 import { useMiddleButtonGuard } from '../../ui/composables/useMiddleButtonGuard.ts';
 import Icon from '../../ui/components/Icon.vue';
-import { imageDimensions, rememberImage } from '../../ui/imageFrame.ts';
+import { imageDimensions, rememberImage, type ImageSizeIdentity } from '../../ui/imageFrame.ts';
 
 const props = defineProps<{
   src: string;
   sourceKey?: string;
+  sizeIdentity?: ImageSizeIdentity;
   dimensions?: readonly number[];
   alt: string;
   stateKey?: string;
@@ -48,7 +49,9 @@ watch(
   },
   { flush: 'sync' },
 );
-const dimensions = computed(() => intrinsic.value ?? imageDimensions(props.sourceKey ?? props.src, props.dimensions));
+const dimensions = computed(
+  () => intrinsic.value ?? imageDimensions(props.sourceKey ?? props.src, props.dimensions, props.sizeIdentity),
+);
 const needsIntrinsicSize = computed(() => imageState.value === 'pending' && !dimensions.value);
 const fitted = computed(() => {
   const size = dimensions.value;
@@ -93,7 +96,7 @@ function observeIntrinsic(img: HTMLImageElement) {
 function finish(event: Event) {
   const img = event.currentTarget as HTMLImageElement;
   if (img !== picture.value || img.getAttribute('src') !== props.src || !observeIntrinsic(img)) return;
-  rememberImage(props.sourceKey ?? props.src, img);
+  rememberImage(props.sourceKey ?? props.src, img, false, undefined, props.sizeIdentity);
   imageState.value = 'ready';
 }
 function fail(event: Event) {

@@ -105,6 +105,7 @@ const imageSrc = () =>
             :src="imageSrc()"
             :placeholder="block.localPreview ? undefined : localImage"
             :dimensions="localDimensions ?? block.dimensions"
+            :immutable="block.immutable_image"
             :alt="block.filename || block.placeholder || ''"
             loading="lazy"
             @load="imageLoaded"

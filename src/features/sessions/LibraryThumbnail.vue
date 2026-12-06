@@ -110,6 +110,7 @@ watch(
       v-else-if="kind === 'image' && blob.available !== false"
       :src="blobUrl(`${session}/${blob.id}`)"
       :zoom="false"
+      :immutable="blob.linked === false"
       :preview-width="384"
       alt=""
       loading="lazy"

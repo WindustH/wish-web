@@ -4,7 +4,13 @@
 import { i18n } from '../../core/i18n/index.ts';
 import ImageFrame from '../../ui/components/ImageFrame.vue';
 import { originalSize, previewBlob, type PixelSize } from './previewGeometry.ts';
-import { rememberImageDimensions } from '../../ui/imageFrame.ts';
+import {
+  imageDimensions,
+  imagePreviewDimensions,
+  rememberImageDimensions,
+  rememberPreviewDimensions,
+  type ImageSizeIdentity,
+} from '../../ui/imageFrame.ts';
 import { computed, onBeforeUnmount, onMounted, ref, useAttrs, watch } from 'vue';
 import { apiFetch, needsAccessToken } from '../../core/api/client.ts';
 import { imagePreviewUrl } from '../../core/api/endpoints.ts';
@@ -17,6 +23,7 @@ const props = withDefaults(
   defineProps<{
     src: string;
     dimensions?: readonly number[];
+    immutable?: boolean;
     placeholder?: string;
     zoom?: boolean;
     previewWidth?: 384 | 768 | 1536;
@@ -35,6 +42,19 @@ const url = ref('');
 const preview = computed(() => imagePreviewUrl(props.src, props.previewWidth, prefs.originalImages.value));
 const openImage = useOpenImage();
 const paintSize = ref<PixelSize>();
+const originalPixels = ref<PixelSize>();
+const displayedIdentity = ref<ImageSizeIdentity>();
+const sizeIdentity = computed<ImageSizeIdentity>(() => ({
+  immutable: props.immutable,
+  previewWidth: preview.value !== props.src ? props.previewWidth : undefined,
+}));
+watch(
+  () => [props.src, props.dimensions, props.immutable] as const,
+  ([src, declared, immutable]) => {
+    if (immutable) rememberImageDimensions(src, declared, { immutable });
+  },
+  { immediate: true },
+);
 let observer: IntersectionObserver | undefined;
 onMounted(() => {
   if (typeof IntersectionObserver === 'undefined') {
@@ -54,8 +74,14 @@ onMounted(() => {
 });
 function onOpen() {
   if (!props.zoom) return;
-  rememberImageDimensions(props.src, props.dimensions);
-  void openImage(props.src, String(attrs.alt ?? ''));
+  const dimensions =
+    props.dimensions ?? originalPixels.value ?? imageDimensions(props.src, undefined, sizeIdentity.value);
+  if (props.immutable) {
+    rememberImageDimensions(props.src, dimensions, sizeIdentity.value);
+    // The file-mention route may not have catalog linked/immutable metadata yet.
+    rememberImageDimensions(props.src, dimensions);
+  }
+  void openImage(props.src, String(attrs.alt ?? ''), undefined, dimensions);
 }
 watch(
   [preview, visible],
@@ -66,7 +92,8 @@ watch(
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     });
-    paintSize.value = undefined;
+    paintSize.value = originalPixels.value = undefined;
+    displayedIdentity.value = undefined;
     url.value = '';
     failed.value = false;
     if (!shown) return;
@@ -78,7 +105,11 @@ watch(
     // let HTTP validation detect edits to mutable local links without a blank frame.
     const key = src !== props.src ? `image:${src}` : undefined;
     const cached = key ? previewCache.entry(key) : undefined;
-    if (cached?.value) url.value = objectUrl = URL.createObjectURL(cached.value);
+    const identity = sizeIdentity.value;
+    if (cached?.value) {
+      displayedIdentity.value = { ...identity, version: cached.version };
+      url.value = objectUrl = URL.createObjectURL(cached.value);
+    }
     let release: (() => void) | undefined;
     try {
       release = await acquireImageLoad(controller.signal);
@@ -92,12 +123,14 @@ watch(
         failed.value = !url.value;
         return;
       }
-      const original = originalSize(response.headers);
-      if (original && !controller.signal.aborted) {
-        rememberImageDimensions(props.src, original);
-        paintSize.value = original;
-      }
       const version = response.headers.get('etag') ?? undefined;
+      const measured = { ...identity, version };
+      const original = originalSize(response.headers) ?? imageDimensions(props.src, undefined, measured);
+      paintSize.value = original ?? imagePreviewDimensions(props.src, measured);
+      if (original && !controller.signal.aborted) {
+        rememberImageDimensions(props.src, original, measured);
+        paintSize.value = originalPixels.value = original;
+      }
       if (cached?.value && version && cached.version === version) {
         await response.body?.cancel();
         return;
@@ -105,12 +138,16 @@ watch(
       const bytes =
         key && !original
           ? await previewBlob(response, (size) => {
-              if (!controller.signal.aborted) paintSize.value = size;
+              if (!controller.signal.aborted) {
+                paintSize.value = size;
+                rememberPreviewDimensions(props.src, size, measured);
+              }
             })
           : await response.blob();
       if (!controller.signal.aborted) {
         if (key) previewCache.set(key, bytes, version);
         if (objectUrl) URL.revokeObjectURL(objectUrl);
+        displayedIdentity.value = measured;
         url.value = objectUrl = URL.createObjectURL(bytes);
       }
     } catch {
@@ -132,6 +169,8 @@ onBeforeUnmount(() => {
     :source="src"
     :paint-dimensions="paintSize"
     :resized-preview="preview !== src"
+    :size-identity="sizeIdentity"
+    :measured-identity="displayedIdentity"
     :url="url"
     :dimensions="dimensions"
     :placeholder="placeholder"

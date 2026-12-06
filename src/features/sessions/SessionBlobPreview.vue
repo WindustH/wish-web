@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useWorkspaceState } from '../../ui/composables/useWorkspaceState.ts';
 import { mediaPlayback } from '../../domain/media/requests.ts';
-import { imageDimensions } from '../../ui/imageFrame.ts';
+import { imageDimensions, type ImageSizeIdentity } from '../../ui/imageFrame.ts';
 import LoadingState from '../../ui/components/LoadingState.vue';
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import type { BlobMetadata, LibraryBlob } from '../../core/api/types.ts';
@@ -75,17 +75,14 @@ const kind = computed(() =>
       ? 'text'
       : blobKind({ ...props.blob, ...metadata.value }),
 );
-const imageIdentity = computed(() => {
-  const original = blobUrl(`${props.session}/${props.blob.id}`);
-  // Linked files can change under the same ID. Until their version is known,
-  // don't borrow a previous version's geometry or a thumbnail's dimensions.
-  if (props.blob.linked) {
-    const version = metadata.value?.version ?? (revision.value === 0 ? props.blob.version : undefined);
-    return version ? `${original}#${version}` : '';
-  }
-  return original;
+const imageIdentity = computed(() => blobUrl(`${props.session}/${props.blob.id}`));
+const imageSizeIdentity = computed<ImageSizeIdentity | undefined>(() => {
+  if (props.blob.linked === false) return { immutable: true };
+  const version = metadata.value?.version ?? (revision.value === 0 ? props.blob.version : undefined);
+  return version ? { version } : undefined;
 });
-const imageSize = computed(() => imageDimensions(imageIdentity.value));
+// Only a confirmed version may restore a linked file's previously measured geometry.
+const imageSize = computed(() => (props.blob.linked === true ? undefined : imageDimensions(imageIdentity.value)));
 const player = ref<HTMLMediaElement | null>(null);
 onBeforeUnmount(() => {
   player.value?.pause();
@@ -265,7 +262,8 @@ async function handleLoadFailure(cause?: unknown) {
     <ImagePreview
       v-if="kind === 'image' && !error && (loading || !lineAnchor)"
       :src="source"
-      :source-key="imageIdentity"
+      :source-key="blob.linked === true && !imageSizeIdentity ? '' : imageIdentity"
+      :size-identity="imageSizeIdentity"
       :dimensions="imageSize"
       :alt="name"
       :state-key="`${session}/${blob.id}`"

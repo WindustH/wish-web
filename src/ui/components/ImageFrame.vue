@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { frameSize, rememberImage } from '../imageFrame.ts';
+import { frameSize, rememberImage, type ImageSizeIdentity } from '../imageFrame.ts';
 import { watchImageHeader } from '../imageHeader.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import Icon from './Icon.vue';
@@ -14,6 +14,8 @@ const props = defineProps<{
   placeholder?: string;
   deferred?: boolean;
   resizedPreview?: boolean;
+  sizeIdentity?: ImageSizeIdentity;
+  measuredIdentity?: ImageSizeIdentity;
   // Header of the current response. It may arrive after layout; change the paint,
   // not the reserved history-row height or the user's scroll position.
   paintDimensions?: readonly [number, number];
@@ -33,7 +35,7 @@ watch(
 const pending = computed(() => !props.deferred && !props.placeholder && !props.failed && state.value === 'pending');
 // Freeze the slot for this source. Learning a legacy image's dimensions must
 // benefit its next mount without moving the current reader's scroll position.
-const slotStyle = computed(() => frameSize(props.source, props.dimensions));
+const slotStyle = computed(() => frameSize(props.source, props.dimensions, props.sizeIdentity));
 const paintRatio = computed(() => {
   const size = props.paintDimensions ?? headerSize.value;
   return size ? String(size[0] / size[1]) : slotStyle.value['--image-ratio'];
@@ -53,7 +55,13 @@ watch(
 function finish(event: Event) {
   const img = event.target as HTMLImageElement;
   if (img.getAttribute('src') !== props.url) return;
-  rememberImage(props.source, img, props.resizedPreview, props.dimensions);
+  rememberImage(
+    props.source,
+    img,
+    props.resizedPreview,
+    props.dimensions,
+    props.measuredIdentity ?? props.sizeIdentity,
+  );
   state.value = 'ready';
   emit('load', event);
 }

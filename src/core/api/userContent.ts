@@ -13,6 +13,8 @@ export interface AttachmentContent {
   blob_id?: string;
   filename?: string | null;
   image_id?: string;
+  /** Content-addressed native history image, not an attachment path reference. */
+  immutable_image?: true;
   dimensions?: [number, number];
   byte_count?: number;
   placeholder?: string;

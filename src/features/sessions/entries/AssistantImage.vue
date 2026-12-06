@@ -10,6 +10,7 @@ const props = defineProps<{
     data_base64?: string;
     mime_type?: string;
     dimensions?: readonly number[];
+    immutable_image?: true;
   };
   session?: string;
   alt: string;
@@ -24,5 +25,13 @@ const src = computed(() => {
 </script>
 
 <template>
-  <BlobImage v-if="src" :src="src" :alt="alt" :dimensions="block.dimensions" loading="lazy" decoding="async" />
+  <BlobImage
+    v-if="src"
+    :src="src"
+    :alt="alt"
+    :dimensions="block.dimensions"
+    :immutable="block.immutable_image"
+    loading="lazy"
+    decoding="async"
+  />
 </template>
