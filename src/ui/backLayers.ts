@@ -37,6 +37,11 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
   let navigation = 0;
   const owner = Math.random().toString(36).slice(2);
 
+  const topLayer = () =>
+    layers.reduce<Layer | undefined>(
+      (top, layer) => (!top || layer.priority() >= top.priority() ? layer : top),
+      undefined,
+    );
   function arm() {
     if (
       (!layers.length && !pageBack) ||
@@ -147,10 +152,7 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
       // Reuse the boundary already in forward history. Pushing a replacement after a Back
       // makes Chromium mark all this document's entries skippable by its native Back UI.
       // Restore before invoking the handler, so route replacements cannot race the traversal.
-      const top = layers.reduce<Layer | undefined>(
-        (top, layer) => (!top || layer.priority() >= top.priority() ? layer : top),
-        undefined,
-      );
+      const top = topLayer();
       restoring = () => {
         if (top) {
           if (layers.includes(top)) top.close();
@@ -204,18 +206,21 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
         throw error;
       }
     },
+    // Android delivers Back before the WebView traverses any history. Dispatch directly:
+    // canGoBack() is not an application exit policy (especially before the first tap).
+    systemBack(fallback: () => void) {
+      if (navigating || restoring || visitTimer !== undefined) return;
+      const top = topLayer();
+      if (top) top.close();
+      else fallback();
+    },
     // Keyboard Back uses the same owners and guards without traversing browser history.
     // Keep its page callback separate: desktop navigation must not arm a mobile sentinel.
     setKeyboardPageBack(handler: (() => unknown) | undefined) {
       keyboardPageBack = handler;
     },
     keyboardBack(pageOnly = false) {
-      const top = pageOnly
-        ? undefined
-        : layers.reduce<Layer | undefined>(
-            (top, layer) => (!top || layer.priority() >= top.priority() ? layer : top),
-            undefined,
-          );
+      const top = pageOnly ? undefined : topLayer();
       if (top) top.close();
       else keyboardPageBack?.();
     },

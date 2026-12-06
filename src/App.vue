@@ -206,7 +206,7 @@ useCompletionSeen(foregroundConversation, sync.snapshotRevision);
       </div>
     </div>
     <Modal
-      v-if="exitRequested && admitted"
+      v-if="exitRequested && (admitted || native)"
       compact
       content-class="exit-confirmation"
       :open="true"

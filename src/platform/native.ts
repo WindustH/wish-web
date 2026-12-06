@@ -157,6 +157,11 @@ export function setAndroidSurfaceColor(color: string) {
   host.wishSystemBars?.postMessage(color);
 }
 
+export async function listenAndroidBack(back: () => void) {
+  const { onBackButtonPress } = await import('@tauri-apps/api/app');
+  return onBackButtonPress(back);
+}
+
 export async function exitNativeApp() {
   const { exit } = await import('@tauri-apps/api/app');
   await exit();

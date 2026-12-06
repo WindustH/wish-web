@@ -19,7 +19,9 @@ export function useLastConversation(router: Router) {
         initial = false;
         if (route.name === 'sessions' && route.redirectedFrom?.fullPath === '/') {
           const id = store.get(key());
-          if (id) void router.replace({ name: 'chat', params: { id } });
+          // Resume is an ordinary visit from Home. Replacing Home makes the restored
+          // conversation the first entry and leaves system Back with no in-app destination.
+          if (id) void router.push({ name: 'chat', params: { id } });
         }
       }
       const id = route.params.id;

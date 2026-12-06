@@ -4,7 +4,7 @@ import { backToVisit, previousVisit } from './sessionNavigation.ts';
 import { chat } from '../../core/state/chatSlice.ts';
 import { backLayers } from '../../ui/backLayers.ts';
 import { pageBackTarget } from './pageBackTarget.ts';
-import { isNativeApp, exitNativeApp } from '../../platform/native.ts';
+import { isAndroidApp, isNativeApp, exitNativeApp, listenAndroidBack } from '../../platform/native.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { toast } from '../../ui/toast.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -50,6 +50,18 @@ export function useMobileBackNavigation(router: Router, mobile: Ref<boolean>, ba
     const parent = pageBackTarget(route.path, route.query, backgroundPath());
     if (parent) void router.replace(parent);
     else exitRequested.value = true;
+  }
+  if (isAndroidApp()) {
+    // Without a listener Tauri may finish the Activity instead of sending a popstate.
+    const listener = listenAndroidBack(() => {
+      if (leaving || lifetime.signal.aborted) return;
+      if (navigation) navigation.systemBack(back);
+      else back();
+    });
+    void listener.catch((cause) => console.warn('Android Back registration failed', cause));
+    onScopeDispose(() => {
+      void listener.then((value) => value.unregister()).catch(() => {});
+    });
   }
   watch(mobile, (enabled) => navigation?.setPageBack(enabled && !leaving ? back : undefined), { immediate: true });
   const removeRouteListener = router.afterEach(() => {
