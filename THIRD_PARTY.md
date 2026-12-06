@@ -6,7 +6,7 @@ into `dist/`; the deployed client does not fetch libraries from a CDN.
 
 | Package | Version | Purpose | License |
 | --- | --- | --- | --- |
-| Sarasa Gothic SC | 1.0.41 | Local Chinese interface and body font, Regular/Medium/SemiBold/Bold | OFL-1.1 |
+| Sarasa Gothic SC | 1.0.44 | Local Chinese interface and body font, Regular/Medium/SemiBold/Bold | OFL-1.1 |
 | @fontsource-variable/noto-serif-sc | 5.3.2 | Local variable display and heading font | OFL-1.1 |
 | @fontsource-variable/montserrat | 5.3.1 | Local Latin interface and conversation font | OFL-1.1 |
 | @fontsource-variable/bitter | 5.3.1 | Local Latin heading font, regular and italic | OFL-1.1 |
@@ -62,7 +62,7 @@ locally as variable WOFF2 fonts with their OFL notices in `public/licenses/`.
 each CSS weight lands on the design whose stems match the Chinese font beside it
 (Sarasa Gothic SC and Noto Serif SC); `tools/measure-font-weights.py` measures them.
 
-Sarasa Gothic SC comes from the [official release](https://github.com/be5invis/Sarasa-Gothic/releases/tag/v1.0.41).
+Sarasa Gothic SC comes from the [official release](https://github.com/be5invis/Sarasa-Gothic/releases/tag/v1.0.44).
 `tools/build-cjk-fonts.py sarasa` converts Regular, SemiBold and Bold into disjoint WOFF2
 Unicode shards; all source codepoints are preserved. The interface reads a little heavier than
 Sarasa's own weights, so 400 and 600 are Regular and SemiBold with every outline grown evenly by
