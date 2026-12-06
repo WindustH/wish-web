@@ -1293,7 +1293,7 @@ html.keyboard-open .modal-card.modal-sheet {
      must not masquerade as image pixels. Size the loading paint inside it. */
   container-type: size;
 }
-.image-frame:is(.image-loading-surface, .markdown-image:not(:empty):not(.image-ready):not(.image-unavailable))::before {
+.image-frame:where(.image-loading-surface, .markdown-image:not(:empty):not(.image-ready):not(.image-unavailable))::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -1309,7 +1309,7 @@ html.keyboard-open .modal-card.modal-sheet {
   border-top-color: var(--fg-muted);
   border-radius: 50%;
 }
-.image-frame.image-size-known:is(.image-loading-surface, .markdown-image)::before {
+.image-frame.image-size-known:where(.image-loading-surface, .markdown-image)::before {
   width: var(--image-cover-size, min(100cqw, calc(100cqh * var(--image-ratio))));
   height: var(--image-cover-size, auto);
   aspect-ratio: var(--image-ratio);
@@ -1330,7 +1330,7 @@ html.keyboard-open .modal-card.modal-sheet {
     pointer-events: none;
     animation: image-loading-breathe 1.8s ease-in-out 160ms infinite;
   }
-  .image-frame:is(
+  .image-frame:where(
       .image-loading-surface,
       .markdown-image:not(:empty):not(.image-ready):not(.image-unavailable)
     )::before {
@@ -1339,7 +1339,7 @@ html.keyboard-open .modal-card.modal-sheet {
   .image-frame.image-size-known {
     --image-pending-animation: image-frame-breathe 1.8s ease-in-out 160ms infinite;
   }
-  .image-frame.image-size-known:is(.image-loading-surface, .markdown-image)::before {
+  .image-frame.image-size-known:where(.image-loading-surface, .markdown-image)::before {
     background: color-mix(in srgb, var(--bg-active), var(--fg-muted) 24%);
   }
 }
