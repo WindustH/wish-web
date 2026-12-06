@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useWorkspaceState } from '../../ui/composables/useWorkspaceState.ts';
 import { mediaPlayback } from '../../domain/media/requests.ts';
-import ImageLoadingTile from '../../domain/media/ImageLoadingTile.vue';
+import { imageDimensions } from '../../ui/imageFrame.ts';
 import LoadingState from '../../ui/components/LoadingState.vue';
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import type { BlobMetadata, LibraryBlob } from '../../core/api/types.ts';
@@ -37,7 +37,12 @@ function seekMention() {
   pendingTime = undefined;
 }
 const PdfPreview = defineAsyncComponent(() => import('../../domain/media/PdfPreview.vue'));
-const props = defineProps<{ session: string; blob: LibraryBlob; name: string; toolbar?: HTMLElement }>();
+const props = defineProps<{
+  session: string;
+  blob: LibraryBlob & { version?: string };
+  name: string;
+  toolbar?: HTMLElement;
+}>();
 const emit = defineEmits<{ metadata: [metadata: BlobMetadata] }>();
 const saved = useWorkspaceState(
   'file',
@@ -70,6 +75,17 @@ const kind = computed(() =>
       ? 'text'
       : blobKind({ ...props.blob, ...metadata.value }),
 );
+const imageIdentity = computed(() => {
+  const original = blobUrl(`${props.session}/${props.blob.id}`);
+  // Linked files can change under the same ID. Until their version is known,
+  // don't borrow a previous version's geometry or a thumbnail's dimensions.
+  if (props.blob.linked) {
+    const version = metadata.value?.version ?? (revision.value === 0 ? props.blob.version : undefined);
+    return version ? `${original}#${version}` : '';
+  }
+  return original;
+});
+const imageSize = computed(() => imageDimensions(imageIdentity.value));
 const player = ref<HTMLMediaElement | null>(null);
 onBeforeUnmount(() => {
   player.value?.pause();
@@ -246,7 +262,18 @@ async function handleLoadFailure(cause?: unknown) {
 
 <template>
   <div class="blob-preview" :class="`blob-preview-${kind}`" :aria-label="name" :aria-busy="loading">
-    <ImageLoadingTile v-if="loading && kind === 'image'" />
+    <ImagePreview
+      v-if="kind === 'image' && !error && (loading || !lineAnchor)"
+      :src="source"
+      :source-key="imageIdentity"
+      :dimensions="imageSize"
+      :alt="name"
+      :state-key="`${session}/${blob.id}`"
+      :reference="{ session, blob: blob.id }"
+      :focus="focusReference"
+      :toolbar="toolbar"
+      @error="handleLoadFailure"
+    />
     <LoadingState v-else-if="loading" :label="i18n.t('common.loading')" />
     <div v-else-if="error" class="library-state" role="alert">
       <p>{{ error }}</p>
@@ -263,16 +290,6 @@ async function handleLoadFailure(cause?: unknown) {
         :blob="blob.id"
         :name="name"
         :toolbar="toolbar"
-      />
-      <ImagePreview
-        v-else-if="kind === 'image' && source"
-        :src="source"
-        :alt="name"
-        :state-key="`${session}/${blob.id}`"
-        :reference="{ session, blob: blob.id }"
-        :focus="focusReference"
-        :toolbar="toolbar"
-        @error="handleLoadFailure"
       />
       <VideoPlayer
         v-else-if="kind === 'video' && source"

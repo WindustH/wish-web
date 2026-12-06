@@ -3,7 +3,7 @@ import { tr } from '../../core/i18n/tr.ts';
 import ImageLoadingTile from './ImageLoadingTile.vue';
 import RegionSelection from './RegionSelection.vue';
 import type { ReplyReference } from '../../core/replyReferences.ts';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { i18n } from '../../core/i18n/index.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { usePreviewToolbar } from './usePreviewToolbar.ts';
@@ -12,9 +12,12 @@ import { zoomAt } from './imageTransform.ts';
 import { usePinchZoom } from '../../ui/composables/usePinchZoom.ts';
 import { useMiddleButtonGuard } from '../../ui/composables/useMiddleButtonGuard.ts';
 import Icon from '../../ui/components/Icon.vue';
+import { imageDimensions, rememberImage } from '../../ui/imageFrame.ts';
 
 const props = defineProps<{
   src: string;
+  sourceKey?: string;
+  dimensions?: readonly number[];
   alt: string;
   stateKey?: string;
   reference?: { session: string; blob: string };
@@ -23,44 +26,98 @@ const props = defineProps<{
 }>();
 const localToolbar = usePreviewToolbar(() => props.toolbar);
 const initial = { zoom: 1, x: 0, y: 0 };
-const saved = props.stateKey ? useWorkspaceState('image', () => props.stateKey!, initial) : ref(initial);
+const workspace = useWorkspaceState('image', () => props.stateKey ?? '', initial);
+const localState = shallowRef(initial);
+const saved = () => (props.stateKey ? workspace : localState);
 const emit = defineEmits<{ error: [] }>();
 const surface = ref<HTMLElement>(),
   picture = ref<HTMLImageElement>();
 useMiddleButtonGuard(surface);
-const zoom = ref(Math.max(1, Math.min(8, saved.value.zoom))),
+const active = usePageActivity();
+const zoom = ref(1),
   x = ref(0),
   y = ref(0);
+const viewport = shallowRef({ width: 0, height: 0 });
+const intrinsic = shallowRef<readonly [number, number]>();
 const imageState = ref<'pending' | 'ready' | 'failed'>('pending');
 watch(
   () => props.src,
   () => {
     imageState.value = 'pending';
+    intrinsic.value = undefined;
   },
   { flush: 'sync' },
 );
+const dimensions = computed(() => intrinsic.value ?? imageDimensions(props.sourceKey ?? props.src, props.dimensions));
+const needsIntrinsicSize = computed(() => imageState.value === 'pending' && !dimensions.value);
+const fitted = computed(() => {
+  const size = dimensions.value;
+  if (!size) return;
+  const { width, height } = viewport.value;
+  const scale = Math.min(1, width / size[0], height / size[1]);
+  if (scale > 0) return { width: size[0] * scale, height: size[1] * scale };
+});
+const frameStyle = computed(() => {
+  const frame = fitted.value;
+  return frame && { width: `${frame.width}px`, height: `${frame.height}px` };
+});
 const style = computed(() => ({ transform: `translate(${x.value}px, ${y.value}px) scale(${zoom.value})` }));
 function clamp() {
-  const image = picture.value,
-    box = surface.value;
-  if (!image || !box || !box.clientWidth || !box.clientHeight) return;
-  const maxX = Math.max(0, (image.offsetWidth * zoom.value - box.clientWidth) / 2);
-  const maxY = Math.max(0, (image.offsetHeight * zoom.value - box.clientHeight) / 2);
+  const frame = fitted.value;
+  if (!frame) return;
+  const maxX = Math.max(0, (frame.width * zoom.value - viewport.value.width) / 2);
+  const maxY = Math.max(0, (frame.height * zoom.value - viewport.value.height) / 2);
   x.value = Math.max(-maxX, Math.min(maxX, x.value));
   y.value = Math.max(-maxY, Math.min(maxY, y.value));
 }
 function remember() {
-  const image = picture.value;
-  if (!image?.offsetWidth || !image.offsetHeight || !surface.value?.clientHeight) return;
-  saved.value = { zoom: zoom.value, x: x.value / image.offsetWidth, y: y.value / image.offsetHeight };
+  const frame = fitted.value;
+  if (frame) saved().value = { zoom: zoom.value, x: x.value / frame.width, y: y.value / frame.height };
 }
-function loaded() {
-  zoom.value = Math.max(1, Math.min(8, saved.value.zoom));
-  x.value = saved.value.x * (picture.value?.offsetWidth ?? 0);
-  y.value = saved.value.y * (picture.value?.offsetHeight ?? 0);
+function restore() {
+  const frame = fitted.value;
+  const state = saved().value;
+  zoom.value = Math.max(1, Math.min(8, state.zoom));
+  x.value = state.x * (frame?.width ?? 0);
+  y.value = state.y * (frame?.height ?? 0);
   clamp();
 }
+watch([() => fitted.value?.width, () => fitted.value?.height, () => props.stateKey], restore, { immediate: true });
+function observeIntrinsic(img: HTMLImageElement) {
+  const { naturalWidth, naturalHeight } = img;
+  if (!naturalWidth || !naturalHeight) return false;
+  if (intrinsic.value?.[0] !== naturalWidth || intrinsic.value[1] !== naturalHeight)
+    intrinsic.value = [naturalWidth, naturalHeight];
+  return true;
+}
+function finish(event: Event) {
+  const img = event.currentTarget as HTMLImageElement;
+  if (img !== picture.value || img.getAttribute('src') !== props.src || !observeIntrinsic(img)) return;
+  rememberImage(props.sourceKey ?? props.src, img);
+  imageState.value = 'ready';
+}
+function fail(event: Event) {
+  const img = event.currentTarget as HTMLImageElement;
+  if (img !== picture.value || img.getAttribute('src') !== props.src) return;
+  imageState.value = 'failed';
+  emit('error');
+}
+// An invisible auto-sized img changes its box as soon as the browser knows
+// its intrinsic size, which can be before load. No timer or duplicate request.
+watch(
+  [picture, needsIntrinsicSize, active],
+  ([img, needed, shown], _, cleanup) => {
+    if (!img || !needed || !shown || observeIntrinsic(img)) return;
+    const resize = new ResizeObserver(() => {
+      if (observeIntrinsic(img)) resize.disconnect();
+    });
+    resize.observe(img);
+    cleanup(() => resize.disconnect());
+  },
+  { flush: 'post' },
+);
 function scale(next: number, anchorX = 0, anchorY = 0) {
+  if (!fitted.value) return;
   const value = zoomAt(zoom.value, x.value, y.value, next, anchorX, anchorY);
   zoom.value = value.zoom;
   x.value = value.x;
@@ -82,6 +139,7 @@ let drag: { id: number; x: number; y: number; target: HTMLElement } | undefined;
 function start(event: PointerEvent) {
   if (
     !event.isPrimary ||
+    !fitted.value ||
     pinching.value ||
     zoom.value <= 1 ||
     (props.reference && event.pointerType === 'mouse'
@@ -112,6 +170,7 @@ const pinching = usePinchZoom(
   surface,
   (ratio, from, to) => {
     const box = surface.value!.getBoundingClientRect();
+    if (!fitted.value) return;
     scale(zoom.value * ratio, from.x - box.left - box.width / 2, from.y - box.top - box.height / 2);
     x.value += to.x - from.x;
     y.value += to.y - from.y;
@@ -121,23 +180,29 @@ const pinching = usePinchZoom(
   stop,
 );
 watch(
-  [() => props.stateKey, () => props.src],
+  [() => props.stateKey, () => props.sourceKey ?? props.src],
   () => {
     stop();
-    zoom.value = Math.max(1, Math.min(8, saved.value.zoom));
-    x.value = 0;
-    y.value = 0;
-    if (picture.value?.complete) loaded();
+    if (!props.stateKey) localState.value = initial;
+    restore();
   },
-  { flush: 'post' },
+  { flush: 'pre' },
 );
-watch(usePageActivity(), (active) => {
-  if (!active) stop();
+watch(active, (shown) => {
+  if (!shown) stop();
 });
 let observer: ResizeObserver | undefined;
 onMounted(() => {
-  observer = new ResizeObserver(loaded);
-  if (surface.value) observer.observe(surface.value);
+  const box = surface.value;
+  if (!box) return;
+  const measure = () => {
+    const width = box.clientWidth,
+      height = box.clientHeight;
+    if (viewport.value.width !== width || viewport.value.height !== height) viewport.value = { width, height };
+  };
+  measure();
+  observer = new ResizeObserver(measure);
+  observer.observe(box);
 });
 onBeforeUnmount(() => {
   stop();
@@ -152,18 +217,23 @@ onBeforeUnmount(() => {
         <button
           class="btn ghost icon-only"
           :aria-label="i18n.t('library.zoomOut')"
-          :disabled="zoom <= 1"
+          :disabled="!fitted || zoom <= 1"
           @click="scale(zoom / 1.25)"
         >
           <Icon name="minus" />
         </button>
-        <button class="btn ghost sm" :title="tr('恢复为适合窗口', 'Reset to fit view')" @click="scale(1)">
+        <button
+          class="btn ghost sm"
+          :disabled="!fitted"
+          :title="tr('恢复为适合窗口', 'Reset to fit view')"
+          @click="scale(1)"
+        >
           {{ Math.round(zoom * 100) }}%
         </button>
         <button
           class="btn ghost icon-only"
           :aria-label="i18n.t('library.zoomIn')"
-          :disabled="zoom >= 8"
+          :disabled="!fitted || zoom >= 8"
           @click="scale(zoom * 1.25)"
         >
           <Icon name="plus" />
@@ -174,7 +244,8 @@ onBeforeUnmount(() => {
       ref="surface"
       class="image-viewport"
       data-gesture-ignore
-      :class="{ zoomed: zoom > 1, selecting: !!reference }"
+      :aria-busy="imageState === 'pending' || undefined"
+      :class="{ zoomed: !!fitted && zoom > 1, selecting: !!reference && imageState === 'ready' }"
       @wheel="wheel"
       @pointerdown="start"
       @pointermove="move"
@@ -183,28 +254,28 @@ onBeforeUnmount(() => {
       @lostpointercapture="stop"
       @dblclick="scale(1)"
     >
-      <ImageLoadingTile v-if="imageState === 'pending'" />
-      <img
-        :key="src"
-        crossorigin="anonymous"
-        ref="picture"
-        :src="src"
-        :alt="alt"
-        :style="[style, { opacity: imageState === 'ready' ? 1 : 0 }]"
-        draggable="false"
-        @load="
-          imageState = 'ready';
-          loaded();
-        "
-        @error="
-          imageState = 'failed';
-          emit('error');
-        "
-      />
+      <div class="image-stage" :style="frameStyle">
+        <ImageLoadingTile v-if="imageState === 'pending' && fitted" sized :style="style" />
+        <img
+          v-if="src"
+          :key="src"
+          crossorigin="anonymous"
+          ref="picture"
+          :src="src"
+          :alt="alt"
+          :style="style"
+          :class="{ ready: imageState === 'ready' && !!fitted, probing: needsIntrinsicSize }"
+          :aria-hidden="imageState !== 'ready' || undefined"
+          draggable="false"
+          @load="finish"
+          @error="fail"
+        />
+      </div>
+      <ImageLoadingTile v-if="imageState === 'pending' && !fitted" />
     </div>
     <RegionSelection
       v-if="reference"
-      :target="picture"
+      :target="imageState === 'ready' ? picture : undefined"
       :session="reference.session"
       :blob="reference.blob"
       :name="alt"
@@ -222,6 +293,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   min-height: 0;
   height: 100%;
+  width: 100%;
 }
 .image-toolbar {
   display: flex;
@@ -229,9 +301,6 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   justify-content: center;
   flex: none;
-}
-.image-viewport > .image-loading-tile {
-  position: absolute;
 }
 .image-viewport {
   position: relative;
@@ -252,11 +321,29 @@ onBeforeUnmount(() => {
 .image-viewport.selecting {
   cursor: crosshair;
 }
+.image-stage {
+  position: relative;
+  flex: none;
+}
 img {
-  display: block;
-  max-width: 100%;
-  max-height: 100%;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
+  opacity: 0;
+  pointer-events: none;
   user-select: none;
+}
+img.probing {
+  inset: auto;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+}
+img.ready {
+  opacity: 1;
+  pointer-events: auto;
 }
 </style>

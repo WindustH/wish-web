@@ -4,7 +4,6 @@ import type { InlineImage } from './useOpenImage.ts';
 import { apiFetch, needsAccessToken } from '../../core/api/client.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
-import ImageLoadingTile from './ImageLoadingTile.vue';
 import ImagePreview from './ImagePreview.vue';
 const props = defineProps<{ image: InlineImage; toolbar?: HTMLElement }>();
 const source = ref('');
@@ -55,12 +54,12 @@ watch(
     <button v-if="image.mime !== 'image/tiff'" class="btn sm" @click="attempt++">{{ tr('重试', 'Retry') }}</button>
   </div>
   <ImagePreview
-    v-else-if="source"
-    :key="source"
+    v-else
     :src="source"
+    :source-key="image.sourceKey ?? image.src"
+    :dimensions="image.dimensions"
     :alt="image.name || tr('图片', 'Image')"
     :toolbar="toolbar"
     @error="error = tr('图片加载失败', 'Could not load image')"
   />
-  <ImageLoadingTile v-else />
 </template>
