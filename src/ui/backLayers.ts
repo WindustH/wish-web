@@ -1,7 +1,8 @@
 // Local windows and mobile pages share a reusable history boundary. A Back traversal
 // restores that boundary before dismissing its top layer, without pushing another entry.
 export interface BackLayerBrowser {
-  history: Pick<History, 'state' | 'pushState' | 'replaceState' | 'back' | 'forward'>;
+  history: Pick<History, 'state' | 'pushState' | 'replaceState' | 'back' | 'forward'> &
+    Partial<Pick<History, 'scrollRestoration'>>;
   location: { href: string };
   addEventListener(type: 'popstate', listener: (event: PopStateEvent) => void, capture: boolean): void;
 }
@@ -9,6 +10,10 @@ const MARK = '__wishBackLayer';
 type Layer = { close: () => unknown; priority: () => number };
 
 export function createBackLayers(browser: BackLayerBrowser, canArm = () => true) {
+  // A local Back/Forward pair dismisses a sheet; it is not a visit to the old
+  // reading position saved with either entry. Set this before the first pushState
+  // so both entries inherit manual restoration. Cached routes own their own scroll.
+  if ('scrollRestoration' in browser.history) browser.history.scrollRestoration = 'manual';
   const layers: Layer[] = [];
   let traversingVisit = false;
   let pageBack: (() => unknown) | undefined;

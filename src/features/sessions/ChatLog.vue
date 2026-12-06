@@ -532,7 +532,47 @@ async function restoreReading(value: unknown) {
   }
   measureScroll();
 }
-defineExpose({ navigate, captureReading, restoreReading });
+// The underlying log stays mounted during a mobile sheet visit. Preserve its visible row,
+// not the absolute pixel captured by WebView's history/focus machinery. Never fetch history
+// to restore a sheet: an explicit bookmark, session change, or new gesture takes precedence.
+function holdSheetReading() {
+  const el = scrollEl.value;
+  if (!el || !el.clientHeight || !pageActive.value) return;
+  const gen = epoch,
+    intent = lastScrollIntent.value;
+  const following = stick.value && el.scrollHeight - el.clientHeight - el.scrollTop <= 3;
+  const row = !following && el.querySelectorAll<HTMLElement>('.chat-virtual-row[data-index]');
+  const anchor =
+    row && [...row].find((e) => e.offsetHeight && e.getBoundingClientRect().bottom > el.getBoundingClientRect().top);
+  const initial = anchor ? virtualizer.value.measurementsCache[Number(anchor.dataset.index)] : undefined;
+  const key = initial?.key,
+    offset = el.scrollTop - (initial?.start ?? 0);
+  return () => {
+    function align() {
+      if (
+        !owns(gen) ||
+        el !== scrollEl.value ||
+        !pageActive.value ||
+        !el!.isConnected ||
+        lastScrollIntent.value !== intent ||
+        chat.pendingSeq.value != null
+      )
+        return;
+      if (following) {
+        if (stick.value && el!.scrollHeight - el!.clientHeight - el!.scrollTop > 2) el!.scrollTop = el!.scrollHeight;
+        return;
+      }
+      if (key === undefined) return;
+      const v = virtualizer.value;
+      v.getTotalSize();
+      const item = v.measurementsCache.find((x) => x.key === key);
+      if (item && Math.abs(el!.scrollTop - (item.start + offset)) > 2) el!.scrollTop = item.start + offset;
+    }
+    align();
+    void nextTick(() => requestAnimationFrame(align));
+  };
+}
+defineExpose({ navigate, captureReading, restoreReading, holdSheetReading });
 
 const measureElement = (el: unknown) => {
   if (el) virtualizer.value.measureElement(el as HTMLElement);

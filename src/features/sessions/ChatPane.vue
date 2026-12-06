@@ -522,6 +522,19 @@ const sidebarOpen = computed({
     sidebarState.value.open = value;
   },
 });
+let sheetReading: (() => void) | undefined;
+watch(
+  [sidebarOpen, isMobile, id],
+  ([open, mobile, owner], [wasOpen, , prior]) => {
+    sheetReading = open && mobile && owner === prior && !wasOpen ? logRef.value?.holdSheetReading() : undefined;
+  },
+  { flush: 'sync' },
+);
+function dismissSidebar() {
+  const restore = sheetReading;
+  sidebarOpen.value = false;
+  restore?.();
+}
 const sidebarToggle = ref<HTMLButtonElement>();
 const sidebarShortcut = useShortcutHint('toggleRightSidebar');
 watch(
@@ -826,7 +839,7 @@ watch(
         :selection-model="modelLabel(shownSelection?.model || '')"
         :selection-effort="effortLabel(effort)"
         :selection-busy="!!changingSelection || !shownSelection"
-        @close="sidebarOpen = false"
+        @close="dismissSidebar"
       />
       <SessionBrowser
         v-if="id && hasDeviceBrowser"
@@ -836,7 +849,7 @@ watch(
         :enabled="snapshot?.id === id && !!snapshot?.descriptor?.tools.browser"
         :mobile="isMobile"
         @navigate="openSidebar"
-        @close="sidebarOpen = false"
+        @close="dismissSidebar"
       />
       <SessionTasks
         @opening-child="openingChild"
@@ -850,7 +863,7 @@ watch(
         :open="sidebarOpen && sidebarDisplayedKind === 'tasks'"
         :active="sidebarOpen && sidebarDisplayedKind === 'tasks'"
         :mobile="isMobile"
-        @close="sidebarOpen = false"
+        @close="dismissSidebar"
       />
       <SessionLibrary
         @navigate="openSidebar"
@@ -867,7 +880,7 @@ watch(
             if (libraryTarget?.request === request) libraryTarget = undefined;
           }
         "
-        @close="sidebarOpen = false"
+        @close="dismissSidebar"
         @mention="mentionBlobs"
       />
     </div>
