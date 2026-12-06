@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { useOpenImage } from './useOpenImage.ts';
 import ImageFrame from '../../ui/components/ImageFrame.vue';
+import { originalSize, previewBlob, type PixelSize } from './previewGeometry.ts';
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { imagePreviewUrl } from '../../core/api/endpoints.ts';
 import { prefs } from '../../core/state/prefsSlice.ts';
 import { cfg } from '../../core/config.ts';
 import { acquireImageLoad } from '../../core/util/imageLoad.ts';
 import { apiFetch, needsAccessToken } from '../../core/api/client.ts';
+import { rememberImageDimensions } from '../../ui/imageFrame.ts';
 import { tr } from '../../core/i18n/tr.ts';
 const props = defineProps<{ src: string; mime: string; path: string }>();
 const url = ref(''),
@@ -15,6 +17,7 @@ const url = ref(''),
 const openImage = useOpenImage();
 const surface = ref<HTMLElement>();
 const visible = ref(false);
+const paintSize = ref<PixelSize>();
 let observer: IntersectionObserver | undefined;
 let releaseImage = () => {};
 onMounted(() => {
@@ -58,6 +61,7 @@ watch(
       controller.abort();
       release();
     });
+    paintSize.value = undefined;
     url.value = '';
     error.value = false;
     size.value = '';
@@ -76,13 +80,20 @@ watch(
       }, cfg.api.requestTimeoutMs);
       const response = await apiFetch(src, { signal: controller.signal });
       if (!response.ok) throw new Error(String(response.status));
-      const bytes = await response.arrayBuffer();
+      const original = originalSize(response.headers);
+      if (original && !controller.signal.aborted) {
+        rememberImageDimensions(props.src, original);
+        paintSize.value = original;
+      }
+      const bytes =
+        src !== props.src && !original
+          ? await previewBlob(response, (size) => {
+              if (!controller.signal.aborted) paintSize.value = size;
+            })
+          : await response.blob();
       if (controller.signal.aborted) return;
       objectUrl = URL.createObjectURL(
-        new Blob([bytes], {
-          type:
-            response.headers.get('content-type') || (props.mime && !props.mime.includes('*') ? props.mime : '') || '',
-        }),
+        bytes.type || !props.mime || props.mime.includes('*') ? bytes : bytes.slice(0, bytes.size, props.mime),
       );
       url.value = objectUrl;
     } catch {
@@ -110,6 +121,7 @@ function loaded(event: Event) {
     >
       <ImageFrame
         :source="src"
+        :paint-dimensions="paintSize"
         :resized-preview="preview() !== src"
         :deferred="!visible"
         :url="url"

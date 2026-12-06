@@ -3,6 +3,7 @@ import { computed, ref, watch, type ObjectDirective } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
 import { isWrapped, setWrapped } from '../codeWrapState.ts';
 import { i18n } from '../../core/i18n/index.ts';
+import { watchImageHeader } from '../imageHeader.ts';
 import { frameSize, rememberImage } from '../imageFrame.ts';
 import { createMarkdownBlocks } from '../markdown.ts';
 import { registerMarkdownSource } from '../markdownSelection.ts';
@@ -22,6 +23,8 @@ watch([root, () => props.text, blocks], ([el, source, rendered]) => {
 function imageState(event: Event) {
   const img = event.target;
   if (!(img instanceof HTMLImageElement) || !img.parentElement?.classList.contains('markdown-image')) return;
+  probes.get(img)?.();
+  probes.delete(img);
   if (event.type === 'load') {
     rememberImage(img.src, img);
     img.parentElement.classList.add('image-ready');
@@ -47,6 +50,13 @@ function rememberLive(host: HTMLElement, index: number, fence: HTMLElement, enab
   if (!entries) liveFences.set(host, (entries = new Map()));
   entries.set(index, fence);
 }
+const probes = new WeakMap<HTMLImageElement, () => void>();
+function releaseProbes(el: HTMLElement) {
+  for (const img of el.querySelectorAll<HTMLImageElement>('.image-header-probe')) {
+    probes.get(img)?.();
+    probes.delete(img);
+  }
+}
 function initBlock(el: HTMLElement) {
   const previous = liveFences.get(el);
   liveFences.delete(el);
@@ -55,6 +65,15 @@ function initBlock(el: HTMLElement) {
     if (node instanceof HTMLImageElement) {
       const size = frameSize(node.src);
       node.parentElement!.classList.toggle('image-size-known', !!size['--image-ratio']);
+      if (!size['--image-ratio'] && !node.complete) {
+        probes.set(
+          node,
+          watchImageHeader(node, ([w, h]) => {
+            node.parentElement?.style.setProperty('--image-paint-ratio', String(w / h));
+            node.parentElement?.classList.add('image-size-known');
+          }),
+        );
+      }
       for (const [name, value] of Object.entries(size)) node.parentElement!.style.setProperty(name, value!);
       continue;
     }
@@ -83,6 +102,10 @@ function initBlock(el: HTMLElement) {
 }
 const vBlock: ObjectDirective<HTMLElement, string> = {
   mounted: initBlock,
+  beforeUnmount: releaseProbes,
+  beforeUpdate(el, binding) {
+    if (binding.value !== binding.oldValue) releaseProbes(el);
+  },
   updated(el, binding) {
     if (binding.value !== binding.oldValue) initBlock(el);
   },

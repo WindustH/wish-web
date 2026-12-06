@@ -3,6 +3,7 @@
 // the original independently so virtualized thumbnails can unmount safely.
 import { i18n } from '../../core/i18n/index.ts';
 import ImageFrame from '../../ui/components/ImageFrame.vue';
+import { originalSize, previewBlob, type PixelSize } from './previewGeometry.ts';
 import { rememberImageDimensions } from '../../ui/imageFrame.ts';
 import { computed, onBeforeUnmount, onMounted, ref, useAttrs, watch } from 'vue';
 import { apiFetch, needsAccessToken } from '../../core/api/client.ts';
@@ -33,6 +34,7 @@ const visible = ref(attrs.loading !== 'lazy');
 const url = ref('');
 const preview = computed(() => imagePreviewUrl(props.src, props.previewWidth, prefs.originalImages.value));
 const openImage = useOpenImage();
+const paintSize = ref<PixelSize>();
 let observer: IntersectionObserver | undefined;
 onMounted(() => {
   if (typeof IntersectionObserver === 'undefined') {
@@ -64,6 +66,7 @@ watch(
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     });
+    paintSize.value = undefined;
     url.value = '';
     failed.value = false;
     if (!shown) return;
@@ -89,12 +92,22 @@ watch(
         failed.value = !url.value;
         return;
       }
+      const original = originalSize(response.headers);
+      if (original && !controller.signal.aborted) {
+        rememberImageDimensions(props.src, original);
+        paintSize.value = original;
+      }
       const version = response.headers.get('etag') ?? undefined;
       if (cached?.value && version && cached.version === version) {
         await response.body?.cancel();
         return;
       }
-      const bytes = await response.blob();
+      const bytes =
+        key && !original
+          ? await previewBlob(response, (size) => {
+              if (!controller.signal.aborted) paintSize.value = size;
+            })
+          : await response.blob();
       if (!controller.signal.aborted) {
         if (key) previewCache.set(key, bytes, version);
         if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -117,6 +130,7 @@ onBeforeUnmount(() => {
   <ImageFrame
     ref="element"
     :source="src"
+    :paint-dimensions="paintSize"
     :resized-preview="preview !== src"
     :url="url"
     :dimensions="dimensions"

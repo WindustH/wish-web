@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { frameSize, rememberImage } from '../imageFrame.ts';
+import { watchImageHeader } from '../imageHeader.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import Icon from './Icon.vue';
 
@@ -13,20 +14,42 @@ const props = defineProps<{
   placeholder?: string;
   deferred?: boolean;
   resizedPreview?: boolean;
+  // Header of the current response. It may arrive after layout; change the paint,
+  // not the reserved history-row height or the user's scroll position.
+  paintDimensions?: readonly [number, number];
 }>();
 const emit = defineEmits<{ load: [event: Event]; error: [] }>();
+const picture = ref<HTMLImageElement>();
+const headerSize = ref<readonly [number, number]>();
 const state = ref<'pending' | 'ready' | 'broken'>('pending');
 watch(
   () => props.url,
   () => {
     state.value = 'pending';
+    headerSize.value = undefined;
   },
   { flush: 'sync' },
 );
 const pending = computed(() => !props.deferred && !props.placeholder && !props.failed && state.value === 'pending');
 // Freeze the slot for this source. Learning a legacy image's dimensions must
 // benefit its next mount without moving the current reader's scroll position.
-const style = computed(() => frameSize(props.source, props.dimensions));
+const slotStyle = computed(() => frameSize(props.source, props.dimensions));
+const paintRatio = computed(() => {
+  const size = props.paintDimensions ?? headerSize.value;
+  return size ? String(size[0] / size[1]) : slotStyle.value['--image-ratio'];
+});
+watch(
+  [picture, pending, paintRatio],
+  ([img, waiting, ratio], _, cleanup) => {
+    if (img && waiting && !ratio)
+      cleanup(
+        watchImageHeader(img, (size) => {
+          headerSize.value = size;
+        }),
+      );
+  },
+  { flush: 'post' },
+);
 function finish(event: Event) {
   const img = event.target as HTMLImageElement;
   if (img.getAttribute('src') !== props.url) return;
@@ -43,16 +66,16 @@ function fail(event: Event) {
 <template>
   <span
     class="image-frame"
-    :style="style"
+    :style="{ ...slotStyle, '--image-paint-ratio': paintRatio }"
     :class="{
       'image-ready': state === 'ready',
       'image-loading-surface': pending,
-      'image-size-known': !!style['--image-ratio'],
+      'image-size-known': !!paintRatio,
     }"
     :aria-busy="pending || undefined"
   >
     <img v-if="placeholder && state !== 'ready'" class="image-placeholder" :src="placeholder" alt="" />
-    <img v-if="url" :key="url" :src="url" :alt="alt" decoding="async" @load="finish" @error="fail" />
+    <img v-if="url" ref="picture" :key="url" :src="url" :alt="alt" decoding="async" @load="finish" @error="fail" />
     <span
       v-if="!placeholder && (failed || state === 'broken')"
       class="image-failed"

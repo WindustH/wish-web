@@ -370,7 +370,14 @@ export function entryView(item: any, sessionId: string): EntryView {
         ? { type: 'text', text: block.Text.text }
         : block.ImageRef
           ? { type: 'image', ...block.ImageRef, blob_id: `${sessionId}/${block.ImageRef.blob_id}` }
-          : { type: 'image', ...block.Image },
+          : block.Image?.image_blob_id
+            ? {
+                type: 'image',
+                mime_type: block.Image.mime_type,
+                blob_id: `${sessionId}/${block.Image.image_blob_id}`,
+                dimensions: block.Image.dimensions,
+              }
+            : { type: 'image', ...block.Image },
     );
   switch (type) {
     case 'Developer':

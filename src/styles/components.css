@@ -1293,7 +1293,10 @@ html.keyboard-open .modal-card.modal-sheet {
      must not masquerade as image pixels. Size the loading paint inside it. */
   container-type: size;
 }
-.image-frame:where(.image-loading-surface, .markdown-image:not(:empty):not(.image-ready):not(.image-unavailable))::before {
+.image-frame:where(
+    .image-loading-surface,
+    .markdown-image:not(:empty):not(.image-ready):not(.image-unavailable)
+  )::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -1310,9 +1313,9 @@ html.keyboard-open .modal-card.modal-sheet {
   border-radius: 50%;
 }
 .image-frame.image-size-known:where(.image-loading-surface, .markdown-image)::before {
-  width: var(--image-cover-size, min(100cqw, calc(100cqh * var(--image-ratio))));
+  width: var(--image-cover-size, min(100cqw, calc(100cqh * var(--image-paint-ratio, var(--image-ratio)))));
   height: var(--image-cover-size, auto);
-  aspect-ratio: var(--image-ratio);
+  aspect-ratio: var(--image-paint-ratio, var(--image-ratio));
   border: 0;
   border-radius: inherit;
   background: var(--bg-active);
@@ -1373,6 +1376,16 @@ html.keyboard-open .modal-card.modal-sheet {
   margin: 0;
   object-fit: contain;
   opacity: 0;
+}
+/* Temporarily expose the native intrinsic size to ResizeObserver, within the
+   unchanged clipped outer slot. This neither shows the image nor shifts history. */
+.image-frame > img.image-header-probe,
+.markdown .image-frame > img.image-header-probe {
+  inset: auto;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
 }
 .image-frame.image-ready > img {
   opacity: 1;
