@@ -1291,6 +1291,30 @@ html.keyboard-open .modal-card.modal-sheet {
   border-radius: var(--radius);
   background: var(--bg-active);
 }
+/* Only the empty surface breathes: no scaling or fading of the photo, its text,
+   or its focus ring. Fast/cache hits finish before the animation starts. */
+@media (prefers-reduced-motion: no-preference) {
+  .image-loading-surface::before,
+  .markdown-image:not(:empty):not(.image-ready):not(.image-unavailable)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--fg-subtle);
+    opacity: 0;
+    pointer-events: none;
+    animation: image-loading-breathe 1.8s ease-in-out 160ms infinite;
+  }
+}
+@keyframes image-loading-breathe {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.23;
+  }
+}
 .image-frame.image-ready {
   background: transparent;
 }

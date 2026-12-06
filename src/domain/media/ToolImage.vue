@@ -107,7 +107,15 @@ function loaded(event: Event) {
       :aria-label="tr('在侧栏查看图片', 'View image in sidebar')"
       @click="openImage(src, path)"
     >
-      <ImageFrame :source="src" :url="url" :alt="path" :failed="error" @load="loaded" @error="failed" />
+      <ImageFrame
+        :source="src"
+        :deferred="!visible"
+        :url="url"
+        :alt="path"
+        :failed="error"
+        @load="loaded"
+        @error="failed"
+      />
     </button>
     <figcaption>
       <span>{{ path }}</span

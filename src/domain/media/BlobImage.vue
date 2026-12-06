@@ -117,6 +117,7 @@ onBeforeUnmount(() => {
     :url="url"
     :dimensions="dimensions"
     :placeholder="placeholder"
+    :deferred="!visible"
     :failed="failed"
     :alt="String(attrs.alt ?? '')"
     :aria-label="zoom ? String(attrs.alt || i18n.t('chat.image')) : undefined"

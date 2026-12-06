@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useWorkspaceState } from '../../ui/composables/useWorkspaceState.ts';
 import { mediaPlayback } from '../../domain/media/requests.ts';
+import ImageLoadingTile from '../../domain/media/ImageLoadingTile.vue';
 import LoadingState from '../../ui/components/LoadingState.vue';
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import type { BlobMetadata, LibraryBlob } from '../../core/api/types.ts';
@@ -245,7 +246,8 @@ async function handleLoadFailure(cause?: unknown) {
 
 <template>
   <div class="blob-preview" :class="`blob-preview-${kind}`" :aria-label="name" :aria-busy="loading">
-    <LoadingState v-if="loading" :label="i18n.t('common.loading')" />
+    <ImageLoadingTile v-if="loading && kind === 'image'" />
+    <LoadingState v-else-if="loading" :label="i18n.t('common.loading')" />
     <div v-else-if="error" class="library-state" role="alert">
       <p>{{ error }}</p>
       <button class="btn sm" @click="refresh">{{ i18n.t('common.retry') }}</button>

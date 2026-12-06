@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { tr } from '../../core/i18n/tr.ts';
+import ImageLoadingTile from './ImageLoadingTile.vue';
 import RegionSelection from './RegionSelection.vue';
 import type { ReplyReference } from '../../core/replyReferences.ts';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -30,7 +31,14 @@ useMiddleButtonGuard(surface);
 const zoom = ref(Math.max(1, Math.min(8, saved.value.zoom))),
   x = ref(0),
   y = ref(0);
-const loadedSrc = ref('');
+const imageState = ref<'pending' | 'ready' | 'failed'>('pending');
+watch(
+  () => props.src,
+  () => {
+    imageState.value = 'pending';
+  },
+  { flush: 'sync' },
+);
 const style = computed(() => ({ transform: `translate(${x.value}px, ${y.value}px) scale(${zoom.value})` }));
 function clamp() {
   const image = picture.value,
@@ -175,18 +183,23 @@ onBeforeUnmount(() => {
       @lostpointercapture="stop"
       @dblclick="scale(1)"
     >
+      <ImageLoadingTile v-if="imageState === 'pending'" />
       <img
+        :key="src"
         crossorigin="anonymous"
         ref="picture"
         :src="src"
         :alt="alt"
-        :style="[style, { opacity: loadedSrc === src ? 1 : 0 }]"
+        :style="[style, { opacity: imageState === 'ready' ? 1 : 0 }]"
         draggable="false"
         @load="
-          loadedSrc = src;
+          imageState = 'ready';
           loaded();
         "
-        @error="emit('error')"
+        @error="
+          imageState = 'failed';
+          emit('error');
+        "
       />
     </div>
     <RegionSelection
@@ -217,7 +230,11 @@ onBeforeUnmount(() => {
   justify-content: center;
   flex: none;
 }
+.image-viewport > .image-loading-tile {
+  position: absolute;
+}
 .image-viewport {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
