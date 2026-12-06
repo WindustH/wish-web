@@ -106,6 +106,7 @@ watch(
   display: none;
 }
 .album-thumbnails :deep(.image-frame) {
+  --image-cover-size: 100%;
   width: 100%;
   aspect-ratio: var(--album-ratio);
 }

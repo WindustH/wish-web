@@ -128,6 +128,7 @@ watch(
 
 <style scoped>
 .library-thumbnail {
+  --image-cover-size: 100%;
   position: relative;
   display: flex;
   align-items: center;

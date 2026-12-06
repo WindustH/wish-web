@@ -239,6 +239,7 @@ onBeforeUnmount(() => observer?.disconnect());
   pointer-events: none;
 }
 .peer-card-images .image-frame {
+  --image-cover-size: 100%;
   width: 56px;
   height: 56px;
   border: 1px solid var(--line);

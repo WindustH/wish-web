@@ -38,8 +38,9 @@ function failed() {
   error.value = true;
   releaseImage();
 }
+const preview = () => imagePreviewUrl(props.src, 768, prefs.originalImages.value);
 watch(
-  () => [imagePreviewUrl(props.src, 768, prefs.originalImages.value), visible.value] as const,
+  () => [preview(), visible.value] as const,
   async ([src, ready], _, onCleanup) => {
     const controller = new AbortController();
     let objectUrl = '';
@@ -109,6 +110,7 @@ function loaded(event: Event) {
     >
       <ImageFrame
         :source="src"
+        :resized-preview="preview() !== src"
         :deferred="!visible"
         :url="url"
         :alt="path"

@@ -12,6 +12,7 @@ const props = defineProps<{
   failed?: boolean;
   placeholder?: string;
   deferred?: boolean;
+  resizedPreview?: boolean;
 }>();
 const emit = defineEmits<{ load: [event: Event]; error: [] }>();
 const state = ref<'pending' | 'ready' | 'broken'>('pending');
@@ -29,7 +30,7 @@ const style = computed(() => frameSize(props.source, props.dimensions));
 function finish(event: Event) {
   const img = event.target as HTMLImageElement;
   if (img.getAttribute('src') !== props.url) return;
-  rememberImage(props.source, img);
+  rememberImage(props.source, img, props.resizedPreview, props.dimensions);
   state.value = 'ready';
   emit('load', event);
 }
@@ -43,7 +44,11 @@ function fail(event: Event) {
   <span
     class="image-frame"
     :style="style"
-    :class="{ 'image-ready': state === 'ready', 'image-loading-surface': pending }"
+    :class="{
+      'image-ready': state === 'ready',
+      'image-loading-surface': pending,
+      'image-size-known': !!style['--image-ratio'],
+    }"
     :aria-busy="pending || undefined"
   >
     <img v-if="placeholder && state !== 'ready'" class="image-placeholder" :src="placeholder" alt="" />

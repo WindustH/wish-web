@@ -53,8 +53,9 @@ function initBlock(el: HTMLElement) {
   let index = 0;
   for (const node of el.querySelectorAll<HTMLElement>('.markdown-image > img, .code-block[data-code-key]')) {
     if (node instanceof HTMLImageElement) {
-      for (const [name, value] of Object.entries(frameSize(node.src)))
-        node.parentElement!.style.setProperty(name, value!);
+      const size = frameSize(node.src);
+      node.parentElement!.classList.toggle('image-size-known', !!size['--image-ratio']);
+      for (const [name, value] of Object.entries(size)) node.parentElement!.style.setProperty(name, value!);
       continue;
     }
     const key = node.dataset.codeKey!;

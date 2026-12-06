@@ -3,6 +3,7 @@
 // the original independently so virtualized thumbnails can unmount safely.
 import { i18n } from '../../core/i18n/index.ts';
 import ImageFrame from '../../ui/components/ImageFrame.vue';
+import { rememberImageDimensions } from '../../ui/imageFrame.ts';
 import { computed, onBeforeUnmount, onMounted, ref, useAttrs, watch } from 'vue';
 import { apiFetch, needsAccessToken } from '../../core/api/client.ts';
 import { imagePreviewUrl } from '../../core/api/endpoints.ts';
@@ -50,7 +51,9 @@ onMounted(() => {
   if (element.value) observer.observe(element.value.$el);
 });
 function onOpen() {
-  if (props.zoom) void openImage(props.src, String(attrs.alt ?? ''));
+  if (!props.zoom) return;
+  rememberImageDimensions(props.src, props.dimensions);
+  void openImage(props.src, String(attrs.alt ?? ''));
 }
 watch(
   [preview, visible],
@@ -114,6 +117,7 @@ onBeforeUnmount(() => {
   <ImageFrame
     ref="element"
     :source="src"
+    :resized-preview="preview !== src"
     :url="url"
     :dimensions="dimensions"
     :placeholder="placeholder"

@@ -1289,13 +1289,38 @@ html.keyboard-open .modal-card.modal-sheet {
   aspect-ratio: var(--image-ratio, 1.5);
   overflow: hidden;
   border-radius: var(--radius);
+  /* The outer slot stays fixed for virtual scrolling. Its empty letterbox margins
+     must not masquerade as image pixels. Size the loading paint inside it. */
+  container-type: size;
+}
+.image-frame:is(.image-loading-surface, .markdown-image:not(:empty):not(.image-ready):not(.image-unavailable))::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  align-self: center;
+  justify-self: center;
+  pointer-events: none;
+  /* Unknown intrinsic size: don't paint the estimated layout slot as if it were the photo. */
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--fg-muted);
+  border-radius: 50%;
+}
+.image-frame.image-size-known:is(.image-loading-surface, .markdown-image)::before {
+  width: var(--image-cover-size, min(100cqw, calc(100cqh * var(--image-ratio))));
+  height: var(--image-cover-size, auto);
+  aspect-ratio: var(--image-ratio);
+  border: 0;
+  border-radius: inherit;
   background: var(--bg-active);
 }
 /* Only the empty surface breathes: no scaling or fading of the photo, its text,
    or its focus ring. Fast/cache hits finish before the animation starts. */
 @media (prefers-reduced-motion: no-preference) {
-  .image-loading-surface::before,
-  .markdown-image:not(:empty):not(.image-ready):not(.image-unavailable)::before {
+  .image-loading-surface:not(.image-frame)::before {
     content: '';
     position: absolute;
     inset: 0;
@@ -1304,6 +1329,27 @@ html.keyboard-open .modal-card.modal-sheet {
     opacity: 0;
     pointer-events: none;
     animation: image-loading-breathe 1.8s ease-in-out 160ms infinite;
+  }
+  .image-frame:is(
+      .image-loading-surface,
+      .markdown-image:not(:empty):not(.image-ready):not(.image-unavailable)
+    )::before {
+    animation: var(--image-pending-animation, spin 0.9s linear infinite);
+  }
+  .image-frame.image-size-known {
+    --image-pending-animation: image-frame-breathe 1.8s ease-in-out 160ms infinite;
+  }
+  .image-frame.image-size-known:is(.image-loading-surface, .markdown-image)::before {
+    background: color-mix(in srgb, var(--bg-active), var(--fg-muted) 24%);
+  }
+}
+@keyframes image-frame-breathe {
+  0%,
+  100% {
+    opacity: 0.44;
+  }
+  50% {
+    opacity: 1;
   }
 }
 @keyframes image-loading-breathe {
