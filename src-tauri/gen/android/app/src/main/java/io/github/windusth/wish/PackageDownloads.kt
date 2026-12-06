@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.webkit.WebView
@@ -14,6 +15,8 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -27,7 +30,8 @@ import java.net.URI
 internal class PackageDownloads(private val activity: MainActivity) {
   private class Download(val id: String, val uri: URI, val filename: String, val blob: Boolean, val reply: JavaScriptReplyProxy) {
     fun finish(field: String, value: Any) {
-      reply.postMessage(JSONObject().put("id", id).put(field, value).toString())
+      // A reloaded/destroyed WebView can lose its reply port without stopping the native save.
+      runCatching { reply.postMessage(JSONObject().put("id", id).put(field, value).toString()) }
     }
   }
 
@@ -38,8 +42,12 @@ internal class PackageDownloads(private val activity: MainActivity) {
   private val blobGrant = Regex("expires=[0-9]+&v=[a-f0-9]{32}&signature=[a-f0-9]{64}")
   private val packageName = Regex("[A-Za-z0-9_-]+[.]zip")
   private var active: Download? = null
+  private var pickerPulse: Job? = null
+  private val progressInterval = 15_000L
   // Older Android versions use the system picker, without requesting broad storage access.
   private fun picker(mime: String) = activity.registerForActivityResult(ActivityResultContracts.CreateDocument(mime)) { destination ->
+    pickerPulse?.cancel()
+    pickerPulse = null
     val download = active ?: return@registerForActivityResult
     if (destination == null) {
       active = null
@@ -74,9 +82,21 @@ internal class PackageDownloads(private val activity: MainActivity) {
            else packagePath.matches(uri.rawPath.orEmpty()) && packageName.matches(filename))) { "Invalid download" }
         val download = Download(id, uri, filename, blob, reply)
         active = download
+        download.finish("progress", true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) save(download)
-        else (if (blob) pickFile else pickZip).launch(filename)
+        else {
+          // A person can legitimately leave the system picker open indefinitely.
+          pickerPulse = activity.lifecycleScope.launch {
+            while (active === download) {
+              delay(progressInterval)
+              download.finish("progress", true)
+            }
+          }
+          (if (blob) pickFile else pickZip).launch(filename)
+        }
       } catch (error: Exception) {
+        pickerPulse?.cancel()
+        pickerPulse = null
         active = null
         reply.postMessage(JSONObject().put("id", id).put("error", error.message ?: "Download failed").toString())
       }
@@ -84,6 +104,7 @@ internal class PackageDownloads(private val activity: MainActivity) {
   }
 
   private fun save(download: Download, document: Uri? = null) {
+    download.finish("progress", true)
     activity.lifecycleScope.launch {
       try {
         val location = withContext(Dispatchers.IO) { writePackage(download, document) }
@@ -124,12 +145,18 @@ internal class PackageDownloads(private val activity: MainActivity) {
         checkNotNull(resolver.openOutputStream(output)) { "Unable to open destination" }.use { sink ->
           val buffer = ByteArray(64 * 1024)
           var written = 0L
+          var lastProgress = SystemClock.elapsedRealtime()
           while (true) {
             currentCoroutineContext().ensureActive()
             val count = input.read(buffer)
             if (count < 0) break
             sink.write(buffer, 0, count)
             written += count
+            val now = SystemClock.elapsedRealtime()
+            if (count > 0 && now - lastProgress >= progressInterval) {
+              lastProgress = now
+              withContext(Dispatchers.Main) { download.finish("progress", true) }
+            }
           }
           check(expected < 0 || expected == written) { "Incomplete download" }
         }

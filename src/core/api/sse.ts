@@ -61,9 +61,6 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   let heartbeatTimer: ReturnType<typeof setTimeout> | undefined;
   let connectTimer: ReturnType<typeof setTimeout> | undefined;
-  // The reason this client last aborted with. Engines differ on whether a body read errors
-  // with the abort reason or with a bare AbortError of their own; either way, the cause was ours.
-  let internalAbort: SseInternalError | null = null;
 
   const emitState = (s: SseState, err?: SseError) => {
     for (const fn of stateListeners) fn({ state: s, attempt, err, lastEventId });
@@ -88,33 +85,33 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
     emitState('reconnecting', err);
   }
 
-  // Liveness = any bytes within heartbeatTimeoutMs. Comment keepalives
-  // (": ping") parse to no frame but DO reset this timer (task 3).
-  function armHeartbeat() {
-    if (aborted || terminal) return;
-    clearTimeout(heartbeatTimer);
-    heartbeatTimer = setTimeout(() => {
-      internalAbort = new SseInternalError('heartbeat timeout');
-      controller?.abort(internalAbort);
-    }, cfg.sse.heartbeatTimeoutMs);
-  }
-
   async function connect() {
     if (aborted || terminal) return;
-    internalAbort = null;
     const active = (controller = new AbortController());
     const current = () => controller === active;
     let scope: ReturnType<typeof createAbortScope> | undefined;
     let epoch: AbortSignal | undefined;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    function timeOut(message: string) {
+      if (!current()) return;
+      // Own the retry here, not in catch: a pending read can resolve buffered bytes/EOF,
+      // reject, or not settle. None of those continuations may retire a newer attempt.
+      controller = null;
+      const error = new SseInternalError(message);
+      active.abort(error);
+      scope?.dispose();
+      void reader?.cancel(error).catch(() => {});
+      if (controller) return; // An abort observer may have started a fresh connection.
+      if (epoch?.aborted) clearTimers();
+      else scheduleReconnect(error);
+    }
+    function armHeartbeat() {
+      clearTimeout(heartbeatTimer);
+      heartbeatTimer = setTimeout(() => timeOut('heartbeat timeout'), cfg.sse.heartbeatTimeoutMs);
+    }
     emitState(attempt ? 'reconnecting' : 'connecting');
     if (!current()) return;
-    // Connect timeout: headers must arrive within this window or we abort
-    // and retry (covers black-holed connections, not just refused ones).
-    const connectDeadline = connectTimeoutMs ?? cfg.sse.connectTimeoutMs;
-    connectTimer = setTimeout(() => {
-      internalAbort = new SseInternalError('connect timeout');
-      active.abort(internalAbort);
-    }, connectDeadline);
+    connectTimer = setTimeout(() => timeOut('connect timeout'), connectTimeoutMs ?? cfg.sse.connectTimeoutMs);
     try {
       epoch = pairedSignal();
       if (epoch !== previousEpoch) lastEventId = '';
@@ -140,7 +137,7 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
       }
       if (res.status === 409) {
         const problem = await res.json().catch(() => null);
-        if (!current()) return;
+        if (!current() || signal.aborted) return;
         if (problem?.error?.code === 'run_not_streaming' || problem?.title === 'run_not_streaming') {
           terminal = true;
           emitState('disabled');
@@ -151,10 +148,13 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
         throw Object.assign(new Error(`SSE ${res.status}`), { status: res.status });
       clearTimeout(connectTimer);
       emitState('open');
-      if (!current()) return;
+      if (!current() || signal.aborted) {
+        void res.body.cancel().catch(() => {});
+        return;
+      }
       armHeartbeat();
 
-      const reader = res.body.getReader();
+      reader = res.body.getReader();
       const dec = new TextDecoder();
       const splitter = createFrameSplitter();
 
@@ -168,10 +168,6 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
           if (frame.id) lastEventId = frame.id;
           onFrame?.(frame);
         }
-        if (!current()) {
-          reader.cancel().catch(() => {});
-          return;
-        }
       }
       if (!current() || signal.aborted) return;
       // Server closed the stream cleanly: reconnect (durable tails end).
@@ -184,11 +180,15 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
         return;
       }
       if (epoch?.aborted || (!scope && err instanceof Error && err.name === 'AbortError')) return;
-      scheduleReconnect((internalAbort ?? err) as SseError);
+      scheduleReconnect(err as SseError);
     } finally {
       active.abort();
+      void reader?.cancel().catch(() => {});
       scope?.dispose();
-      if (current()) clearTimeout(connectTimer);
+      if (current()) {
+        clearTimeout(connectTimer);
+        clearTimeout(heartbeatTimer);
+      }
     }
   }
 

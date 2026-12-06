@@ -260,9 +260,10 @@ export async function connect(
   candidate?.abort();
   const attempt = (candidate = new AbortController());
   const scope = createAbortScope(signal ? [attempt.signal, signal] : [attempt.signal]);
+  let resumeCache: (() => void) | undefined;
   try {
     await checkConnection(address, token, scope.signal, nativeSshBase);
-    await suspendCached();
+    resumeCache = await suspendCached();
     scope.signal.throwIfAborted();
     const baseUrl = apiBaseFor(address);
     const store = storage();
@@ -283,6 +284,9 @@ export async function connect(
     store?.set(LAST_ADDRESS, address.trim());
     store?.remove(SIGNED_OUT);
     location.replace(location.pathname + location.search);
+  } catch (cause) {
+    resumeCache?.();
+    throw cause;
   } finally {
     scope.dispose();
     if (candidate === attempt) candidate = undefined;
@@ -359,17 +363,22 @@ export async function signOut() {
     const saved = read();
     rememberAccount(accountLogin(saved?.baseUrl ?? cfg.api.baseUrl, saved?.token || ''), '', getConnectionScope());
   }
-  await suspendCached();
-  store?.set(SIGNED_OUT, '1');
-  store?.remove(activeAccountKey);
-  store?.remove(CONNECTION);
-  if (isNativeApp()) {
-    store?.remove('ssh.connected');
-    await nativeLogout();
-  } else if (store?.get('ssh.connected') === '1') {
-    await disconnectBrowserSsh();
-    store.remove('ssh.connected');
+  const resumeCache = await suspendCached();
+  try {
+    store?.set(SIGNED_OUT, '1');
+    store?.remove(activeAccountKey);
+    store?.remove(CONNECTION);
+    if (isNativeApp()) {
+      store?.remove('ssh.connected');
+      await nativeLogout();
+    } else if (store?.get('ssh.connected') === '1') {
+      await disconnectBrowserSsh();
+      store.remove('ssh.connected');
+    }
+    store?.remove('wish.providerGate.ready');
+    location.replace(location.pathname + location.search);
+  } catch (cause) {
+    resumeCache();
+    throw cause;
   }
-  store?.remove('wish.providerGate.ready');
-  location.replace(location.pathname + location.search);
 }

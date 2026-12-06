@@ -344,7 +344,13 @@ function proxyApi(req: IncomingMessage, res: ServerResponse, url: URL, backend: 
 
 // A dedicated unbuffered tunnel for the authenticated, single-use PTY ticket.
 server.on('upgrade', (req, socket, head) => {
-  const refuse = (status: number) => socket.end(`HTTP/1.1 ${status} Rejected\r\nConnection: close\r\n\r\n`);
+  const refuse = (status: number) => {
+    if (!socket.destroyed && socket.writable)
+      socket.end(`HTTP/1.1 ${status} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`, () =>
+        socket.destroy(),
+      );
+    else socket.destroy();
+  };
   const host = String(req.headers.host || '').toLowerCase();
   const label = viewLabel(host),
     view = label ? views.get(label) : undefined;
@@ -379,11 +385,32 @@ server.on('upgrade', (req, socket, head) => {
     path: view ? url.pathname + url.search : backend.path + url.pathname.slice(backend.prefix.length) + url.search,
     headers,
   });
-  const upgradeTimeout = setTimeout(() => request.destroy(), 10000);
-  request.once('close', () => clearTimeout(upgradeTimeout));
+  let pending = true;
+  function finishHandshake() {
+    if (!pending) return false;
+    pending = false;
+    clearTimeout(upgradeTimeout);
+    return true;
+  }
+  function failHandshake(status: number) {
+    if (!finishHandshake()) return;
+    refuse(status);
+    request.destroy();
+  }
+  const upgradeTimeout = setTimeout(() => failHandshake(504), 10_000);
+  request.once('close', () => failHandshake(502));
+  request.once('error', () => failHandshake(502));
+  const clientGone = () => {
+    if (finishHandshake()) request.destroy();
+  };
+  socket.once('close', clientGone);
+  socket.once('error', clientGone);
   if (socket instanceof Socket) socket.setNoDelay(true);
   request.on('upgrade', (response, upstream, upstreamHead) => {
-    clearTimeout(upgradeTimeout);
+    if (!finishHandshake() || socket.destroyed || !socket.writable) {
+      upstream.destroy();
+      return;
+    }
     upstream.setTimeout(0);
     upstream.setNoDelay(true);
     socket.write(
@@ -403,12 +430,9 @@ server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => upstream.destroy());
   });
   request.on('response', (response) => {
-    response.resume();
-    refuse(response.statusCode || 502);
+    failHandshake(response.statusCode || 502);
+    response.destroy();
   });
-  request.on('error', () => refuse(502));
-  socket.on('close', () => request.destroy());
-  socket.on('error', () => request.destroy());
   request.end();
 });
 

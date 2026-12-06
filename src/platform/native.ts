@@ -217,39 +217,86 @@ export async function deviceBrowserProxy(): Promise<string | null> {
 }
 
 type DownloadBridge = { postMessage(data: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
-let pendingDownload: Promise<void> = Promise.resolve();
-let downloadId = 0;
+const DOWNLOAD_IDLE_MS = 180_000; // Longer than native connect/read limits; never a total transfer deadline.
+type AndroidDownloadState = {
+  active?: { id: string; renew: () => void; finish: (reply: { location?: string; error?: string }) => void };
+};
+const downloads = new WeakMap<DownloadBridge, AndroidDownloadState>();
 const androidDownloads = () => (window as Window & { wishPackageDownload?: DownloadBridge }).wishPackageDownload;
 export const isAndroidApp = () => isNativeApp() && (!!androidDownloads() || /Android/.test(navigator.userAgent));
-export function saveAndroidDownload(url: string, filename: string, kind: 'blob' | 'package'): Promise<string | null> {
+export async function saveAndroidDownload(
+  url: string,
+  filename: string,
+  kind: 'blob' | 'package',
+): Promise<string | null> {
   const android = androidDownloads();
-  if (android) {
-    const result = pendingDownload.then(
-      () =>
-        new Promise<string | null>((resolve, reject) => {
-          const id = String(++downloadId);
-          android.onmessage = (e) => {
-            const response = JSON.parse(e.data) as {
-              id: string;
-              location?: string;
-              error?: string;
-              cancelled?: boolean;
-            };
-            if (response.id !== id) return;
-            android.onmessage = null;
-            if (response.error) reject(new Error(response.error));
-            else resolve(response.location ?? null);
-          };
-          android.postMessage(JSON.stringify({ id, url, filename, kind }));
-        }),
-    );
-    pendingDownload = result.then(
-      () => {},
-      () => {},
-    );
-    return result;
+  if (!android) throw new Error('Android file saving is unavailable');
+  // Pass only the session's loopback grant to the host; native also validates the exact grant path.
+  const target = new URL(url);
+  if (
+    target.protocol !== 'http:' ||
+    target.hostname !== '127.0.0.1' ||
+    !target.port ||
+    target.username ||
+    target.password ||
+    target.hash
+  )
+    throw new Error('Invalid Android download address');
+  let state = downloads.get(android);
+  if (!state) {
+    const bound: AndroidDownloadState = {};
+    state = bound;
+    android.onmessage = ({ data }) => {
+      try {
+        const reply = JSON.parse(data);
+        const active = bound.active;
+        if (!active || reply?.id !== active.id) return;
+        if (typeof reply.error === 'string' && reply.error) active.finish({ error: reply.error });
+        else if (typeof reply.location === 'string' && reply.location) active.finish({ location: reply.location });
+        else if (reply.cancelled === true) active.finish({});
+        else if (reply.progress === true) active.renew();
+      } catch {
+        // Ignore malformed and stale messages; the idle watchdog will release this attempt.
+      }
+    };
+    downloads.set(android, bound);
   }
-  return Promise.reject(new Error('Android file saving is unavailable'));
+  const bound = state;
+  if (bound.active) throw new Error('Another file download is in progress');
+  return new Promise((resolve, reject) => {
+    const id = randomUuid();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function release() {
+      if (bound.active?.id !== id) return false;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', renew);
+      bound.active = undefined;
+      return true;
+    }
+    function finish(reply: { location?: string; error?: string }) {
+      if (!release()) return;
+      if (reply.error) reject(new Error(reply.error));
+      else resolve(reply.location ?? null);
+    }
+    function expired() {
+      if (!document.hidden) {
+        finish({ error: 'Android stopped reporting download progress. Check Downloads before trying again.' });
+      }
+    }
+    function renew() {
+      clearTimeout(timer);
+      // While the WebView is backgrounded (e.g. the system picker), replies may be queued.
+      if (!document.hidden) timer = setTimeout(expired, DOWNLOAD_IDLE_MS);
+    }
+    bound.active = { id, renew, finish };
+    document.addEventListener('visibilitychange', renew);
+    renew();
+    try {
+      android.postMessage(JSON.stringify({ id, url, filename, kind }));
+    } catch (cause) {
+      if (release()) reject(cause);
+    }
+  });
 }
 export function saveNativePackage(url: string, filename: string): Promise<string | null> {
   if (isAndroidApp()) return saveAndroidDownload(url, filename, 'package');
