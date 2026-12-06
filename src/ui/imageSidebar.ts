@@ -2,6 +2,7 @@ import { shallowRef } from 'vue';
 
 // Inline messages and unsent attachments can be viewed without uploading a file.
 // Keep the original independent of the thumbnail and its component lifetime.
+export const IMAGE_VIEWER_LAYER = 200;
 export const sidebarImage = shallowRef<{ src: string; name: string; mime?: string } | null>(null);
 let ownedUrl: string | undefined;
 

@@ -14,12 +14,18 @@ import { tr } from '../../core/i18n/tr.ts';
 import { chat } from '../../core/state/chatSlice.ts';
 import { sync } from '../../core/state/syncSlice.ts';
 import { platform } from '../../platform/index.ts';
-import { dismissToast, toast } from '../../ui/toast.ts';
+import { dismissToast, toast, useToasts } from '../../ui/toast.ts';
 
 type RestoreSsh = Parameters<typeof applyConnection>[0];
 export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
   let connectionNotice: number | undefined;
   let authNotice: number | undefined;
+  const notices = useToasts();
+  const isShowing = (id: number | undefined) => id !== undefined && notices.value.some((item) => item.id === id);
+  function clearAuthNotice() {
+    if (authNotice !== undefined) dismissToast(authNotice);
+    authNotice = undefined;
+  }
   function clearConnectionNotice() {
     if (connectionNotice !== undefined) dismissToast(connectionNotice);
     connectionNotice = undefined;
@@ -137,6 +143,7 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
       if (state.status !== 'ready') freezeStreams();
       if (state.status === 'blocked' || state.status === 'locked' || state.status === 'signed-out') {
         clearConnectionNotice();
+        clearAuthNotice();
         if (started) sync.stop();
         started = false;
       }
@@ -149,6 +156,7 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
   });
   const stopState = watch(sync.state, (state) => {
     if (state === 'online') {
+      clearAuthNotice();
       clearTimeout(repairTimer);
       repairTimer = undefined;
       retryMs = 1000;
@@ -159,7 +167,7 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
       }
     }
     if (state !== 'disconnected') clearConnectionNotice();
-    else if (pairing.value.status === 'ready' && connectionNotice === undefined && authNotice === undefined) {
+    else if (pairing.value.status === 'ready' && !isShowing(connectionNotice) && !isShowing(authNotice)) {
       void repairTunnel();
       connectionNotice = toast(
         tr('暂时无法连接到服务器，仍在尝试重连', 'Unable to reach the server. Still trying to reconnect.'),
@@ -175,7 +183,7 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
     clearWake();
     clearTimeout(repairTimer);
     clearConnectionNotice();
-    if (authNotice !== undefined) return;
+    if (isShowing(authNotice)) return;
     authNotice = toast(
       tr('服务器拒绝了当前凭据，请重新登录。', 'The server refused these credentials. Sign in again.'),
       {
@@ -227,7 +235,7 @@ export function installConnectionLifecycle(restoreSsh?: RestoreSsh) {
       stopState();
       stopDenied();
       clearConnectionNotice();
-      if (authNotice !== undefined) dismissToast(authNotice);
+      clearAuthNotice();
     },
   };
 }

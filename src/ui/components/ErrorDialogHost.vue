@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import Modal from './Modal.vue';
 import Icon from './Icon.vue';
+import { IMAGE_VIEWER_LAYER } from '../imageSidebar.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { dismissError, useErrorReports } from '../errorDialog.ts';
 
@@ -17,13 +18,13 @@ async function act() {
 </script>
 
 <template>
-  <!-- Above settings (51), editor pages (60+) and the unsaved-changes prompt (120). -->
+  <!-- Errors can be raised while the image viewer is already open. -->
   <Modal
     v-if="report"
     ref="modal"
     :key="report.id"
     compact
-    :layer="200"
+    :layer="IMAGE_VIEWER_LAYER + 4"
     content-class="error-dialog"
     :open="true"
     :title="report.title"

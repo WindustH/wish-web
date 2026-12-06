@@ -15,7 +15,7 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
   // so both entries inherit manual restoration. Cached routes own their own scroll.
   if ('scrollRestoration' in browser.history) browser.history.scrollRestoration = 'manual';
   const layers: Layer[] = [];
-  let traversingVisit = false;
+  let visitTimer: ReturnType<typeof setTimeout> | undefined;
   let pageBack: (() => unknown) | undefined;
   let keyboardPageBack: (() => unknown) | undefined;
   let sentinel: { token: string; url: string } | undefined;
@@ -24,6 +24,11 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
   let navigating: Layer[] | undefined;
   let handling = false;
   let restoring: (() => void) | undefined;
+  // The router's visit and its private sentinel share a position. Distinguish them
+  // when deciding whether an in-flight forward has advanced toward the boundary.
+  const step = (state: Record<string, unknown> | null) =>
+    typeof state?.position === 'number' ? state.position * 2 + (typeof state[MARK] === 'string' ? 1 : 0) : undefined;
+  let restoreStep: number | undefined;
   let restorationFinished: Promise<void> | undefined;
   let finishRestoration: (() => void) | undefined;
   let restorationTimer: ReturnType<typeof setTimeout> | undefined;
@@ -33,7 +38,15 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
   const owner = Math.random().toString(36).slice(2);
 
   function arm() {
-    if ((!layers.length && !pageBack) || sentinel || cleanup || navigating || handling || traversingVisit || !canArm())
+    if (
+      (!layers.length && !pageBack) ||
+      sentinel ||
+      cleanup ||
+      navigating ||
+      handling ||
+      visitTimer !== undefined ||
+      !canArm()
+    )
       return;
     // Reloading a mobile route retains its sentinel in browser history.
     if (typeof browser.history.state?.[MARK] === 'string') {
@@ -77,8 +90,9 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
   browser.addEventListener(
     'popstate',
     (event) => {
-      if (traversingVisit) {
-        traversingVisit = false;
+      if (visitTimer !== undefined) {
+        clearTimeout(visitTimer);
+        visitTimer = undefined;
         // A push from a mobile page can leave its private boundary in history. Reuse
         // that entry on return instead of pushing a duplicate above the restored page.
         const token = event.state?.[MARK];
@@ -105,7 +119,11 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
         // Native Back can queue another pop before the first forward completes. Keep
         // the original action and promise: a route guard may already be awaiting it.
         event.stopImmediatePropagation();
-        browser.history.forward();
+        const current = step(event.state);
+        // A second Back (or a duplicate notification) is not completion of the
+        // first forward. Queue another forward only after that first one advances.
+        if (current === undefined || restoreStep === undefined || current > restoreStep) browser.history.forward();
+        restoreStep = current;
         return;
       }
       if (!sentinel || event.state?.[MARK] === sentinel.token) {
@@ -157,6 +175,7 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
           queueMicrotask(arm);
         }
       }, 1000);
+      restoreStep = step(event.state);
       browser.history.forward();
     },
     true,
@@ -164,15 +183,26 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
 
   return {
     backToVisit(routerBack: () => void, skipBoundary: () => void) {
-      if (traversingVisit) return;
+      if (visitTimer !== undefined) return;
       if (!sentinel || browser.history.state?.[MARK] !== sentinel.token) {
         routerBack();
         return;
       }
       // [previous visit, current visit, current sentinel]. Calling back() once
       // would only dismiss/re-arm the current boundary, not traverse to the visit.
-      traversingVisit = true;
-      skipBoundary();
+      // history.go(-2) is a no-op on a direct visit without an earlier entry.
+      // Release just the pending traversal; don't manufacture a route or a second boundary.
+      visitTimer = setTimeout(() => {
+        visitTimer = undefined;
+        arm(); // Navigation may have replaced the original boundary while the timer was pending.
+      }, 1000);
+      try {
+        skipBoundary();
+      } catch (error) {
+        clearTimeout(visitTimer);
+        visitTimer = undefined;
+        throw error;
+      }
     },
     // Keyboard Back uses the same owners and guards without traversing browser history.
     // Keep its page callback separate: desktop navigation must not arm a mobile sentinel.

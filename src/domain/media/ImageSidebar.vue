@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
-import { sidebarImage, closeSidebarImage } from '../../ui/imageSidebar.ts';
+import { sidebarImage, closeSidebarImage, IMAGE_VIEWER_LAYER } from '../../ui/imageSidebar.ts';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -13,13 +13,13 @@ const title = computed(() => sidebarImage.value?.name || tr('图片', 'Image'));
 useBackLayer(
   () => !!sidebarImage.value,
   closeSidebarImage,
-  () => 200,
+  () => IMAGE_VIEWER_LAYER,
 );
 onBeforeUnmount(closeSidebarImage);
 </script>
 <template>
   <Teleport to="body">
-    <div v-if="sidebarImage" class="image-sidebar-layer">
+    <div v-if="sidebarImage" class="image-sidebar-layer" :style="{ zIndex: IMAGE_VIEWER_LAYER }">
       <IslandSidebar
         standalone
         :open="true"
@@ -38,7 +38,6 @@ onBeforeUnmount(closeSidebarImage);
 .image-sidebar-layer {
   position: fixed;
   inset: 0;
-  z-index: 200;
   pointer-events: auto;
 }
 </style>

@@ -13,7 +13,7 @@ import BubbleSurface from './BubbleSurface.vue';
 import { i18n } from '../../core/i18n/index.ts';
 import { closeForNavigationKey, useDialogNesting } from '../composables/useDialogNesting.ts';
 import { useDialogLayer } from '../composables/useDialogLayer.ts';
-import { sidebarImage } from '../imageSidebar.ts';
+import { sidebarImage, IMAGE_VIEWER_LAYER } from '../imageSidebar.ts';
 import { useDialogLifecycle } from '../composables/useDialogLifecycle.ts';
 import { useDialogFocus } from '../composables/useDialogFocus.ts';
 import { useSheetDrag } from '../composables/useSheetDrag.ts';
@@ -158,7 +158,7 @@ function ownFieldDrag(event: Event) {
 // not the window it was opened from. The viewer is a sibling of the window on the body, so without
 // this the window reads every click on it as a click outside.
 function looking() {
-  return !!sidebarImage.value;
+  return !!sidebarImage.value && layer.value < IMAGE_VIEWER_LAYER;
 }
 function outside(event: Event) {
   const target = (event as CustomEvent).detail?.originalEvent?.target as Node | undefined;
