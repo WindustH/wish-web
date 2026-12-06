@@ -1,4 +1,5 @@
 diff --git a/build/pdf.worker.min.mjs b/build/pdf.worker.min.mjs
+index e7b473e..994167f 100644
 --- a/build/pdf.worker.min.mjs
 +++ b/build/pdf.worker.min.mjs
 @@ -1,3 +1,110 @@
@@ -113,6 +114,7 @@ diff --git a/build/pdf.worker.min.mjs b/build/pdf.worker.min.mjs
   * @licstart The following is the entire license notice for the
   * JavaScript code in this page
 diff --git a/build/pdf.worker.mjs b/build/pdf.worker.mjs
+index e33f309..35e61a4 100644
 --- a/build/pdf.worker.mjs
 +++ b/build/pdf.worker.mjs
 @@ -1,3 +1,110 @@

@@ -1,0 +1,177 @@
+diff --git a/dist/cjs/index.cjs b/dist/cjs/index.cjs
+index b3b63c5..a32b04c 100644
+--- a/dist/cjs/index.cjs
++++ b/dist/cjs/index.cjs
+@@ -716,7 +716,7 @@ class Virtualizer {
+       const { target, maxAtWrite } = this._clampedAdjustment;
+       const max = this.getMaxScrollOffset();
+       if (max > maxAtWrite + 0.5) {
+-        this._clampedAdjustment = target > max + 0.5 ? { target, maxAtWrite: max } : null;
++        this._clampedAdjustment = target > max + 0.5 ? { target, maxAtWrite: max, at: this.now() } : null;
+         this._scrollToOffset(target);
+       }
+     };
+@@ -1362,7 +1362,7 @@ class Virtualizer {
+       const elementMax = this._elementMaxScrollOffset();
+       if (elementMax === null) return null;
+       const maxAtWrite = elementMax + this._holdOffset;
+-      return target > maxAtWrite + 0.5 ? { target, maxAtWrite } : null;
++      return target > maxAtWrite + 0.5 ? { target, maxAtWrite, at: this.now() } : null;
+     };
+     this.getVirtualDistanceFromEnd = () => {
+       return Math.max(
+@@ -1526,7 +1526,10 @@ class Virtualizer {
+       adjustments,
+       behavior
+     } = {}) => {
+-      const write = {
++      // Keep unadjusted scroll commands within the scrollable range. Compensation writes
++    // track their unclamped target separately for the growing-sizer retry.
++    if (!adjustments) offset = Math.max(0, Math.min(offset, this.getMaxScrollOffset()))
++    const write = {
+         target: offset + (adjustments ?? 0),
+         smooth: behavior === "smooth"
+       };
+diff --git a/dist/esm/index.js b/dist/esm/index.js
+index 6ebab5f..7ca746b 100644
+--- a/dist/esm/index.js
++++ b/dist/esm/index.js
+@@ -712,10 +712,14 @@ class Virtualizer {
+       if (this._clampedAdjustment === null || !this.scrollElement || !this.options.enabled || !this._canWriteScroll()) {
+         return;
+       }
++      if (this.now() - this._clampedAdjustment.at > 1000) {
++        this._clampedAdjustment = null;
++        return;
++      }
+       const { target, maxAtWrite } = this._clampedAdjustment;
+       const max = this.getMaxScrollOffset();
+       if (max > maxAtWrite + 0.5) {
+-        this._clampedAdjustment = target > max + 0.5 ? { target, maxAtWrite: max } : null;
++        this._clampedAdjustment = target > max + 0.5 ? { target, maxAtWrite: max, at: this.now() } : null;
+         this._scrollToOffset(target);
+       }
+     };
+@@ -1361,7 +1365,7 @@ class Virtualizer {
+       const elementMax = this._elementMaxScrollOffset();
+       if (elementMax === null) return null;
+       const maxAtWrite = elementMax + this._holdOffset;
+-      return target > maxAtWrite + 0.5 ? { target, maxAtWrite } : null;
++      return target > maxAtWrite + 0.5 ? { target, maxAtWrite, at: this.now() } : null;
+     };
+     this.getVirtualDistanceFromEnd = () => {
+       return Math.max(
+@@ -1525,7 +1529,10 @@ class Virtualizer {
+       adjustments,
+       behavior
+     } = {}) => {
+-      const write = {
++      // Keep unadjusted scroll commands within the scrollable range. Compensation writes
++    // track their unclamped target separately for the growing-sizer retry.
++    if (!adjustments) offset = Math.max(0, Math.min(offset, this.getMaxScrollOffset()))
++    const write = {
+         target: offset + (adjustments ?? 0),
+         smooth: behavior === "smooth"
+       };
+@@ -1578,6 +1585,11 @@ class Virtualizer {
+   // synchronous so the grown transforms commit in the same paint (#1227).
+   applyScrollAdjustment(delta, behavior) {
+     if (delta === 0) return false;
++    if (this.scrollElement && "isConnected" in this.scrollElement && !this.scrollElement.isConnected) {
++      this._clampedAdjustment = null
++      this.pendingWrite = null;
++      return false;
++    }
+     if (process.env.NODE_ENV !== "production" && this.options.debug) {
+       console.info("correction", delta);
+     }
+diff --git a/src/index.ts b/src/index.ts
+index 292f67a..8863300 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -667,7 +667,7 @@ export class Virtualizer<
+   // `paddingEnd` short of the target (#1258). `_willUpdate` re-issues the
+   // write once the sizer has caught up; the clamped read-back keeps it
+   // pending, any other scroll event (a real gesture) cancels it.
+-  private _clampedAdjustment: { target: number; maxAtWrite: number } | null =
++  private _clampedAdjustment: { target: number; maxAtWrite: number; at: number } | null =
+     null
+   shouldAdjustScrollPositionOnItemSizeChange:
+     | undefined
+@@ -1013,6 +1013,18 @@ export class Virtualizer<
+     behavior?: ScrollBehavior,
+   ): boolean {
+     if (delta === 0) return false
++    // Detached (KeepAlive): the write would land nowhere while its
++    // bookkeeping (scrollAdjustments / intended offset) survives and
++    // corrupts the first scrolls after the return visit.
++    if (
++      this.scrollElement &&
++      'isConnected' in this.scrollElement &&
++      !this.scrollElement.isConnected
++    ) {
++      this._clampedAdjustment = null
++      this.pendingWrite = null
++      return false
++    }
+ 
+     if (process.env.NODE_ENV !== 'production' && this.options.debug) {
+       console.info('correction', delta)
+@@ -1447,13 +1459,20 @@ export class Virtualizer<
+     ) {
+       return
+     }
++    // A pending retry only matters while the sizer it waited for is still
++    // growing (a few frames). Across a KeepAlive detach no scroll events run
++    // cleanup, so a stale entry would replay an old target on return.
++    if (this.now() - this._clampedAdjustment.at > 1000) {
++      this._clampedAdjustment = null
++      return
++    }
+     const { target, maxAtWrite } = this._clampedAdjustment
+     const max = this.getMaxScrollOffset()
+     if (max > maxAtWrite + 0.5) {
+       // Still short (the sizer grew only partially): stay pending against
+       // the new max so the next opportunity retries.
+       this._clampedAdjustment =
+-        target > max + 0.5 ? { target, maxAtWrite: max } : null
++        target > max + 0.5 ? { target, maxAtWrite: max, at: this.now() } : null
+       this._scrollToOffset(target)
+     }
+   }
+@@ -2260,6 +2279,16 @@ export class Virtualizer<
+ 
+   resizeItem = (index: number, size: number) => {
+     if (!this.isIndexInRange(index)) return
++    // A detached scroll element (KeepAlive) reports zero boxes; caching those
++    // sizes collapses totalSize and seeds bogus compensations that replay on
++    // the return visit.
++    if (
++      this.scrollElement &&
++      'isConnected' in this.scrollElement &&
++      !this.scrollElement.isConnected
++    ) {
++      return
++    }
+ 
+     // Options or the size cache (measure()) can change before the next render
+     // rebuilds the measurements. Rebuild so this resize is compared with the
+@@ -2598,7 +2627,7 @@ export class Virtualizer<
+     const elementMax = this._elementMaxScrollOffset()
+     if (elementMax === null) return null
+     const maxAtWrite = elementMax + this._holdOffset
+-    return target > maxAtWrite + 0.5 ? { target, maxAtWrite } : null
++    return target > maxAtWrite + 0.5 ? { target, maxAtWrite, at: this.now() } : null
+   }
+ 
+   private getVirtualDistanceFromEnd = () => {
+@@ -2982,6 +3011,9 @@ export class Virtualizer<
+       behavior,
+     }: { adjustments?: number; behavior?: ScrollBehavior } = {},
+   ) => {
++    // Keep unadjusted scroll commands within the scrollable range. Compensation writes
++    // track their unclamped target separately for the growing-sizer retry.
++    if (!adjustments) offset = Math.max(0, Math.min(offset, this.getMaxScrollOffset()))
+     const write = {
+       target: offset + (adjustments ?? 0),
+       smooth: behavior === 'smooth',

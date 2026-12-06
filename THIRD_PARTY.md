@@ -7,27 +7,27 @@ into `dist/`; the deployed client does not fetch libraries from a CDN.
 | Package | Version | Purpose | License |
 | --- | --- | --- | --- |
 | Sarasa Gothic SC | 1.0.41 | Local Chinese interface and body font, Regular/Medium/SemiBold/Bold | OFL-1.1 |
-| @fontsource-variable/noto-serif-sc | 5.3.0 | Local variable display and heading font | OFL-1.1 |
-| @fontsource-variable/montserrat | 5.3.0 | Local Latin interface and conversation font | OFL-1.1 |
-| @fontsource-variable/bitter | 5.3.0 | Local Latin heading font, regular and italic | OFL-1.1 |
+| @fontsource-variable/noto-serif-sc | 5.3.2 | Local variable display and heading font | OFL-1.1 |
+| @fontsource-variable/montserrat | 5.3.1 | Local Latin interface and conversation font | OFL-1.1 |
+| @fontsource-variable/bitter | 5.3.1 | Local Latin heading font, regular and italic | OFL-1.1 |
 | Maple Mono NF CN | 7.9 | Local code, Chinese monospace and Nerd Font glyphs | OFL-1.1 |
 | STIX Two Math | 2.13b171 | Local mathematics font | OFL-1.1 |
-| temml | 0.13.5 | TeX to native MathML | MIT |
-| @mdit/plugin-tex | 1.1.1 | Markdown TeX delimiters | MIT |
+| temml | 0.14.0 | TeX to native MathML | MIT |
+| @mdit/plugin-tex | 1.3.0 | Markdown TeX delimiters | MIT |
 | ssh2 | 1.17.0 | SSH client for the optional device-local Node.js proxy | MIT |
 | echarts | 6.1.0 | Lazy, modular usage charts and calendar heatmaps | Apache-2.0 |
 | zrender | 6.1.0 | ECharts canvas renderer | BSD-3-Clause |
-| vue | 3.5.42 | Components and reactivity | MIT |
-| vue-router | 4.6.4 | Routing and lazy pages | MIT |
-| reka-ui | 2.10.4 | Accessible interaction primitives | MIT |
-| @tanstack/vue-virtual | 3.13.37 | Dynamic list virtualization | MIT |
-| @lobehub/icons-static-svg | 1.95.0 | Local monochrome provider icons | MIT |
-| markdown-it | 15.0.1 | Markdown parsing | MIT |
-| dompurify | 3.4.15 | HTML sanitization | MPL-2.0 OR Apache-2.0 |
+| vue | 3.5.47 | Components and reactivity | MIT |
+| vue-router | 5.6.1 | Routing and lazy pages | MIT |
+| reka-ui | 2.12.0 | Accessible interaction primitives | MIT |
+| @tanstack/vue-virtual | 3.13.58 | Dynamic list virtualization | MIT |
+| @lobehub/icons-static-svg | 1.107.0 | Local monochrome provider icons | MIT |
+| markdown-it | 15.0.3 | Markdown parsing | MIT |
+| dompurify | 3.5.1 | HTML sanitization | MPL-2.0 OR Apache-2.0 |
 | workbox-window | 7.4.1 | Service worker registration and update flow | MIT |
 | workbox-core, workbox-precaching, workbox-routing, workbox-strategies, workbox-expiration | 7.4.1 | Service worker runtime, bundled into `dist/workbox-*.js` by vite-plugin-pwa | MIT |
-| vite | 8.2.2 | Development server and bundling | MIT |
-| vite-plugin-pwa | 1.3.0 | Static shell precache generation | MIT |
+| vite | 8.4.1 | Development server and bundling | MIT |
+| vite-plugin-pwa | 2.0.0 | Static shell precache generation | MIT |
 
 Package license files are distributed with the installed packages in
 `node_modules`; the lockfile records transitive packages and integrity hashes.

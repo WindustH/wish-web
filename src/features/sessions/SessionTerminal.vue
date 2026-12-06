@@ -345,7 +345,7 @@ function scheduleFit(immediate = false) {
 let socket: WebSocket | undefined, connection: AbortController | undefined;
 let heartbeat: ReturnType<typeof setInterval> | undefined, retryTimer: ReturnType<typeof setTimeout> | undefined;
 let inputTimer: ReturnType<typeof setTimeout> | undefined;
-const queue: Uint8Array[] = [];
+const queue: Uint8Array<ArrayBuffer>[] = [];
 let queuedBytes = 0,
   generation = 0,
   reconnects = 0;

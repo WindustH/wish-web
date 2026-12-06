@@ -77,7 +77,7 @@ impl Signer for BrowserSigner<'_> {
     })?;
     let signature = rx.await?;
     use russh::keys::{
-      ssh_encoding::{Encode, Mpint},
+      ssh_encoding::{Encode, MpintRef},
       ssh_key::Signature,
     };
     ensure!(signature.len() == 64, "Invalid WebCrypto signature");
@@ -85,8 +85,8 @@ impl Signer for BrowserSigner<'_> {
       // WebCrypto returns IEEE P1363 r || s. SSH uses two signed mpints.
       let mut parsed = Vec::new();
       let (r, s) = signature.split_at(32);
-      Mpint::from_positive_bytes(r).encode(&mut parsed)?;
-      Mpint::from_positive_bytes(s).encode(&mut parsed)?;
+      MpintRef::from_bytes(r)?.encode(&mut parsed)?;
+      MpintRef::from_bytes(s)?.encode(&mut parsed)?;
       parsed
     } else {
       signature

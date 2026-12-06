@@ -9,20 +9,27 @@ allowBuilds:
   ssh2: false
   vue-demi: true
 minimumReleaseAgeExclude:
-  - '@types/node@22.20.2'
-  - motion-v@2.5.0
+  - '@fontsource-variable/bitter@5.3.1'
+  - '@fontsource-variable/montserrat@5.3.1'
+  - '@fontsource-variable/noto-serif-sc@5.3.2'
+  - '@tokenizer/range@0.15.0'
+  - music-metadata@13.0.6
 # Freeze-family fixes: KeepAlive-detach compensation guards, stale-adjustment
 # expiry and in-range scroll writes (see ../wish-test/web/frontend/virtual-clamped-adjustment.test.ts).
 patchedDependencies:
-  '@tanstack/virtual-core@3.17.9': patches/@tanstack__virtual-core@3.17.9.patch
-  '@xterm/addon-image@0.10.0-beta.333': patches/@xterm__addon-image@0.10.0-beta.333.patch
+  '@tanstack/virtual-core@3.19.17': patches/@tanstack__virtual-core@3.19.17.patch
+  '@xterm/addon-image@0.10.0-beta.335': patches/@xterm__addon-image@0.10.0-beta.335.patch
   ssh2@1.17.0: patches/ssh2@1.17.0.patch
-  reka-ui@2.10.4: patches/reka-ui@2.10.4.patch
+  reka-ui@2.12.0: patches/reka-ui@2.12.0.patch
   restty@0.3.0: patches/restty@0.3.0.patch
-  pdfjs-dist@6.4.299: patches/pdfjs-dist@6.4.299.patch
+  pdfjs-dist@6.5.438: patches/pdfjs-dist@6.5.438.patch
 # Build the patched image addon from its published TypeScript sources.
 packageExtensions:
-  '@xterm/addon-image@0.10.0-beta.333':
+  '@xterm/addon-image@0.10.0-beta.335':
     dependencies:
       sixel: 0.16.0
       xterm-wasm-parts: 0.4.1
+
+# Use a single PostCSS plugin ABI for Vite and @types/postcss-pxtorem.
+overrides:
+  postcss@8: 8.5.34

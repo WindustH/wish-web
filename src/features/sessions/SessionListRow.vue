@@ -7,7 +7,6 @@ import { sessionStatusGlyph, sessionStatusLabel } from './sessionWorkStatus.ts';
 import FadeText from '../../ui/components/FadeText.vue';
 import Hint from '../../ui/components/Hint.vue';
 import { computed } from 'vue';
-import { RouterLink } from 'vue-router';
 import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
@@ -85,7 +84,7 @@ function activate(event: MouseEvent) {
   if (props.selectable && event.target instanceof Element && event.target.closest('.sl-row')) emit('activate', event);
 }
 const act = (key: string) => emit('action', key as RowAction);
-const link = computed(() => (props.selecting ? 'button' : RouterLink));
+const link = computed(() => (props.selecting ? 'button' : 'RouterLink'));
 const linkAttrs = computed(() =>
   props.selecting
     ? { type: 'button', 'aria-pressed': !!props.chosen }

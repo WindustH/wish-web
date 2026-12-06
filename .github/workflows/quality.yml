@@ -29,19 +29,19 @@ jobs:
     env:
       WISH_WEB_REPO: ${{ github.workspace }}/wish-web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: wish-web
       - name: Check text-only source tree
         run: python3 tools/check-text-files.py
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22.19.0'
-      - run: npm install --global pnpm@12.3.4
+      - run: npm install --global pnpm@12.26.0
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm format:check
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: ${{ inputs.test_repository != '' || vars.WISH_TEST_REPOSITORY != '' }}
         with:
           repository: ${{ inputs.test_repository || vars.WISH_TEST_REPOSITORY }}
@@ -54,7 +54,7 @@ jobs:
           node web/run.mjs boundaries
           node web/run.mjs typecheck
           node web/run.mjs unit
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: python -m pip install fonttools brotli numpy
@@ -66,7 +66,7 @@ jobs:
         env:
           CHROME: /usr/bin/google-chrome
         run: node web/run.mjs browser ${{ inputs.browser_suite || (github.event_name == 'schedule' && 'portable') || 'ci' }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: browser-failures
@@ -83,15 +83,15 @@ jobs:
       CARGO_INCREMENTAL: 0
       CHROME: /usr/bin/google-chrome
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: wish-web
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ${{ vars.WISH_CORE_REPOSITORY || 'WindustH/wish-core' }}
           ref: ${{ vars.WISH_CORE_REF || 'master' }}
           path: wish-core
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ${{ inputs.test_repository || vars.WISH_TEST_REPOSITORY }}
           ref: ${{ inputs.test_ref || vars.WISH_TEST_REF || 'main' }}
@@ -100,14 +100,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: wish-core
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22.19.0'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: |
-          npm install --global pnpm@12.3.4
+          npm install --global pnpm@12.26.0
           python3 -m pip install fonttools brotli numpy Pillow
           sudo apt-get update
           sudo apt-get install -y p7zip-full ffmpeg poppler-utils
@@ -117,7 +117,7 @@ jobs:
         working-directory: wish-core
       - run: python3 run_tests.py web_e2e -q
         working-directory: wish-test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: integration-failures

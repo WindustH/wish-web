@@ -1,5 +1,5 @@
 diff --git a/package.json b/package.json
-index 25b82bcebdd83be94449313565710f1944546bfd..27b28ad793812c6d3a90ec48eef6b6ec9a6578d3 100644
+index e78dc41..295894e 100644
 --- a/package.json
 +++ b/package.json
 @@ -6,7 +6,7 @@
@@ -12,7 +12,7 @@ index 25b82bcebdd83be94449313565710f1944546bfd..27b28ad793812c6d3a90ec48eef6b6ec
    "repository": "https://github.com/xtermjs/xterm.js/tree/master/addons/addon-image",
    "license": "MIT",
 diff --git a/src/ImageAddon.ts b/src/ImageAddon.ts
-index 8fd39543118cd420e36c1614c1af370b6c7bbfbb..da58fbe7e4e34edb760d8735e7f816954a9920e4 100644
+index 8fd3954..da58fbe 100644
 --- a/src/ImageAddon.ts
 +++ b/src/ImageAddon.ts
 @@ -5,7 +5,7 @@
@@ -25,7 +25,7 @@ index 8fd39543118cd420e36c1614c1af370b6c7bbfbb..da58fbe7e4e34edb760d8735e7f81695
  import { ImageRenderer } from './ImageRenderer';
  import { ImageStorage, CELL_SIZE_DEFAULT } from './ImageStorage';
 diff --git a/src/ImageRenderer.ts b/src/ImageRenderer.ts
-index 5854efaec1fdf9dfcb886023542998a563b6d2f2..52dfd1e9dfab4b3804b3e56403c2c81448a5af91 100644
+index 5854efa..52dfd1e 100644
 --- a/src/ImageRenderer.ts
 +++ b/src/ImageRenderer.ts
 @@ -6,7 +6,7 @@
@@ -80,7 +80,7 @@ index 5854efaec1fdf9dfcb886023542998a563b6d2f2..52dfd1e9dfab4b3804b3e56403c2c814
          ctx.canvas.height = h;
        }
 diff --git a/src/ImageStorage.ts b/src/ImageStorage.ts
-index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..3bf47d679f856925c90baa1cc89dc22b442e16c1 100644
+index 5dfca3f..3bf47d6 100644
 --- a/src/ImageStorage.ts
 +++ b/src/ImageStorage.ts
 @@ -8,8 +8,8 @@ import { ImageRenderer } from './ImageRenderer';
@@ -203,7 +203,7 @@ index 5dfca3f69fb5fcb5104ded9853b29111f926fe76..3bf47d679f856925c90baa1cc89dc22b
      workCell.updateExtended();
      line.setCell(x, workCell);
 diff --git a/src/Types.ts b/src/Types.ts
-index 04328420c2bae02010bb4c9adb3fd341aed56c0c..3872af50cad71efc38435588ce367e388e60a671 100644
+index 0432842..3872af5 100644
 --- a/src/Types.ts
 +++ b/src/Types.ts
 @@ -6,13 +6,13 @@
@@ -255,7 +255,7 @@ index 04328420c2bae02010bb4c9adb3fd341aed56c0c..3872af50cad71efc38435588ce367e38
    origCellSize: ICellSize;
    actual: HTMLCanvasElement | ImageBitmap | undefined;
 diff --git a/src/kitty/KittyGraphicsHandler.ts b/src/kitty/KittyGraphicsHandler.ts
-index de889dfff75d9ecc8ab47a025e6989ffe75bb202..bb66f753f4ba65ef0c2e1757840412a726e5dc44 100644
+index de889df..bb66f75 100644
 --- a/src/kitty/KittyGraphicsHandler.ts
 +++ b/src/kitty/KittyGraphicsHandler.ts
 @@ -4,7 +4,7 @@
@@ -554,7 +554,7 @@ index de889dfff75d9ecc8ab47a025e6989ffe75bb202..bb66f753f4ba65ef0c2e1757840412a7
      return this._pendingTransmissions;
    }
 diff --git a/src/kitty/KittyImageStorage.ts b/src/kitty/KittyImageStorage.ts
-index 1f5c09ec9e2700f8f6dbd8436a1802217dfc99ef..6c01b880041506ac3126c07984e287464bca4d79 100644
+index 1f5c09e..6c01b88 100644
 --- a/src/kitty/KittyImageStorage.ts
 +++ b/src/kitty/KittyImageStorage.ts
 @@ -20,29 +20,19 @@ export class KittyImageStorage implements IDisposable {

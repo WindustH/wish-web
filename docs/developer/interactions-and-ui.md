@@ -53,9 +53,9 @@ Use the surface, text, border, accent and shadow roles from `styles/tokens.css` 
 
 Re-verify the compatibility patches in `patches/` on dependency upgrades. In particular:
 
-- `reka-ui@2.10.4.patch`: Stops scroll-lock from altering document `pointer-events` and ensures closing portals unmount if exit animations don't finish.
-- `@tanstack__virtual-core@3.17.9.patch`: Drops stale scroll-correction offsets when virtualized lists stay mounted in background tabs. On iOS, `touchcancel` releases deferred measurements through the same path as `touchend`.
-- `pdfjs-dist@6.4.299.patch`: Installs missing Promise, Map and precise-sum builtins in both packaged worker entries. Keep it aligned with `src/core/util/legacyBuiltins.ts`; patching the main window alone does not affect a real module worker.
+- `reka-ui@2.12.0.patch`: Stops scroll-lock from altering document `pointer-events` and ensures closing portals unmount if exit animations don't finish.
+- `@tanstack__virtual-core@3.19.17.patch`: Drops stale scroll-correction offsets when virtualized lists stay mounted in background tabs. On iOS, `touchcancel` releases deferred measurements through the same path as `touchend`.
+- `pdfjs-dist@6.5.438.patch`: Installs missing Promise, Map and precise-sum builtins in both packaged worker entries. Keep it aligned with `src/core/util/legacyBuiltins.ts`; patching the main window alone does not affect a real module worker.
 
 ## Session terminal
 

@@ -1,5 +1,5 @@
 // PDF.js's generic build expects these APIs even on WebViews that lack them.
-// Keep the inline copies in patches/pdfjs-dist@6.4.299.patch in sync. A real
+// Keep the inline copies in patches/pdfjs-dist@6.5.438.patch in sync. A real
 // worker has its own globals; the same module also runs as a fake worker.
 export function installLegacyBuiltins() {
   function defineMissing(owner: object, methods: Record<string, unknown>) {
