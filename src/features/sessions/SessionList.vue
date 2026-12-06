@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SessionListSkeleton from './SessionListSkeleton.vue';
 import { prefersReducedMotion } from '../../ui/motion/reducedMotion.ts';
 import { confirmArchive, exportSessions, sessionPackageActions } from './sessionPackages.ts';
 import { useTouchRangeSelection } from './useTouchRangeSelection.ts';
@@ -572,14 +573,7 @@ onMounted(() => {
         @before-leave="(el) => el.setAttribute('inert', '')"
       >
         <div :key="folderContentKey">
-          <div
-            v-if="sessions.loading.value && !rows.length"
-            class="sl-skeleton"
-            role="status"
-            :aria-label="i18n.t('sessions.loading')"
-          >
-            <span v-for="n in 5" :key="n" class="chat-skeleton" aria-hidden="true" />
-          </div>
+          <SessionListSkeleton v-if="sessions.loading.value && !rows.length" />
           <div v-else-if="sessions.error.value" class="sl-state load-error" role="alert">
             <span>{{
               String(sessions.error.value?.detail || sessions.error.value?.message || sessions.error.value)
@@ -792,22 +786,6 @@ onMounted(() => {
 .sl-folder-enter-from,
 .sl-folder-leave-to {
   opacity: 0;
-}
-.sl-skeleton {
-  display: grid;
-  grid-auto-rows: var(--h-session-row);
-  align-items: center;
-  padding: 8px 12px;
-}
-.sl-skeleton .chat-skeleton {
-  width: 62%;
-  height: 14px;
-}
-.sl-skeleton .chat-skeleton:nth-child(2n) {
-  width: 44%;
-}
-.sl-skeleton .chat-skeleton:nth-child(3n) {
-  width: 76%;
 }
 .rearranging {
   transition: height 220ms cubic-bezier(0.2, 0.7, 0.2, 1);

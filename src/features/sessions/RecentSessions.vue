@@ -2,6 +2,9 @@
 import { sessionPackageActions } from './sessionPackages.ts';
 import { sessionNaming } from '../../core/state/sessionNaming.ts';
 import { computed, defineAsyncComponent, onScopeDispose, ref, watch } from 'vue';
+import { getConnectionScope } from '../../core/connectionScope.ts';
+import { RECENT_LIMIT, savedRecents, saveRecents } from './recentSessionCache.ts';
+import SessionListSkeleton from './SessionListSkeleton.vue';
 import { conversationsList } from '../../core/api/endpoints.ts';
 import { bus } from '../../core/bus.ts';
 import { runAttention } from '../../core/state/runAttention.ts';
@@ -12,22 +15,22 @@ import SessionListRow, { type RowAction } from './SessionListRow.vue';
 import type { ActionTarget } from './SessionListAction.vue';
 import Icon from '../../ui/components/Icon.vue';
 import { tr } from '../../core/i18n/tr.ts';
-import { sessions, sessionTitle, type ListRow } from '../../core/state/sessionsSlice.ts';
+import { sessions, sessionTitle, type ListRow, type SessionRow } from '../../core/state/sessionsSlice.ts';
 const SessionListAction = defineAsyncComponent(() => import('./SessionListAction.vue'));
 const PruneDialog = defineAsyncComponent(() => import('./PruneDialog.vue'));
 const active = usePageActivity();
-// Root-session membership can change on another device. Do not hydrate an old unverified
-// folder list from IndexedDB; kept-alive views retain their in-memory rows while refreshing.
-const recent = createCachedResource(async (_: void, signal) => {
+const recent = createCachedResource<SessionRow[], void>(async (_, signal) => {
+  const scope = getConnectionScope();
   const accept = runAttention.read();
-  const page = await conversationsList({ limit: 5, order: 'desc', flat: true, scope: 'root' }, { signal });
-  return page.items.flatMap((item) => {
+  const page = await conversationsList({ limit: RECENT_LIMIT, order: 'desc', flat: true, scope: 'root' }, { signal });
+  const rows = page.items.flatMap((item) => {
     if (item.kind !== 'session' || item.parent_id) return [];
     const { last_run, unseen_completion, ...row } = item;
     if (!signal.aborted) accept(row.id, { last_run, unseen_completion });
-    // Keep row chrome separate from live run attention.
     return [row];
   });
+  if (!signal.aborted && scope === getConnectionScope()) saveRecents(scope, rows);
+  return rows;
 });
 const rows = computed(() => (recent.data.value ?? []).filter((row) => !sessions.removing.value.has(row.id)));
 const action = ref<{ target: ActionTarget; kind: 'rename' | 'tags' | 'delete' }>();
@@ -44,8 +47,11 @@ function onRowAction(row: ListRow, kind: RowAction) {
 }
 let timer: ReturnType<typeof setTimeout> | undefined;
 function refresh() {
-  clearTimeout(timer);
-  if (active.value) timer = setTimeout(() => recent.load(), 200);
+  if (!active.value || timer !== undefined) return;
+  timer = setTimeout(() => {
+    timer = undefined;
+    void recent.load();
+  }, 200);
 }
 const off = [bus.on('list.changed', refresh)];
 off.push(
@@ -67,22 +73,31 @@ off.push(
     refresh();
   }),
   bus.on('sync.snapshot', () => {
-    recent.reset();
+    recent.cancel();
     refresh();
   }),
   bus.on('session.lifecycles', ({ ids }) => {
     recent.cancel();
-    if (ids && recent.data.value) recent.data.value = recent.data.value.filter((row) => !ids.includes(row.id));
+    if (!ids) recent.reset();
+    else if (recent.data.value) recent.data.value = recent.data.value.filter((row) => !ids.includes(row.id));
     refresh();
   }),
 );
 watch(
-  active,
-  (value) => {
-    if (value) void recent.load();
-    else {
+  [active, getConnectionScope],
+  ([value, scope], previous) => {
+    clearTimeout(timer);
+    timer = undefined;
+    if (scope !== previous?.[1]) {
+      recent.reset();
+      action.value = undefined;
+      clearing.value = undefined;
+    }
+    if (value) {
+      recent.data.value ??= savedRecents(scope);
+      void recent.load();
+    } else {
       recent.cancel();
-      clearTimeout(timer);
       action.value = undefined;
       clearing.value = undefined;
     }
@@ -107,7 +122,7 @@ onScopeDispose(() => {
     <p v-if="recent.error.value" class="load-error" role="alert">
       {{ recent.error.value }} <button class="btn ghost sm" @click="recent.load()">{{ i18n.t('common.retry') }}</button>
     </p>
-    <p v-else-if="recent.loading.value && !rows.length" class="hint">{{ tr('正在读取会话…', 'Loading sessions…') }}</p>
+    <SessionListSkeleton v-else-if="recent.data.value === null" />
     <p v-else-if="!rows.length" class="hint">{{ i18n.t('sessions.empty') }}</p>
     <SessionListRow
       v-for="(row, index) in rows"
