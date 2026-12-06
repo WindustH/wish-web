@@ -28,6 +28,8 @@ defineProps<{
 <style>
 .question-summary {
   display: grid;
+  /* A fenced command scrolls within the question, not in a wider implicit grid column. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   margin: 10px 0 0;
 }
