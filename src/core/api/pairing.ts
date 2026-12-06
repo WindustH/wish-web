@@ -10,10 +10,9 @@ export const CONTRACT_MISMATCH = 'client.api_contract_mismatch';
 
 export type PairingFailure = 'mismatch' | 'unauthorized' | 'network' | 'identity';
 export class PairingError extends Error {
-  constructor(
-    readonly kind: PairingFailure,
-    readonly serverContract?: number,
-  ) {
+  readonly kind: PairingFailure;
+  readonly serverContract?: number;
+  constructor(kind: PairingFailure, serverContract?: number) {
     super(
       kind === 'mismatch'
         ? tr(
@@ -36,6 +35,8 @@ export class PairingError extends Error {
               ),
     );
     this.name = 'PairingError';
+    this.kind = kind;
+    this.serverContract = serverContract;
   }
 }
 
