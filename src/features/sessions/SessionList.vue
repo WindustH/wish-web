@@ -17,6 +17,7 @@ import { computed, defineAsyncComponent, ref, watch, onMounted, onBeforeUnmount 
 import { useRoute, useRouter } from 'vue-router';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { bus } from '../../core/bus.ts';
+import { getConnectionScope } from '../../core/connectionScope.ts';
 import { cfg } from '../../core/config.ts';
 import {
   canArrangeRow,
@@ -394,7 +395,7 @@ watch([sessions.folder, rowFingerprint, sessions.loading], ([folder, ids, loadin
   if (folder !== previousFolder || awaitingFolderRows.value) {
     clearTimeout(motionTimer);
     rearranging.value = false;
-    awaitingFolderRows.value = loading;
+    awaitingFolderRows.value = loading && !sessions.hasSnapshot.value;
     return;
   }
   if (ids === previousIds || prefersReducedMotion()) return;
@@ -411,6 +412,9 @@ onBeforeUnmount(() => {
 const activeId = computed(() => route.params.id);
 
 // The state slice owns the search debounce; a second UI timer doubles latency.
+watch(sessions.query, (q) => {
+  query.value = q;
+});
 watch(query, (q) => {
   if (!composing.value) sessions.setQuery(q);
 });
@@ -451,9 +455,17 @@ function onListScroll() {
   if (fromBottom < 400 && sessions.hasMore.value && !sessions.loadingMore.value) sessions.loadMore();
 }
 
-onMounted(() => {
-  if (!rows.value.length && !sessions.loading.value) sessions.loadFirst();
+watch(getConnectionScope, () => {
+  // No previous-account row or action may linger through a keyed leave transition.
+  composing.value = false;
+  stopSelecting();
+  action.value = null;
+  moving.value = null;
+  batch.value = null;
+  folderRelease.value = null;
+  creatingFolder.value = false;
 });
+onMounted(sessions.reopen);
 </script>
 
 <template>
@@ -567,13 +579,14 @@ onMounted(() => {
       @drop="dropHere"
     >
       <Transition
+        :key="getConnectionScope()"
         name="sl-folder"
         mode="out-in"
         @after-leave="listEl?.scrollTo(0, 0)"
         @before-leave="(el) => el.setAttribute('inert', '')"
       >
         <div :key="folderContentKey">
-          <SessionListSkeleton v-if="sessions.loading.value && !rows.length" />
+          <SessionListSkeleton v-if="sessions.loading.value && !sessions.hasSnapshot.value && !rows.length" />
           <div v-else-if="sessions.error.value" class="sl-state load-error" role="alert">
             <span>{{
               String(sessions.error.value?.detail || sessions.error.value?.message || sessions.error.value)

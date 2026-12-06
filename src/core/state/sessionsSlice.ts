@@ -21,10 +21,10 @@
 //    rows deleted while disconnected disappear.
 //  · Errors are surfaced (signal `error`), never swallowed into an empty
 //    or partial "success" list.
-import { getConnectionScope } from '../api/client.ts';
+import { getConnectionScope } from '../connectionScope.ts';
 import { cfg } from '../config.ts';
 import { bus } from '../bus.ts';
-import { shallowRef, computed } from 'vue';
+import { shallowRef, computed, watch } from 'vue';
 import { debounce } from '../util/fmt.ts';
 import * as api from '../api/endpoints.ts';
 import type { CreateSessionBody, FolderView, Placement, SessionsListParams } from '../api/endpoints.ts';
@@ -34,9 +34,16 @@ import { platform } from '../../platform/index.ts';
 import { createOptimisticRows } from './optimisticRows.ts';
 import { requestId } from '../util/requestId.ts';
 import { runAttention } from './runAttention.ts';
+import {
+  evictFolderListRows,
+  folderTrail,
+  readFolderList,
+  reconcileFolderListPaths,
+  rememberFolderList,
+} from './folderListCache.ts';
 
 // One list row: the list-facing fields of a session snapshot or a folder, with where it
-// is. Rows fetched from GET /conversations carry the whole snapshot.
+// is. A hydrated row may be a display-only projection, not a full session snapshot.
 export type SessionRow = { kind: 'session' } & Placement &
   Pick<
     SessionView,
@@ -76,8 +83,7 @@ export interface SessionMetaTarget {
 }
 
 // Where the list was, kept for the next visit.
-const folderKey = () =>
-  getConnectionScope() === cfg.api.baseUrl ? 'list.folder' : 'list.folder.' + getConnectionScope();
+const folderKey = (scope: string) => (scope === cfg.api.baseUrl ? 'list.folder' : 'list.folder.' + scope);
 
 // metadata accessors — the defined keys only; everything else is the
 // user's own JSON, carried untouched (decision-json-metadata).
@@ -114,6 +120,7 @@ export const sessions = (() => {
   const items = shallowRef<ListRow[]>([]);
   const cursor = shallowRef<SessionsCursor | null>(null);
   const hasMore = shallowRef(false);
+  const hasSnapshot = shallowRef(false);
   const loading = shallowRef(false);
   const loadingMore = shallowRef(false);
   const error = shallowRef<any>(null);
@@ -121,14 +128,11 @@ export const sessions = (() => {
   const tagFilter = shallowRef(''); // '' = none; exact tag (contract)
   // The folder shown (null for the root), and every folder, for the path to it and its names.
   const folder = shallowRef<string | null>(null);
-  let hydrated = false;
-  function hydrate() {
-    if (hydrated) return;
-    folder.value = readFolder();
-    hydrated = true;
-  }
+  let hydratedScope: string | undefined;
+  let accountGeneration = 0;
+  let started = false;
   const folders = shallowRef(new Map<string, FolderView>());
-  const edits = createOptimisticRows<ListRow>();
+  let edits = createOptimisticRows<ListRow>();
   const removing = shallowRef(new Set<string>());
   const pendingFolders = shallowRef<FolderRow[]>([]);
 
@@ -157,13 +161,51 @@ export const sessions = (() => {
     items.value = reorder && !filtered.value ? updated.sort(placementOrder) : updated;
   }
   /** The folders from the root down to the one shown. */
-  const path = computed<FolderView[]>(() => {
-    const out: FolderView[] = [];
-    for (let id = folder.value; id && folders.value.has(id) && out.length < 64; id = folders.value.get(id)!.parent) {
-      out.unshift(folders.value.get(id)!);
-    }
-    return out;
-  });
+  const path = computed(() => folderTrail(folder.value, folders.value));
+
+  function resetCollection() {
+    items.value = [];
+    hasSnapshot.value = false;
+    cursor.value = null;
+    hasMore.value = false;
+    error.value = null;
+  }
+  function restorePreview() {
+    if (filtered.value) return;
+    const preview = readFolderList(getConnectionScope(), folder.value);
+    if (!preview) return;
+    const known = new Map(folders.value);
+    for (const crumb of preview.path) if (!known.has(crumb.id)) known.set(crumb.id, crumb);
+    folders.value = known;
+    items.value = preview.rows;
+    hasSnapshot.value = true;
+  }
+  function hydrate() {
+    const scope = getConnectionScope();
+    if (scope === hydratedScope) return;
+    hydratedScope = scope;
+    accountGeneration++;
+    debouncedSearch.cancel();
+    debouncedRebuild.cancel();
+    bump();
+    query.value = '';
+    tagFilter.value = '';
+    folders.value = new Map();
+    edits = createOptimisticRows<ListRow>();
+    pendingFolders.value = [];
+    removing.value = new Set();
+    deletions.clear();
+    folder.value = readFolder(scope);
+    resetCollection();
+    restorePreview();
+  }
+  function adoptRows(rows: ListRow[], next: SessionsCursor | null, more: boolean) {
+    items.value = rows;
+    cursor.value = next;
+    hasMore.value = more;
+    hasSnapshot.value = true;
+    if (!filtered.value) rememberFolderList(getConnectionScope(), folder.value, rows, path.value);
+  }
 
   function requestParams() {
     const p: SessionsListParams & { folder?: string } = {
@@ -187,6 +229,10 @@ export const sessions = (() => {
   }
 
   async function loadFirst(): Promise<void> {
+    hydrate();
+    started = true;
+    debouncedSearch.cancel();
+    debouncedRebuild.cancel();
     bump();
     const myGen = gen;
     const accept = runAttention.read();
@@ -198,9 +244,7 @@ export const sessions = (() => {
       const page = await api.conversationsList(requestParams(), { signal: listController.signal });
       if (myGen !== gen) return;
       for (const item of page.items) if (item.kind === 'session') accept(item.id, item);
-      items.value = page.items as ListRow[];
-      cursor.value = page.next_cursor ?? null;
-      hasMore.value = Boolean(page.has_more);
+      adoptRows(page.items, page.next_cursor ?? null, Boolean(page.has_more));
     } catch (err) {
       if (myGen === gen) error.value = err;
     } finally {
@@ -213,6 +257,10 @@ export const sessions = (() => {
   // count (bounded by rebuildMaxPages), then adopts the server's membership,
   // order and cursor wholesale.
   async function rebuild(): Promise<void> {
+    hydrate();
+    started = true;
+    debouncedSearch.cancel();
+    debouncedRebuild.cancel();
     bump();
     const myGen = gen;
     const accept = runAttention.read();
@@ -238,9 +286,7 @@ export const sessions = (() => {
         more = Boolean(page.has_more);
         pages += 1;
       }
-      items.value = uniqueById(rows);
-      cursor.value = cur;
-      hasMore.value = more;
+      adoptRows(uniqueById(rows), cur, more);
     } catch (err) {
       if (myGen === gen) error.value = err;
     } finally {
@@ -249,6 +295,7 @@ export const sessions = (() => {
   }
 
   async function loadMore(): Promise<boolean> {
+    hydrate();
     if (loading.value || loadingMore.value || !hasMore.value || cursor.value == null) return false;
     const myGen = gen;
     const accept = runAttention.read();
@@ -281,6 +328,7 @@ export const sessions = (() => {
       const incoming = await api.foldersList({ signal: listController.signal });
       if (request !== folderRequest || generation !== gen) return;
       folders.value = new Map(incoming.map((item) => [item.id, item]));
+      reconcileFolderListPaths(getConnectionScope(), folders.value);
       if (folder.value && !folders.value.has(folder.value)) open(null);
     } catch {
       /* The path falls back to the folder's id until the next reading. */
@@ -289,38 +337,53 @@ export const sessions = (() => {
 
   /** Shows a folder's listing in place of the list: null for the root. */
   function open(id: string | null) {
+    hydrate();
     if (id === folder.value) return;
+    const entry = id && !folders.value.has(id) && items.value.find((row) => row.id === id);
+    if (entry && entry.kind === 'folder' && !entry.pending) {
+      folders.value = new Map(folders.value).set(entry.id, entry);
+    }
     folder.value = id;
     try {
-      platform('storage').set(folderKey(), id ?? '');
+      platform('storage').set(folderKey(getConnectionScope()), id ?? '');
     } catch {
       /* the list opens at the root next time */
     }
-    bump();
-    items.value = [];
-    loadFirst();
+    resetCollection();
+    restorePreview();
+    void loadFirst();
   }
 
   const debouncedSearch = debounce(() => {
     loadFirst();
   }, cfg.sessions.searchDebounceMs);
+  function changeFilter() {
+    bump();
+    debouncedRebuild.cancel();
+    resetCollection();
+    restorePreview();
+    loading.value = true;
+  }
   function setQuery(q: string) {
+    hydrate();
     if (q === query.value) return;
     query.value = q;
-    bump();
+    changeFilter();
     debouncedSearch();
   }
 
   function setTagFilter(t: string) {
+    hydrate();
     if (t === tagFilter.value) return;
     tagFilter.value = t;
-    bump();
-    loadFirst();
+    changeFilter();
+    void loadFirst();
   }
 
-  function refresh(): Promise<void> {
-    bump();
-    return loadFirst();
+  const refresh = loadFirst;
+  function reopen() {
+    hydrate();
+    if (!loading.value) void rebuild();
   }
 
   async function create({
@@ -337,15 +400,16 @@ export const sessions = (() => {
     if (cwd != null) body.cwd = cwd;
     if (reasoningEffort) body.reasoning_effort = reasoningEffort;
     if (agentCustom != null) body.custom_instructions = agentCustom;
+    const account = accountGeneration;
     const snap = await api.sessionCreate(body);
     // The new row's position depends on the active collection (folder, filters,
     // ordering) — the server is the single sorting authority.
-    await rebuild();
+    if (account === accountGeneration) await rebuild();
     return snap;
   }
 
   async function rename(id: string, name: string): Promise<SessionView> {
-    return edits.run(
+    return runEdit(
       [id],
       (row) => ({ ...row, name }),
       () => api.sessionRename(id, name),
@@ -365,42 +429,73 @@ export const sessions = (() => {
     if (!row?.id || row.revision == null) throw new Error('metadata update requires a session snapshot and revision');
     const id = row.id;
     const next = { ...metaOf(row), ...changes };
-    return edits
-      .run(
-        [id],
-        (item) => (item.kind === 'session' ? { ...item, metadata: next } : item),
-        () => api.sessionUpdateMeta(id, next, row.revision),
-        (snap) => {
-          patchRow(id, (item) =>
-            item.kind === 'session' ? { ...item, metadata: snap.metadata, revision: snap.revision } : item,
-          );
-          const tags = metaOf(snap).tags;
-          if (tagFilter.value && (!Array.isArray(tags) || !tags.includes(tagFilter.value))) dropRow(id);
-          debouncedRebuild();
-        },
-      )
-      .catch((cause) => {
+    const account = accountGeneration;
+    return runEdit(
+      [id],
+      (item) => (item.kind === 'session' ? { ...item, metadata: next } : item),
+      () => api.sessionUpdateMeta(id, next, row.revision),
+      (snap) => {
+        patchRow(id, (item) =>
+          item.kind === 'session' ? { ...item, metadata: snap.metadata, revision: snap.revision } : item,
+        );
+        const tags = metaOf(snap).tags;
+        if (tagFilter.value && (!Array.isArray(tags) || !tags.includes(tagFilter.value))) removeVisible(id);
         debouncedRebuild();
-        throw cause;
-      });
+      },
+    ).catch((cause) => {
+      if (account === accountGeneration) debouncedRebuild();
+      throw cause;
+    });
   }
 
-  function dropRow(id: string) {
+  function runEdit<T>(
+    ids: string[],
+    project: (row: ListRow) => ListRow,
+    write: () => Promise<T>,
+    accept: (value: T) => void,
+  ) {
+    const account = accountGeneration;
+    return edits.run(
+      ids,
+      project,
+      () => {
+        if (account !== accountGeneration) throw new DOMException('Connection changed', 'AbortError');
+        return write();
+      },
+      (value) => {
+        if (account === accountGeneration) accept(value);
+      },
+    );
+  }
+  function removeVisible(id: string) {
     items.value = items.value.filter((s) => s.id !== id);
   }
+  function discardRows(ids: readonly string[] | null) {
+    bump();
+    evictFolderListRows(getConnectionScope(), ids);
+    const gone = new Set(ids);
+    items.value = ids ? items.value.filter((row) => !gone.has(row.id)) : [];
+  }
+  const dropRow = (id: string) => discardRows([id]);
 
   const deletions = new Map<string, Promise<unknown>>();
   function removeRow(id: string, write: () => Promise<unknown>) {
     const existing = deletions.get(id);
     if (existing) return existing;
     removing.value = new Set([...removing.value, id]);
+    const account = accountGeneration;
     const request = Promise.resolve()
-      .then(write)
       .then(() => {
+        if (account !== accountGeneration) throw new DOMException('Connection changed', 'AbortError');
+        return write();
+      })
+      .then(() => {
+        if (account !== accountGeneration) return;
         dropRow(id);
         debouncedRebuild();
       })
       .finally(() => {
+        if (account !== accountGeneration) return;
         deletions.delete(id);
         removing.value = new Set([...removing.value].filter((value) => value !== id));
       });
@@ -414,17 +509,21 @@ export const sessions = (() => {
     const pendingIds = [...new Set(ids)].filter((id) => !deletions.has(id));
     if (!pendingIds.length) return Promise.resolve({ succeeded: [], failed: [] });
     removing.value = new Set([...removing.value, ...pendingIds]);
+    const account = accountGeneration;
     const batch = Promise.resolve()
-      .then(() => write(pendingIds))
+      .then(() => {
+        if (account !== accountGeneration) throw new DOMException('Connection changed', 'AbortError');
+        return write(pendingIds);
+      })
       .then((result) => {
-        if (result.succeeded.length) {
-          const gone = new Set(result.succeeded);
-          items.value = items.value.filter((row) => !gone.has(row.id));
+        if (account === accountGeneration && result.succeeded.length) {
+          discardRows(result.succeeded);
           debouncedRebuild();
         }
         return result;
       })
       .finally(() => {
+        if (account !== accountGeneration) return;
         const done = new Set(pendingIds);
         for (const id of pendingIds) deletions.delete(id);
         removing.value = new Set([...removing.value].filter((value) => !done.has(value)));
@@ -433,6 +532,7 @@ export const sessions = (() => {
     return batch;
   }
   async function createFolder(name: string, parent: string | null): Promise<FolderView> {
+    const account = accountGeneration;
     const draft: FolderRow = {
       kind: 'folder',
       pending: true,
@@ -445,6 +545,7 @@ export const sessions = (() => {
     pendingFolders.value = [...pendingFolders.value, draft];
     try {
       const made = await api.folderCreate(name, parent);
+      if (account !== accountGeneration) return made;
       const updated = new Map(folders.value);
       updated.set(made.id, made);
       folders.value = updated;
@@ -453,11 +554,11 @@ export const sessions = (() => {
       debouncedRebuild();
       return made;
     } finally {
-      pendingFolders.value = pendingFolders.value.filter((row) => row !== draft);
+      if (account === accountGeneration) pendingFolders.value = pendingFolders.value.filter((row) => row !== draft);
     }
   }
   async function renameFolder(id: string, name: string): Promise<FolderView> {
-    return edits.run(
+    return runEdit(
       [id],
       (row) => ({ ...row, name }),
       () => api.folderRename(id, name),
@@ -472,6 +573,7 @@ export const sessions = (() => {
    *  follows and settles both. */
   async function move(ids: string[], into: string | null): Promise<void> {
     if (!allowsPlacement(ids)) return;
+    const account = accountGeneration;
     if (!filtered.value && into !== folder.value) {
       const leaving = new Set(ids);
       items.value = items.value
@@ -482,14 +584,21 @@ export const sessions = (() => {
     }
     try {
       await api.entriesMove(ids, into);
+      if (account === accountGeneration) {
+        evictFolderListRows(getConnectionScope(), ids);
+        if (!filtered.value && into !== folder.value) {
+          const leaving = new Set(ids);
+          items.value = items.value.filter((row) => !leaving.has(row.id));
+        }
+      }
     } finally {
-      await rebuild();
+      if (account === accountGeneration) await rebuild();
     }
   }
   async function pin(ids: string[], pinned: boolean): Promise<void> {
     if (!allowsPlacement(ids)) return;
     const targets = new Set(ids);
-    await edits.run(
+    await runEdit(
       ids,
       (row) => ({ ...row, pinned }),
       () => api.entriesPin(ids, pinned),
@@ -508,13 +617,13 @@ export const sessions = (() => {
   const debouncedRebuild = debounce(() => {
     rebuild();
   }, cfg.sessions.searchDebounceMs * 2);
-  const resident = (id: string) => items.value.some((row) => row.id === id);
   function allowsPlacement(ids: string[]) {
     return ids.length > 0 && !items.value.some((row) => ids.includes(row.id) && !canArrangeRow(row));
   }
   function applyParent(id: string, parent_id: string | null, parent_name?: string | null) {
     if (!parent_id) return; // only a fresh root result may restore folder placement or a pin
-    if (!filtered.value) dropRow(id);
+    evictFolderListRows(getConnectionScope(), [id]);
+    if (!filtered.value) removeVisible(id);
     else
       patchRow(id, (row) =>
         row.kind !== 'session'
@@ -536,18 +645,24 @@ export const sessions = (() => {
   });
   bus.on('upsert.session', (u: SessionUpsert) => {
     if (!u.body?.id) return;
-    if (u.body.parent_id && resident(u.id)) applyParent(u.id, u.body.parent_id, u.body.parent_name);
-    if (filtered.value || !u.body.parent_id || resident(u.body.parent_id)) debouncedRebuild();
+    const parent = u.body.parent_id;
+    const resident = (id: string) => items.value.some((row) => row.id === id);
+    const affected = Boolean(parent && resident(u.id));
+    if (parent) {
+      if (affected) {
+        bump();
+        applyParent(u.id, parent, u.body.parent_name);
+      } else evictFolderListRows(getConnectionScope(), [u.id]);
+    }
+    if (affected || filtered.value || !parent || resident(parent)) debouncedRebuild();
   });
   bus.on('tombstone.session', (t: SessionTombstone) => {
-    bump();
     if (t?.id) dropRow(t.id);
     debouncedRebuild();
   });
   bus.on('list.changed', () => debouncedRebuild());
   bus.on('session.lifecycles', ({ ids }) => {
-    bump();
-    if (ids) items.value = items.value.filter((row) => !ids.includes(row.id));
+    discardRows(ids);
     debouncedRebuild();
   });
   // Authoritative snapshot (reconnect / cursor reset): rebuild the
@@ -557,10 +672,27 @@ export const sessions = (() => {
     debouncedRebuild();
   });
 
+  watch(
+    getConnectionScope,
+    () => {
+      if (hydratedScope === undefined) return;
+      hydrate();
+      const generation = gen;
+      // api/client commits the base URL and credentials in the same turn as the scope.
+      if (started)
+        queueMicrotask(() => {
+          if (generation === gen) void loadFirst();
+        });
+    },
+    { flush: 'sync' },
+  );
+
   return {
     hydrate,
+    reopen,
     items: list,
     hasMore,
+    hasSnapshot,
     loading,
     loadingMore,
     error,
@@ -593,9 +725,9 @@ export const sessions = (() => {
 })();
 export type SessionsApi = typeof sessions;
 
-function readFolder(): string | null {
+function readFolder(scope: string): string | null {
   try {
-    return platform('storage').get(folderKey()) || null;
+    return platform('storage').get(folderKey(scope)) || null;
   } catch {
     return null;
   }
