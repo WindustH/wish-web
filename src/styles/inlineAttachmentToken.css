@@ -1,0 +1,18 @@
+.inline-attachment-token {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 7px;
+  margin: 0 2px;
+  border-radius: 6px;
+  background: var(--bg-hover);
+  border: 1px solid var(--line-strong);
+  color: var(--fg);
+  font-size: 0.85em;
+  line-height: 1.6;
+  vertical-align: middle;
+  user-select: none;
+  -webkit-user-select: none;
+}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '../../styles/inlineAttachmentToken.css';
 import { keyBinding, navigationAction } from '../../core/shortcuts.ts';
 import { onMounted, ref, watch } from 'vue';
 import { handledShortcut } from '../../ui/shortcutEvents.ts';
@@ -511,22 +512,6 @@ defineExpose({
   pointer-events: none;
 }
 .composer-input :deep(.inline-attachment-token) {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 0 7px;
-  margin: 0 2px;
-  border-radius: 6px;
-  background: var(--bg-hover);
-  border: 1px solid var(--line-strong);
-  color: var(--fg);
-  font-size: 0.85em;
-  line-height: 1.6;
-  vertical-align: middle;
-  user-select: none;
-  -webkit-user-select: none;
   -webkit-touch-callout: none;
   cursor: grab;
   touch-action: none;

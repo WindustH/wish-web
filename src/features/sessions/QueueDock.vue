@@ -50,10 +50,7 @@ const pendingRows = computed(() => {
     .map((item) => ({
       id: item.id,
       mode: item.mode ?? 'steer',
-      text: pendingUserContent(item.owner, item.draft)
-        .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-        .join(' '),
-      attachments: item.draft.attachments,
+      content: pendingUserContent(item.owner, item.draft),
     }));
 });
 const count = computed(() => props.items.length + pendingRows.value.length);
@@ -192,7 +189,7 @@ watch(reduced, () => arrivalAnimation?.cancel());
 const controls = new Map<string, ReturnType<typeof useDragControls>>();
 const controlsOf = (id: string) => controls.get(id) ?? controls.set(id, useDragControls()).get(id)!;
 let before: string[] = [];
-let pressed: { x: number; y: number } | undefined;
+let pressed: { x: number; y: number; held: boolean } | undefined;
 let holdTimer: ReturnType<typeof setTimeout> | undefined;
 watch(
   () => props.items,
@@ -222,9 +219,11 @@ function press(event: PointerEvent, item: QueuedDelivery) {
     return;
   }
   release();
-  pressed = { x: event.clientX, y: event.clientY };
+  pressed = { x: event.clientX, y: event.clientY, held: false };
   holdTimer = setTimeout(() => {
-    if (pressed) controlsOf(item.id).start(event);
+    if (!pressed) return;
+    pressed.held = true;
+    controlsOf(item.id).start(event);
   }, 220);
 }
 function release() {
@@ -232,11 +231,11 @@ function release() {
   pressed = undefined;
 }
 function slide(event: PointerEvent) {
-  if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 6) release();
+  if (pressed && !pressed.held && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 6) release();
 }
 // Once a finger has picked a row up, the list must not scroll under it.
 function holdStill(event: TouchEvent) {
-  if (moving.value) event.preventDefault();
+  if ((pressed?.held || moving.value) && event.cancelable) event.preventDefault();
 }
 onUnmounted(release);
 function dragStart(item: QueuedDelivery) {
@@ -385,22 +384,25 @@ async function edit(item: QueuedDelivery) {
                   :class="{ dragging: moving === item.id }"
                   role="listitem"
                   tabindex="0"
-                  :layout="false as unknown as undefined"
+                  layout="position"
                   :drag-listener="false"
                   :drag-controls="controlsOf(item.id)"
-                  :drag-momentum="!reduced"
+                  :drag-momentum="false"
                   :drag-transition="reduced ? snapReorderDrag : undefined"
                   :initial="item.client_request_id ? false : { opacity: 0 }"
                   :animate="{ opacity: 1 }"
                   :exit="{ opacity: 0 }"
-                  :transition="{ duration: reduced ? REDUCED_FADE_MS / 1000 : 0.14, ease: 'easeOut' }"
+                  :transition="{
+                    opacity: { duration: reduced ? REDUCED_FADE_MS / 1000 : 0.14 },
+                    layout: { duration: reduced ? 0 : 0.14, ease: 'easeOut' },
+                  }"
                   @pointerdown="press($event, item)"
                   @keydown="keyboardMove($event, item)"
                   @drag-start="dragStart(item)"
                   @drag-end="dragEnd(item)"
                 >
                   <span class="queue-position">{{ index + 1 }}</span>
-                  <QueueRowSummary :text="item.text" :attachments="item.attachments" />
+                  <QueueRowSummary :item="item" />
                   <Hint v-if="refillable(item)" :text="i18n.t('chat.queueEdit')"
                     ><button
                       class="btn ghost icon-only"
@@ -428,7 +430,7 @@ async function edit(item: QueuedDelivery) {
                 role="listitem"
               >
                 <span class="queue-position">{{ group.ordered.length + index + 1 }}</span>
-                <QueueRowSummary :text="item.text" :attachments="item.attachments" />
+                <QueueRowSummary :content="item.content" />
                 <span class="btn ghost icon-only" aria-hidden="true"><Icon name="pencil" /></span>
                 <span class="btn ghost icon-only" aria-hidden="true"><Icon name="x" /></span>
               </div>

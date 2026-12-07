@@ -8,15 +8,19 @@ import QueueDock from '../sessions/QueueDock.vue';
 
 defineProps<{ label: string }>();
 function examples(): QueuedDelivery[] {
-  const id = 'a'.repeat(64);
-  const image = { kind: 'image', blob_id: `sample/${id}`, placeholder: `<image-${id}>` };
+  const sampleImage = (id: string) => ({ kind: 'image', blob_id: `sample/${id}`, placeholder: `<image-${id}>` });
+  const image = sampleImage('a'.repeat(64));
+  const second = sampleImage('b'.repeat(64));
   return [
     {
       id: 'a',
       state: 'queued',
       mode: 'steer',
-      text: `${image.placeholder} ${tr('先看一下这张截图。', 'Start with this screenshot.')}`,
-      attachments: [image],
+      text: tr(
+        `对比这张${image.placeholder}和这张${second.placeholder}。`,
+        `Compare this ${image.placeholder} with this ${second.placeholder}.`,
+      ),
+      attachments: [image, second],
     },
     {
       id: 'b',

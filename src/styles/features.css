@@ -1248,6 +1248,8 @@ button.sl-row {
   background: transparent;
   border-radius: 8px;
   cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
   touch-action: pan-y;
 }
 @media (hover: hover) {
@@ -1269,14 +1271,10 @@ button.sl-row {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.queue-images {
-  display: flex;
-  flex: none;
-  color: var(--fg-subtle);
-}
-.queue-images .icon {
-  width: 13px;
-  height: 13px;
+.queue-image-token .icon {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.15em;
 }
 .queue-text {
   flex: 1 1 auto;
