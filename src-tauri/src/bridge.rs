@@ -6,7 +6,7 @@ use axum::{
   Router,
   body::Body,
   extract::{Request, State},
-  http::{HeaderValue, Method, StatusCode, header},
+  http::{HeaderMap, HeaderValue, Method, StatusCode, header},
   response::{IntoResponse, Response},
 };
 use hyper_util::rt::TokioIo;
@@ -49,20 +49,13 @@ impl Bridge {
     });
     Ok(bridge)
   }
-  fn preview_host(&self, host: &str) -> bool {
-    host.split_once(".localhost:").is_some_and(|(label, port)| {
-      label
-        .strip_prefix("ws-")
-        .is_some_and(|id| id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()))
-        && self
-          .authority
-          .rsplit_once(':')
-          .is_some_and(|(_, p)| p == port)
-    })
+  fn preview_label<'a>(&self, host: &'a str) -> Option<&'a str> {
+    let (label, port) = host.split_once(".localhost:")?;
+    (site_label(label) && self.authority.rsplit_once(':')?.1 == port).then_some(label)
   }
   pub fn owns_url(&self, url: &url::Url) -> bool {
     let host = &url[url::Position::BeforeHost..url::Position::AfterPort];
-    url.scheme() == "http" && (host == self.authority || self.preview_host(host))
+    url.scheme() == "http" && (host == self.authority || self.preview_label(host).is_some())
   }
   pub fn base(&self) -> Option<String> {
     self
@@ -121,53 +114,186 @@ fn app_origin(s: &str) -> bool {
     "tauri://localhost" | "http://tauri.localhost" | "https://tauri.localhost"
   )
 }
-async fn dispatch(State(bridge): State<Bridge>, req: Request) -> Response {
-  let request_host = req
+const SITE_HOP: &str = "x-wish-site-hop";
+const PREVIEW_LOOPBACK: &str = "x-wish-preview-loopback";
+const FETCH_SITE: &str = "sec-fetch-site";
+
+fn lowercase_hex(value: &str, len: usize) -> bool {
+  value.len() == len
+    && value
+      .bytes()
+      .all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+}
+fn site_label(label: &str) -> bool {
+  label
+    .strip_prefix("ws-")
+    .is_some_and(|id| lowercase_hex(id, 32))
+}
+enum WebsiteRoute<'a> {
+  Open,
+  Close(&'a str),
+}
+fn website_route(path: &str) -> Option<WebsiteRoute<'_>> {
+  let mut parts = path.strip_prefix("/sessions/")?.split('/');
+  if parts.next()?.is_empty() || parts.next()? != "blobs" {
+    return None;
+  }
+  let blob = parts.next()?;
+  if blob.len() != 64 || !blob.bytes().all(|c| c.is_ascii_hexdigit()) || parts.next()? != "website"
+  {
+    return None;
+  }
+  match (parts.next(), parts.next()) {
+    (None, _) => Some(WebsiteRoute::Open),
+    (Some(label), None) if site_label(label) => Some(WebsiteRoute::Close(label)),
+    _ => None,
+  }
+}
+fn singleton<'a>(
+  headers: &'a HeaderMap,
+  name: impl header::AsHeaderName,
+) -> Result<Option<&'a HeaderValue>, StatusCode> {
+  let mut values = headers.get_all(name).into_iter();
+  let value = values.next();
+  if values.next().is_some() {
+    return Err(StatusCode::FORBIDDEN);
+  }
+  Ok(value)
+}
+fn bridge_origin(headers: &HeaderMap) -> Result<Option<&HeaderValue>, StatusCode> {
+  let origin = singleton(headers, header::ORIGIN)?;
+  // Origin-less API calls still need the login capability (e.g. native OAuth relay
+  // and media requests). An explicit origin must be one of the packaged WebViews.
+  if origin.is_some_and(|h| !h.to_str().is_ok_and(app_origin)) {
+    return Err(StatusCode::FORBIDDEN);
+  }
+  Ok(origin)
+}
+fn request_upgrade(req: &Request) -> Result<bool, StatusCode> {
+  let connection_upgrade = req
     .headers()
-    .get(header::HOST)
-    .and_then(|h| h.to_str().ok())
-    .unwrap_or("");
-  let preview = bridge.preview_host(request_host);
-  if preview {
+    .get_all(header::CONNECTION)
+    .iter()
+    .filter_map(|value| value.to_str().ok())
+    .flat_map(|value| value.split(','))
+    .any(|name| name.trim().eq_ignore_ascii_case("upgrade"));
+  match singleton(req.headers(), header::UPGRADE)? {
+    None if !connection_upgrade => Ok(false),
+    Some(value)
+      if connection_upgrade
+        && req.method() == Method::GET
+        && value.as_bytes().eq_ignore_ascii_case(b"websocket") =>
+    {
+      Ok(true)
+    }
+    _ => Err(StatusCode::FORBIDDEN),
+  }
+}
+
+#[derive(Clone, Copy)]
+struct Preview<'a> {
+  host: &'a str,
+  label: &'a str,
+}
+impl Preview<'_> {
+  fn admit(self, req: &Request, upgrade: bool) -> Result<(), StatusCode> {
+    let origin = singleton(req.headers(), header::ORIGIN)?;
+    let expected = format!("http://{}", self.host);
+    if req.headers().contains_key("service-worker")
+      || origin.is_some_and(|value| value != expected.as_str())
+    {
+      return Err(StatusCode::FORBIDDEN);
+    }
+    if !upgrade && matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS) {
+      // Embedding and subresource reads often do not send Origin.
+      return Ok(());
+    }
+    let site = singleton(req.headers(), FETCH_SITE)?;
+    if site.is_some_and(|value| value != "same-origin" && value != "none") {
+      return Err(StatusCode::FORBIDDEN);
+    }
+    // WebSocket is GET but is not a read: require its exact browser Origin.
+    // For ordinary writes support WebViews that omit Origin on same-origin requests.
+    let allowed = if upgrade {
+      origin.is_some()
+    } else {
+      matches!(
+        *req.method(),
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+      ) && (origin.is_some() || site.is_some_and(|value| value == "same-origin"))
+    };
+    if !allowed {
+      return Err(StatusCode::FORBIDDEN);
+    }
+    Ok(())
+  }
+}
+
+async fn dispatch(State(bridge): State<Bridge>, req: Request) -> Response {
+  // Core sets this on requests leaving a preview for its opted-in local website.
+  // Do not enter either branch if that hop lands back on this bridge.
+  if req.headers().contains_key(SITE_HOP) || req.method() == Method::CONNECT {
+    return StatusCode::FORBIDDEN.into_response();
+  }
+  if req.uri().scheme().is_some()
+    || req.uri().authority().is_some()
+    || !req.uri().path().starts_with('/')
+  {
+    return StatusCode::BAD_REQUEST.into_response();
+  }
+  let Ok(Some(host)) = singleton(req.headers(), header::HOST).map(|h| h.cloned()) else {
+    return StatusCode::MISDIRECTED_REQUEST.into_response();
+  };
+  let Ok(host) = host.to_str() else {
+    return StatusCode::MISDIRECTED_REQUEST.into_response();
+  };
+  let upgrade = match request_upgrade(&req) {
+    Ok(value) => value,
+    Err(status) => return status.into_response(),
+  };
+  if let Some(label) = bridge.preview_label(host) {
+    let preview = Preview { host, label };
+    if let Err(status) = preview.admit(&req, upgrade) {
+      return status.into_response();
+    }
     let Some(session) = bridge.current.read().unwrap().clone() else {
       return StatusCode::UNAUTHORIZED.into_response();
     };
-    let granted = request_host.split('.').next().is_some_and(|label| {
-      session
-        .views
-        .read()
-        .unwrap()
-        .get(label)
-        .is_some_and(|end| *end > std::time::Instant::now())
-    });
-    if !granted {
+    if !session
+      .views
+      .read()
+      .unwrap()
+      .get(label)
+      .is_some_and(|end| *end > std::time::Instant::now())
+    {
       return StatusCode::GONE.into_response();
     }
     let path = req
       .uri()
       .path_and_query()
       .map_or("/", |p| p.as_str())
-      .to_string();
-    return match forward(&session, req, path, bridge.proxy.as_ref(), true).await {
+      .to_owned();
+    return match forward(
+      &session,
+      req,
+      path,
+      bridge.proxy.as_ref(),
+      Some(preview),
+      upgrade,
+    )
+    .await
+    {
       Ok(res) => res,
       Err(_) => StatusCode::BAD_GATEWAY.into_response(),
     };
   }
-  if req
-    .headers()
-    .get(header::HOST)
-    .and_then(|h| h.to_str().ok())
-    != Some(&bridge.authority)
-  {
+  if host != bridge.authority {
     return StatusCode::MISDIRECTED_REQUEST.into_response();
   }
-  let origin = req.headers().get(header::ORIGIN).cloned();
-  if origin
-    .as_ref()
-    .is_some_and(|h| !h.to_str().is_ok_and(app_origin))
-  {
-    return StatusCode::FORBIDDEN.into_response();
-  }
+  let origin = match bridge_origin(req.headers()) {
+    Ok(value) => value.cloned(),
+    Err(status) => return status.into_response(),
+  };
   let Some(session) = bridge.current.read().unwrap().clone() else {
     return StatusCode::UNAUTHORIZED.into_response();
   };
@@ -182,34 +308,24 @@ async fn dispatch(State(bridge): State<Bridge>, req: Request) -> Response {
     Some(q) => format!("{suffix}?{q}"),
     None => suffix.to_owned(),
   };
-  let opening_view = req.method() == Method::POST
-    && suffix.starts_with("/sessions/")
-    && suffix.ends_with("/website")
-    && suffix.contains("/blobs/");
-  let closing_view = (req.method() == Method::DELETE && suffix.starts_with("/sessions/"))
-    .then(|| {
-      suffix
-        .rsplit_once("/website/")
-        .map(|(_, label)| label.to_owned())
-    })
-    .flatten();
+  let (opening_view, closing_view) = match (req.method(), website_route(suffix)) {
+    (&Method::POST, Some(WebsiteRoute::Open)) => (true, None),
+    (&Method::DELETE, Some(WebsiteRoute::Close(label))) => (false, Some(label.to_owned())),
+    _ => (false, None),
+  };
   let mut res = if req.method() == Method::OPTIONS {
     StatusCode::NO_CONTENT.into_response()
   } else {
-    match forward(&session, req, path, bridge.proxy.as_ref(), false).await {
+    match forward(&session, req, path, bridge.proxy.as_ref(), None, upgrade).await {
       Ok(res) => res,
       Err(_) => StatusCode::BAD_GATEWAY.into_response(),
     }
   };
   if opening_view
     && res.status().is_success()
-    && let Some(label) = res
-      .headers()
-      .get("x-wish-site")
-      .and_then(|v| v.to_str().ok())
-    && label
-      .strip_prefix("ws-")
-      .is_some_and(|id| id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit()))
+    && let Ok(Some(label)) = singleton(res.headers(), "x-wish-site")
+    && let Ok(label) = label.to_str()
+    && site_label(label)
   {
     let now = std::time::Instant::now();
     let mut views = session.views.write().unwrap();
@@ -222,14 +338,6 @@ async fn dispatch(State(bridge): State<Bridge>, req: Request) -> Response {
     session.views.write().unwrap().remove(&label);
   }
   let h = res.headers_mut();
-  // The backend cannot grant browser access to the local bridge.
-  for name in [
-    header::ACCESS_CONTROL_ALLOW_ORIGIN,
-    header::ACCESS_CONTROL_ALLOW_CREDENTIALS,
-    header::SET_COOKIE,
-  ] {
-    h.remove(name);
-  }
   if let Some(origin) = origin {
     h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
     h.insert(
@@ -289,89 +397,178 @@ async fn transport(
     }
   }
 }
+fn preview_auth_cookie(name: &str) -> bool {
+  matches!(name, "wish_view" | "wish_view_partitioned")
+}
+fn preview_site_cookie(name: &str) -> bool {
+  name
+    .strip_prefix("wish_up_")
+    .is_some_and(|name| !name.is_empty())
+}
+fn cookie_name(pair: &str) -> Option<&str> {
+  pair.split_once('=').map(|(name, _)| name.trim_ascii())
+}
+fn isolate_request_cookies(headers: &mut HeaderMap) {
+  // Core's preview protocol namespaces development-site cookies. Do not send
+  // unrelated cookies from the WebView's jar to the configured backend.
+  let cookies = headers
+    .get_all(header::COOKIE)
+    .iter()
+    .filter_map(|value| value.to_str().ok())
+    .flat_map(|value| value.split(';'))
+    .map(str::trim_ascii)
+    .filter(|pair| {
+      cookie_name(pair).is_some_and(|name| preview_auth_cookie(name) || preview_site_cookie(name))
+    })
+    .collect::<Vec<_>>()
+    .join("; ");
+  headers.remove(header::COOKIE);
+  if !cookies.is_empty()
+    && let Ok(value) = cookies.parse()
+  {
+    headers.insert(header::COOKIE, value);
+  }
+}
+fn preview_set_cookie(value: &HeaderValue, bootstrap: bool) -> Option<HeaderValue> {
+  let mut parts = value.to_str().ok()?.split(';');
+  let pair = parts.next()?.trim_ascii();
+  let name = cookie_name(pair)?;
+  if !(preview_site_cookie(name) || bootstrap && preview_auth_cookie(name)) {
+    return None;
+  }
+  // Never let an upstream cookie escape this label. Keep other attributes
+  // (notably Path, HttpOnly, SameSite, Secure and Partitioned) intact.
+  let mut cookie = pair.to_owned();
+  for part in parts {
+    let attr = part.split_once('=').map_or(part, |(attr, _)| attr);
+    if !attr.trim_ascii().eq_ignore_ascii_case("domain") {
+      cookie.push(';');
+      cookie.push_str(part);
+    }
+  }
+  cookie.parse().ok()
+}
+#[derive(Clone, Copy)]
+enum ResponseCookies {
+  None,
+  Site,
+  Bootstrap,
+}
+fn isolate_response(headers: &mut HeaderMap, cookies: ResponseCookies) {
+  // Only the bridge can grant browser access to the native API. Neither the API
+  // nor a preview may set cookies on other hosts / clear the shared cookie jar.
+  for name in [
+    "access-control-allow-origin",
+    "access-control-allow-credentials",
+    "set-cookie2",
+    "clear-site-data",
+  ] {
+    headers.remove(name);
+  }
+  let filtered = headers
+    .get_all(header::SET_COOKIE)
+    .iter()
+    .filter_map(|value| match cookies {
+      ResponseCookies::None => None,
+      ResponseCookies::Site => preview_set_cookie(value, false),
+      ResponseCookies::Bootstrap => preview_set_cookie(value, true),
+    })
+    .collect::<Vec<_>>();
+  headers.remove(header::SET_COOKIE);
+  for value in filtered {
+    headers.append(header::SET_COOKIE, value);
+  }
+}
+fn prepare_headers(
+  headers: &mut HeaderMap,
+  target: &Target,
+  preview: Option<Preview<'_>>,
+  bootstrap: bool,
+) -> Result<Option<url::Url>> {
+  headers.remove(PREVIEW_LOOPBACK);
+  for name in [
+    "referer",
+    "accept-encoding",
+    "proxy-authorization",
+    "forwarded",
+  ] {
+    headers.remove(name);
+  }
+  let forwarded = headers
+    .keys()
+    .filter(|name| name.as_str().starts_with("x-forwarded-"))
+    .cloned()
+    .collect::<Vec<_>>();
+  for name in forwarded {
+    headers.remove(name);
+  }
+  let Some(preview) = preview else {
+    headers.remove(header::ORIGIN);
+    headers.remove(header::COOKIE);
+    headers.remove(FETCH_SITE);
+    let host = match target {
+      Target::Ssh(_, port) => format!("localhost:{port}").parse()?,
+      Target::Http(url) => url[url::Position::BeforeHost..url::Position::AfterPort].parse()?,
+    };
+    headers.insert(header::HOST, host);
+    return Ok(None);
+  };
+  isolate_request_cookies(headers);
+  headers.remove(header::AUTHORIZATION);
+  headers.remove("x-wish-api-contract");
+  if let Target::Http(url) = target
+    && let Some(url::Host::Domain(domain)) = url.host()
+    && !domain.eq_ignore_ascii_case("localhost")
+  {
+    let mut upstream = url.clone();
+    upstream.set_host(Some(&format!("{}.{domain}", preview.label)))?;
+    // Both dial and Host use the virtual hostname. Origin has already been
+    // validated on the client-facing authority, regardless of transport.
+    if headers.contains_key(header::ORIGIN) {
+      headers.insert(
+        header::ORIGIN,
+        upstream.origin().ascii_serialization().parse()?,
+      );
+    }
+    if bootstrap {
+      headers.insert(PREVIEW_LOOPBACK, HeaderValue::from_static("1"));
+    }
+    headers.insert(
+      header::HOST,
+      upstream[url::Position::BeforeHost..url::Position::AfterPort].parse()?,
+    );
+    return Ok(Some(upstream));
+  }
+  headers.insert(header::HOST, preview.host.parse()?);
+  Ok(None)
+}
 async fn forward(
   session: &Session,
   mut req: Request,
   path: String,
   proxy: Option<&url::Url>,
-  preview: bool,
+  preview: Option<Preview<'_>>,
+  upgrade: bool,
 ) -> Result<Response> {
-  let (host, base) = match &session.target {
-    Target::Ssh(_, port) => (format!("localhost:{port}"), "/api"),
-    Target::Http(url) => (
-      url[url::Position::BeforeHost..url::Position::AfterPort].to_owned(),
-      url.path().trim_end_matches('/'),
-    ),
-  };
-  *req.uri_mut() = if preview {
+  *req.uri_mut() = if preview.is_some() {
     path.parse()?
   } else {
+    let base = match &session.target {
+      Target::Ssh(_, _) => "/api",
+      Target::Http(url) => url.path().trim_end_matches('/'),
+    };
     format!("{base}{path}").parse()?
   };
-  let upgrade = req
-    .headers()
-    .get(header::UPGRADE)
-    .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"websocket"));
   let downstream = upgrade.then(|| hyper::upgrade::on(&mut req));
-  let req_bootstrap = req.uri().path().starts_with("/.wish-open/");
-  let h = req.headers_mut();
-  for name in [
-    "origin",
-    "cookie",
-    "referer",
-    "sec-fetch-site",
-    "accept-encoding",
-    "proxy-authorization",
-    "forwarded",
-    "x-forwarded-for",
-    "x-forwarded-host",
-  ] {
-    if !preview || !matches!(name, "origin" | "cookie") {
-      h.remove(name);
-    }
-  }
-  if preview {
-    h.remove(header::AUTHORIZATION);
-    h.remove("x-wish-api-contract");
-  }
-  let mut preview_origin = None;
-  if preview
-    && let Target::Http(url) = &session.target
-    && let Some(url::Host::Domain(domain)) = url.host()
-    && !domain.eq_ignore_ascii_case("localhost")
-  {
-    let local = h
-      .get(header::HOST)
-      .context("missing preview host")?
-      .to_str()?;
-    let label = local.split_once('.').context("invalid preview host")?.0;
-    let mut upstream = url.clone();
-    upstream.set_host(Some(&format!("{label}.{domain}")))?;
-    let authority =
-      HeaderValue::from_str(&upstream[url::Position::BeforeHost..url::Position::AfterPort])?;
-    // The client-facing origin remains HTTP loopback even when the remote
-    // gateway uses TLS. Preserve the cookie options appropriate for that hop.
-    if let Some(origin) = h.get(header::ORIGIN) {
-      ensure!(
-        origin == format!("http://{local}").as_str(),
-        "invalid preview origin"
-      );
-      h.insert(
-        header::ORIGIN,
-        upstream.origin().ascii_serialization().parse()?,
-      );
-    }
-    if req_bootstrap {
-      h.insert("x-wish-preview-loopback", HeaderValue::from_static("1"));
-    }
-    h.insert(header::HOST, authority);
-    preview_origin = Some(upstream);
-  }
-  if !preview {
-    h.insert(header::HOST, host.parse()?);
-  } else {
-    h.remove(header::AUTHORIZATION);
-  }
+  let bootstrap = preview.is_some()
+    && req.method() == Method::GET
+    && !upgrade
+    && req
+      .uri()
+      .path()
+      .strip_prefix("/.wish-open/")
+      .is_some_and(|secret| lowercase_hex(secret, 32));
+  let preview_origin = prepare_headers(req.headers_mut(), &session.target, preview, bootstrap)?;
   let stream = tokio::time::timeout(
     Duration::from_secs(20),
     transport(&session.target, preview_origin.as_ref(), proxy),
@@ -384,6 +581,14 @@ async fn forward(
     tokio::select! { _=stop.cancelled()=>{}, _=connection.with_upgrades()=>{} }
   });
   let mut res = sender.send_request(req).await?;
+  let cookies = if bootstrap && res.status().is_success() {
+    ResponseCookies::Bootstrap
+  } else if preview.is_some() {
+    ResponseCookies::Site
+  } else {
+    ResponseCookies::None
+  };
+  isolate_response(res.headers_mut(), cookies);
   if res.status() == StatusCode::SWITCHING_PROTOCOLS {
     let downstream = downstream.context("unexpected upgrade")?;
     let upstream = hyper::upgrade::on(&mut res);
@@ -481,11 +686,26 @@ mod tests {
     );
   }
   #[tokio::test]
-  async fn streams_events_and_relays_upgraded_bytes_in_both_directions() {
+  async fn streams_events_and_relays_app_and_preview_upgrades() {
     let api = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let bridge = Bridge::start(None).await.unwrap();
     bridge.install(http_target(&format!("http://{}", api.local_addr().unwrap())).unwrap());
     let base = url::Url::parse(&bridge.base().unwrap()).unwrap();
+    let (_, port) = bridge.authority.rsplit_once(':').unwrap();
+    let host = format!("{LABEL}.localhost:{port}");
+    bridge
+      .current
+      .read()
+      .unwrap()
+      .as_ref()
+      .unwrap()
+      .views
+      .write()
+      .unwrap()
+      .insert(
+        LABEL.to_owned(),
+        std::time::Instant::now() + Duration::from_secs(60),
+      );
     let (release, wait) = tokio::sync::oneshot::channel();
     let server = tokio::spawn(async move {
       let (mut sse, _) = api.accept().await.unwrap();
@@ -493,35 +713,48 @@ mod tests {
       sse.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: ready\n\n").await.unwrap();
       wait.await.unwrap();
       drop(sse);
-      let (mut ws, _) = api.accept().await.unwrap();
-      assert!(
-        read_head(&mut ws)
-          .await
-          .to_ascii_lowercase()
-          .contains("upgrade: websocket")
-      );
-      ws.write_all(
-        b"HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n",
-      )
-      .await
-      .unwrap();
-      let mut ping = [0; 4];
-      ws.read_exact(&mut ping).await.unwrap();
-      assert_eq!(&ping, b"ping");
-      ws.write_all(b"pong").await.unwrap();
+      for expected in ["/api/sessions/id/terminal/socket", "/site/socket"] {
+        let (mut ws, _) = api.accept().await.unwrap();
+        let head = read_head(&mut ws).await.to_ascii_lowercase();
+        assert!(head.starts_with(&format!("get {expected} http/1.1\r\n")));
+        assert!(head.contains("upgrade: websocket"));
+        assert_eq!(
+          head.contains("cookie: wish_view=grant"),
+          expected == "/site/socket"
+        );
+        ws.write_all(
+          b"HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n",
+        )
+        .await
+        .unwrap();
+        let mut ping = [0; 4];
+        ws.read_exact(&mut ping).await.unwrap();
+        assert_eq!(&ping, b"ping");
+        ws.write_all(b"pong").await.unwrap();
+      }
     });
-    tokio::time::timeout(Duration::from_secs(5),async {
-        let mut sse=TcpStream::connect(&bridge.authority).await.unwrap();
-        sse.write_all(format!("GET {}/events HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",base.path(),bridge.authority).as_bytes()).await.unwrap();
-        assert!(read_head(&mut sse).await.contains("200 OK"));
-        let mut event=Vec::new();while !event.ends_with(b"data: ready\n\n") {event.push(sse.read_u8().await.unwrap())}
-        release.send(()).unwrap();
-        let mut ws=TcpStream::connect(&bridge.authority).await.unwrap();
-        ws.write_all(format!("GET {}/sessions/id/terminal/socket HTTP/1.1\r\nHost: {}\r\nOrigin: tauri://localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n",base.path(),bridge.authority).as_bytes()).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+      let mut sse = TcpStream::connect(&bridge.authority).await.unwrap();
+      sse.write_all(format!("GET {}/events HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",base.path(),bridge.authority).as_bytes()).await.unwrap();
+      assert!(read_head(&mut sse).await.contains("200 OK"));
+      let mut event = Vec::new();
+      while !event.ends_with(b"data: ready\n\n") {
+        event.push(sse.read_u8().await.unwrap())
+      }
+      release.send(()).unwrap();
+      for (path, authority, origin) in [
+        (format!("{}/sessions/id/terminal/socket", base.path()), &bridge.authority, "tauri://localhost".to_owned()),
+        ("/site/socket".to_owned(), &host, format!("http://{host}")),
+      ] {
+        let mut ws = TcpStream::connect(&bridge.authority).await.unwrap();
+        ws.write_all(format!("GET {path} HTTP/1.1\r\nHost: {authority}\r\nOrigin: {origin}\r\nCookie: wish_view=grant\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n").as_bytes()).await.unwrap();
         assert!(read_head(&mut ws).await.contains("101 Switching Protocols"));
         ws.write_all(b"ping").await.unwrap();
-        let mut out=[0;4];ws.read_exact(&mut out).await.unwrap();assert_eq!(&out,b"pong");
-        server.await.unwrap();
+        let mut out = [0; 4];
+        ws.read_exact(&mut out).await.unwrap();
+        assert_eq!(&out, b"pong");
+      }
+      server.await.unwrap();
     }).await.expect("local streams should make progress before EOF");
   }
   async fn read_head(socket: &mut TcpStream) -> String {
@@ -531,60 +764,368 @@ mod tests {
     }
     String::from_utf8(bytes).unwrap()
   }
-}
 
-#[cfg(test)]
-mod preview_tests {
-  use super::*;
+  const LABEL: &str = "ws-0123456789abcdef0123456789abcdef";
+  const HOST: &str = "ws-0123456789abcdef0123456789abcdef.localhost:8888";
+  const ORIGIN: &str = "http://ws-0123456789abcdef0123456789abcdef.localhost:8888";
+  const PREVIEW: Preview<'_> = Preview {
+    host: HOST,
+    label: LABEL,
+  };
 
-  #[tokio::test]
-  async fn http_preview_uses_remote_virtual_host_and_origin() {
-    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    let upstream = tokio::spawn(async move {
-      let (io, _) = listener.accept().await.unwrap();
-      let service = hyper::service::service_fn(
-        move |req: hyper::Request<hyper::body::Incoming>| async move {
-          let observed = format!(
-            "{} {} {}",
-            req.headers()[header::HOST].to_str().unwrap(),
-            req.headers()[header::ORIGIN].to_str().unwrap(),
-            req.uri()
-          );
-          Ok::<_, std::convert::Infallible>(Response::new(Body::from(observed)))
-        },
+  #[test]
+  fn api_accepts_only_the_existing_webview_origins_or_no_origin() {
+    for (origin, allowed) in [
+      (None, true),
+      (Some("tauri://localhost"), true),
+      (Some("http://tauri.localhost"), true),
+      (Some("https://tauri.localhost"), true),
+      (Some("null"), false),
+      (Some(ORIGIN), false),
+      (Some("tauri://localhost https://other.invalid"), false),
+      (Some("http://tauri.localhost.invalid"), false),
+    ] {
+      let mut headers = HeaderMap::new();
+      if let Some(origin) = origin {
+        headers.append(header::ORIGIN, HeaderValue::from_static(origin));
+      }
+      assert_eq!(bridge_origin(&headers).is_ok(), allowed, "{origin:?}");
+    }
+    let mut headers = HeaderMap::new();
+    for _ in 0..2 {
+      headers.append(
+        header::ORIGIN,
+        HeaderValue::from_static("tauri://localhost"),
       );
-      let _ = tx.send(());
-      let _ = hyper::server::conn::http1::Builder::new()
-        .serve_connection(TokioIo::new(io), service)
-        .await;
-    });
-    let label = "ws-0123456789abcdef0123456789abcdef";
-    let session = Session {
-      secret: String::new(),
-      views: Default::default(),
-      stop: CancellationToken::new(),
-      target: http_target(&format!("http://wish.localhost:{port}/base/api")).unwrap(),
-    };
-    let req = Request::builder()
-      .header(header::HOST, format!("{label}.localhost:8888"))
-      .header(header::ORIGIN, format!("http://{label}.localhost:8888"))
+    }
+    assert_eq!(bridge_origin(&headers), Err(StatusCode::FORBIDDEN));
+  }
+
+  #[test]
+  fn preview_distinguishes_embed_reads_and_same_origin_writes_and_websockets() {
+    let sibling = "http://ws-fedcba9876543210fedcba9876543210.localhost:8888";
+    for (method, ws, origin, site, allowed) in [
+      (Method::GET, false, None, Some("cross-site"), true),
+      (Method::HEAD, false, None, None, true),
+      (Method::OPTIONS, false, Some(ORIGIN), None, true),
+      (Method::OPTIONS, false, Some(sibling), None, false),
+      (Method::POST, false, Some(ORIGIN), None, true),
+      (Method::POST, false, Some(ORIGIN), Some("same-origin"), true),
+      (Method::PUT, false, None, Some("same-origin"), true),
+      (Method::PATCH, false, Some(ORIGIN), Some("none"), true),
+      (
+        Method::DELETE,
+        false,
+        Some(ORIGIN),
+        Some("same-site"),
+        false,
+      ),
+      (Method::POST, false, Some(sibling), Some("same-site"), false),
+      (
+        Method::POST,
+        false,
+        Some("null"),
+        Some("same-origin"),
+        false,
+      ),
+      (Method::POST, false, Some("tauri://localhost"), None, false),
+      (Method::POST, false, None, None, false),
+      (Method::POST, false, None, Some("none"), false),
+      (Method::TRACE, false, Some(ORIGIN), None, false),
+      (Method::GET, true, Some(ORIGIN), Some("same-origin"), true),
+      (Method::GET, true, Some(ORIGIN), None, true),
+      (Method::GET, true, None, Some("same-origin"), false),
+      (Method::GET, true, Some(sibling), Some("same-site"), false),
+      (Method::GET, true, Some(ORIGIN), Some("cross-site"), false),
+    ] {
+      let mut req = Request::builder().method(method.clone()).uri("/site");
+      if let Some(origin) = origin {
+        req = req.header(header::ORIGIN, origin);
+      }
+      if let Some(site) = site {
+        req = req.header(FETCH_SITE, site);
+      }
+      if ws {
+        req = req
+          .header(header::CONNECTION, "keep-alive, Upgrade")
+          .header(header::UPGRADE, "websocket");
+      }
+      let req = req.body(Body::empty()).unwrap();
+      assert_eq!(request_upgrade(&req), Ok(ws));
+      assert_eq!(
+        PREVIEW.admit(&req, ws).is_ok(),
+        allowed,
+        "{method} {ws} {origin:?} {site:?}"
+      );
+    }
+    let mut req = Request::builder()
+      .method(Method::POST)
+      .header(FETCH_SITE, "same-origin")
+      .header(FETCH_SITE, "same-origin")
       .body(Body::empty())
       .unwrap();
-    let result = forward(&session, req, "/assets/page".into(), None, true)
-      .await
+    assert_eq!(PREVIEW.admit(&req, false), Err(StatusCode::FORBIDDEN));
+    req.headers_mut().remove(FETCH_SITE);
+    for _ in 0..2 {
+      req
+        .headers_mut()
+        .append(header::ORIGIN, HeaderValue::from_static(ORIGIN));
+    }
+    assert_eq!(PREVIEW.admit(&req, false), Err(StatusCode::FORBIDDEN));
+  }
+
+  #[test]
+  fn http_preview_uses_remote_virtual_host_and_origin() {
+    // Test the authority transformation without DNS, a proxy, or an upstream connection.
+    let target = http_target("https://wish.invalid:8443/base/api").unwrap();
+    let req = Request::builder()
+      .method(Method::POST)
+      .header(header::HOST, HOST)
+      .header(header::ORIGIN, ORIGIN)
+      .header(FETCH_SITE, "same-origin")
+      .header(
+        header::COOKIE,
+        "device=private; wish_view_partitioned=grant",
+      )
+      .header(header::COOKIE, "wish_up_preferences=a=b; unrelated=private")
+      .header(header::AUTHORIZATION, "Bearer private")
+      .header("x-wish-api-contract", "1")
+      .header("x-forwarded-proto", "https")
+      .header(PREVIEW_LOOPBACK, "user input")
+      .body(Body::empty())
       .unwrap();
-    let body = axum::body::to_bytes(result.into_body(), 1024)
-      .await
+    PREVIEW.admit(&req, false).unwrap();
+    let mut headers = req.headers().clone();
+    let upstream = prepare_headers(&mut headers, &target, Some(PREVIEW), false)
+      .unwrap()
       .unwrap();
-    let target = format!("{label}.wish.localhost:{port}");
+    let authority = format!("{LABEL}.wish.invalid:8443");
     assert_eq!(
-      &body[..],
-      format!("{target} http://{target} /assets/page").as_bytes()
+      upstream.host_str().unwrap(),
+      format!("{LABEL}.wish.invalid")
     );
-    rx.await.unwrap();
-    session.stop.cancel();
-    upstream.await.unwrap();
+    assert_eq!(headers[header::HOST], authority.as_str());
+    assert_eq!(
+      headers[header::ORIGIN],
+      format!("https://{authority}").as_str()
+    );
+    assert_eq!(headers[FETCH_SITE], "same-origin");
+    assert_eq!(
+      headers[header::COOKIE],
+      "wish_view_partitioned=grant; wish_up_preferences=a=b"
+    );
+    for name in [
+      "authorization",
+      "x-wish-api-contract",
+      "x-forwarded-proto",
+      PREVIEW_LOOPBACK,
+    ] {
+      assert!(!headers.contains_key(name), "{name}");
+    }
+    let mut headers = HeaderMap::new();
+    prepare_headers(&mut headers, &target, Some(PREVIEW), true).unwrap();
+    assert_eq!(headers[PREVIEW_LOOPBACK], "1");
+    assert!(!headers.contains_key(header::ORIGIN));
+  }
+
+  #[test]
+  fn response_cookies_are_host_only_and_grant_cookies_are_bootstrap_only() {
+    let mut headers = HeaderMap::new();
+    for value in [
+      "wish_view=grant; Path=/; HttpOnly; SameSite=Lax",
+      "wish_view_partitioned=grant; Path=/; HttpOnly; SameSite=None; Secure; Partitioned",
+      "wish_up_pref=dark; Path=/demo; DoMaIn = localhost; Expires=Wed, 01 Jan 2030 00:00:00 GMT",
+      "device=private; Path=/",
+    ] {
+      headers.append(header::SET_COOKIE, HeaderValue::from_static(value));
+    }
+    for name in [
+      "set-cookie2",
+      "clear-site-data",
+      "access-control-allow-origin",
+      "access-control-allow-credentials",
+    ] {
+      headers.insert(name, HeaderValue::from_static("unused"));
+    }
+    let mut api = headers.clone();
+    let mut site = headers.clone();
+    isolate_response(&mut api, ResponseCookies::None);
+    isolate_response(&mut site, ResponseCookies::Site);
+    isolate_response(&mut headers, ResponseCookies::Bootstrap);
+    let site_cookie = "wish_up_pref=dark; Path=/demo; Expires=Wed, 01 Jan 2030 00:00:00 GMT";
+    assert!(api.is_empty());
+    assert_eq!(
+      site.get_all(header::SET_COOKIE).iter().collect::<Vec<_>>(),
+      [site_cookie]
+    );
+    assert_eq!(
+      headers
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .collect::<Vec<_>>(),
+      [
+        "wish_view=grant; Path=/; HttpOnly; SameSite=Lax",
+        "wish_view_partitioned=grant; Path=/; HttpOnly; SameSite=None; Secure; Partitioned",
+        site_cookie,
+      ]
+    );
+    assert!(headers.keys().all(|name| name == header::SET_COOKIE));
+  }
+
+  #[tokio::test]
+  async fn local_preview_opens_for_the_current_session_and_keeps_its_own_credentials() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let bridge = Bridge::start(None).await.unwrap();
+    let base = bridge
+      .install(http_target(&format!("http://{}/mount", listener.local_addr().unwrap())).unwrap());
+    let api = url::Url::parse(&base).unwrap();
+    let (_, port) = bridge.authority.rsplit_once(':').unwrap();
+    let host = format!("{LABEL}.localhost:{port}");
+    let origin = format!("http://{host}");
+    let route = format!("/sessions/demo/blobs/{}/website", "f".repeat(64));
+    let open = format!("{}{route}", api.path());
+    let close = format!("{open}/{LABEL}");
+    let bootstrap = format!("/.wish-open/{}?secure=0", "e".repeat(32));
+    let upstream = Router::new().fallback({
+      let route = format!("/mount/api{route}");
+      let close = format!("{route}/{LABEL}");
+      let host = host.clone();
+      let origin = origin.clone();
+      let bootstrap = bootstrap.clone();
+      move |req: Request| {
+        let (route, close, host, origin, bootstrap) = (
+          route.clone(),
+          close.clone(),
+          host.clone(),
+          origin.clone(),
+          bootstrap.clone(),
+        );
+        async move {
+          match (req.method(), req.uri().path_and_query().unwrap().as_str()) {
+            (&Method::POST, path) if path == route => {
+              assert!(!req.headers().contains_key(header::COOKIE));
+              assert!(!req.headers().contains_key(header::ORIGIN));
+              assert_eq!(req.headers()[header::AUTHORIZATION], "Bearer fixture");
+              ([("x-wish-site", LABEL)], "grant").into_response()
+            }
+            (&Method::GET, path) if path == bootstrap => {
+              assert_eq!(req.headers()[header::HOST], host.as_str());
+              assert!(!req.headers().contains_key(PREVIEW_LOOPBACK));
+              (
+                [(
+                  header::SET_COOKIE,
+                  "wish_view=grant; Path=/; HttpOnly; SameSite=Lax",
+                )],
+                "frame",
+              )
+                .into_response()
+            }
+            (&Method::POST, "/site?keep=query") => {
+              assert_eq!(req.headers()[header::HOST], host.as_str());
+              assert_eq!(req.headers()[header::ORIGIN], origin.as_str());
+              assert_eq!(
+                req.headers()[header::COOKIE],
+                "wish_view=grant; wish_up_theme=dark"
+              );
+              assert!(!req.headers().contains_key(header::AUTHORIZATION));
+              assert_eq!(
+                axum::body::to_bytes(req.into_body(), 32)
+                  .await
+                  .unwrap()
+                  .as_ref(),
+                b"changes"
+              );
+              (
+                [(
+                  header::SET_COOKIE,
+                  "wish_up_theme=light; Domain=localhost; Path=/",
+                )],
+                "saved",
+              )
+                .into_response()
+            }
+            (&Method::DELETE, path) if path == close => StatusCode::NO_CONTENT.into_response(),
+            _ => panic!("unexpected mock upstream request"),
+          }
+        }
+      }
+    });
+    let server = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+    let app_req = |method, path: &str| {
+      Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::HOST, &bridge.authority)
+        .header(header::ORIGIN, "tauri://localhost")
+        .header(header::AUTHORIZATION, "Bearer fixture")
+        .header(header::COOKIE, "device=app")
+    };
+    let site_req = |method, path: &str| {
+      Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::HOST, &host)
+    };
+    let get_bootstrap = || {
+      site_req(Method::GET, &bootstrap)
+        .header(FETCH_SITE, "cross-site")
+        .header(PREVIEW_LOOPBACK, "user input")
+        .body(Body::empty())
+        .unwrap()
+    };
+    let dispatch = |req| dispatch(State(bridge.clone()), req);
+    tokio::time::timeout(Duration::from_secs(5), async {
+      assert_eq!(dispatch(get_bootstrap()).await.status(), StatusCode::GONE);
+      let app = dispatch(app_req(Method::POST, &open).body(Body::empty()).unwrap()).await;
+      assert_eq!(app.status(), StatusCode::OK);
+      assert_eq!(
+        app.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
+        "tauri://localhost"
+      );
+      let frame = dispatch(get_bootstrap()).await;
+      assert_eq!(frame.status(), StatusCode::OK);
+      assert_eq!(
+        frame.headers()[header::SET_COOKIE],
+        "wish_view=grant; Path=/; HttpOnly; SameSite=Lax"
+      );
+      let changed = dispatch(
+        site_req(Method::POST, "/site?keep=query")
+          .header(header::ORIGIN, &origin)
+          .header(FETCH_SITE, "same-origin")
+          .header(
+            header::COOKIE,
+            "wish_view=grant; device=unrelated; wish_up_theme=dark",
+          )
+          .header(header::AUTHORIZATION, "Bearer unrelated")
+          .body(Body::from("changes"))
+          .unwrap(),
+      )
+      .await;
+      assert_eq!(changed.status(), StatusCode::OK);
+      assert_eq!(
+        changed.headers()[header::SET_COOKIE],
+        "wish_up_theme=light; Path=/"
+      );
+      for req in [
+        app_req(Method::POST, &open).header(SITE_HOP, "1"),
+        site_req(Method::GET, "/site").header(SITE_HOP, "1"),
+        site_req(Method::GET, "/site")
+          .header(SITE_HOP, "1")
+          .header(header::ORIGIN, &origin)
+          .header(header::CONNECTION, "upgrade")
+          .header(header::UPGRADE, "websocket"),
+      ] {
+        assert_eq!(
+          dispatch(req.body(Body::empty()).unwrap()).await.status(),
+          StatusCode::FORBIDDEN
+        );
+      }
+      let closed = dispatch(app_req(Method::DELETE, &close).body(Body::empty()).unwrap()).await;
+      assert_eq!(closed.status(), StatusCode::NO_CONTENT);
+      assert_eq!(dispatch(get_bootstrap()).await.status(), StatusCode::GONE);
+    })
+    .await
+    .expect("isolated loopback requests timed out");
+    server.abort();
   }
 }
