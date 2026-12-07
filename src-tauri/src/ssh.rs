@@ -170,6 +170,7 @@ async fn connect(
   let config = client::Config {
     keepalive_interval: Some(Duration::from_secs(15)),
     preferred: russh::Preferred {
+      // In russh, ZLIB_LEGACY is delayed "zlib@openssh.com"; ZLIB is pre-auth "zlib".
       compression: std::borrow::Cow::Borrowed(&[
         russh::compression::ZLIB_LEGACY,
         russh::compression::NONE,
