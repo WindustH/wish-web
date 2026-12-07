@@ -1,4 +1,4 @@
-import { tr } from '../../core/i18n/tr.ts';
+import { intlLocale, tr } from '../../core/i18n/tr.ts';
 import type { GenerationEntryToolSummary } from '../../core/api/endpoints.ts';
 import { diffCounts, parseDiff, resultOutput } from './entries/processDetails.ts';
 
@@ -134,7 +134,7 @@ export function formatSummaryPreview(role: string, rawPreview: string, directory
 
 const toolSummaryCache = new WeakMap<object, Map<string, ToolRowSummary | null>>();
 export function generationToolSummary(message: Record<string, any>, directory?: string): ToolRowSummary | null {
-  const dirKey = directory ?? '';
+  const dirKey = `${intlLocale()}:${directory ?? ''}`;
   let byDir = toolSummaryCache.get(message);
   if (byDir?.has(dirKey)) return byDir.get(dirKey)!;
 
@@ -205,7 +205,7 @@ export function generationToolSummary(message: Record<string, any>, directory?: 
 
 const previewCache = new WeakMap<object, Map<string, string>>();
 export function generationMessagePreview(message: Record<string, any>, directory?: string): string {
-  const dirKey = directory ?? '';
+  const dirKey = `${intlLocale()}:${directory ?? ''}`;
   let byDir = previewCache.get(message);
   if (byDir?.has(dirKey)) return byDir.get(dirKey)!;
 

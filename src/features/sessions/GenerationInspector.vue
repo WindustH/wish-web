@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import * as api from '../../core/api/endpoints.ts';
-import { tr } from '../../core/i18n/tr.ts';
+import { intlLocale, tr } from '../../core/i18n/tr.ts';
 import { fmtBytes, fmtDateTime } from '../../core/util/fmt.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import Icon from '../../ui/components/Icon.vue';
@@ -269,7 +269,7 @@ function projectCard(card: CardItem): ProjectedRow {
     const bytes = isFullEntry(card.entry) ? generationMessageBytes(card.entry.message) : 0;
     return { preview: tr(`${count} 个工具`, `${count} tools`), tool: null, bytes, fixed: false };
   }
-  const dirKey = props.workingDirectory ?? '';
+  const dirKey = `${intlLocale()}:${props.workingDirectory ?? ''}`;
   let byDir = projectionCache.get(card.entry);
   if (byDir?.has(dirKey)) return byDir.get(dirKey)!;
 

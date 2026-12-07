@@ -183,7 +183,7 @@ export function stepIcons(steps: any[]): string[] {
 /** Whether a result says its tool failed: an error, or a command that exited otherwise than 0. */
 export function stepFailed(step: any): boolean {
   const result = toolResult(step),
-    output = toolOutput(step);
+    output = resultOutput(result, stepToolName(step));
   return (
     result?.status === 'failed' ||
     extensionTool(stepToolName(step))?.failed?.(output) === true ||
