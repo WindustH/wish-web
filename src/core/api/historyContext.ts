@@ -51,7 +51,9 @@ export async function completeHistoryContext(
     .find((value) => value !== 'ignore');
   if (edgeKind === 'boundary') return initial;
   let more: boolean = initial.has_more;
-  while (more) {
+  // Never pin the initial view waiting for a boundary in a very long tool-only run.
+  // Publish this contiguous slice; the next page resumes at its last sequence.
+  for (let extra = 0; more && extra < 4; extra++) {
     signal?.throwIfAborted();
     const edge = items.at(-1)!.seq;
     const page = await read(edge);

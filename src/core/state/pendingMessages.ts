@@ -144,8 +144,10 @@ export function createPendingMessages({
     draining.add(owner);
     try {
       while (true) {
-        const item = messages.value.find((value) => value.owner === owner && value.state === 'waiting');
-        if (!item) return;
+        // A failed head still owns its place. Only retry, explicit removal, or a server echo
+        // may unblock later submissions, even if a new enqueue calls drain again.
+        const item = messages.value.find((value) => value.owner === owner && value.state !== 'acked');
+        if (item?.state !== 'waiting') return;
         const job = jobs.get(item.id)!;
         let receipt: Awaited<ReturnType<typeof send>>;
         try {
@@ -188,6 +190,7 @@ export function createPendingMessages({
   }
   function acceptInitial(owner: string, draft: MessageDraft, entry: number) {
     const id = owner;
+    release(id); // Replace an earlier initial preview and its expiry timer together.
     messages.value = [
       ...messages.value,
       { id, owner, queued: false, draft: captureMessageDraft(draft), state: 'acked', entry },
@@ -208,7 +211,9 @@ export function createPendingMessages({
     if (item?.state !== 'failed') return;
     release(id);
     void drain(item.owner);
-    return item.draft;
+    // The editor creates its own preview URLs from these bytes/Blobs. Do not hand over
+    // released object URLs (or allocate replacements when the caller only wants to remove).
+    return { ...item.draft, attachments: item.draft.attachments.map(a => ({ ...a, localUrl: '' })) };
   }
   function reconcile(owner: string, entries: ReadonlySet<string>, requests: ReadonlySet<string>) {
     for (const item of messages.value) {
