@@ -7,6 +7,7 @@ import NotificationPreview from './NotificationPreview.vue';
 import WorkStatusPreview from './WorkStatusPreview.vue';
 import LoadingPreview from './LoadingPreview.vue';
 import CodeHighlightPreview from './CodeHighlightPreview.vue';
+import QueuePreview from './QueuePreview.vue';
 import ComposerAttachmentPreview from './ComposerAttachmentPreview.vue';
 import { tr } from '../../core/i18n/tr.ts';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
@@ -45,6 +46,7 @@ const groups = computed(() => [
 ]);
 const entries = computed(() => [
   { id: 'notifications', category: 'interface', title: tr('通知', 'Notifications') },
+  { id: 'message-queue', category: 'interface', title: tr('队列弹窗', 'Message queue popover') },
   { id: 'session-work', category: 'interface', title: tr('会话工作状态', 'Session work status') },
   { id: 'loading-states', category: 'interface', title: tr('加载状态', 'Loading states') },
   { id: 'code-highlighting', category: 'interface', title: tr('代码高亮', 'Code highlighting') },
@@ -132,6 +134,7 @@ provide(openActivityKey, (value) => {
       </template>
       <div v-if="selected" class="preview-sample" :data-preview="selected.id">
         <NotificationPreview v-if="selected.id === 'notifications'" :placement="device" />
+        <QueuePreview v-else-if="selected.id === 'message-queue'" />
         <WorkStatusPreview v-else-if="selected.id === 'session-work'" />
         <LoadingPreview v-else-if="selected.id === 'loading-states'" />
         <CodeHighlightPreview v-else-if="selected.id === 'code-highlighting'" />

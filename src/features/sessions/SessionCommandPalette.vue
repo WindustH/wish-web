@@ -54,6 +54,7 @@ const models = computed<CommandModel[]>(() =>
 const globalCommands = computed(() => [
   { value: 'new', label: 'new', hint: tr('打开新会话页面', 'Open a new session') },
   { value: 'config', label: 'config', hint: tr('打开设置', 'Open settings') },
+  { value: 'debug', label: 'debug', hint: tr('打开调试设置', 'Open debug settings') },
   { value: 'storage', label: 'storage', hint: tr('打开存储', 'Open storage') },
   { value: 'stats', label: 'stats', hint: tr('打开统计', 'Open statistics') },
   { value: 'status', label: 'status', hint: tr('打开账户面板', 'Open account status') },
@@ -104,12 +105,14 @@ const commands = computed(() =>
 const navigationRoutes: Record<string, string> = {
   new: '/new',
   config: '/settings',
+  debug: '/settings?section=debug',
   storage: '/data',
   stats: '/stats',
 };
 const commandIcons: Record<string, string> = {
   new: 'new-session',
   config: 'settings',
+  debug: 'diagnostics',
   status: 'account',
   usage: 'account',
   storage: 'storage',

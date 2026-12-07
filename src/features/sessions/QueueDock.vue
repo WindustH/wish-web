@@ -16,7 +16,7 @@ const errorDetail = (error: unknown) => describeError(error).message;
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue';
 import { PopoverArrow, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui';
 import { i18n } from '../../core/i18n/index.ts';
-import { chat } from '../../core/state/chatSlice.ts';
+import { chat as liveChat, type ChatApi } from '../../core/state/chatSlice.ts';
 import { toast } from '../../ui/toast.ts';
 import Hint from '../../ui/components/Hint.vue';
 import Icon from '../../ui/components/Icon.vue';
@@ -32,10 +32,16 @@ import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
 
 import { pendingUserContent, type PendingMessage } from '../../core/state/pendingMessages.ts';
 const props = defineProps<{
+  queue?: Pick<
+    ChatApi,
+    'snapshot' | 'stream' | 'sessionId' | 'retryRun' | 'retryingRun' | 'moveQueued' | 'cancelQueued'
+  >;
+  defaultOpen?: boolean;
   items: QueuedDelivery[];
   pending?: PendingMessage[];
   refill: (text: string, attachments: QueuedAttachment[], mode: InputMode) => void;
 }>();
+const chat = props.queue ?? liveChat;
 const queueKey = (item: { id: string; client_request_id?: string }) => item.client_request_id ?? item.id;
 const pendingRows = computed(() => {
   const delivered = new Set(props.items.map(queueKey));
@@ -89,7 +95,7 @@ async function continueQueue() {
   }
 }
 
-const open = ref(false);
+const open = ref(!!props.defaultOpen);
 useBackLayer(
   () => open.value,
   () => {
