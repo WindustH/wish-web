@@ -27,7 +27,7 @@ import { bus } from '../bus.ts';
 import { shallowRef, computed, watch } from 'vue';
 import { debounce } from '../util/fmt.ts';
 import * as api from '../api/endpoints.ts';
-import type { CreateSessionBody, FolderView, Placement, SessionsListParams } from '../api/endpoints.ts';
+import type { CreateSessionBody, FolderView, SessionsListParams } from '../api/endpoints.ts';
 import type { SessionView } from '../api/projections.ts';
 import type { SessionUpsert, SessionTombstone } from './syncSlice.ts';
 import { platform } from '../../platform/index.ts';
@@ -41,29 +41,10 @@ import {
   reconcileFolderListPaths,
   rememberFolderList,
 } from './folderListCache.ts';
+import { canArrangeRow, type FolderRow, type ListRow } from './sessionListTypes.ts';
 
-// One list row: the list-facing fields of a session snapshot or a folder, with where it
-// is. A hydrated row may be a display-only projection, not a full session snapshot.
-export type SessionRow = { kind: 'session' } & Placement &
-  Pick<
-    SessionView,
-    | 'id'
-    | 'name'
-    | 'phase'
-    | 'updated_at'
-    | 'revision'
-    | 'metadata'
-    | 'children'
-    | 'last_run'
-    | 'unseen_completion'
-    | 'parent_id'
-    | 'parent_name'
-  > &
-  Partial<Pick<SessionView, 'pending_questions' | 'background_tools'>>;
-export type FolderRow = { kind: 'folder'; pending?: boolean } & FolderView;
-export type ListRow = SessionRow | FolderRow;
-/** Only folders and root sessions have independent list placement. */
-export const canArrangeRow = (row: ListRow) => (row.kind === 'folder' ? !row.pending : !row.parent_id);
+export { canArrangeRow, type FolderRow, type ListRow, type SessionRow } from './sessionListTypes.ts';
+
 // Opaque server pagination token, bound to the current folder, filter and sort.
 type SessionsCursor = NonNullable<SessionsListParams['cursor']>;
 export interface SessionCreateInput {

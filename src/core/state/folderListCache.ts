@@ -1,6 +1,6 @@
-import type { FolderView } from '../api/endpoints.ts';
+import type { FolderView } from '../api/types.ts';
 import { tryPlatform } from '../../platform/index.ts';
-import type { ListRow } from './sessionsSlice.ts';
+import type { ListRow } from './sessionListTypes.ts';
 
 const KEY = 'list.folder-previews.v1';
 const MAX_FOLDERS = 12; // Across all accounts, including their roots.
