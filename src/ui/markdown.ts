@@ -62,6 +62,7 @@ markdown.renderer.rules.image = (tokens, index, options, env, renderer) => {
   if (!parseFileMention(href)) {
     token.attrSet('loading', 'lazy');
     token.attrSet('decoding', 'async');
+    token.attrSet('referrerpolicy', 'no-referrer');
     return `<span class="image-frame markdown-image">${renderImage(tokens, index, options, env, renderer)}</span>`;
   }
   const label = renderer.renderInlineAsText(token.children ?? [], options, env) || href.split(/[\\/]/).at(-1)!;
@@ -101,7 +102,7 @@ const RENDER_CACHE = createBoundedCache(500, 2_000_000);
 
 const sanitize = (html: string) =>
   DOMPurify.sanitize(html, {
-    ADD_ATTR: ['target'],
+    ADD_ATTR: ['target', 'referrerpolicy'],
     ADD_TAGS: ['annotation', 'semantics'],
   });
 
