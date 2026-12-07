@@ -5,7 +5,7 @@ import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { blobUrl, mediaJobStatus } from '../../../core/api/endpoints.ts';
 import { grantUrl } from '../../../core/api/client.ts';
 import type { MediaJob } from '../../../core/mediaGeneration.ts';
-import { describeEmbeddedError } from '../../../core/i18n/errorMessages.ts';
+import { describeEmbeddedError, describeError } from '../../../core/i18n/errorMessages.ts';
 import { tr } from '../../../core/i18n/tr.ts';
 import { downloadApiFile } from '../../../ui/download.ts';
 import { showError } from '../../../ui/errorDialog.ts';
@@ -19,7 +19,8 @@ onBeforeUnmount(() => {
 const current = ref(props.output),
   busy = ref(false),
   sources = ref<Record<string, string>>({}),
-  playbackErrors = ref<Record<string, boolean>>({});
+  playbackErrors = ref<Record<string, boolean>>({}),
+  grantErrors = ref<Record<string, { cause: unknown }>>({});
 watch(
   () => [props.session, props.output] as const,
   ([, value]) => {
@@ -57,21 +58,16 @@ watch(
     });
     sources.value = {};
     playbackErrors.value = {};
-    const errors: unknown[] = [];
+    grantErrors.value = {};
     for (const artifact of artifacts ?? []) {
       if (!alive) break;
       try {
         const grant = await mediaPlayback(session, artifact.id, { signal: playbackController.signal });
         if (alive) sources.value[artifact.id] = grantUrl(grant.path);
       } catch (error) {
-        if (alive) errors.push(error);
+        if (alive) grantErrors.value[artifact.id] = { cause: error };
       }
     }
-    if (alive && errors.length)
-      showError({
-        title: tr(`无法读取 ${errors.length} 个媒体文件`, `Could not load ${errors.length} media files`),
-        error: errors[0],
-      });
   },
   { immediate: true },
 );
@@ -94,10 +90,11 @@ async function reloadMedia(id: string) {
     const grant = await mediaPlayback(props.session, id, { signal: controller.signal });
     if (own !== generation) return;
     sources.value[id] = grantUrl(grant.path);
-    playbackErrors.value[id] = false;
+    delete playbackErrors.value[id];
+    delete grantErrors.value[id];
   } catch (error) {
     if (own !== generation) return;
-    showError({ title: tr('无法读取媒体', 'Could not load media'), error });
+    grantErrors.value[id] = { cause: error };
   }
 }
 async function refresh() {
@@ -155,12 +152,14 @@ async function refresh() {
         preload="metadata"
         @error="playbackErrors[artifact.id] = true"
       />
-      <p v-if="playbackErrors[artifact.id]" class="detail-muted">
+      <p v-if="grantErrors[artifact.id] || playbackErrors[artifact.id]" class="detail-muted">
         {{
-          tr(
-            '播放失败，链接可能已过期或浏览器不支持此格式。',
-            'Playback failed. The link may have expired or the format may be unsupported.',
-          )
+          grantErrors[artifact.id]
+            ? `${tr('无法读取媒体', 'Could not load media')}: ${describeError(grantErrors[artifact.id]?.cause).message}`
+            : tr(
+                '播放失败，链接可能已过期或浏览器不支持此格式。',
+                'Playback failed. The link may have expired or the format may be unsupported.',
+              )
         }}
         <button class="btn sm ghost" @click="reloadMedia(artifact.id)">{{ tr('重新加载', 'Reload') }}</button>
       </p>

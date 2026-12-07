@@ -218,6 +218,7 @@ const argumentHint = computed(() => {
 });
 const shown = computed(() => choices.value.slice(0, 80));
 const catalogError = computed(() => catalog.error.value || catalog.groups.value.find((group) => group.error)?.error);
+const showCatalogFeedback = computed(() => canConfigureModel.value && ['model', 'effort'].includes(parsed.value.name));
 watch(query, () => {
   selected.value = 0;
   error.value = '';
@@ -512,23 +513,16 @@ function keydown(event: KeyboardEvent) {
       </button>
     </div>
     <p v-if="argumentHint" class="command-argument-hint">{{ argumentHint }}</p>
-    <p
-      v-if="sessionId && !shown.length && ['model', 'effort'].includes(parsed.name) && !catalog.pending.value"
-      class="command-feedback"
-    >
+    <p v-if="showCatalogFeedback && !shown.length && !catalog.pending.value && !catalogError" class="command-feedback">
       {{ tr('没有匹配项', 'No matches') }}
     </p>
     <p v-if="error" class="command-feedback error" role="alert">{{ error }}</p>
-    <p
-      v-if="sessionId && ['model', 'effort'].includes(parsed.name) && catalogError"
-      class="command-feedback error"
-      role="alert"
-    >
+    <p v-if="showCatalogFeedback && catalogError" class="command-feedback error" role="alert">
       {{ tr('无法完整获取模型目录', 'Could not load the complete model catalog') }}
       <button class="btn ghost" @click="catalog.reload">{{ tr('重试', 'Retry') }}</button>
     </p>
     <footer class="launcher-footer">
-      <span v-if="busy || (catalog.pending.value && ['model', 'effort'].includes(parsed.name))" role="status">
+      <span v-if="busy || (showCatalogFeedback && catalog.pending.value)" role="status">
         {{ busy ? tr('执行中…', 'Working…') : tr('正在获取可用模型…', 'Loading available models…') }}
       </span>
       <span v-else class="launcher-hints">

@@ -47,7 +47,16 @@ export default defineConfig({
         // Font sizes are written in px and served in rem, so the text size setting scales them all.
         pxtorem({
           rootValue: 16,
-          propList: ['font', 'font-size', 'line-height', 'letter-spacing', '--message-size'],
+          propList: [
+            'font',
+            'font-size',
+            'line-height',
+            'letter-spacing',
+            '--message-size',
+            '--dialog-heading',
+            '--page-heading',
+            '--sl-title-line',
+          ],
           minPixelValue: 2,
         }),
       ],

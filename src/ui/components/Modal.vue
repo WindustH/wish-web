@@ -224,7 +224,7 @@ onBeforeUnmount(untrackBubblePosition);
 function onCloseAnimationEnd(event: AnimationEvent) {
   if (
     event.target === event.currentTarget &&
-    ['popup-fade-out', 'page-out', 'sheet-out', 'anchored-modal-out'].includes(event.animationName)
+    ['popup-fade-out', 'page-out', 'sheet-out', 'anchored-modal-out', 'session-panel-out'].includes(event.animationName)
   )
     finishClose();
 }

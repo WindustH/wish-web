@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import Icon from './Icon.vue';
 import Hint from './Hint.vue';
-defineProps<{ text: string; label: string; focusable?: boolean }>();
+withDefaults(defineProps<{ text: string; label: string; focusable?: boolean }>(), { focusable: true });
 </script>
 
 <template>
   <Hint :text="text">
-    <span class="info-hint" :tabindex="focusable === false ? undefined : 0" role="img" :aria-label="label"
+    <span class="info-hint" :tabindex="focusable ? 0 : undefined" role="img" :aria-label="label"
       ><Icon name="info" :size="15"
     /></span>
   </Hint>
@@ -29,8 +29,5 @@ defineProps<{ text: string; label: string; focusable?: boolean }>();
   .info-hint:hover {
     color: var(--fg);
   }
-}
-.info-hint:focus-visible {
-  outline: none;
 }
 </style>

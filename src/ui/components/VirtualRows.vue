@@ -74,7 +74,7 @@ defineExpose({ scrollToIndex });
     :style="{ height: `min(${range.total}px, 60dvh, 520px)` }"
     @scroll="offset = ($event.target as HTMLElement).scrollTop"
   >
-    <div class="virtual-rows-space" :style="{ height: `${range.total}px` }">
+    <div class="virtual-rows-space" role="presentation" :style="{ height: `${range.total}px` }">
       <div
         v-for="index in indices"
         :key="itemKey?.(index) ?? index"
