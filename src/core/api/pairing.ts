@@ -3,9 +3,8 @@ import { readonly, shallowRef } from 'vue';
 import { tr } from '../i18n/tr.ts';
 import { createAbortScope } from '../util/abortScope.ts';
 
-export const API_CONTRACT = 1;
+export const API_CONTRACT = 2;
 export const CONTRACT_HEADER = 'X-Wish-Api-Contract';
-export const MANAGEMENT_PREFIX = `/v${API_CONTRACT}`;
 export const CONTRACT_MISMATCH = 'client.api_contract_mismatch';
 
 export type PairingFailure = 'mismatch' | 'unauthorized' | 'network' | 'identity';

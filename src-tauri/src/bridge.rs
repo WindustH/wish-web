@@ -183,10 +183,10 @@ async fn dispatch(State(bridge): State<Bridge>, req: Request) -> Response {
     None => suffix.to_owned(),
   };
   let opening_view = req.method() == Method::POST
-    && suffix.starts_with("/v1/sessions/")
+    && suffix.starts_with("/sessions/")
     && suffix.ends_with("/website")
     && suffix.contains("/blobs/");
-  let closing_view = (req.method() == Method::DELETE && suffix.starts_with("/v1/sessions/"))
+  let closing_view = (req.method() == Method::DELETE && suffix.starts_with("/sessions/"))
     .then(|| {
       suffix
         .rsplit_once("/website/")

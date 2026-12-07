@@ -9,7 +9,6 @@ import {
   API_CONTRACT,
   CONTRACT_HEADER,
   CONTRACT_MISMATCH,
-  MANAGEMENT_PREFIX,
   pairedSignal,
   PairingError,
   rejectPairing,
@@ -81,7 +80,7 @@ function createClient(initialBase: string) {
     return resolvedBase;
   }
   const grantUrl = (path: string) => absoluteBase() + path;
-  const absUrl = (path: string) => grantUrl(path === '/version' ? path : MANAGEMENT_PREFIX + path);
+  const absUrl = grantUrl;
   const api = async (method: string, path: string, opts?: RequestOptions) => request(method, absUrl(path), opts);
   // Whether a URL addresses this backend, so it may carry the access token.
   const isApiUrl = (url: string | URL) => {
@@ -118,14 +117,7 @@ export const setAccessToken = (token: string | null | undefined) => {
 };
 export const authHeaders = (): Record<string, string> =>
   accessToken ? { authorization: `Bearer ${accessToken}` } : {};
-function isManagementUrl(url: string | URL) {
-  try {
-    const target = new URL(String(url), globalThis.location?.href);
-    return target.href.startsWith(absUrl('/')) || (isApiUrl(url) && target.href === absUrl('/version'));
-  } catch {
-    return false;
-  }
-}
+const isManagementUrl = isApiUrl;
 
 /** An <img> or <a> cannot send the management header, even with no configured bearer. */
 export const needsAccessToken = (url: string) => isManagementUrl(url);
@@ -147,7 +139,7 @@ export function managementRefused(signal?: AbortSignal) {
 export async function apiFetch(url: string, init: RequestInit = {}) {
   if (!isManagementUrl(url)) {
     // Packaged links only use this branch for already signed read grants. Never
-    // send a management mutation to the old namespace, even by accident.
+    // send a management mutation outside the configured API.
     if (!['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase())) throw new PairingError('mismatch');
     return fetch(url, init);
   }

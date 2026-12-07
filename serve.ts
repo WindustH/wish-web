@@ -278,7 +278,7 @@ function proxyApi(req: IncomingMessage, res: ServerResponse, url: URL, backend: 
       if (
         !previewHost &&
         req.method === 'POST' &&
-        /^\/api\/v1\/sessions\/[^/]+\/blobs\/[a-f0-9]{64}\/website$/.test(url.pathname) &&
+        /^\/api\/sessions\/[^/]+\/blobs\/[a-f0-9]{64}\/website$/.test(url.pathname) &&
         pr.statusCode === 200
       ) {
         const key = h['x-wish-site'];
@@ -288,7 +288,7 @@ function proxyApi(req: IncomingMessage, res: ServerResponse, url: URL, backend: 
         }
       }
       if (!previewHost && req.method === 'DELETE' && pr.statusCode === 204) {
-        const closed = /^\/api\/v1\/sessions\/[^/]+\/blobs\/[a-f0-9]{64}\/website\/(ws-[a-f0-9]{32})$/.exec(
+        const closed = /^\/api\/sessions\/[^/]+\/blobs\/[a-f0-9]{64}\/website\/(ws-[a-f0-9]{32})$/.exec(
           url.pathname,
         )?.[1];
         if (closed && views.get(closed)?.agent === agent) views.delete(closed);
@@ -365,7 +365,7 @@ server.on('upgrade', (req, socket, head) => {
   } catch {
     return refuse(400);
   }
-  if (!view && !/^\/api\/v1\/sessions\/[^/]+\/(?:terminal|browser)\/socket$/.test(url.pathname)) return refuse(404);
+  if (!view && !/^\/api\/sessions\/[^/]+\/(?:terminal|browser)\/socket$/.test(url.pathname)) return refuse(404);
   const backend = view ? BACKENDS[0] : BACKENDS.find((item) => url.pathname.startsWith(item.prefix + '/'));
   if (!backend) return refuse(404);
   const agent = view?.agent ?? ssh?.proxyAgent(req);

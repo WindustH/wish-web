@@ -1,4 +1,3 @@
-import { MANAGEMENT_PREFIX } from '../../core/api/pairing.ts';
 import { shallowRef } from 'vue';
 import { sessionTitle } from '../../core/state/sessionsSlice.ts';
 import { toast, dismissToast } from '../../ui/toast.ts';
@@ -107,7 +106,7 @@ export const archiveRequest = shallowRef<ArchiveRequest | null>(null);
 // Preserve the current gateway/native prefix. Accept only the requested signed ZIP.
 export function packageUrl(path: string, expected: string) {
   const [resource, query] = path.split('?');
-  const namespace = '/api' + MANAGEMENT_PREFIX;
+  const namespace = '/api';
   if (resource !== namespace + expected || path.includes('#') || !query)
     throw new Error('Invalid package download URL');
   return absUrl(path.slice(namespace.length));
