@@ -223,8 +223,12 @@ const server = createServer(async (req, res) => {
       url.pathname.startsWith('/assets/') && file !== join(ROOT, 'index.html')
         ? 'public, max-age=31536000, immutable'
         : 'no-cache',
-      { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
-        'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'self'" },
+      {
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'no-referrer',
+        'x-frame-options': 'DENY',
+        'content-security-policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+      },
     );
   } catch (err) {
     if (res.destroyed) return;
@@ -253,7 +257,12 @@ function proxyApi(req: IncomingMessage, res: ServerResponse, url: URL, backend: 
     /\btext\/event-stream\b/i.test(String(req.headers.accept || '')) || /\/(?:events|ask)$/.test(url.pathname);
   if (!previewHost && !streamRequest && acceptsGzip(req)) headers['accept-encoding'] = 'gzip';
   else delete headers['accept-encoding']; // avoid compressed SSE buffering
-  if (ssh && !previewHost) delete headers.cookie;
+  // The main API uses bearer/session routing, not upstream browser cookies.
+  // The SSH session has already been selected above; previews still need cookies.
+  if (!previewHost) {
+    delete headers.cookie;
+    delete headers.cookie2;
+  }
   delete headers.referer;
   if (!previewHost) delete headers.origin;
   delete headers['sec-fetch-site'];
@@ -294,7 +303,10 @@ function proxyApi(req: IncomingMessage, res: ServerResponse, url: URL, backend: 
         )?.[1];
         if (closed && views.get(closed)?.agent === agent) views.delete(closed);
       }
-      if (ssh && !previewHost) delete h['set-cookie'];
+      if (!previewHost) {
+        delete h['set-cookie'];
+        delete h['set-cookie2'];
+      }
       const contentType = String(h['content-type'] || '');
       const lengthHeader = h['content-length'];
       const contentLength = typeof lengthHeader === 'string' ? Number(lengthHeader) : Number.NaN;
@@ -372,9 +384,11 @@ server.on('upgrade', (req, socket, head) => {
   const agent = view?.agent ?? ssh?.proxyAgent(req);
   if (ssh && !agent) return refuse(401);
   const headers: OutgoingHttpHeaders = { ...req.headers, host: view ? host : backend.url.host };
-  if (ssh && !view) delete headers.cookie;
-  if (!view) delete headers.origin;
-  else {
+  if (!view) {
+    delete headers.cookie;
+    delete headers.cookie2;
+    delete headers.origin;
+  } else {
     delete headers.authorization;
     delete headers['x-wish-api-contract'];
   }
@@ -417,7 +431,9 @@ server.on('upgrade', (req, socket, head) => {
     socket.write(
       `HTTP/1.1 101 Switching Protocols\r\n${Object.entries(response.headers)
         .flatMap(([key, value]) =>
-          value == null ? [] : (Array.isArray(value) ? value : [value]).map((item) => `${key}: ${item}`),
+          value == null || (!view && (key === 'set-cookie' || key === 'set-cookie2'))
+            ? []
+            : (Array.isArray(value) ? value : [value]).map((item) => `${key}: ${item}`),
         )
         .join('\r\n')}\r\n\r\n`,
     );

@@ -26,6 +26,8 @@ Deploy `serve.ts` alongside `dist/` (`node_modules` isn't required) at the root 
 
 `serve.ts` validates incoming `Host` headers (`421` on mismatch) and blocks cross-origin `POST`/`PUT`/`PATCH`/`DELETE` mutations (`403`) before forwarding anything. Responses and SSE streams flow unbuffered, and `GET /healthz` checks frontend availability. Because `serve.ts` has no built-in login screen of its own, bind it to loopback or a trusted network, or place authentication in front of it.
 
+The main `/api` proxy does not forward browser cookies or relay upstream `Set-Cookie` headers, including on WebSocket upgrades. An authentication proxy in front of Wish can still use its own browser cookies. Device-local `/ssh/*` login and hosted website previews on their separate hostnames also keep their own cookies.
+
 ## Device-local SSH client
 
 Run Wish Web on the user's device (for example, in a Node.js environment on Android). With dependencies installed and `dist/` built, start it from the checkout:
