@@ -24,7 +24,7 @@ import { tr } from '../../core/i18n/tr.ts';
 import { providerTitles } from '../../domain/providers/providerPresentation.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import { toast } from '../../ui/toast.ts';
-import type { ConfigCatalog, ProviderPreset, ExtensionPoolFeatures } from '../../core/provider-presets.ts';
+import type { ConfigCatalog, ProviderPreset } from '../../core/provider-presets.ts';
 import type { ShellCatalog } from '../../core/api/endpoints.ts';
 import { uniqueId } from '../../core/util/uniqueId.ts';
 import { MODEL_PROTOCOLS } from '../../core/provider-presets.ts';
@@ -55,7 +55,6 @@ export function useConfigDraft() {
 
   const catalog = ref<ConfigCatalog>({ presets: [] });
   // Read with the configuration, so a search provider shows its name from the start.
-  const extensionPools = ref<ExtensionPoolFeatures>({});
   const searchCatalog = ref<SearchPreset[]>([]);
   const fetchCatalog = ref<FetchPreset[]>([]);
   const mediaCatalog = ref<import('../../core/mediaGeneration.ts').MediaPreset[]>([]);
@@ -139,21 +138,15 @@ export function useConfigDraft() {
         configSnapshot(),
         providerPresets(),
         // Without them, search providers show by their ids; the rest of settings still loads.
-        searchPresets().catch(() => ({ presets: [], extension_account_pools: false })),
-        fetchPresets().catch(() => ({ presets: [], extension_account_pools: false })),
+        searchPresets().catch(() => ({ presets: [] })),
+        fetchPresets().catch(() => ({ presets: [] })),
         readProxyEnvironment(),
         // Only the picker needs it; the shell stays editable as a path without it.
         shellCatalog().catch(() => null),
-        imagePresets().catch(() => ({ presets: [], extension_account_pools: false })),
-        mediaPresets().catch(() => ({ presets: [], extension_account_pools: false })),
+        imagePresets().catch(() => ({ presets: [] })),
+        mediaPresets().catch(() => ({ presets: [] })),
       ]);
       if (own !== loadGeneration) return false;
-      extensionPools.value = {
-        search: searches.extension_account_pools === true,
-        fetch: readers.extension_account_pools === true,
-        image: images.extension_account_pools === true,
-        media: media.extension_account_pools === true,
-      };
       catalog.value = presets;
       searchCatalog.value = searches.presets;
       fetchCatalog.value = readers.presets;
@@ -377,7 +370,6 @@ export function useConfigDraft() {
     shellProxyPrompt,
     resolveShellProxy,
     catalog,
-    extensionPools,
     searchCatalog,
     fetchCatalog,
     imageCatalog,

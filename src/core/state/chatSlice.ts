@@ -198,8 +198,6 @@ ${id}`;
 
   const pending = createPendingMessages({
     send: requests.messageSend,
-    supportsRequestId: requests.supportsInputRequestId,
-    supportsQueueMode: requests.supportsInputQueueMode,
     settled: (owner) => {
       if (sessionId.value === owner) scheduleRefresh();
     },
@@ -515,8 +513,8 @@ ${id}`;
     });
     const lifecycle = bus.on('session.lifecycles', ({ ids, restored }) => {
       if (!current(own)) return;
-      if (restored && ids?.includes(id)) void reload(false);
-      else if (!ids?.includes(id)) refreshCounts();
+      if (restored && ids.includes(id)) void reload(false);
+      else if (!ids.includes(id)) refreshCounts();
     });
     const reset = bus.on('sync.snapshot', refreshCounts);
     offSync = () => {

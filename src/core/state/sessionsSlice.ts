@@ -470,11 +470,11 @@ export const sessions = (() => {
   function removeVisible(id: string) {
     items.value = items.value.filter((s) => s.id !== id);
   }
-  function discardRows(ids: readonly string[] | null) {
+  function discardRows(ids: readonly string[]) {
     bump();
     evictFolderListRows(getConnectionScope(), ids);
     const gone = new Set(ids);
-    items.value = ids ? items.value.filter((row) => !gone.has(row.id)) : [];
+    items.value = items.value.filter((row) => !gone.has(row.id));
   }
   const dropRow = (id: string) => discardRows([id]);
 

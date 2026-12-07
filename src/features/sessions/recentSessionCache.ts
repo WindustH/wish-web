@@ -55,12 +55,8 @@ export function saveRecents(scope: string, rows: SessionRow[]) {
 }
 // Membership can change while Home is unmounted. Never rehydrate a known child
 // or deleted session from the old snapshot on the next visit.
-function evict(ids: string[] | null) {
+function evict(ids: string[]) {
   const scope = getConnectionScope();
-  if (!ids) {
-    tryPlatform('storage')?.remove(key(scope));
-    return;
-  }
   const rows = savedRecents(scope);
   if (!rows) return;
   const remaining = rows.filter((row) => !ids.includes(row.id));

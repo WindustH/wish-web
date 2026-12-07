@@ -128,8 +128,7 @@ export function installBackgroundNotify(
     questions.forget(id);
   });
   const stopLifecycles = bus.on('session.lifecycles', ({ ids }) => {
-    if (!ids) clearBatches();
-    else for (const batch of batches.values()) for (const id of ids) batch.members.delete(id);
+    for (const batch of batches.values()) for (const id of ids) batch.members.delete(id);
   });
   return () => {
     clearBatches();

@@ -2,20 +2,16 @@ import { inject, ref, watch } from 'vue';
 import { configDraftKey } from './useConfigDraft.ts';
 import { get } from '../../core/api/client.ts';
 import { type ExtensionPoolStatus } from '../../core/api/types.ts';
-import {
-  type CredentialBinding,
-  type ExtensionPoolFeatures,
-  providerCredentialIds,
-} from '../../core/provider-presets.ts';
+import { type CredentialBinding, type ExtensionFamily, providerCredentialIds } from '../../core/provider-presets.ts';
 import { cooldownMinutes } from '../../core/util/cooldown.ts';
 import { tr } from '../../core/i18n/tr.ts';
-/** Read status only from the local Core. Older Cores must not receive unsupported requests. */
-export function useExtensionSummary(family: keyof ExtensionPoolFeatures, path?: () => string) {
+/** Search passes its existing status; the other settings views refresh their own endpoint. */
+export function useExtensionSummary(family: ExtensionFamily, path?: () => string) {
   const config = inject(configDraftKey);
   const now = ref(Date.now());
   const rows = ref<Record<string, ExtensionPoolStatus>>({});
   watch(
-    () => config?.extensionPools?.value[family] && (path?.() ?? 'search'),
+    () => path?.() ?? family,
     (endpoint, _, cleanup) => {
       if (!endpoint) return;
       let active = true,

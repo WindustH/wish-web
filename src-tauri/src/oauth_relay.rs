@@ -113,7 +113,7 @@ impl Grant {
       .build()?;
     let payload = serde_json::json!({"callback_url": self.redirect.as_str()});
     for attempt in 0..2 {
-      let mut request = client.post(self.endpoint.clone()).header("X-Wish-Api-Contract", "2");
+      let mut request = client.post(self.endpoint.clone()).header("X-Wish-Api-Contract", "3");
       if let Some(auth) = &self.authorization {
         request = request.header(header::AUTHORIZATION, auth);
       }
@@ -348,7 +348,7 @@ pub async fn start_oauth_callback_relay(
   confirmed: Channel<()>,
   authorization: Option<String>,
 ) -> Result<bool, String> {
-  if api_contract != 2 {
+  if api_contract != 3 {
     return Err("Unsupported Wish pairing contract".into());
   }
   let base = bridge.base().ok_or("No active Wish connection")?;

@@ -3,7 +3,7 @@ import { readonly, shallowRef } from 'vue';
 import { tr } from '../i18n/tr.ts';
 import { createAbortScope } from '../util/abortScope.ts';
 
-export const API_CONTRACT = 2;
+export const API_CONTRACT = 3;
 export const CONTRACT_HEADER = 'X-Wish-Api-Contract';
 export const CONTRACT_MISMATCH = 'client.api_contract_mismatch';
 
@@ -61,8 +61,7 @@ export async function probePairing(base: string, token: string, signal?: AbortSi
     if (response.status === 409 && identity?.error?.code === CONTRACT_MISMATCH)
       throw new PairingError('mismatch', parsedContract(value) ?? parsedContract(identity.error?.details?.expected));
     if (!response.ok || identity?.name !== 'wish') throw new PairingError('identity');
-    if (value !== API_CONTRACT || identity.session_custom_instructions !== true)
-      throw new PairingError('mismatch', parsedContract(value));
+    if (value !== API_CONTRACT) throw new PairingError('mismatch', parsedContract(value));
     return identity;
   } catch (error) {
     if (signal?.aborted) throw signal.reason;

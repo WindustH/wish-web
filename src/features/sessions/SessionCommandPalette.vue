@@ -13,7 +13,6 @@ import { askBtw, btwSession } from '../../domain/chat/btwSessions.ts';
 import { sessions } from '../../core/state/sessionsSlice.ts';
 import { chat } from '../../core/state/chatSlice.ts';
 import * as api from '../../core/api/endpoints.ts';
-import { getConnectionScope } from '../../core/api/client.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { toast } from '../../ui/toast.ts';
@@ -363,14 +362,6 @@ async function execute() {
     }
     if (name === 'queue') {
       if (args.length) throw new Error(tr('此命令不接受参数。', 'This command does not accept arguments.'));
-      const scope = getConnectionScope();
-      busy.value = true;
-      const supported = await api.supportsInputQueueMode();
-      if (!mounted || chat.sessionId.value !== owner || scope !== getConnectionScope()) return;
-      if (!supported)
-        throw new Error(
-          tr('此服务器不支持在当前回合结束后发送。', 'This server does not support delivery after the current run.'),
-        );
       chat.setDraftInputMode(owner, 'queue');
       selectedQueue.value = true;
       await nextTick();

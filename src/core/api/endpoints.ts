@@ -407,10 +407,6 @@ export const messageSend = async (
     ...(typeof result.request_id === 'string' ? { request_id: result.request_id } : {}),
   };
 };
-export const supportsInputRequestId = async (opts?: EndpointOptions): Promise<boolean> =>
-  (await get('/version', { timeoutMs: 2000, ...opts })).input_request_id === true;
-export const supportsInputQueueMode = async (opts?: EndpointOptions): Promise<boolean> =>
-  (await get('/version', { timeoutMs: 2000, ...opts })).input_queue_mode === true;
 // Combines requests: the queue holds entry positions, and each input is read from its entry.
 export async function deliveriesList(
   id: string,
@@ -693,9 +689,8 @@ export const mcpCheck = (
   post(`/mcp/servers/${encodeURIComponent(id)}/check`, {}, { timeoutMs: 150_000 });
 
 // Web search.
-export const searchPresets = (
-  opts?: EndpointOptions,
-): Promise<{ extension_account_pools?: boolean; presets: SearchPreset[] }> => get('/search-presets', opts);
+export const searchPresets = (opts?: EndpointOptions): Promise<{ presets: SearchPreset[] }> =>
+  get('/search-presets', opts);
 export interface FetchPreset {
   id: string;
   name: string;
@@ -709,9 +704,8 @@ export interface FetchPreset {
   docs_url?: string;
   fixed_endpoint?: boolean;
 }
-export const fetchPresets = (
-  opts?: EndpointOptions,
-): Promise<{ extension_account_pools?: boolean; presets: FetchPreset[] }> => get('/fetch-presets', opts);
+export const fetchPresets = (opts?: EndpointOptions): Promise<{ presets: FetchPreset[] }> =>
+  get('/fetch-presets', opts);
 export const searchProviders = (): Promise<{ providers: SearchProviderStatus[]; available: boolean }> =>
   get('/search/providers');
 // One test search on the saved provider.
@@ -876,12 +870,10 @@ export const sessionEntry = (id: string, entryId: number, opts?: EndpointOptions
   get(`${path(id)}/entries/${entryId}`, opts);
 
 export const imagePresets = (): Promise<{
-  extension_account_pools?: boolean;
   presets: import('../imageGeneration.ts').ImagePreset[];
 }> => get('/image-presets');
 
 export const mediaPresets = (): Promise<{
-  extension_account_pools?: boolean;
   presets: import('../mediaGeneration.ts').MediaPreset[];
 }> => get('/media-presets');
 export const mediaJobStatus = (

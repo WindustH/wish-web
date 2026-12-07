@@ -1,4 +1,4 @@
-export type ExtensionPoolFeatures = Partial<Record<'search' | 'fetch' | 'image' | 'media', boolean>>;
+export type ExtensionFamily = 'search' | 'fetch' | 'image' | 'media';
 export interface CredentialBinding {
   credential_id?: string | null;
   credential_ids?: string[];

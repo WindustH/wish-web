@@ -1,7 +1,6 @@
 import type { SettingsConfig } from '../../core/configTypes.ts';
 import {
   type ConfigCatalog,
-  type ExtensionPoolFeatures,
   type CredentialBinding,
   providerCredentialIds,
   applyProviderCredentialIds,
@@ -24,7 +23,6 @@ import { generationServices } from './generationServices.ts';
 
 export interface ServiceCatalogs {
   models: ConfigCatalog;
-  extensionPools?: ExtensionPoolFeatures;
   search: SearchPreset[];
   fetch: FetchPreset[];
   image: ImagePreset[];
@@ -61,7 +59,6 @@ export function accountServices(
     ['audio_generation', 'media', 'audio'],
     ['audio_transcription', 'media', 'transcription'],
   ] as const) {
-    if (!catalogs.extensionPools?.[family]) continue;
     for (const [id, p] of Object.entries(config[section]?.providers ?? {})) {
       const spec = catalogs[family].find((s) => s.id === p.preset);
       const ids = providerCredentialIds(p);

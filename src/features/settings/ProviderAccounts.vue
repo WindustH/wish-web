@@ -4,7 +4,7 @@ import {
   providerCredentialIds,
   applyProviderCredentialIds,
   type CredentialBinding,
-  type ExtensionPoolFeatures,
+  type ExtensionFamily,
 } from '../../core/provider-presets.ts';
 import { hasAccountCredentials } from '../../domain/settings/accountCompatibility.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -18,18 +18,16 @@ const props = defineProps<{
   value: CredentialBinding & { preset?: string | null };
   allowed?: string[];
   preset?: string;
-  family?: keyof ExtensionPoolFeatures;
+  family?: ExtensionFamily;
   required?: boolean;
   explicitAccount?: boolean;
   requiredCredentials?: string[];
 }>();
-const { draft, catalog, extensionPools } = inject(configDraftKey)!;
+const { draft, catalog } = inject(configDraftKey)!;
 const accountCatalog = useAccountCatalog();
 const brand = (id: string) => accountPresetBrand(accountCatalog.value, draft.value.accounts[id]?.preset);
 const ids = computed(() => providerCredentialIds(props.value));
-const supported = computed(() =>
-  props.family ? extensionPools?.value[props.family] === true : catalog.value.account_pools === true,
-);
+const supported = computed(() => !!props.family || catalog.value.account_pools === true);
 const credentials = computed(() => (props.explicitAccount ? ['api_key'] : props.requiredCredentials));
 const pickerPreset = computed(() => (props.family ? props.preset : (props.value.preset ?? undefined)));
 const options = computed(() => {

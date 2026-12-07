@@ -118,7 +118,7 @@ async function check(id: string) {
     checking.value = '';
   }
 }
-const summary = useExtensionSummary('fetch', () => 'fetch');
+const summary = useExtensionSummary('fetch', () => 'fetch/providers');
 const accountSummary = (id: string) => {
   const service = config.value.providers[id];
   return summary(

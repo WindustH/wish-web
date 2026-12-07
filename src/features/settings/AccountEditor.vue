@@ -18,13 +18,12 @@ import { useAccountCatalog } from './useAccountCatalog.ts';
 import { tr } from '../../core/i18n/tr.ts';
 const props = defineProps<{ id: string; allowRemove?: boolean; suggestServices?: boolean }>();
 const emit = defineEmits<{ close: []; remove: [] }>();
-const { draft, saveConfig, load, catalog, extensionPools, searchCatalog, fetchCatalog, imageCatalog, mediaCatalog } =
+const { draft, saveConfig, load, catalog, searchCatalog, fetchCatalog, imageCatalog, mediaCatalog } =
   inject(configDraftKey)!;
 const suggesting = ref(false);
 const services = computed(() =>
   accountServices(draft.value, props.id, {
     models: catalog.value,
-    extensionPools: extensionPools?.value,
     search: searchCatalog.value,
     fetch: fetchCatalog.value,
     image: imageCatalog.value,

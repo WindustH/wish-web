@@ -76,15 +76,20 @@ export function createSync({
     }
   }
 
+  function resetSnapshot(sessionFailures: boolean) {
+    sessions.clear();
+    runAttention.reset();
+    snapshotRevision.value++;
+    emit('sync.snapshot', { sessionFailures });
+  }
+  let sessionFailures = false;
   function frame(frame: SseFrame) {
     if (!frame.data) return;
     try {
       const event = JSON.parse(frame.data);
       if (event.type === 'snapshot' || event.type === 'gap') {
-        sessions.clear();
-        runAttention.reset();
-        snapshotRevision.value++;
-        emit('sync.snapshot', { sessionFailures: event.session_failures === true });
+        sessionFailures = event.session_failures === true;
+        resetSnapshot(sessionFailures);
       } else if (event.type === 'session_retry' && event.id) {
         const retry = readUpstreamRetry(event.retry);
         if (retry?.phase === 'waiting') emit('session.retry', { id: event.id, name: event.name, retry });
@@ -109,23 +114,16 @@ export function createSync({
         event.type === 'folder_archived' ||
         event.type === 'archive_restored'
       ) {
-        const ids = Array.isArray(event.session_ids)
-          ? event.session_ids.filter((id: unknown): id is string => typeof id === 'string')
-          : event.type === 'session_archived' && typeof event.id === 'string'
-            ? [event.id]
-            : null;
-        if (ids) {
+        const ids: unknown = event.session_ids;
+        if (Array.isArray(ids) && ids.every((id): id is string => typeof id === 'string')) {
           for (const id of ids) {
             sessions.invalidate(id);
             runAttention.forget(id);
           }
+          emit('session.lifecycles', { ids, restored: event.type === 'archive_restored' });
         } else {
-          // Older servers only announce the archive ID. The next complete reads
-          // must be allowed to describe any restored ID, even at a lower sequence.
-          sessions.clear();
-          runAttention.reset();
+          resetSnapshot(sessionFailures);
         }
-        emit('session.lifecycles', { ids, restored: event.type === 'archive_restored' });
         emit('archives.changed');
       } else if (event.type === 'session_deleted') {
         sessions.invalidate(event.id);

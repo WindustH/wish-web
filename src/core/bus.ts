@@ -5,7 +5,7 @@ import type { DisplayFailure } from './api/failures.ts';
 import type { LibraryBookmark } from './api/types.ts';
 export interface BusEvents {
   'archives.changed': undefined;
-  'session.lifecycles': { ids: string[] | null; restored: boolean };
+  'session.lifecycles': { ids: string[]; restored: boolean };
   'library.files.changed': { session: string };
   'library.quick-switch': { session: string; open?: boolean };
   'session.command-palette': { open?: boolean } | undefined;

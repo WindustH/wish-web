@@ -78,8 +78,7 @@ off.push(
   }),
   bus.on('session.lifecycles', ({ ids }) => {
     recent.cancel();
-    if (!ids) recent.reset();
-    else if (recent.data.value) recent.data.value = recent.data.value.filter((row) => !ids.includes(row.id));
+    if (recent.data.value) recent.data.value = recent.data.value.filter((row) => !ids.includes(row.id));
     refresh();
   }),
 );

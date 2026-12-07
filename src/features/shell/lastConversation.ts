@@ -36,7 +36,7 @@ export function useLastConversation(router: Router) {
   onScopeDispose(bus.on('tombstone.session', ({ id }) => forget(id)));
   onScopeDispose(
     bus.on('session.lifecycles', ({ ids, restored }) => {
-      if (!restored && ids?.includes(store.get(key()) ?? '')) forget(store.get(key()));
+      if (!restored && ids.includes(store.get(key()) ?? '')) forget(store.get(key()));
     }),
   );
 }

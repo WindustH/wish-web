@@ -1,7 +1,7 @@
 import { shallowRef } from 'vue';
 import { ApiError, getConnectionScope } from '../api/client.ts';
 import { outcomeUnknown } from '../errors.ts';
-import { messageSend, supportsInputRequestId, supportsInputQueueMode } from '../api/endpoints.ts';
+import { messageSend } from '../api/endpoints.ts';
 import { uploadAttachments, type AttachmentInput } from '../attachments.ts';
 import { splitAttachmentText } from '../attachmentPlaceholders.ts';
 import { expandPastedText } from '../pastedText.ts';
@@ -81,8 +81,6 @@ export function pendingUserContent(owner: string, draft: MessageDraft): ContentB
 
 export function createPendingMessages({
   send = messageSend,
-  supportsRequestId = supportsInputRequestId,
-  supportsQueueMode = supportsInputQueueMode,
   upload = uploadAttachments,
   scope = getConnectionScope,
   accepted,
@@ -90,8 +88,6 @@ export function createPendingMessages({
   rejected,
 }: {
   send?: typeof messageSend;
-  supportsRequestId?: typeof supportsInputRequestId;
-  supportsQueueMode?: typeof supportsInputQueueMode;
   upload?: typeof uploadAttachments;
   scope?: typeof getConnectionScope;
   accepted: (owner: string, receipt: Awaited<ReturnType<typeof messageSend>>) => void;
@@ -101,7 +97,6 @@ export function createPendingMessages({
   const messages = shallowRef<PendingMessage[]>([]);
   const jobs = new Map<string, Job>();
   const draining = new Set<string>();
-  let server: { scope: string; supportsId: boolean; checkedAt: number } | undefined;
   const awaitingEcho = new Map<string, ReturnType<typeof setTimeout>>();
 
   function update(id: string, change: Partial<PendingMessage>) {
@@ -126,30 +121,8 @@ export function createPendingMessages({
   async function submit(item: PendingMessage, job: Job) {
     const options = { signal: job.controller.signal };
     if (scope() !== job.scope) throw new DOMException('Connection changed', 'AbortError');
-    // Check before every attempt, including an uncertain replay. A downgraded
-    // server may ignore the new field; never accidentally submit this as steer.
-    if (job.mode === 'queue') {
-      if (!(await supportsQueueMode(options)))
-        throw new ApiError(
-          409,
-          'web.input_queue_unsupported',
-          'This server does not support queued delivery',
-          '',
-          true,
-        );
-      options.signal.throwIfAborted();
-      if (scope() !== job.scope) throw new DOMException('Connection changed', 'AbortError');
-    }
+    options.signal.throwIfAborted();
     if (!job.body) {
-      const supportsId =
-        job.mode === 'queue'
-          ? true
-          : server?.scope === job.scope && Date.now() - server.checkedAt < (server.supportsId ? 300_000 : 10_000)
-            ? server.supportsId
-            : await supportsRequestId(options).catch(() => false);
-      if (job.mode !== 'queue') server = { scope: job.scope, supportsId, checkedAt: Date.now() };
-      options.signal.throwIfAborted();
-      if (scope() !== job.scope) throw new DOMException('Connection changed', 'AbortError');
       update(item.id, { state: job.attachments.length ? 'uploading' : 'sending' });
       const blocks = job.attachments.length ? (await upload(item.owner, job.attachments, options)).blocks : [];
       options.signal.throwIfAborted();
@@ -158,17 +131,13 @@ export function createPendingMessages({
         content: job.text,
         blocks,
         ...(job.mode === 'queue' ? { mode: job.mode } : {}),
-        ...(supportsId
-          ? { request_id: item.id, metadata: job.metadata }
-          : {
-              metadata: { ...(job.metadata as Record<string, unknown> | undefined), wish_client_submission: item.id },
-            }),
+        request_id: item.id,
+        metadata: job.metadata,
       };
     }
     update(item.id, { state: 'sending' });
     const receipt = await send(item.owner, job.body, options);
-    if (job.body.request_id && receipt.request_id !== item.id)
-      throw new Error('Input receipt did not match the submitted message');
+    if (receipt.request_id !== item.id) throw new Error('Input receipt did not match the submitted message');
     return receipt;
   }
 
