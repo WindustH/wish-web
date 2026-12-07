@@ -340,10 +340,17 @@ export function useRecentsSheet(split: Ref<HTMLElement | null>) {
     drag = undefined;
     quietUntil = 0;
   });
-  const stopAfterNavigation = router.afterEach((to) => {
+  const stopAfterNavigation = router.afterEach((to, from, failure) => {
     if (pendingNavigation && pendingNavigation !== to) return;
     pendingNavigation = undefined;
     navigating = false;
+    // Only animate between the two sheet routes. Returning from a conversation
+    // restores an already-open list; painting it closed first reveals Home.
+    const rest = restOf(to.name);
+    if (!failure && rest !== undefined && restOf(from.name) === undefined) {
+      target = rest;
+      progress.jump(rest);
+    }
     followRoute();
   });
   const stopNavigationError = router.onError((_error, to) => {

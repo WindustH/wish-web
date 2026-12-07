@@ -55,6 +55,7 @@ const NewFolderDialog = defineAsyncComponent(() => import('./NewFolderDialog.vue
 const DeleteSessionsDialog = defineAsyncComponent(() => import('./DeleteSessionsDialog.vue'));
 const PruneDialog = defineAsyncComponent(() => import('./PruneDialog.vue'));
 
+const props = defineProps<{ initialOffset?: number }>();
 const route = useRoute();
 const router = useRouter();
 // On a desktop the list is the app's sidebar, with its brand, a new-session row and the app menu;
@@ -423,6 +424,7 @@ const HEADING_HEIGHT = 44;
 const virtualizer = useVirtualizer(
   computed(() => ({
     count: lines.value.length,
+    initialOffset: props.initialOffset ?? 0,
     getScrollElement: () => listEl.value,
     estimateSize: (i: number) =>
       lines.value[i]?.kind === 'heading' ? HEADING_HEIGHT : cfg.design.sessionRowHeight + cfg.design.sessionRowGap,

@@ -67,6 +67,16 @@ watch(
 );
 const showList = computed(() => (isMobile.value ? route.name === 'all-sessions' : !prefs.sessionListCollapsed.value));
 // A phone's home page and all sessions are one screen: the list is a sheet over the home page.
+const listOffset = ref(0);
+watch(
+  () => route.name,
+  (name, previous) => {
+    if (isMobile.value && previous === 'all-sessions' && route.params.id)
+      listOffset.value = split.value?.querySelector<HTMLElement>('#session-list .sl-scroll')?.scrollTop ?? 0;
+    else if (name === 'sessions' || name === 'new-chat') listOffset.value = 0;
+  },
+  { flush: 'sync' },
+);
 const home = computed(() => route.name === 'sessions' || route.name === 'all-sessions');
 useRecentsSheet(split);
 const returnChat = ref('');
@@ -131,6 +141,7 @@ onBeforeUnmount(cancelListResize);
     <SessionListToggle />
     <SessionList
       v-if="!isMobile || home"
+      :initial-offset="isMobile && showList ? listOffset : 0"
       :class="{ 'is-collapsed': !isMobile && !showList, 'sheet-closed': isMobile && !showList }"
       id="session-list"
     />
