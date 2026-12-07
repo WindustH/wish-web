@@ -30,6 +30,8 @@ import { refreshApp } from './ui/pwa.ts';
 import { isNativeApp } from './platform/native.ts';
 import { accountDialogOpen } from './features/account/accountDialog.ts';
 import SignOutButton from './features/connection/SignOutButton.vue';
+import { signOut } from './core/connection.ts';
+import { showError } from './ui/errorDialog.ts';
 import { closeOverlayKey } from './ui/composables/overlay.ts';
 import { useDocumentVisible } from './ui/composables/useDocumentVisible.ts';
 import { useCompletionSeen } from './features/sessions/useCompletionSeen.ts';
@@ -45,6 +47,18 @@ const admitted = computed(() => pairing.value.status === 'ready');
 const connecting = computed(() => pairing.value.status === 'pending');
 const signIn = computed(() => ['signed-out', 'locked'].includes(pairing.value.status));
 const connectionError = computed(() => ('error' in pairing.value ? pairing.value.error : undefined));
+const switchingAccount = ref(false);
+async function switchPendingAccount() {
+  if (switchingAccount.value) return;
+  switchingAccount.value = true;
+  try {
+    // Aborts the pairing generation before disconnecting. No server reply is needed.
+    await signOut();
+  } catch (error) {
+    switchingAccount.value = false;
+    showError({ title: tr('无法切换账户', 'Could not switch accounts'), error });
+  }
+}
 const gate = useProviderGate(admitted);
 const native = isNativeApp();
 const editingSetup = ref(false);
@@ -110,7 +124,7 @@ useCompletionSeen(foregroundConversation, sync.snapshotRevision);
 
 <template>
   <TooltipProvider :delay-duration="450" :skip-delay-duration="150">
-    <template v-if="signIn || (admitted && gate.state.value === 'locked')">
+    <template v-if="!switchingAccount && (signIn || (admitted && gate.state.value === 'locked'))">
       <p v-if="connectionError" class="connection-sign-in-error load-error" role="alert">
         {{ connectionError.message }}
       </p>
@@ -121,7 +135,8 @@ useCompletionSeen(foregroundConversation, sync.snapshotRevision);
     </template>
     <main v-else-if="!admitted" class="provider-gate-status connection-pairing-status" aria-live="polite">
       <img class="brand-mark" src="/app-icons/mark.svg" alt="" />
-      <p v-if="connecting" role="status">{{ tr('正在连接服务器…', 'Connecting to the server…') }}</p>
+      <p v-if="switchingAccount" role="status">{{ tr('正在切换账户…', 'Switching accounts…') }}</p>
+      <p v-else-if="connecting" role="status">{{ tr('正在连接服务器…', 'Connecting to the server…') }}</p>
       <template v-else-if="connectionError">
         <p class="load-error" role="alert">{{ connectionError.message }}</p>
         <p v-if="connectionError.kind === 'mismatch'" data-testid="connection-contract">
@@ -129,14 +144,18 @@ useCompletionSeen(foregroundConversation, sync.snapshotRevision);
           {{ tr('服务器声明：', 'Server reports:') }}
           {{ connectionError.serverContract ?? tr('未提供', 'not advertised') }}
         </p>
-        <div class="provider-gate-actions">
+      </template>
+      <div v-if="!switchingAccount" class="provider-gate-actions">
+        <template v-if="connectionError">
           <button v-if="!native && connectionError.kind === 'mismatch'" class="btn primary" @click="refreshApp()">
             {{ tr('重新载入网页', 'Reload web app') }}
           </button>
           <button class="btn" @click="retryConnection()">{{ tr('重新校验', 'Check again') }}</button>
-          <SignOutButton button-class="btn ghost">{{ tr('切换账户', 'Switch account') }}</SignOutButton>
-        </div>
-      </template>
+        </template>
+        <button type="button" class="btn ghost" @click="switchPendingAccount">
+          {{ tr('切换账户', 'Switch account') }}
+        </button>
+      </div>
     </main>
     <div v-if="admitted && gate.state.value !== 'locked'" class="connection-workspace">
       <ProviderSetup
