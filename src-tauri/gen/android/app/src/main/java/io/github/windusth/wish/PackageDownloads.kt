@@ -37,8 +37,8 @@ internal class PackageDownloads(private val activity: MainActivity) {
 
   private val zipMime = "application/zip"
   private val uuid = "[0-9a-fA-F-]{36}"
-  private val packagePath = Regex("/$uuid/api/(?:v1/)?(exports/$uuid|archives/$uuid/download)")
-  private val blobPath = Regex("/$uuid/api/(?:v1/)?sessions/$uuid/blobs/[A-Fa-f0-9]{64}")
+  private val packagePath = Regex("/$uuid/api/(exports/$uuid|archives/$uuid/download)")
+  private val blobPath = Regex("/$uuid/api/sessions/$uuid/blobs/[A-Fa-f0-9]{64}")
   private val blobGrant = Regex("expires=[0-9]+&v=[a-f0-9]{32}&signature=[a-f0-9]{64}")
   private val packageName = Regex("[A-Za-z0-9_-]+[.]zip")
   private var active: Download? = null
