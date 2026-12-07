@@ -10,7 +10,7 @@ import type {
 } from '../../core/api/types.ts';
 import { bus } from '../../core/bus.ts';
 import { tr } from '../../core/i18n/tr.ts';
-import { randomUuid } from '../../core/util/uuid.ts';
+import { randomUuid } from '../../platform/uuid.ts';
 import { tryPlatform } from '../../platform/index.ts';
 import { toast } from '../../ui/toast.ts';
 

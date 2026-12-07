@@ -15,7 +15,7 @@ const GONE_STATUSES = new Set([404, 410]); // resource no longer exists
 const DENIED_STATUSES = new Set([401, 403]); // auth failure — never retried
 const MAX_FRAME_CHARS = 16 * 1024 * 1024;
 
-export type SseState = 'connecting' | 'open' | 'reconnecting' | 'gone' | 'denied' | 'disabled' | 'closed';
+export type SseState = 'connecting' | 'open' | 'reconnecting' | 'gone' | 'denied' | 'closed';
 export type SseError = Error & { status?: number; internal?: boolean };
 /** A reason this client handles itself — a silent stream, a connect that timed out, a stream
  *  that ended or overran a frame — rather than a failure the reader has to be told about. The
@@ -134,15 +134,6 @@ export function createSse({ url, onFrame, onState, connectTimeoutMs, headers: ex
         const state = DENIED_STATUSES.has(res.status) ? 'denied' : 'gone';
         emitState(state, Object.assign(new Error(`SSE ${res.status}`), { status: res.status }));
         return;
-      }
-      if (res.status === 409) {
-        const problem = await res.json().catch(() => null);
-        if (!current() || signal.aborted) return;
-        if (problem?.error?.code === 'run_not_streaming' || problem?.title === 'run_not_streaming') {
-          terminal = true;
-          emitState('disabled');
-          return;
-        }
       }
       if (!res.ok || !res.body || (epoch && !res.headers.get('content-type')?.includes('text/event-stream')))
         throw Object.assign(new Error(`SSE ${res.status}`), { status: res.status });

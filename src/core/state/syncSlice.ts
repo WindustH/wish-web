@@ -76,20 +76,18 @@ export function createSync({
     }
   }
 
-  function resetSnapshot(sessionFailures: boolean) {
+  function resetSnapshot() {
     sessions.clear();
     runAttention.reset();
     snapshotRevision.value++;
-    emit('sync.snapshot', { sessionFailures });
+    emit('sync.snapshot');
   }
-  let sessionFailures = false;
   function frame(frame: SseFrame) {
     if (!frame.data) return;
     try {
       const event = JSON.parse(frame.data);
       if (event.type === 'snapshot' || event.type === 'gap') {
-        sessionFailures = event.session_failures === true;
-        resetSnapshot(sessionFailures);
+        resetSnapshot();
       } else if (event.type === 'session_retry' && event.id) {
         const retry = readUpstreamRetry(event.retry);
         if (retry?.phase === 'waiting') emit('session.retry', { id: event.id, name: event.name, retry });
@@ -122,7 +120,7 @@ export function createSync({
           }
           emit('session.lifecycles', { ids, restored: event.type === 'archive_restored' });
         } else {
-          resetSnapshot(sessionFailures);
+          resetSnapshot();
         }
         emit('archives.changed');
       } else if (event.type === 'session_deleted') {

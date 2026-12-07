@@ -163,15 +163,9 @@ ${id}`;
   const current = (e: number) => e === epoch;
   const options = () => ({ signal: controller?.signal });
 
-  const deliveryState = createChatDeliveries({
-    sessionId,
-    snapshot,
-    stream,
-    options,
-    requests,
-    scheduleRefresh,
-  });
-  const { sending, sentRun, deliveries, send, refreshDeliveries, moveQueued, cancelQueued } = deliveryState;
+  const sentRun = shallowRef<{ sessionId: string; deliveryId: string } | null>(null);
+  const { deliveries, refreshDeliveries, moveQueued, cancelQueued, reset: resetDeliveries } =
+    createChatDeliveries({ sessionId, options, requests, scheduleRefresh });
 
   const history = createChatHistory<EntryView>({
     sessionId,
@@ -339,7 +333,8 @@ ${id}`;
     initialTask = null;
     loadingInitial.value = false;
     history.invalidate();
-    deliveryState.reset();
+    resetDeliveries();
+    sentRun.value = null;
     controller?.abort();
     connection?.close();
     offSync?.();
@@ -427,8 +422,6 @@ ${id}`;
     hasMoreAfter.value = false;
     loadingInitial.value = true;
     locating.value = false;
-    sending.value = false;
-    sentRun.value = null;
     pendingSeq.value = null;
     capabilities.value = { status: 'ok', data: { input_modalities: null } };
 
@@ -719,7 +712,6 @@ ${id}`;
     loadingNewer,
     loadingInitial,
     stream,
-    sending,
     sentRun,
     capabilities,
     deliveries,
@@ -739,7 +731,6 @@ ${id}`;
     fetchNewer,
     locate,
     jumpToLatest,
-    send,
     cancelQueued,
     moveQueued,
     interrupt,

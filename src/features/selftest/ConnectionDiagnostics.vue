@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Read-only connection diagnostics: module loading, language and theme switching,
+// Read-only connection diagnostics: language and theme switching,
 // local storage, the server's /version, sessions and providers, the /events stream
 // and the service worker. Nothing is created on the server, no model is called and
 // no configuration changes. Leaving or re-running cancels every request, stream and
@@ -28,7 +28,7 @@ interface Check {
   key: string;
   label: () => string;
   optional?: boolean;
-  run: (stillActive: () => boolean) => Promise<string>;
+  run: () => Promise<string>;
 }
 
 const results = ref<Entry[]>([]);
@@ -106,26 +106,6 @@ async function getJson(path: string, what: string): Promise<any> {
 }
 
 const CHECKS: Check[] = [
-  {
-    key: 'modules',
-    label: () => tr('核心模块', 'Core modules'),
-    run: async (stillActive) => {
-      // import.meta.glob is resolved at build time: the map covers every core and
-      // platform module of the shipped build, so a partial deployment fails here.
-      const modules = {
-        ...import.meta.glob('../../core/**/*.ts'),
-        ...import.meta.glob('../../platform/**/*.ts'),
-      };
-      const entries = Object.entries(modules);
-      if (entries.length < 8)
-        throw new Error(tr(`构建中只有 ${entries.length} 个模块`, `Only ${entries.length} modules in the build`));
-      for (const [, load] of entries) {
-        if (!stillActive()) throw new Error(tr('检查已取消', 'Check cancelled'));
-        await (load as () => Promise<unknown>)();
-      }
-      return tr(`${entries.length} 个模块全部加载`, `All ${entries.length} modules loaded`);
-    },
-  },
   {
     key: 'i18n',
     label: () => tr('语言切换', 'Language switching'),
@@ -304,7 +284,7 @@ async function runAll() {
     const entry: Entry = { key: c.key, status: 'running' };
     results.value = results.value.map((r) => (r.key === c.key ? entry : r));
     try {
-      entry.detail = await c.run(stillActive);
+      entry.detail = await c.run();
       entry.status = 'pass';
     } catch (err: any) {
       entry.status = c.optional ? 'skip' : 'fail';

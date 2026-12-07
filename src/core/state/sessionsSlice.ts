@@ -32,7 +32,7 @@ import type { SessionView } from '../api/projections.ts';
 import type { SessionUpsert, SessionTombstone } from './syncSlice.ts';
 import { platform } from '../../platform/index.ts';
 import { createOptimisticRows } from './optimisticRows.ts';
-import { requestId } from '../util/requestId.ts';
+import { randomUuid as requestId } from '../../platform/uuid.ts';
 import { runAttention } from './runAttention.ts';
 import {
   evictFolderListRows,

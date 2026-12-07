@@ -347,10 +347,6 @@ const labels = new Map<string, readonly [zh: string, en: string]>([
     ['附件无法读取，请移除或重新添加原始文件。', 'Remove the unavailable attachment or add the original file again.'],
   ],
   ['web.attachment_too_large', ['附件超过大小限制，请选择较小的文件。', 'Choose a smaller file for the attachment.']],
-  [
-    'web.input_queue_unsupported',
-    ['此服务器不支持在当前回合结束后发送。', 'This server does not support delivery after the current run.'],
-  ],
   ['web.attachment_kind', ['不支持此附件类型。', 'This attachment type is unsupported.']],
   ['web.attachment_count', ['附件过多，请移除部分附件。', 'Remove some attachments before sending.']],
   ['web.ask_failed', ['模型未能完成请求。', 'The model request failed.']],

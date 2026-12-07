@@ -57,7 +57,7 @@ export function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: numb
 }
 
 function truncate(s: string, n: number) {
-  if (typeof s !== 'string' || s.length <= n) return s ?? '';
+  if (s.length <= n) return s;
   return s.slice(0, n - 1) + '…';
 }
 
@@ -67,13 +67,16 @@ export function firstLine(s: string | null | undefined, n = 120) {
 
 /** Locale-aware date-time for user-facing surfaces; follows the UI language
  *  (round-4 #4: Intl formatting must track i18n.locale, not the OS). */
+const dateFormats: Partial<Record<Locale, Intl.DateTimeFormat>> = {};
 export function fmtDateTime(ts: number | string | Date | null | undefined) {
   if (ts == null) return '—';
-  return new Intl.DateTimeFormat(i18n.locale.value, {
+  const locale = i18n.locale.value;
+  const fmt = dateFormats[locale] ??= new Intl.DateTimeFormat(locale, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-  }).format(new Date(ts));
+  });
+  return fmt.format(new Date(ts));
 }

@@ -1,3 +1,4 @@
+import { randomUuid } from '../platform/uuid.ts';
 // Device-local sign-in profiles. SSH private keys stay in their original key store.
 import { tr } from './i18n/tr.ts';
 import { tryPlatform } from '../platform/index.ts';
@@ -45,9 +46,6 @@ function sameLogin(a: AccountLogin, b: AccountLogin) {
     a.fingerprint === b.fingerprint
   );
 }
-function uniqueId() {
-  return Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16).padStart(8, '0')).join('');
-}
 export function updateAccount(id: string, login: AccountLogin, name: string) {
   const list = savedAccounts();
   const old = list.find((a) => a.id === id);
@@ -58,7 +56,7 @@ export function updateAccount(id: string, login: AccountLogin, name: string) {
     ...login,
     name: name.trim(),
     id,
-    scope: sameLogin(old, login) ? old.scope : 'account:' + uniqueId(),
+    scope: sameLogin(old, login) ? old.scope : 'account:' + randomUuid(),
   };
   tryPlatform('storage')?.set(listKey, JSON.stringify(list.map((a) => (a.id === id ? entry : a))));
   return entry;
@@ -66,7 +64,7 @@ export function updateAccount(id: string, login: AccountLogin, name: string) {
 export function rememberAccount(login: AccountLogin, name: string, previousScope?: string) {
   const list = savedAccounts();
   const previous = list.find((a) => sameLogin(a, login));
-  const id = previous?.id ?? uniqueId();
+  const id = previous?.id ?? randomUuid();
   const account: SavedAccount = {
     ...login,
     id,

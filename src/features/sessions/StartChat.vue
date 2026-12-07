@@ -8,7 +8,7 @@ import {
   type MessageDraft,
   type PendingMessage,
 } from '../../core/state/pendingMessages.ts';
-import { requestId } from '../../core/util/requestId.ts';
+import { randomUuid as requestId } from '../../platform/uuid.ts';
 import PendingMessageCard from '../../domain/chat/PendingMessageCard.vue';
 import UserEntry from '../../domain/chat/entries/UserEntry.vue';
 import { sessionNaming } from '../../core/state/sessionNaming.ts';

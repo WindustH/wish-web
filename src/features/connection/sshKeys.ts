@@ -3,7 +3,7 @@
 import { savedAccounts } from '../../core/connectionAccounts.ts';
 import { platform } from '../../platform/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
-import { randomUuid } from '../../core/util/uuid.ts';
+import { randomUuid } from '../../platform/uuid.ts';
 
 export interface BrowserKey {
   id: string;

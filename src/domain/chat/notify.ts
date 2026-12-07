@@ -2,7 +2,6 @@
 import { prefs } from '../../core/state/prefsSlice.ts';
 import { bus } from '../../core/bus.ts';
 import { sessionNotice, type SessionNotice } from './sessionNotice.ts';
-import { createRunFailureWatch } from '../../core/runFailures.ts';
 import { createQuestionWatch } from '../../core/questionWatch.ts';
 import { platform } from '../../platform/index.ts';
 import { toast } from '../../ui/toast.ts';
@@ -67,23 +66,15 @@ export function installBackgroundNotify(
     }
     batch.members.set(id, name);
   }
-  let failures = createRunFailureWatch();
   let questions = createQuestionWatch();
-  let explicitFailures = false;
-  const stopSnapshot = bus.on('sync.snapshot', ({ sessionFailures }) => {
-    explicitFailures = !!sessionFailures;
+  const stopSnapshot = bus.on('sync.snapshot', () => {
     clearBatches();
-    failures = createRunFailureWatch();
     questions = createQuestionWatch();
   });
   const stopUpdates = bus.on('upsert.session', ({ body: session }) => {
     const { id } = session;
     const name = session.name || id.slice(0, 8);
-    const failure = failures.observe(session);
     const forms = questions.observe(session);
-    if (failure && !explicitFailures) {
-      void show(id, name, { kind: 'failed', detail: describeError(failure).message }, `wish-run-failed-${id}`);
-    }
     for (const form of forms) {
       void show(
         id,
@@ -124,7 +115,6 @@ export function installBackgroundNotify(
     if (parent_id) {
       batches.get(parent_id)?.members.delete(id);
     }
-    failures.forget(id);
     questions.forget(id);
   });
   const stopLifecycles = bus.on('session.lifecycles', ({ ids }) => {

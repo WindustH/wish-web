@@ -4,7 +4,7 @@ import { uploadSessionBlob } from '../../core/api/endpoints.ts';
 import { bus } from '../../core/bus.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
-import { randomUuid } from '../../core/util/uuid.ts';
+import { randomUuid } from '../../platform/uuid.ts';
 import { readAskResponse } from './readAskResponse.ts';
 import { streamingText } from '../../ui/streamingText.ts';
 export interface BtwTurn {

@@ -29,35 +29,29 @@ export const terminalState = (session: string, signal?: AbortSignal) =>
   request<{ terminal: TerminalState | null; settings: TerminalSettings }>(session, { action: 'state' }, signal);
 export const startTerminal = (session: string, cols: number, rows: number, signal?: AbortSignal) =>
   request<{ terminal: TerminalState; settings: TerminalSettings }>(session, { action: 'start', cols, rows }, signal);
-export const pollTerminal = (session: string, id: string, offset: number, signal?: AbortSignal) =>
-  request<TerminalOutput>(session, { action: 'poll', id, offset }, signal);
 export const writeTerminal = (session: string, id: string, bytes: Uint8Array, signal?: AbortSignal) =>
   request(session, { action: 'write', id, data: encodeBytes(bytes) }, signal);
-export const resizeTerminal = (session: string, id: string, cols: number, rows: number, signal?: AbortSignal) =>
-  request(session, { action: 'resize', id, cols, rows }, signal);
 export const closeTerminal = (session: string, id: string, signal?: AbortSignal) =>
   request<{ terminal: TerminalState; settings: TerminalSettings }>(session, { action: 'close', id }, signal);
 
 export const leaveTerminal = (session: string, id: string, force = false) =>
   request<{ confirmation_required: boolean; terminal: TerminalState }>(session, { action: 'leave', id, force });
-const pausableSockets = new WeakSet<WebSocket>();
 export function pauseTerminalOutput(socket: WebSocket) {
-  if (pausableSockets.has(socket) && socket.readyState === WebSocket.OPEN)
+  if (socket.readyState === WebSocket.OPEN)
     socket.send(JSON.stringify({ type: 'pause', paused: true }));
 }
 export async function terminalSocket(session: string, id: string, offset: number, signal: AbortSignal) {
   const epoch = pairedSignal();
-  const { ticket, replay_until, pause_output }: { ticket: string; replay_until: number; pause_output?: boolean } =
+  const { ticket, replay_until }: { ticket: string; replay_until: number } =
     await post(`/sessions/${encodeURIComponent(session)}/terminal/connect`, { id }, { signal });
   if (!Number.isSafeInteger(replay_until) || replay_until < 0)
-    throw new Error('The Wish server needs an update to restore terminals safely.');
+    throw new Error('Invalid terminal replay offset.');
   if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
   const url = new URL(absUrl(`/sessions/${encodeURIComponent(session)}/terminal/socket`));
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   url.searchParams.set('ticket', ticket);
   url.searchParams.set('offset', String(offset));
   const socket = pairedWebSocket(url, epoch);
-  if (pause_output) pausableSockets.add(socket);
   return { socket, replayUntil: replay_until };
 }
 

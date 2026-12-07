@@ -1,124 +1,31 @@
-// Sending and queued input reconciliation share one session-owned lifecycle.
 import { shallowRef, type ShallowRef } from 'vue';
 import * as api from '../api/endpoints.ts';
 import { isApiError } from '../api/client.ts';
-import type { EndpointOptions, MessageBlock, QueuedDelivery } from '../api/endpoints.ts';
-import { uploadAttachments } from '../attachments.ts';
-import { requestId } from '../util/requestId.ts';
-import { sessionNaming } from './sessionNaming.ts';
-
-// The run a send() started: the session it went to and its delivery id.
-export interface SentRun {
-  sessionId: string;
-  deliveryId: string;
-}
-export type DeliveryAttachment = Parameters<typeof uploadAttachments>[1][number];
-export type DeliveryRequests = Pick<
-  typeof api,
-  'messageSend' | 'deliveriesList' | 'moveQueuedInput' | 'cancelQueuedInput'
->;
-
-export interface ChatDeliveriesDeps {
-  sessionId: ShallowRef<string | null>;
-  snapshot: ShallowRef<{ phase?: string } | null>;
-  stream: ShallowRef<{ active: boolean }>;
-  options: () => EndpointOptions;
-  scheduleRefresh: () => void;
-  requests?: DeliveryRequests;
-  nameFirstMessage?: (id: string, entry: number) => Promise<void>;
-  upload?: (
-    sessionId: string,
-    attachments: DeliveryAttachment[],
-    opts: EndpointOptions,
-  ) => Promise<{ blocks: MessageBlock[] }>;
-}
-
+import type { EndpointOptions, QueuedDelivery } from '../api/endpoints.ts';
+// Owns only the durable queue view. Message submission belongs to pendingMessages.
 export function createChatDeliveries({
   sessionId,
-  snapshot,
-  stream,
   options,
   scheduleRefresh,
   requests = api,
-  upload = uploadAttachments,
-  nameFirstMessage = sessionNaming.generate,
-}: ChatDeliveriesDeps) {
-  const sending = shallowRef(false);
-  const sentRun = shallowRef<SentRun | null>(null);
+}: {
+  sessionId: ShallowRef<string | null>;
+  options: () => EndpointOptions;
+  scheduleRefresh: () => void;
+  requests?: Pick<typeof api, 'deliveriesList' | 'moveQueuedInput' | 'cancelQueuedInput'>;
+}) {
   const deliveries = shallowRef<QueuedDelivery[]>([]);
 
   let generation = 0;
   let deliveriesVersion = 0;
-  let directSending = false;
   const cancelling = new Set<string>();
   const current = (own: number) => own === generation;
   function reset() {
     generation++;
     deliveriesVersion++;
     cancelling.clear();
-    directSending = false;
-    sending.value = false;
-    sentRun.value = null;
     deliveries.value = [];
   }
-  async function send(
-    text: string,
-    attachments: DeliveryAttachment[] = [],
-    metadata?: unknown,
-  ): Promise<string | null> {
-    const own = generation;
-    const id = sessionId.value;
-    if (!id || sending.value) return null;
-    sending.value = true;
-
-    const direct = !stream.value.active && ['idle', 'suspended'].includes(snapshot.value?.phase ?? '');
-    directSending = direct;
-    if (direct) deliveriesVersion++;
-
-    try {
-      const requestOptions = options();
-      const { blocks } = await upload(id, attachments, requestOptions);
-      if (!current(own)) return null;
-      const result = await requests.messageSend(
-        id,
-        { request_id: requestId(), content: text, blocks, ...(metadata ? { metadata } : {}) },
-        requestOptions,
-      );
-
-      if (result.first_user_message) void nameFirstMessage(id, result.entry);
-
-      if (current(own)) {
-        deliveriesVersion++;
-        if (!direct && stream.value.active && !deliveries.value.some((item) => item.id === result.id)) {
-          deliveries.value = [
-            ...deliveries.value,
-            {
-              id: result.id,
-              state: 'queued',
-              mode: 'steer',
-              text,
-              attachments: blocks.map((b) => ({
-                kind: b.type,
-                blob_id: `${id}/${b.blob_id}`,
-                filename: b.filename,
-                placeholder: b.placeholder,
-              })),
-            },
-          ];
-        }
-        sentRun.value = { sessionId: id, deliveryId: result.id };
-        scheduleRefresh();
-      }
-      return result.id;
-    } finally {
-      if (current(own)) {
-        sending.value = false;
-        directSending = false;
-        void refreshDeliveries().catch(scheduleRefresh);
-      }
-    }
-  }
-
   async function refreshDeliveries(): Promise<void> {
     const own = generation;
     const version = ++deliveriesVersion;
@@ -127,7 +34,7 @@ export function createChatDeliveries({
 
     try {
       const page = await requests.deliveriesList(id, { limit: 50 }, options());
-      if (current(own) && version === deliveriesVersion && !directSending) {
+      if (current(own) && version === deliveriesVersion) {
         deliveries.value = page.items.filter((item) => !cancelling.has(item.id));
       }
     } catch (cause) {
@@ -181,5 +88,5 @@ export function createChatDeliveries({
     }
   }
 
-  return { sending, sentRun, deliveries, send, refreshDeliveries, moveQueued, cancelQueued, reset };
+  return { deliveries, refreshDeliveries, moveQueued, cancelQueued, reset };
 }

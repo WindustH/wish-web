@@ -15,7 +15,7 @@ export interface BusEvents {
   'upsert.session': { id: string; body: SessionView };
   'tombstone.session': { id: string; parent_id?: string | null };
   'list.changed': Record<string, never> | undefined;
-  'sync.snapshot': { sessionFailures?: boolean };
+  'sync.snapshot': undefined;
   'connection.denied': undefined;
   'sync.transport-failure': { status?: number };
   'session.retry': { id: string; name: string; retry: UpstreamRetry };

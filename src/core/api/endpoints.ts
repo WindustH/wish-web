@@ -446,7 +446,6 @@ export async function deliveriesList(
             source?: string;
             input_text?: string;
             attachments?: any[];
-            custom?: { wish_client_submission?: string };
           };
           content: { Text?: { text: string } }[];
         }
@@ -457,8 +456,7 @@ export async function deliveriesList(
       message.content
         .filter((b: any) => b.Text)
         .map((b: any) => b.Text.text)
-        .join('\n') ??
-      '';
+        .join('\n');
     const attachments = (message.metadata?.attachments ?? []).map((a: any) => ({
       kind: a.kind,
       blob_id: `${id}/${a.id}`,
@@ -466,7 +464,7 @@ export async function deliveriesList(
       byte_count: a.byte_count,
       placeholder: a.placeholder,
     }));
-    const request = message.metadata?.input_request_id ?? message.metadata?.custom?.wish_client_submission;
+    const request = message.metadata?.input_request_id;
     return {
       id: String(entry),
       state: 'queued',
@@ -751,36 +749,6 @@ export const storagePruneUsage = (
     timeoutMs: archive ? packageTimeout : 120_000,
     ...opts,
   });
-
-export interface ContextInspection {
-  provider: string;
-  captured_at: number;
-  request: {
-    model: string;
-    conversation: Record<string, any>[];
-    tools: { name: string; description: string; input_schema: unknown }[];
-    [key: string]: unknown;
-  };
-}
-export interface InspectionHistoryPage {
-  items: {
-    record: { sequence: number; recorded_at: number };
-    message_type?: string;
-    event_type?: string;
-    tool_name?: string;
-  }[];
-  next: unknown | null;
-}
-export const sessionInspectContext = (id: string, opts?: EndpointOptions): Promise<ContextInspection> =>
-  get(`${path(id)}/context/inspect`, opts);
-export const sessionInspectHistory = (
-  id: string,
-  cursor: unknown | null,
-  opts?: EndpointOptions,
-): Promise<InspectionHistoryPage> =>
-  post(`${path(id)}/history/query`, { page: { limit: 50, order: 'oldest_first', cursor } }, opts);
-export const sessionInspectRecord = (id: string, sequence: number, opts?: EndpointOptions): Promise<unknown> =>
-  get(`${path(id)}/history/${sequence}`, opts);
 
 export interface StoredGeneration {
   id: number;

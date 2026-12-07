@@ -47,7 +47,7 @@ import { describeError } from '../../core/i18n/errorMessages.ts';
 import { ApiError } from '../../core/api/client.ts';
 import { mapConcurrent } from '../../core/util/mapConcurrent.ts';
 import { fmtBytes, fmtDateTime } from '../../core/util/fmt.ts';
-import { requestId } from '../../core/util/requestId.ts';
+import { randomUuid as requestId } from '../../platform/uuid.ts';
 import { useVisitHistory } from '../../ui/composables/useVisitHistory.ts';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
 import { pageActivityKey, usePageActivity } from '../../ui/composables/usePageActivity.ts';

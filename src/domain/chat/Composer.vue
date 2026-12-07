@@ -93,9 +93,8 @@ useSendNotices(() => (activePage.value ? failedDrafts.value : []), {
   remove: chat.discardPendingMessage,
 });
 const inlineFailures = computed(() => failedDrafts.value.filter((m) => !asSendNotice(m)));
-const submitting = ref(false);
+const sending = ref(false);
 const stream = computed(() => (live.value ? chat.stream.value : null));
-const sending = computed(() => submitting.value || (live.value && chat.sending.value));
 const caps = computed(() => (live.value ? chat.capabilities.value : null));
 const sendOnEnter = computed(() => prefs.sendOnEnter.value);
 
@@ -423,7 +422,7 @@ async function submit() {
     return;
   }
   const mode = deliveryMode.value;
-  submitting.value = true;
+  sending.value = true;
   try {
     const receipt = props.sendMessage
       ? await props.sendMessage(sent.text, sent.attachments, { text: payload, attachments: chosen })
@@ -451,7 +450,7 @@ async function submit() {
   } catch (e: any) {
     if (attachmentsOwnerId.value === owner) toast(errorDetail(e), { tone: 'error' });
   } finally {
-    submitting.value = false;
+    sending.value = false;
   }
 }
 

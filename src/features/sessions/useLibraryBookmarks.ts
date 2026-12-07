@@ -12,7 +12,7 @@ import { describeError } from '../../core/i18n/errorMessages.ts';
 import { replyContextKey } from '../../domain/references/context.ts';
 import { ApiError } from '../../core/api/client.ts';
 import { toast } from '../../ui/toast.ts';
-import { requestId } from '../../core/util/requestId.ts';
+import { randomUuid as requestId } from '../../platform/uuid.ts';
 
 const additions = shallowReactive(
   new Map<string, { session: string; bookmark: LibraryBookmark & { pending: true } }>(),

@@ -7,7 +7,7 @@ import { splitAttachmentText } from '../attachmentPlaceholders.ts';
 import { expandPastedText } from '../pastedText.ts';
 import type { InputMode } from '../api/types.ts';
 import type { ContentBlock } from '../api/userContent.ts';
-import { requestId } from '../util/requestId.ts';
+import { randomUuid as requestId } from '../../platform/uuid.ts';
 
 export interface MessageDraft {
   text: string;
