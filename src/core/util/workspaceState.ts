@@ -27,10 +27,12 @@ export function readWorkspaceState<T extends Fields>(key: string, defaults: T): 
   }
   return result;
 }
-export function writeWorkspaceState(key: string, state: Fields) {
+export function writeWorkspaceState(key: string, state: Fields, mode: 'merge' | 'replace' = 'replace') {
   try {
-    const records = entries().filter(([id]) => id !== key);
-    records.push([key, state]);
+    const saved = entries();
+    const records = saved.filter(([id]) => id !== key);
+    const previous = mode === 'merge' && saved.find(([id]) => id === key)?.[1];
+    records.push([key, previous ? { ...previous, ...state } : state]);
     tryPlatform('storage')?.set(KEY, JSON.stringify(records.slice(-100)));
   } catch {
     /* Unavailable storage must not interrupt reading. */

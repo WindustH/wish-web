@@ -90,11 +90,7 @@ export const prefs = (() => {
   function setSessionListCollapsed(collapsed: boolean) {
     sessionListCollapsed.value = collapsed;
     if (sessionListKey) {
-      const saved = readWorkspaceState(sessionListKey, { width: -1 });
-      writeWorkspaceState(
-        sessionListKey,
-        validListWidth(saved.width) ? { collapsed, width: saved.width } : { collapsed },
-      );
+      writeWorkspaceState(sessionListKey, { collapsed }, 'merge');
     } else {
       defaultListCollapsed.set(collapsed);
     }
@@ -103,12 +99,7 @@ export const prefs = (() => {
     const next = clampListWidth(width);
     sessionListWidth.value = next;
     if (sessionListKey) {
-      const whenTrue = readWorkspaceState<{ collapsed: boolean }>(sessionListKey, { collapsed: true }).collapsed;
-      const whenFalse = readWorkspaceState<{ collapsed: boolean }>(sessionListKey, { collapsed: false }).collapsed;
-      writeWorkspaceState(
-        sessionListKey,
-        whenTrue === whenFalse ? { collapsed: whenTrue, width: next } : { width: next },
-      );
+      writeWorkspaceState(sessionListKey, { width: next }, 'merge');
     } else {
       defaultListWidth = next;
       platform('storage').set(LIST_WIDTH, String(next));
@@ -122,8 +113,7 @@ export const prefs = (() => {
     const next = normalizeRightWidth(width);
     rightSidebarWidth.value = next;
     if (rightSidebarKey) {
-      const saved = readWorkspaceState(rightSidebarKey, { expanded: false });
-      writeWorkspaceState(rightSidebarKey, { width: next, expanded: saved.expanded });
+      writeWorkspaceState(rightSidebarKey, { width: next }, 'merge');
     } else {
       defaultRightSidebarWidth = next;
       platform('storage').set(RIGHT_SIDEBAR_WIDTH, String(next));
@@ -131,10 +121,7 @@ export const prefs = (() => {
   }
   function setRightSidebarExpanded(expanded: boolean) {
     rightSidebarExpanded.value = expanded;
-    if (rightSidebarKey) {
-      const saved = readWorkspaceState(rightSidebarKey, { width: -1 });
-      writeWorkspaceState(rightSidebarKey, saved.width >= 0 ? { width: saved.width, expanded } : { expanded });
-    }
+    if (rightSidebarKey) writeWorkspaceState(rightSidebarKey, { expanded }, 'merge');
   }
 
   function load() {

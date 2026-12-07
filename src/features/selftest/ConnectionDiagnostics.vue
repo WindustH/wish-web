@@ -1,14 +1,11 @@
 <script setup lang="ts">
-// Read-only connection diagnostics: language and theme switching,
-// local storage, the server's /version, sessions and providers, the /events stream
+// Read-only connection diagnostics: local storage, the server's /version, sessions and providers, the /events stream
 // and the service worker. Nothing is created on the server, no model is called and
 // no configuration changes. Leaving or re-running cancels every request, stream and
 // timer still in flight. Results are also left in window.__selftestResult:
 //   { allPass, pass, total, results: [{ key, status: 'pass'|'fail'|'skip', ms, detail }] }
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
-import { theme } from '../../core/theme/index.ts';
 import { cfg } from '../../core/config.ts';
 import { platform } from '../../platform/index.ts';
 import { createSse } from '../../core/api/sse.ts';
@@ -106,61 +103,6 @@ async function getJson(path: string, what: string): Promise<any> {
 }
 
 const CHECKS: Check[] = [
-  {
-    key: 'i18n',
-    label: () => tr('语言切换', 'Language switching'),
-    run: async () => {
-      const original = i18n.locale.value;
-      const tick = () => new Promise((r) => setTimeout(r, 0));
-      // Messages are worded after the language is restored, so they read in the user's language.
-      let problem: (() => string) | undefined;
-      try {
-        for (const l of cfg.i18n.locales) {
-          if (!i18n.setLocale(l)) {
-            problem = () => tr(`无法切换到 ${l}`, `Could not switch to ${l}`);
-            break;
-          }
-          if (!i18n.t('app.name')) {
-            problem = () => tr('翻译返回了空文本', 'A translation came back empty');
-            break;
-          }
-          await tick();
-          const lang = document.documentElement.lang;
-          if (lang !== l) {
-            problem = () => tr(`切换到 ${l} 后 html lang 是 ${lang}`, `After switching to ${l}, html lang is ${lang}`);
-            break;
-          }
-        }
-      } finally {
-        i18n.setLocale(original);
-        await tick();
-      }
-      if (problem) throw new Error(problem());
-      return tr('中文和英文往返切换正常', 'Switched to Chinese and English and back');
-    },
-  },
-  {
-    key: 'theme',
-    label: () => tr('主题切换', 'Theme switching'),
-    run: async () => {
-      // Restore the user's own choice, not the configured default.
-      const original = theme.mode.value as string;
-      const modes = ['light', 'dark', 'auto'];
-      const tick = () => new Promise((r) => setTimeout(r, 20));
-      try {
-        for (const m of modes) {
-          theme.setMode(m);
-          await tick();
-          const attr = document.documentElement.dataset.theme;
-          const expect = m === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : m;
-          if (attr !== expect) throw new Error(`mode=${m} → data-theme=${attr}`);
-        }
-        return tr(`浅色、深色、跟随系统切换正常，已还原`, 'Switched light, dark and system, then restored');
-      } finally {
-        theme.setMode(original);
-      }
-    },
-  },
   {
     key: 'storage',
     label: () => tr('本地存储', 'Local storage'),
@@ -318,8 +260,8 @@ const summary = computed(() => {
     );
   if (!results.value.length)
     return tr(
-      '只读检查，不会创建会话、调用模型或修改配置。检查时界面语言和主题会短暂切换。',
-      'Read-only: creates no session, calls no model and changes no settings. The language and theme switch briefly while it runs.',
+      '只读检查，不会创建会话、调用模型或修改配置。',
+      'Read-only: creates no session, calls no model and changes no settings.',
     );
   return failed.value
     ? tr(`${failed.value} 项未通过`, `${failed.value} check(s) failed`)
