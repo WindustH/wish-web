@@ -58,6 +58,7 @@ const globalCommands = computed(() => [
   { value: 'storage', label: 'storage', hint: tr('打开存储', 'Open storage') },
   { value: 'stats', label: 'stats', hint: tr('打开统计', 'Open statistics') },
   { value: 'status', label: 'status', hint: tr('打开账户面板', 'Open account status') },
+  { value: 'usage', label: 'usage', hint: tr('打开账户面板', 'Open account status') },
 ]);
 const canConfigureModel = computed(() => Boolean(props.sessionId || props.modelSelection));
 const modelCommands = computed(() => [
@@ -111,6 +112,7 @@ const commandIcons: Record<string, string> = {
   new: 'new-session',
   config: 'settings',
   status: 'account',
+  usage: 'account',
   storage: 'storage',
   stats: 'stats',
   subagent: 'subagent',
@@ -264,8 +266,8 @@ async function execute() {
   const owner = props.sessionId;
   error.value = '';
   try {
-    if (name === 'status') {
-      if (args.length) throw new Error(tr('status 不接受参数。', 'status does not accept arguments.'));
+    if (name === 'status' || name === 'usage') {
+      if (args.length) throw new Error(tr(`${name} 不接受参数。`, `${name} does not accept arguments.`));
       busy.value = true;
       if (isMobile.value) {
         const failure = await router.push('/account');
