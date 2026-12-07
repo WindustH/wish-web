@@ -167,8 +167,7 @@ const summary = useExtensionSummary('image', () => 'image-generation');
         <div class="set-card">
           <SwitchRow v-model="current.enabled" :name="tr('启用', 'Enabled')" />
           <div class="set-row stacked">
-            <span class="set-label">{{ tr('账户', 'Account') }}</span
-            ><ProviderAccounts
+            <span class="set-label">{{ tr('账户', 'Account') }}</span><ProviderAccounts
               family="image"
               required
               :value="current"

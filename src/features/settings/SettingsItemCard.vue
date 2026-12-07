@@ -93,8 +93,9 @@ function moveBy(delta: number, event: KeyboardEvent) {
       <div class="settings-item-identity">
         <div class="settings-item-title">
           <h2>{{ title }}</h2>
-          <span v-if="state" class="settings-item-state" :class="state.kind">{{ state.text }}</span
-          ><slot name="title-extra" />
+          <span v-if="state" class="settings-item-state" :class="state.kind">{{ state.text }}</span><slot
+            name="title-extra"
+          />
         </div>
         <small v-if="$slots.detail || summary"
           ><slot name="detail">{{ summary }}</slot></small

@@ -31,8 +31,10 @@ function select(key: string) {
         :aria-label="tr(`切换视图：${current.title}`, `Switch view: ${current.title}`)"
         :data-hint="current.title"
       >
-        <span :class="{ 'full-title': current.shortTitle }">{{ current.title }}</span
-        ><span v-if="current.shortTitle" class="short-title">{{ current.shortTitle }}</span
+        <span :class="{ 'full-title': current.shortTitle }">{{ current.title }}</span><span
+          v-if="current.shortTitle"
+          class="short-title"
+          >{{ current.shortTitle }}</span
         ><Icon name="chevron-down" :size="14" /></button></template
   ></Menu>
 </template>

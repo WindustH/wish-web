@@ -27,8 +27,7 @@ watch(
   >
     <div class="account-services-dialog">
       <p class="intro">
-        {{ tr('为', 'Configure services for') }} <strong>{{ accountName }}</strong
-        >{{ tr('添加以下服务配置？', '?') }}
+        {{ tr('为', 'Configure services for') }} <strong>{{ accountName }}</strong>{{ tr('添加以下服务配置？', '?') }}
       </p>
       <p class="hint">
         {{

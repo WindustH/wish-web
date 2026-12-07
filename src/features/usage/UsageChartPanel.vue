@@ -211,10 +211,11 @@ const activeDays = computed(() => props.days?.filter((day) => day[1] > 0).length
             </button></span
           >
           <div class="usage-heat-legend">
-            <span>{{ tr('少', 'Less') }}</span
-            ><i v-for="index in [0, 1, 2, 3, 4]" :key="index" :style="{ background: `var(--heat-${index})` }" /><span>{{
-              tr('多', 'More')
-            }}</span>
+            <span>{{ tr('少', 'Less') }}</span><i
+              v-for="index in [0, 1, 2, 3, 4]"
+              :key="index"
+              :style="{ background: `var(--heat-${index})` }"
+            /><span>{{ tr('多', 'More') }}</span>
           </div>
         </footer>
         <div v-if="dailyTable" class="usage-data-table">

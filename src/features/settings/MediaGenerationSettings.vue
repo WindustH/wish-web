@@ -238,8 +238,7 @@ const summary = useExtensionSummary('media', () => props.section.replaceAll('_',
         <div class="set-card">
           <SwitchRow v-model="current.enabled" :name="tr('启用', 'Enabled')" />
           <div class="set-row stacked">
-            <span class="set-label">{{ tr('账户', 'Account') }}</span
-            ><ProviderAccounts
+            <span class="set-label">{{ tr('账户', 'Account') }}</span><ProviderAccounts
               family="media"
               required
               :value="current"

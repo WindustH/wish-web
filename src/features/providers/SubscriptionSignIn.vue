@@ -83,8 +83,7 @@ const signInLabel = computed(() => {
         }}
       </p>
       <div class="signin-actions">
-        <code>{{ code }}</code
-        ><CopyButton :text="code" :label="tr('复制验证码', 'Copy device code')" />
+        <code>{{ code }}</code><CopyButton :text="code" :label="tr('复制验证码', 'Copy device code')" />
       </div>
     </template>
     <button

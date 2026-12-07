@@ -30,17 +30,14 @@ const returns = useSettingsReturn(
     <p class="mobile-group-caption">{{ tr('新会话', 'New sessions') }}</p>
     <div class="mobile-settings-list">
       <div class="mobile-settings-row default-model-row">
-        <span>{{ titles.model }}</span
-        ><DefaultModelPicker :config="config" :providers="providers" :efforts="efforts" />
+        <span>{{ titles.model }}</span><DefaultModelPicker :config="config" :providers="providers" :efforts="efforts" />
       </div>
       <button class="mobile-settings-row" @click="page = 'cwd'">
-        <span>{{ titles.cwd }}</span
-        ><small>{{ defaults.cwd || tr('未设置', 'Not set') }}</small
+        <span>{{ titles.cwd }}</span><small>{{ defaults.cwd || tr('未设置', 'Not set') }}</small
         ><Icon name="chevron-right" />
       </button>
       <button class="mobile-settings-row" @click="page = 'instructions'">
-        <span>{{ titles.instructions }}</span
-        ><small>{{ instructionsPreview }}</small
+        <span>{{ titles.instructions }}</span><small>{{ instructionsPreview }}</small
         ><Icon name="chevron-right" />
       </button>
     </div>

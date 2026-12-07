@@ -20,8 +20,7 @@ const items = ref(
         <div v-else class="attachment-file">
           <Icon name="paperclip" />
           <div class="attachment-file-label">
-            <span>{{ item.name }}</span
-            ><small>128 B</small>
+            <span>{{ item.name }}</span><small>128 B</small>
           </div>
         </div>
         <button class="rm" :aria-label="tr('移除附件', 'Remove attachment')" @click="items.splice(index, 1)">
@@ -31,8 +30,7 @@ const items = ref(
     </ComposerAttachmentTray>
     <div class="sample-toolbar"><Icon name="image" /><Icon name="paperclip" /><span>BTW</span></div>
     <div class="sample-editor">
-      <span>{{ tr('输入消息…', 'Write a message…') }}</span
-      ><Icon name="send" />
+      <span>{{ tr('输入消息…', 'Write a message…') }}</span><Icon name="send" />
     </div>
   </div>
 </template>

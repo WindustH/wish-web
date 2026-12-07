@@ -152,8 +152,7 @@ function loaded(event: Event) {
       />
     </button>
     <figcaption>
-      <span>{{ path }}</span
-      ><span>{{ size }}</span>
+      <span>{{ path }}</span><span>{{ size }}</span>
     </figcaption>
   </figure>
 </template>

@@ -29,8 +29,7 @@ const modes = computed(() => [
     /></label>
     <div v-if="value.mode === 'environment'" class="set-row stacked proxy-environment">
       <div v-for="item in environment" :key="item.name" class="proxy-environment-row">
-        <code>{{ item.name }}</code
-        ><span
+        <code>{{ item.name }}</code><span
           >{{ item.value
           }}<small v-if="item.redacted">{{ tr('（敏感部分已隐藏）', ' (sensitive details hidden)') }}</small></span
         >

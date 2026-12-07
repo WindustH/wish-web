@@ -126,8 +126,7 @@ async function refresh() {
 <template>
   <div class="tool-media">
     <div class="media-summary">
-      <span>{{ status }}</span
-      ><span>{{ current.provider }} · {{ current.model }}</span>
+      <span>{{ status }}</span><span>{{ current.provider }} · {{ current.model }}</span>
     </div>
     <p v-if="diagnostic" class="detail-muted">{{ diagnostic }}</p>
     <button

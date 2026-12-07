@@ -59,8 +59,7 @@ const parameterLabel = (key: string) =>
     <div v-if="inputs.length" class="inputs">
       <ul>
         <li v-for="(input, index) in inputs" :key="index">
-          <span>{{ input.label }}</span
-          ><code>{{ input.src ? input.value.slice(0, 12) : input.value }}</code>
+          <span>{{ input.label }}</span><code>{{ input.src ? input.value.slice(0, 12) : input.value }}</code>
         </li>
       </ul>
       <p v-if="fill && !request.mask" class="hint">

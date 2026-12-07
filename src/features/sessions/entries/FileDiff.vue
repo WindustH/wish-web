@@ -22,8 +22,7 @@ watch(
 <template>
   <section class="file-diff" :class="{ flat }">
     <header>
-      <span class="diff-path">{{ edit.path }}</span
-      ><span v-if="edit.diff && showCounts" class="diff-counts"
+      <span class="diff-path">{{ edit.path }}</span><span v-if="edit.diff && showCounts" class="diff-counts"
         ><b class="added">+{{ counts.added }}</b
         ><b class="removed">−{{ counts.removed }}</b></span
       ><CopyButton v-if="edit.diff" :text="edit.diff" />
@@ -36,8 +35,7 @@ watch(
     <div v-if="edit.diff" class="diff-scroll">
       <div class="diff-lines">
         <div v-for="(line, index) in visible" :key="index" class="diff-line" :class="line.kind">
-          <span class="line-number">{{ line.before }}</span
-          ><span class="line-number">{{ line.after }}</span
+          <span class="line-number">{{ line.before }}</span><span class="line-number">{{ line.after }}</span
           ><code>{{ line.text }}</code>
         </div>
       </div>

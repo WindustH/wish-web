@@ -224,8 +224,7 @@ onBeforeUnmount(() => {
       >
         <template #default="{ index }"
           ><button class="inspection-row" @click="show(tools[index]!.name, tools[index])">
-            <strong>{{ tools[index]!.name }}</strong
-            ><small>{{ tools[index]!.description }}</small>
+            <strong>{{ tools[index]!.name }}</strong><small>{{ tools[index]!.description }}</small>
           </button></template
         >
       </VirtualRows>

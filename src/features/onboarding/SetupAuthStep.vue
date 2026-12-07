@@ -213,8 +213,7 @@ const placeholder = (field?: string) =>
 
       <AnimatedDetails class="setup-advanced">
         <summary>
-          <span>{{ tr('连接选项', 'Connection options') }}</span
-          ><Icon name="chevron-down" />
+          <span>{{ tr('连接选项', 'Connection options') }}</span><Icon name="chevron-down" />
         </summary>
         <div class="setup-advanced-fields">
           <label v-if="!addressFirst" class="setup-field">

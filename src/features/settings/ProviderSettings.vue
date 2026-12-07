@@ -72,8 +72,7 @@ onUnmounted(() => {
             "
           >
             <summary>
-              <span>{{ tr('完整配置 JSON', 'Full configuration JSON') }}</span
-              ><Icon name="chevron-down" />
+              <span>{{ tr('完整配置 JSON', 'Full configuration JSON') }}</span><Icon name="chevron-down" />
             </summary>
             <textarea class="input code" rows="16" v-model="advanced[id]" @input="advancedPending[id] = true" /><button
               v-if="!isMobile"

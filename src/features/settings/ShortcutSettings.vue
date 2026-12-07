@@ -152,8 +152,9 @@ function browserLabel(id: BrowserShortcut) {
       <div class="set-card">
         <div v-for="command in browserCommands" :key="command.id" class="set-row inline toggle-row shortcut-row">
           <div class="set-label shortcut-name">
-            <label :for="`browser-${command.id}`">{{ command.label }}</label
-            ><small>{{ browserLabel(command.id) }}</small>
+            <label :for="`browser-${command.id}`">{{ command.label }}</label><small>{{
+              browserLabel(command.id)
+            }}</small>
           </div>
           <SwitchRoot
             :id="`browser-${command.id}`"

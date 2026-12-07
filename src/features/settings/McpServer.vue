@@ -197,8 +197,7 @@ async function check() {
       </summary>
       <ul>
         <li v-for="tool in tools" :key="tool.name">
-          <code>{{ tool.name }}</code
-          ><span>{{ summary(tool.description) }}</span>
+          <code>{{ tool.name }}</code><span>{{ summary(tool.description) }}</span>
         </li>
       </ul>
     </AnimatedDetails>

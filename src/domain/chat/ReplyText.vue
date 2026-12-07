@@ -334,8 +334,10 @@ onBeforeUnmount(() => {
       @keydown.esc="close"
     >
       <div class="reply-preview-body">
-        <span v-if="loading" class="reply-preview-note">{{ tr('正在读取…', 'Loading…') }}</span
-        ><span v-else-if="error" class="reply-preview-note">{{ tr('无法读取回复', 'Could not load reply') }}</span
+        <span v-if="loading" class="reply-preview-note">{{ tr('正在读取…', 'Loading…') }}</span><span
+          v-else-if="error"
+          class="reply-preview-note"
+          >{{ tr('无法读取回复', 'Could not load reply') }}</span
         ><span v-else-if="!preview.trim()" class="reply-preview-note">{{ tr('暂无文字预览', 'No text preview') }}</span
         ><Markdown v-else :text="preview.slice(0, 12000)" />
       </div>

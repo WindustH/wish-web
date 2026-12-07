@@ -47,8 +47,10 @@ function outside(event: Event) {
             <Icon v-else name="paperclip" />
           </span>
         </span>
-        <span>{{ tr(`${items.length} 个附件`, `${items.length} attachments`) }}</span
-        ><Icon name="chevron-down" class="sm" />
+        <span>{{ tr(`${items.length} 个附件`, `${items.length} attachments`) }}</span><Icon
+          name="chevron-down"
+          class="sm"
+        />
       </PopoverTrigger>
       <PopoverPortal>
         <PopoverContent

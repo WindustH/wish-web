@@ -158,8 +158,7 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
         <header v-if="isMobile && !mobilePanel" class="provider-hero">
           <span class="provider-mark"><ProviderIcon :brand="preset?.provider" /></span>
           <div>
-            <strong>{{ displayName }}</strong
-            ><small
+            <strong>{{ displayName }}</strong><small
               >{{ id }}<template v-if="preset"> · {{ presetDescription(preset) }}</template></small
             >
           </div>
@@ -173,15 +172,19 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
             @input="value.display_name = ($event.target as HTMLInputElement).value || null"
         /></label>
         <div v-if="!isMobile" class="provider-toggle">
-          <span>{{ tr('启用此提供商', 'Enable provider') }}</span
-          ><SwitchRoot v-model="value.enabled" class="cfg-switch" :aria-label="tr('启用此提供商', 'Enable provider')"
+          <span>{{ tr('启用此提供商', 'Enable provider') }}</span><SwitchRoot
+            v-model="value.enabled"
+            class="cfg-switch"
+            :aria-label="tr('启用此提供商', 'Enable provider')"
             ><SwitchThumb class="cfg-switch-thumb"
           /></SwitchRoot>
         </div>
         <div v-else v-show="!mobilePanel" class="mobile-settings-list">
           <div class="mobile-settings-row">
-            <span>{{ tr('启用此提供商', 'Enable provider') }}</span
-            ><SwitchRoot v-model="value.enabled" class="cfg-switch" :aria-label="tr('启用此提供商', 'Enable provider')"
+            <span>{{ tr('启用此提供商', 'Enable provider') }}</span><SwitchRoot
+              v-model="value.enabled"
+              class="cfg-switch"
+              :aria-label="tr('启用此提供商', 'Enable provider')"
               ><SwitchThumb class="cfg-switch-thumb"
             /></SwitchRoot>
           </div>
@@ -196,8 +199,7 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
               mobilePanel = panel.id;
             "
           >
-            <span>{{ panel.label }}</span
-            ><small>{{ panel.value }}</small
+            <span>{{ panel.label }}</span><small>{{ panel.value }}</small
             ><Icon name="chevron-right" />
           </button>
         </nav>
@@ -235,22 +237,25 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
               @update:model-value="emit('protocol', $event)"
           /></label>
           <div v-if="!isMobile" class="provider-toggle">
-            <span>{{ tr('使用代理', 'Use proxy') }}</span
-            ><SwitchRoot v-model="value.proxy_enabled" class="cfg-switch" :aria-label="tr('使用代理', 'Use proxy')"
+            <span>{{ tr('使用代理', 'Use proxy') }}</span><SwitchRoot
+              v-model="value.proxy_enabled"
+              class="cfg-switch"
+              :aria-label="tr('使用代理', 'Use proxy')"
               ><SwitchThumb class="cfg-switch-thumb"
             /></SwitchRoot>
           </div>
           <div v-else class="mobile-settings-row">
-            <span>{{ tr('使用代理', 'Use proxy') }}</span
-            ><SwitchRoot v-model="value.proxy_enabled" class="cfg-switch" :aria-label="tr('使用代理', 'Use proxy')"
+            <span>{{ tr('使用代理', 'Use proxy') }}</span><SwitchRoot
+              v-model="value.proxy_enabled"
+              class="cfg-switch"
+              :aria-label="tr('使用代理', 'Use proxy')"
               ><SwitchThumb class="cfg-switch-thumb"
             /></SwitchRoot>
           </div>
           <label>{{ tr('服务地址', 'Base URL') }}<input class="input" v-model="value.base_url" /></label>
           <label>{{ tr('请求路径', 'Request path') }}<input class="input" v-model="value.path" /></label>
           <div class="provider-headers">
-            <span>{{ tr('请求头', 'Headers') }}</span
-            ><KeyValueEditor
+            <span>{{ tr('请求头', 'Headers') }}</span><KeyValueEditor
               :model-value="value.headers"
               :name-placeholder="tr('名称', 'Name')"
               :value-placeholder="tr('值', 'Value')"
@@ -275,8 +280,7 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
               ]"
           /></label>
           <div v-if="value.auth !== 'none'" class="provider-account">
-            <span>{{ tr('账户', 'Account') }}</span
-            ><ProviderAccounts
+            <span>{{ tr('账户', 'Account') }}</span><ProviderAccounts
               :value="value"
               :allowed="profile?.codex ? ['openai_codex'] : copilot ? ['github_copilot'] : undefined"
             />
@@ -284,8 +288,7 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
         </section>
         <AnimatedDetails v-show="!isMobile || mobilePanel === 'advanced'" :open="isMobile" class="preset-section"
           ><summary>
-            <span>{{ tr('高级设置', 'Advanced settings') }}</span
-            ><Icon name="chevron-down" />
+            <span>{{ tr('高级设置', 'Advanced settings') }}</span><Icon name="chevron-down" />
           </summary>
           <div class="advanced-fields">
             <label

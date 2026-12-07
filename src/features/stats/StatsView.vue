@@ -185,13 +185,13 @@ onDeactivated(stats.stopAuto);
                 @hover="hovered = $event"
               />
               <div v-if="hoveredSlice" class="model-share-total hovered" aria-hidden="true">
-                <span class="model-share-name">{{ hoveredSlice.name }}</span
-                ><strong>{{ fmtTokens(hoveredSlice.value) }}</strong
+                <span class="model-share-name">{{ hoveredSlice.name }}</span><strong>{{
+                  fmtTokens(hoveredSlice.value)
+                }}</strong
                 ><span>{{ percent(hoveredSlice.share) }}</span>
               </div>
               <div v-else class="model-share-total" aria-hidden="true">
-                <strong>{{ fmtTokens(pieTotal) }}</strong
-                ><span>Token</span>
+                <strong>{{ fmtTokens(pieTotal) }}</strong><span>Token</span>
               </div>
             </div>
             <ModelLegend

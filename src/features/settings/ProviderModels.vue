@@ -364,8 +364,7 @@ const choices = computed(() =>
             :placeholder="tr('上游默认', 'Upstream default')"
         /></label>
         <div class="model-toggle">
-          <span>{{ tr('支持图片输入', 'Supports image input') }}</span
-          ><SwitchRoot
+          <span>{{ tr('支持图片输入', 'Supports image input') }}</span><SwitchRoot
             :model-value="!!draft.input_modalities?.includes('image')"
             class="cfg-switch"
             :aria-label="tr('支持图片输入', 'Supports image input')"
@@ -381,8 +380,7 @@ const choices = computed(() =>
           "
         >
           <summary>
-            <span>{{ tr('完整模型属性 JSON', 'Full model metadata JSON') }}</span
-            ><Icon name="chevron-down" />
+            <span>{{ tr('完整模型属性 JSON', 'Full model metadata JSON') }}</span><Icon name="chevron-down" />
           </summary>
           <textarea class="input" rows="10" v-model="advanced" @input="advancedChanged = true" />
         </details>

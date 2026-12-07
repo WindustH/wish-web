@@ -89,8 +89,9 @@ const listFingerprint = computed(() => pickerFingerprint(filtered.value));
                   :fallback="rows.get(option)!.icon"
                 />
                 <div class="picker-label">
-                  <span>{{ rows.get(option)!.title }}</span
-                  ><small v-if="rows.get(option)!.description">{{ rows.get(option)!.description }}</small>
+                  <span>{{ rows.get(option)!.title }}</span><small v-if="rows.get(option)!.description">{{
+                    rows.get(option)!.description
+                  }}</small>
                   <small
                     v-if="rows.get(option)!.annotation"
                     class="picker-annotation"

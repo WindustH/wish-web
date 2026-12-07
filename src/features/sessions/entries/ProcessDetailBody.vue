@@ -141,8 +141,7 @@ const fieldName = (key: string) =>
             failed:
               result?.status === 'failed' || (output?.process?.exit_code != null && output.process.exit_code !== 0),
           }"
-          >{{ stateLabel }}</span
-        ><span v-if="output?.process?.exit_code != null"
+          >{{ stateLabel }}</span><span v-if="output?.process?.exit_code != null"
           >{{ tr('退出码', 'Exit code') }} {{ output.process.exit_code }}</span
         ><span v-if="output?.byte_count != null">{{ fmtBytes(output.byte_count) }}</span>
       </div>
@@ -196,8 +195,9 @@ const fieldName = (key: string) =>
         </p>
         <ol class="search-hits">
           <li v-for="(hit, index) in searchFound.results" :key="index">
-            <a :href="safeSearchUrl(hit.url)" target="_blank" rel="noreferrer">{{ hit.title || hit.url }}</a
-            ><small>{{ [hit.site || hostOf(hit.url), hit.published].filter(Boolean).join(' · ') }}</small>
+            <a :href="safeSearchUrl(hit.url)" target="_blank" rel="noreferrer">{{ hit.title || hit.url }}</a><small>{{
+              [hit.site || hostOf(hit.url), hit.published].filter(Boolean).join(' · ')
+            }}</small>
             <p v-if="hit.snippet">{{ hit.snippet }}</p>
           </li>
         </ol>

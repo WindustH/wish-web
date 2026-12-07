@@ -303,8 +303,7 @@ onDeactivated(resetSearch);
       </li>
       <li v-for="(dir, index) in settings.dirs" :key="dir" class="skill-path-row">
         <div class="skill-path-text">
-          <span class="skill-path" :title="dir">{{ dir }}</span
-          ><small v-if="missing(dir)" class="skill-missing">{{
+          <span class="skill-path" :title="dir">{{ dir }}</span><small v-if="missing(dir)" class="skill-missing">{{
             tr('这个目录不存在', 'This folder does not exist')
           }}</small>
         </div>

@@ -15,8 +15,10 @@ defineProps<{
   <dl class="question-summary" :class="{ compact: !answers }">
     <template v-for="(question, index) in questions" :key="index">
       <dt>
-        <span v-if="question.header" class="question-header">{{ question.header }}</span
-        ><Markdown class="question-text" :text="question.question" />
+        <span v-if="question.header" class="question-header">{{ question.header }}</span><Markdown
+          class="question-text"
+          :text="question.question"
+        />
       </dt>
       <dd v-if="answers" :class="{ empty: answerText(answers[index]) == null }">
         {{ answerText(answers[index]) ?? tr('未回答', 'Not answered') }}

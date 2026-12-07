@@ -53,7 +53,7 @@ const router = useRouter();
 useLastConversation(router);
 watch(
   [admitted, () => route.params.id],
-  ([ready,id]) => {
+  ([ready, id]) => {
     if (ready && typeof id === 'string') rememberSessionVisit(id);
   },
   { immediate: true },
