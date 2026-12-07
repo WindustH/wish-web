@@ -19,6 +19,7 @@ import { i18n } from '../../core/i18n/index.ts';
 import { chat as liveChat, type ChatApi } from '../../core/state/chatSlice.ts';
 import { toast } from '../../ui/toast.ts';
 import Hint from '../../ui/components/Hint.vue';
+import QueueRowSummary from './QueueRowSummary.vue';
 import Icon from '../../ui/components/Icon.vue';
 import BubbleSurface from '../../ui/components/BubbleSurface.vue';
 import MenuBackdrop from '../../ui/components/MenuBackdrop.vue';
@@ -57,14 +58,6 @@ const pendingRows = computed(() => {
 });
 const count = computed(() => props.items.length + pendingRows.value.length);
 
-// Attachment indicator: queued rows carry per-item references from the
-// control-plane projection; the dock only consumes "has an image" (files do
-// not count) and renders one image glyph — the composer picker's own icon —
-// never a count.
-const hasImages = (item: { attachments: { kind: string }[] }): boolean => {
-  const a = item.attachments;
-  return Array.isArray(a) && a.some((x) => x?.kind === 'image');
-};
 const refillable = (item: QueuedDelivery): boolean =>
   Boolean(item.text) || (Array.isArray(item.attachments) && item.attachments.length > 0);
 
@@ -407,10 +400,7 @@ async function edit(item: QueuedDelivery) {
                   @drag-end="dragEnd(item)"
                 >
                   <span class="queue-position">{{ index + 1 }}</span>
-                  <span v-if="hasImages(item)" class="queue-images" role="img" :aria-label="i18n.t('chat.hasImages')"
-                    ><Icon name="image"
-                  /></span>
-                  <span class="queue-text" :data-hint="item.text">{{ item.text || i18n.t('chat.queueUntitled') }}</span>
+                  <QueueRowSummary :text="item.text" :attachments="item.attachments" />
                   <Hint v-if="refillable(item)" :text="i18n.t('chat.queueEdit')"
                     ><button
                       class="btn ghost icon-only"
@@ -438,10 +428,7 @@ async function edit(item: QueuedDelivery) {
                 role="listitem"
               >
                 <span class="queue-position">{{ group.ordered.length + index + 1 }}</span>
-                <span v-if="hasImages(item)" class="queue-images" role="img" :aria-label="i18n.t('chat.hasImages')"
-                  ><Icon name="image"
-                /></span>
-                <span class="queue-text" :data-hint="item.text">{{ item.text || i18n.t('chat.queueUntitled') }}</span>
+                <QueueRowSummary :text="item.text" :attachments="item.attachments" />
                 <span class="btn ghost icon-only" aria-hidden="true"><Icon name="pencil" /></span>
                 <span class="btn ghost icon-only" aria-hidden="true"><Icon name="x" /></span>
               </div>

@@ -8,20 +8,22 @@ import QueueDock from '../sessions/QueueDock.vue';
 
 defineProps<{ label: string }>();
 function examples(): QueuedDelivery[] {
+  const id = 'a'.repeat(64);
+  const image = { kind: 'image', blob_id: `sample/${id}`, placeholder: `<image-${id}>` };
   return [
     {
       id: 'a',
       state: 'queued',
       mode: 'steer',
-      text: tr('先看一下这张截图。', 'Start with this screenshot.'),
-      attachments: [{ kind: 'image', blob_id: 'sample' }],
+      text: `${image.placeholder} ${tr('先看一下这张截图。', 'Start with this screenshot.')}`,
+      attachments: [image],
     },
     {
       id: 'b',
       state: 'queued',
       mode: 'steer',
-      text: tr('也检查一下移动端的布局。', 'Check the mobile layout too.'),
-      attachments: [],
+      text: image.placeholder,
+      attachments: [image],
     },
     {
       id: 'c',
@@ -57,7 +59,11 @@ const queue = {
 };
 </script>
 <template>
-  <QueueDock :queue="queue" :items="items" :refill="(text) => toast(tr(`示例草稿：${text}`, `Sample draft: ${text}`))">
+  <QueueDock
+    :queue="queue"
+    :items="items"
+    :refill="() => toast(tr('已从示例队列取出消息', 'Message removed from the sample queue'))"
+  >
     <template #trigger>
       <button type="button" class="btn" data-preview-open="message-queue" @click="items = examples()">
         {{ label }}
