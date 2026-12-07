@@ -177,7 +177,6 @@ export const ICONS: Record<string, string> = {
   // A dial sets effort; it is not the activity of thinking itself.
   effort: `<path d="M4 17.5a9 9 0 1 1 16 0"/><path d="M6.5 18.5h11"/><path d="m12 13 3.8-4.8"/><circle cx="12" cy="13" r="1.7" ${SOLID}/>`,
   // A summary page, a stack of context sheets, and sheets being condensed.
-  overview: `<rect x="3" y="3.5" width="18" height="17" rx="3"/><path d="M3 9h18M10 9v11"/><path d="M4 5h16v3H4Z" ${SOFT} stroke="none"/><path d="M13.5 13h4m-4 3.5h2.5"/>`,
   context: `<rect x="7.5" y="3" width="13" height="14.5" rx="2.5" ${SOFT}/><path d="M4 7.5v11a2.5 2.5 0 0 0 2.5 2.5H16m-5-13h6m-6 4h4"/>`,
   compact: `<path d="M12 2.5v5m-3-3 3 3 3-3M12 21.5v-5m-3 3 3-3 3 3"/><rect x="3" y="10.5" width="18" height="3" rx="1.5" ${SOFT}/>`,
   browser: `<rect x="2.5" y="4" width="19" height="16" rx="2.8"/><path d="M3 9.5h18M6.5 6.8h3"/><path d="M4 11h16v6.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z" ${SOFT} stroke="none"/>`,

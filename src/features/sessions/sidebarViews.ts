@@ -11,7 +11,7 @@ export type SessionPanel =
   'library' | 'overview' | 'context' | 'settings' | 'background' | 'terminal' | 'subagents' | 'browser';
 export const sidebarViews = computed(() => [
   { key: 'library' as const, icon: 'library', label: i18n.t('library.title') },
-  { key: 'overview' as const, icon: 'overview', label: tr('概览', 'Overview') },
+  { key: 'overview' as const, icon: 'info', label: tr('概览', 'Overview') },
   { key: 'context' as const, icon: 'context', label: tr('上下文', 'Context') },
   { key: 'settings' as const, icon: 'tune', label: tr('会话设置', 'Session settings') },
   { key: 'background' as const, icon: 'briefcase', label: tr('后台任务', 'Background tasks') },
