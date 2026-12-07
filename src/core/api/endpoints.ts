@@ -384,27 +384,28 @@ export const messageSend = async (
     content?: string;
     blocks?: readonly MessageBlock[];
     metadata?: unknown;
-    request_id?: string;
+    request_id: string;
     mode?: InputMode;
   },
   opts?: EndpointOptions,
-): Promise<{ id: string; entry: number; first_user_message?: boolean; request_id?: string }> => {
+): Promise<{ id: string; entry: number; first_user_message?: boolean; request_id: string }> => {
   const result = await post(
     `${path(id)}/input`,
     {
       text: body.content ?? '',
       ...(body.mode === 'queue' ? { mode: body.mode } : {}),
       attachments: inputAttachments(body.blocks),
-      ...(body.request_id ? { request_id: body.request_id } : {}),
+      request_id: body.request_id,
       ...(body.metadata ? { metadata: body.metadata } : {}),
     },
     opts,
   );
+  if (result.request_id !== body.request_id) throw new Error('Input receipt did not match the submitted message');
   return {
     id: String(result.entry),
     entry: result.entry,
     first_user_message: result.first_user_message === true,
-    ...(typeof result.request_id === 'string' ? { request_id: result.request_id } : {}),
+    request_id: body.request_id,
   };
 };
 // Combines requests: the queue holds entry positions, and each input is read from its entry.

@@ -136,9 +136,7 @@ export function createPendingMessages({
       };
     }
     update(item.id, { state: 'sending' });
-    const receipt = await send(item.owner, job.body, options);
-    if (receipt.request_id !== item.id) throw new Error('Input receipt did not match the submitted message');
-    return receipt;
+    return send(item.owner, job.body, options);
   }
 
   async function drain(owner: string) {

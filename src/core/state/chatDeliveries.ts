@@ -4,6 +4,7 @@ import * as api from '../api/endpoints.ts';
 import { isApiError } from '../api/client.ts';
 import type { EndpointOptions, MessageBlock, QueuedDelivery } from '../api/endpoints.ts';
 import { uploadAttachments } from '../attachments.ts';
+import { requestId } from '../util/requestId.ts';
 import { sessionNaming } from './sessionNaming.ts';
 
 // The run a send() started: the session it went to and its delivery id.
@@ -80,7 +81,7 @@ export function createChatDeliveries({
       if (!current(own)) return null;
       const result = await requests.messageSend(
         id,
-        { content: text, blocks, ...(metadata ? { metadata } : {}) },
+        { request_id: requestId(), content: text, blocks, ...(metadata ? { metadata } : {}) },
         requestOptions,
       );
 
