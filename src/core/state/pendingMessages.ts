@@ -213,7 +213,7 @@ export function createPendingMessages({
     void drain(item.owner);
     // The editor creates its own preview URLs from these bytes/Blobs. Do not hand over
     // released object URLs (or allocate replacements when the caller only wants to remove).
-    return { ...item.draft, attachments: item.draft.attachments.map(a => ({ ...a, localUrl: '' })) };
+    return { ...item.draft, attachments: item.draft.attachments.map((a) => ({ ...a, localUrl: '' })) };
   }
   function reconcile(owner: string, entries: ReadonlySet<string>, requests: ReadonlySet<string>) {
     for (const item of messages.value) {

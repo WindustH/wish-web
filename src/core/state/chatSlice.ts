@@ -164,8 +164,13 @@ ${id}`;
   const options = () => ({ signal: controller?.signal });
 
   const sentRun = shallowRef<{ sessionId: string; deliveryId: string } | null>(null);
-  const { deliveries, refreshDeliveries, moveQueued, cancelQueued, reset: resetDeliveries } =
-    createChatDeliveries({ sessionId, options, requests, scheduleRefresh });
+  const {
+    deliveries,
+    refreshDeliveries,
+    moveQueued,
+    cancelQueued,
+    reset: resetDeliveries,
+  } = createChatDeliveries({ sessionId, options, requests, scheduleRefresh });
 
   const history = createChatHistory<EntryView>({
     sessionId,

@@ -37,15 +37,16 @@ export const closeTerminal = (session: string, id: string, signal?: AbortSignal)
 export const leaveTerminal = (session: string, id: string, force = false) =>
   request<{ confirmation_required: boolean; terminal: TerminalState }>(session, { action: 'leave', id, force });
 export function pauseTerminalOutput(socket: WebSocket) {
-  if (socket.readyState === WebSocket.OPEN)
-    socket.send(JSON.stringify({ type: 'pause', paused: true }));
+  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'pause', paused: true }));
 }
 export async function terminalSocket(session: string, id: string, offset: number, signal: AbortSignal) {
   const epoch = pairedSignal();
-  const { ticket, replay_until }: { ticket: string; replay_until: number } =
-    await post(`/sessions/${encodeURIComponent(session)}/terminal/connect`, { id }, { signal });
-  if (!Number.isSafeInteger(replay_until) || replay_until < 0)
-    throw new Error('Invalid terminal replay offset.');
+  const { ticket, replay_until }: { ticket: string; replay_until: number } = await post(
+    `/sessions/${encodeURIComponent(session)}/terminal/connect`,
+    { id },
+    { signal },
+  );
+  if (!Number.isSafeInteger(replay_until) || replay_until < 0) throw new Error('Invalid terminal replay offset.');
   if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
   const url = new URL(absUrl(`/sessions/${encodeURIComponent(session)}/terminal/socket`));
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';

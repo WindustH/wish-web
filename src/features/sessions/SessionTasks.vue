@@ -475,9 +475,12 @@ watch(
         const limit = outputLimit.value;
         const offset = Math.max(0, head.output_bytes - limit);
         // Output is append-only. A status change need not download the same window again.
-        const result = !first && head.output_bytes === outputBytes.value && offset === windowStart.value
-          ? { ...head, text: output.value }
-          : head.output_bytes ? await taskOutput(session, id, offset, limit, controller.signal) : head;
+        const result =
+          !first && head.output_bytes === outputBytes.value && offset === windowStart.value
+            ? { ...head, text: output.value }
+            : head.output_bytes
+              ? await taskOutput(session, id, offset, limit, controller.signal)
+              : head;
         if (controller.signal.aborted) return;
         const el = outputBox.value;
         const shouldFollow =

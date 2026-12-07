@@ -681,7 +681,8 @@ async function refresh() {
   }
 }
 async function more() {
-  if (!props.active || busy.value || error.value || !page.value || page.value.next == null || kind.value === 'Tools') return;
+  if (!props.active || busy.value || error.value || !page.value || page.value.next == null || kind.value === 'Tools')
+    return;
   const previous = page.value;
   const own = begin();
   retry = () => {

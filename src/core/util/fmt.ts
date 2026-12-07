@@ -71,12 +71,12 @@ const dateFormats: Partial<Record<Locale, Intl.DateTimeFormat>> = {};
 export function fmtDateTime(ts: number | string | Date | null | undefined) {
   if (ts == null) return '—';
   const locale = i18n.locale.value;
-  const fmt = dateFormats[locale] ??= new Intl.DateTimeFormat(locale, {
+  const fmt = (dateFormats[locale] ??= new Intl.DateTimeFormat(locale, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-  });
+  }));
   return fmt.format(new Date(ts));
 }
