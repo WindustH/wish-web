@@ -98,7 +98,7 @@ watch(
   },
 );
 watch(
-  [() => chat.sessionId.value, () => props.open, pageActive, documentVisible],
+  [() => chat.sessionId.value, () => props.open && section.value === 'overview', pageActive, documentVisible],
   ([id, open, active, visible], _, cleanup) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
@@ -172,7 +172,7 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
     />
     <GenerationInspector
       v-if="contextMounted && chat.sessionId.value"
-      :active="section === 'context'"
+      :active="open && section === 'context' && pageActive && documentVisible"
       :session-id="chat.sessionId.value"
       :working-directory="snapshot?.descriptor?.cwd"
     />

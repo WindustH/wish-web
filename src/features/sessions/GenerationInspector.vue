@@ -681,7 +681,7 @@ async function refresh() {
   }
 }
 async function more() {
-  if (busy.value || error.value || !page.value || page.value.next == null || kind.value === 'Tools') return;
+  if (!props.active || busy.value || error.value || !page.value || page.value.next == null || kind.value === 'Tools') return;
   const previous = page.value;
   const own = begin();
   retry = () => {
@@ -757,7 +757,9 @@ watch(
     reversed.value = false;
     quick.value = 'all';
     detail.value = null;
-    void refresh();
+    busy.value = false;
+    error.value = '';
+    if (props.active) void refresh();
   },
   { immediate: true },
 );
@@ -765,6 +767,7 @@ watch(
   () => props.active,
   (isActive) => {
     if (!isActive) return;
+    if (!generations.value.length && !busy.value) void refresh();
     void nextTick(() => refreshChatViewport(virtualizer.value, false));
   },
 );
