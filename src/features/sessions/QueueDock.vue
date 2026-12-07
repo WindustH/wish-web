@@ -36,7 +36,6 @@ const props = defineProps<{
     ChatApi,
     'snapshot' | 'stream' | 'sessionId' | 'retryRun' | 'retryingRun' | 'moveQueued' | 'cancelQueued'
   >;
-  defaultOpen?: boolean;
   items: QueuedDelivery[];
   pending?: PendingMessage[];
   refill: (text: string, attachments: QueuedAttachment[], mode: InputMode) => void;
@@ -95,7 +94,7 @@ async function continueQueue() {
   }
 }
 
-const open = ref(!!props.defaultOpen);
+const open = ref(false);
 useBackLayer(
   () => open.value,
   () => {
@@ -333,12 +332,13 @@ async function edit(item: QueuedDelivery) {
 <template>
   <PopoverRoot v-model:open="open">
     <!-- A hint through data-hint, not Hint: a tooltip's popper around the trigger would take the anchor from the popover. -->
-    <PopoverTrigger as-child
-      ><button ref="trigger" type="button" class="btn ghost composer-queue" :aria-label="label" :data-hint="label">
-        <Icon name="queue" class="queue-glyph" />
-        <span class="queue-badge">{{ count }}</span>
-      </button></PopoverTrigger
-    >
+    <PopoverTrigger as-child>
+      <slot name="trigger">
+        <button ref="trigger" type="button" class="btn ghost composer-queue" :aria-label="label" :data-hint="label">
+          <Icon name="queue" class="queue-glyph" /><span class="queue-badge">{{ count }}</span>
+        </button>
+      </slot>
+    </PopoverTrigger>
     <PopoverPortal>
       <PopoverContent
         class="queue-bubble popup-palette"

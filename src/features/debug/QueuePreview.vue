@@ -3,8 +3,10 @@ import { ref, shallowRef } from 'vue';
 import type { QueuedDelivery } from '../../core/api/types.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { createEmptyStream } from '../../core/state/chatStream.ts';
+import { toast } from '../../ui/toast.ts';
 import QueueDock from '../sessions/QueueDock.vue';
 
+defineProps<{ label: string }>();
 function examples(): QueuedDelivery[] {
   return [
     {
@@ -31,7 +33,7 @@ function examples(): QueuedDelivery[] {
   ];
 }
 const items = shallowRef(examples());
-const draft = ref('');
+
 // All queue operations belong to this sample, never the active conversation.
 const queue = {
   sessionId: ref(null),
@@ -55,30 +57,11 @@ const queue = {
 };
 </script>
 <template>
-  <div class="queue-preview">
-    <QueueDock v-if="items.length" :queue="queue" :items="items" :refill="(text) => (draft = text)" default-open />
-    <button
-      class="btn ghost sm"
-      @click="
-        items = examples();
-        draft = '';
-      "
-    >
-      {{ tr('重置示例', 'Reset example') }}
-    </button>
-    <p>{{ draft || tr('仅供预览，不会更改当前会话。', 'Sample messages only. Your conversation is unchanged.') }}</p>
-  </div>
+  <QueueDock :queue="queue" :items="items" :refill="(text) => toast(tr(`示例草稿：${text}`, `Sample draft: ${text}`))">
+    <template #trigger>
+      <button type="button" class="btn" data-preview-open="message-queue" @click="items = examples()">
+        {{ label }}
+      </button>
+    </template>
+  </QueueDock>
 </template>
-<style scoped>
-.queue-preview {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.queue-preview p {
-  width: 100%;
-  margin: 0;
-  color: var(--fg-muted);
-}
-</style>

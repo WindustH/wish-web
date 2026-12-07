@@ -73,17 +73,19 @@ provide(openActivityKey, (value) => {
     <section v-for="group in groups" :key="group.id" class="preview-group">
       <h3>{{ group.label }}</h3>
       <div class="preview-buttons">
-        <button
-          v-for="entry in entries.filter((e) => e.category === group.id)"
-          :key="entry.id"
-          type="button"
-          class="btn"
-          aria-haspopup="dialog"
-          :data-preview-open="entry.id"
-          @click="selectedId = entry.id"
-        >
-          {{ entry.title }}
-        </button>
+        <template v-for="entry in entries.filter((e) => e.category === group.id)" :key="entry.id">
+          <QueuePreview v-if="entry.id === 'message-queue'" :label="entry.title" />
+          <button
+            v-else
+            type="button"
+            class="btn"
+            aria-haspopup="dialog"
+            :data-preview-open="entry.id"
+            @click="selectedId = entry.id"
+          >
+            {{ entry.title }}
+          </button>
+        </template>
       </div>
     </section>
     <Modal
@@ -134,7 +136,6 @@ provide(openActivityKey, (value) => {
       </template>
       <div v-if="selected" class="preview-sample" :data-preview="selected.id">
         <NotificationPreview v-if="selected.id === 'notifications'" :placement="device" />
-        <QueuePreview v-else-if="selected.id === 'message-queue'" />
         <WorkStatusPreview v-else-if="selected.id === 'session-work'" />
         <LoadingPreview v-else-if="selected.id === 'loading-states'" />
         <CodeHighlightPreview v-else-if="selected.id === 'code-highlighting'" />
