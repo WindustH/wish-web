@@ -1,33 +1,39 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { tr } from '../../core/i18n/tr.ts';
-import { blobUrl } from '../../core/api/endpoints.ts';
-import ToolImage from '../../domain/media/ToolImage.vue';
-const props = defineProps<{ request: Record<string, unknown>; session?: string }>();
+import { record } from '../validation.ts';
+import { tr } from '../../../core/i18n/tr.ts';
+import { blobUrl } from '../../../core/api/endpoints.ts';
+import ToolImage from '../../../domain/media/ToolImage.vue';
+const props = defineProps<{ provider: 'runway' | 'xai'; request: Record<string, unknown>; session?: string }>();
+const isXai = computed(() => props.provider === 'xai');
 const expanded = ref(false);
-watch(
-  () => props.request,
-  () => {
-    expanded.value = false;
-  },
-);
-const record = (v: unknown): Record<string, unknown> =>
-  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+watch([() => props.request, () => props.provider], () => {
+  expanded.value = false;
+});
 const inputs = computed(() => {
   const rows: { label: string; source: string; image: boolean; local: boolean }[] = [];
   const add = (value: unknown, label: string, image = true) => {
-    const asset = record(value);
+    const asset = record(value) ?? {};
     const source = String(asset.blob ?? asset.url ?? '');
     rows.push({ label, source, image, local: typeof asset.blob === 'string' && /^[a-f0-9]{64}$/.test(asset.blob) });
   };
   if (props.request.image) add(props.request.image, tr('首帧', 'First frame'));
-  if (props.request.first_frame) add(props.request.first_frame, tr('首帧指导图', 'First guidance frame'));
+  if (!isXai.value && props.request.first_frame)
+    add(props.request.first_frame, tr('首帧指导图', 'First guidance frame'));
   if (props.request.last_frame) add(props.request.last_frame, tr('尾帧', 'Last frame'));
   if (props.request.video) add(props.request.video, tr('源视频', 'Source video'), false);
+  if (isXai.value && Array.isArray(props.request.reference_images))
+    props.request.reference_images
+      .slice(0, 14)
+      .forEach((value, index) => add(value, tr('参考图', 'Reference image') + ' ' + (index + 1)));
   if (Array.isArray(props.request.keyframes))
-    props.request.keyframes.slice(0, 5).forEach((value, index) => {
-      const frame = record(value);
-      const window = record(frame.range);
+    props.request.keyframes.slice(0, isXai.value ? 4 : 5).forEach((value, index) => {
+      const frame = record(value) ?? {};
+      if (isXai.value) {
+        add(frame.image, tr('关键帧', 'Keyframe') + ' · ' + frame.timestamp_s + ' s');
+        return;
+      }
+      const window = record(frame.range) ?? {};
       const time =
         typeof frame.seconds === 'number'
           ? frame.seconds + ' s'
@@ -42,30 +48,44 @@ const inputs = computed(() => {
     });
   return rows;
 });
+const voices = computed(() =>
+  isXai.value && Array.isArray(props.request.reference_voices) ? props.request.reference_voices.slice(0, 3) : [],
+);
 const actionTitle = computed(
   () =>
     ({
       generate: tr('生成视频', 'Generate video'),
       edit: tr('编辑视频', 'Edit video'),
+      extend: tr('延长视频', 'Extend video'),
       status: tr('恢复任务并读取状态', 'Resume job and read status'),
-      list_jobs: tr('查看此会话的 Runway 视频任务', 'List this session’s Runway video jobs'),
+      list_jobs: isXai.value
+        ? tr('查看此会话的 xAI 视频任务', 'List this session’s xAI video jobs')
+        : tr('查看此会话的 Runway 视频任务', 'List this session’s Runway video jobs'),
     })[String(props.request.action)] ?? String(props.request.action),
 );
 const fields = computed(() =>
-  [
-    ['output_format', tr('输出格式', 'Output format')],
-    ['prores_profile', tr('ProRes 编码规格', 'ProRes profile')],
-    ['seed', tr('随机种子', 'Seed')],
-    ['target_aspect_ratio', tr('扩画面比例', 'Outpaint aspect ratio')],
-    ['duration', tr('时长（秒）', 'Duration (seconds)')],
-    ['aspect_ratio', tr('画面比例', 'Aspect ratio')],
-  ].filter(([key]) => props.request[key] !== undefined),
+  (isXai.value
+    ? [
+        ['generate_audio', tr('生成音轨', 'Generate audio')],
+        ['duration', tr('时长（秒）', 'Duration (seconds)')],
+        ['resolution', tr('分辨率', 'Resolution')],
+        ['aspect_ratio', tr('画面比例', 'Aspect ratio')],
+      ]
+    : [
+        ['output_format', tr('输出格式', 'Output format')],
+        ['prores_profile', tr('ProRes 编码规格', 'ProRes profile')],
+        ['seed', tr('随机种子', 'Seed')],
+        ['target_aspect_ratio', tr('扩画面比例', 'Outpaint aspect ratio')],
+        ['duration', tr('时长（秒）', 'Duration (seconds)')],
+        ['aspect_ratio', tr('画面比例', 'Aspect ratio')],
+      ]
+  ).filter(([key]) => props.request[key] !== undefined),
 );
 </script>
 <template>
-  <section class="runway-video-invocation">
-    <header>Runway Video · {{ actionTitle }}</header>
-    <p v-if="['generate', 'edit'].includes(String(request.action))" class="service">
+  <section class="video-invocation">
+    <header>{{ isXai ? 'xAI Video' : 'Runway Video' }} · {{ actionTitle }}</header>
+    <p v-if="['generate', 'edit', 'extend'].includes(String(request.action))" class="service">
       {{ request.service ?? tr('按配置优先级', 'Configured priority') }}
     </p>
     <p v-if="request.prompt" class="prompt">{{ request.prompt }}</p>
@@ -78,6 +98,9 @@ const fields = computed(() =>
         </dd>
       </div>
     </dl>
+    <ul v-if="voices.length" class="voices">
+      <li v-for="(voice, i) in voices" :key="i">&lt;AUDIO_{{ i }}&gt; · {{ voice }}</li>
+    </ul>
     <template v-if="inputs.length">
       <button class="btn ghost input-toggle" :aria-expanded="expanded" @click="expanded = !expanded">
         {{ tr('参考素材', 'Reference assets') }} · {{ inputs.length }}
@@ -98,7 +121,7 @@ const fields = computed(() =>
   </section>
 </template>
 <style scoped>
-.runway-video-invocation,
+.video-invocation,
 .inputs {
   display: grid;
   gap: 12px;
@@ -141,6 +164,10 @@ dl > div {
   display: grid;
   grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr);
   gap: 12px;
+}
+.voices {
+  margin: 0;
+  padding-left: 20px;
 }
 .inputs > section {
   min-width: 0;

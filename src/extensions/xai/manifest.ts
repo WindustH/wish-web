@@ -1,14 +1,10 @@
-import { mediaFailed } from '../shared/presentation.ts';
-import { record, mediaJob } from '../shared/validation.ts';
+import { mediaFailed, mediaResult, record, transcriptResult } from '../shared/presentation.ts';
 import additionalTools from './tools.ts';
 import { defineAsyncComponent } from 'vue';
 import type { ExtensionPresentation } from '../types.ts';
-const VideoInvocation = defineAsyncComponent(() => import('./VideoInvocation.vue'));
-const VideoResult = defineAsyncComponent(() => import('./VideoResult.vue'));
+const VideoInvocation = defineAsyncComponent(() => import('../shared/components/VideoInvocation.vue'));
 const Invocation = defineAsyncComponent(() => import('./TranscriptionInvocation.vue'));
 const SpeechInvocation = defineAsyncComponent(() => import('./SpeechInvocation.vue'));
-const SpeechResult = defineAsyncComponent(() => import('./SpeechResult.vue'));
-const Result = defineAsyncComponent(() => import('./TranscriptionResult.vue'));
 export default {
   id: 'xai',
   settings: ['image_generation', 'video_generation', 'audio_generation', 'audio_transcription'],
@@ -22,22 +18,16 @@ export default {
       invocation(context) {
         const request = record(context.arguments);
         return request && ['generate', 'edit', 'extend', 'status', 'list_jobs'].includes(String(request.action))
-          ? { component: VideoInvocation, props: { request, session: context.session } }
+          ? { component: VideoInvocation, props: { request, session: context.session, provider: 'xai' } }
           : undefined;
       },
       failed: mediaFailed,
-      result(context) {
-        const output = record(context.output);
-        if (!context.session || !output) return undefined;
-        const isJob = (value: unknown) => mediaJob(value) && value.kind === 'video';
-        const jobs = isJob(output) ? [output] : Array.isArray(output.jobs) ? output.jobs.filter(isJob) : undefined;
-        return jobs
-          ? {
-              component: VideoResult,
-              props: { session: context.session, jobs, collection: Array.isArray(output.jobs) },
-            }
-          : undefined;
-      },
+      result: (context) =>
+        mediaResult(context, {
+          kind: 'video',
+          heading: 'xAI Video',
+          emptyText: ['此会话还没有 xAI 视频任务。', 'This session has no xAI video jobs yet.'],
+        }),
     },
     {
       name: 'xai_speech',
@@ -51,18 +41,12 @@ export default {
           : undefined;
       },
       failed: mediaFailed,
-      result(context) {
-        const output = record(context.output);
-        if (!context.session || !output) return undefined;
-        const isJob = (value: unknown) => mediaJob(value) && value.kind === 'speech';
-        const jobs = isJob(output) ? [output] : Array.isArray(output.jobs) ? output.jobs.filter(isJob) : undefined;
-        return jobs
-          ? {
-              component: SpeechResult,
-              props: { session: context.session, jobs, collection: Array.isArray(output.jobs) },
-            }
-          : undefined;
-      },
+      result: (context) =>
+        mediaResult(context, {
+          kind: 'speech',
+          heading: 'xAI Speech',
+          emptyText: ['此会话还没有 xAI 语音任务。', 'This session has no xAI speech jobs yet.'],
+        }),
     },
     {
       name: 'xai_transcribe',
@@ -74,12 +58,7 @@ export default {
         return request && typeof request.audio === 'string' ? { component: Invocation, props: { request } } : undefined;
       },
       failed: mediaFailed,
-      result(context) {
-        const output = record(context.output);
-        return context.session && typeof output?.text === 'string'
-          ? { component: Result, props: { session: context.session, output } }
-          : undefined;
-      },
+      result: (context) => transcriptResult(context, 'xAI'),
     },
   ],
 } satisfies ExtensionPresentation;

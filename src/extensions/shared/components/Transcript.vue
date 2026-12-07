@@ -6,8 +6,10 @@ import { downloadApiFile } from '../../../ui/download.ts';
 import CopyButton from '../../../ui/components/CopyButton.vue';
 defineProps<{
   session: string;
+  heading?: string;
   output: {
     text: string;
+    model?: string;
     language?: string;
     truncated?: boolean;
     word_timestamps?: boolean;
@@ -17,6 +19,9 @@ defineProps<{
 </script>
 <template>
   <section class="tool-transcript">
+    <header v-if="heading">
+      {{ heading }}<span v-if="output.model"> · {{ output.model }}</span>
+    </header>
     <div class="transcript-actions">
       <span v-if="output.language">{{ tr('语言', 'Language') }} · {{ output.language }}</span>
       <span v-if="output.word_timestamps">{{ tr('包含时间戳', 'Includes timestamps') }}</span>
@@ -43,6 +48,12 @@ defineProps<{
 <style scoped>
 .tool-transcript {
   min-width: 0;
+}
+header {
+  margin-bottom: 12px;
+  color: var(--fg-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .transcript-actions {
   display: flex;

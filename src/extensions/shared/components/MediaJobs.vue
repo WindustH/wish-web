@@ -3,7 +3,13 @@ import { computed, ref, watch } from 'vue';
 import MediaJobView from './MediaJob.vue';
 import type { MediaJob } from '../../../core/mediaGeneration.ts';
 import { tr } from '../../../core/i18n/tr.ts';
-const props = defineProps<{ session: string; jobs: MediaJob[]; collection?: boolean; emptyText?: string }>();
+const props = defineProps<{
+  session: string;
+  jobs: MediaJob[];
+  collection?: boolean;
+  heading?: string;
+  emptyText?: string | readonly [zh: string, en: string];
+}>();
 const visibleCount = ref(20);
 const opened = ref(new Set<string>());
 watch(
@@ -32,6 +38,7 @@ const statusLabel = (status: string) =>
 </script>
 <template>
   <section class="media-jobs">
+    <header v-if="heading">{{ heading }}</header>
     <template v-if="collection">
       <details
         v-for="job in visible"
@@ -50,7 +57,11 @@ const statusLabel = (status: string) =>
     </template>
     <MediaJobView v-else v-for="job in jobs" :key="job.job_id" :session="session" :output="job" />
     <p v-if="!jobs.length">
-      {{ emptyText ?? tr('此会话还没有任务。', 'This session has no jobs yet.') }}
+      {{
+        typeof emptyText === 'string'
+          ? emptyText
+          : tr(...(emptyText ?? ['此会话还没有任务。', 'This session has no jobs yet.']))
+      }}
     </p>
   </section>
 </template>

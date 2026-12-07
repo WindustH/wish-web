@@ -1,8 +1,7 @@
-import { imageArtifact, record } from '../shared/validation.ts';
+import { imageResult, record } from '../shared/presentation.ts';
 import { defineAsyncComponent } from 'vue';
 import type { ExtensionPresentation, ToolRenderContext, ToolRenderBinding } from '../types.ts';
 const Invocation = defineAsyncComponent(() => import('./ImageInvocation.vue'));
-const Result = defineAsyncComponent(() => import('./ImageResult.vue'));
 function invocation(context: ToolRenderContext): ToolRenderBinding | undefined {
   const request = record(context.arguments);
   if (
@@ -13,16 +12,8 @@ function invocation(context: ToolRenderContext): ToolRenderBinding | undefined {
     return undefined;
   return { component: Invocation, props: { session: context.session, request, fill: context.tool === 'bfl_fill' } };
 }
-function result(context: ToolRenderContext): ToolRenderBinding | undefined {
-  const output = record(context.output);
-  if (!context.session || !Array.isArray(output?.images)) return undefined;
-  const images = output.images.filter(imageArtifact);
-  return images.length
-    ? {
-        component: Result,
-        props: { session: context.session, images, model: typeof output.model === 'string' ? output.model : undefined },
-      }
-    : undefined;
+function result(context: ToolRenderContext) {
+  return imageResult(context, 'Black Forest Labs');
 }
 export default {
   id: 'bfl',
