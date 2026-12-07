@@ -429,5 +429,6 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
     syncAttachmentTags,
     clearAttachmentUndo: () => deletedAttachments.clear(),
     revokeAll,
+    saveAttachmentDrafts,
   };
 }

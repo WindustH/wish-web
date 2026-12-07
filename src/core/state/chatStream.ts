@@ -84,7 +84,7 @@ export function createStreamProcessor(callbacks: StreamCallbacks) {
     return turnVersion;
   }
 
-  function processFrame(frameData: string, current: StreamState, replay = false): StreamState {
+  function processFrame(frameData: string, current: StreamState): StreamState {
     try {
       const data = JSON.parse(frameData);
 
@@ -111,7 +111,7 @@ export function createStreamProcessor(callbacks: StreamCallbacks) {
         if (data.stream_checkpoint) {
           let saved = createEmptyStream();
           for (const event of data.stream_checkpoint.events ?? []) {
-            saved = processFrame(JSON.stringify({ type: 'session_event', event }), saved, true);
+            saved = applySessionEvent(event, saved, true);
           }
           savedCheckpoint = {
             revision: data.stream_checkpoint.revision,
@@ -122,7 +122,7 @@ export function createStreamProcessor(callbacks: StreamCallbacks) {
         }
         let next = { ...createEmptyStream(), active: !!data.data?.status?.running };
         for (const event of data.live_events) {
-          next = processFrame(JSON.stringify({ type: 'session_event', event }), next, true);
+          next = applySessionEvent(event, next, true);
         }
         checkpoint = savedCheckpoint;
         next.retries = Object.fromEntries(
@@ -162,159 +162,164 @@ export function createStreamProcessor(callbacks: StreamCallbacks) {
         return current;
       }
 
-      const [kind, event] = Object.entries(data.event)[0] as [string, any];
-
-      if (kind === 'TurnStarted') {
-        if (!replay) callbacks.onTurnStarted?.();
-        checkpoint = undefined;
-        turnVersion++;
-        reasoningBlocks.clear();
-        return {
-          ...createEmptyStream(),
-          retries: current.retries,
-          active: true,
-          phase: 'streaming',
-          startedAt: Date.now(),
-        };
-      }
-
-      if (kind === 'ModelStream') {
-        const [type, value] = Object.entries(event)[0] as [string, any];
-
-        if (type === 'Checkpoint') {
-          checkpoint = {
-            revision: value.revision,
-            state: copyState(current),
-            reasoning: structuredClone(reasoningBlocks),
-          };
-          return current;
-        }
-        if (type === 'Rewind') {
-          if (!checkpoint || checkpoint.revision !== value.revision) return { ...current, gap: true };
-          reasoningBlocks = structuredClone(checkpoint.reasoning);
-          return { ...copyState(checkpoint.state), retries: current.retries };
-        }
-        if (type === 'Recovering') {
-          return { ...current, recovery: { attempt: value.attempt, delayMs: value.delay_ms }, activity: 'working' };
-        }
-        if (['TextDelta', 'ReasoningDelta', 'ReasoningDisplayDelta', 'ToolUseDelta', 'Stop'].includes(type)) {
-          current = { ...current, recovery: undefined };
-        }
-
-        if (type === 'BlockStart' && value.kind === 'Reasoning') {
-          return { ...current, active: true, phase: 'streaming', activity: 'thinking' };
-        }
-
-        if (type === 'TextDelta') {
-          return {
-            ...current,
-            active: true,
-            phase: 'streaming',
-            activity: 'writing',
-            text: current.text + value.delta,
-          };
-        }
-
-        if (type === 'ReasoningDelta' || type === 'ReasoningDisplayDelta') {
-          const block = reasoningBlocks.get(value.index) ?? { plain: '', display: '' };
-          if (type === 'ReasoningDelta') {
-            block.plain += value.delta;
-          } else {
-            block.display += value.delta;
-          }
-          reasoningBlocks.set(value.index, block);
-          return {
-            ...current,
-            active: true,
-            phase: 'streaming',
-            activity: 'thinking',
-            reasoning: [...reasoningBlocks.values()].map((b) => b.display || b.plain).join('\n'),
-          };
-        }
-
-        if (type === 'ToolUseDelta') {
-          const calls = { ...current.toolCalls };
-          const previous = calls[value.index] ?? { name: '', args: '' };
-          calls[value.index] = {
-            name: value.name ?? previous.name,
-            args: previous.args + value.arguments,
-          };
-          return {
-            ...current,
-            activity: 'preparingTool',
-            toolCalls: calls,
-            currentTool: calls[value.index].name,
-          };
-        }
-
-        if (type === 'Usage') {
-          return { ...current, usage: value };
-        }
-      }
-
-      if (kind === 'ToolStarted') {
-        return {
-          ...current,
-          activity: 'tool',
-          currentTool: event.name,
-          runningTools: [
-            ...(current.runningTools ?? []).filter((call) => call.id !== event.call_id),
-            { id: event.call_id, name: event.name, args: event.arguments ?? {} },
-          ],
-        };
-      }
-
-      if (kind === 'CompactionSummaryStarted') {
-        return { ...current, standbyPreparing: true };
-      }
-
-      if (['CompactionSummary', 'ContextCompacted', 'UpstreamCompactionCompleted'].includes(kind)) {
-        callbacks.onScheduleRefresh();
-      }
-
-      if (kind === 'CompactionSummary' || kind === 'CompactionSummaryFailed') {
-        return { ...current, standbyPreparing: false };
-      }
-
-      if (kind === 'CompactionTranslationStarted') {
-        return { ...current, active: true, phase: 'streaming', activity: 'working' };
-      }
-
-      if (kind === 'CompactionTranslationFailed') {
-        callbacks.onNotice(i18n.t('notify.compactionTranslationFailed'));
-        return current;
-      }
-
-      if (kind === 'CompactionTranslationCompleted') {
-        callbacks.onScheduleRefresh();
-        return current;
-      }
-
-      if (kind === 'ContextCompacted') {
-        return { ...current, standbyPreparing: false };
-      }
-
-      if (['ResponseAccepted', 'ResponseInterrupted', 'ToolFinished', 'Finished'].includes(kind)) {
-        callbacks.onTurnComplete(kind, turnVersion);
-        callbacks.onScheduleRefresh();
-      }
-
-      if (kind === 'ToolFinished') {
-        const runningTools = (current.runningTools ?? []).filter((call) => call.id !== event.call?.call_id);
-        const next = runningTools.at(-1);
-        return {
-          ...current,
-          runningTools,
-          currentTool: next?.name ?? null,
-          activity: next ? 'tool' : current.activity === 'tool' ? 'working' : current.activity,
-        };
-      }
-
-      return current;
+      return applySessionEvent(data.event, current, false);
     } catch (cause) {
       callbacks.onError(cause);
       return current;
     }
+  }
+
+  // A snapshot rebuilds display state, not the live transitions that produced it.
+  function applySessionEvent(payload: object, current: StreamState, replay: boolean): StreamState {
+    const [kind, event] = Object.entries(payload)[0] as [string, any];
+
+    if (kind === 'TurnStarted') {
+      if (!replay) callbacks.onTurnStarted?.();
+      checkpoint = undefined;
+      turnVersion++;
+      reasoningBlocks.clear();
+      return {
+        ...createEmptyStream(),
+        retries: current.retries,
+        active: true,
+        phase: 'streaming',
+        startedAt: Date.now(),
+      };
+    }
+
+    if (kind === 'ModelStream') {
+      const [type, value] = Object.entries(event)[0] as [string, any];
+
+      if (type === 'Checkpoint') {
+        checkpoint = {
+          revision: value.revision,
+          state: copyState(current),
+          reasoning: structuredClone(reasoningBlocks),
+        };
+        return current;
+      }
+      if (type === 'Rewind') {
+        if (!checkpoint || checkpoint.revision !== value.revision) return { ...current, gap: true };
+        reasoningBlocks = structuredClone(checkpoint.reasoning);
+        return { ...copyState(checkpoint.state), retries: current.retries };
+      }
+      if (type === 'Recovering') {
+        return { ...current, recovery: { attempt: value.attempt, delayMs: value.delay_ms }, activity: 'working' };
+      }
+      if (['TextDelta', 'ReasoningDelta', 'ReasoningDisplayDelta', 'ToolUseDelta', 'Stop'].includes(type)) {
+        current = { ...current, recovery: undefined };
+      }
+
+      if (type === 'BlockStart' && value.kind === 'Reasoning') {
+        return { ...current, active: true, phase: 'streaming', activity: 'thinking' };
+      }
+
+      if (type === 'TextDelta') {
+        return {
+          ...current,
+          active: true,
+          phase: 'streaming',
+          activity: 'writing',
+          text: current.text + value.delta,
+        };
+      }
+
+      if (type === 'ReasoningDelta' || type === 'ReasoningDisplayDelta') {
+        const block = reasoningBlocks.get(value.index) ?? { plain: '', display: '' };
+        if (type === 'ReasoningDelta') {
+          block.plain += value.delta;
+        } else {
+          block.display += value.delta;
+        }
+        reasoningBlocks.set(value.index, block);
+        return {
+          ...current,
+          active: true,
+          phase: 'streaming',
+          activity: 'thinking',
+          reasoning: [...reasoningBlocks.values()].map((b) => b.display || b.plain).join('\n'),
+        };
+      }
+
+      if (type === 'ToolUseDelta') {
+        const calls = { ...current.toolCalls };
+        const previous = calls[value.index] ?? { name: '', args: '' };
+        calls[value.index] = {
+          name: value.name ?? previous.name,
+          args: previous.args + value.arguments,
+        };
+        return {
+          ...current,
+          activity: 'preparingTool',
+          toolCalls: calls,
+          currentTool: calls[value.index].name,
+        };
+      }
+
+      if (type === 'Usage') {
+        return { ...current, usage: value };
+      }
+    }
+
+    if (kind === 'ToolStarted') {
+      return {
+        ...current,
+        activity: 'tool',
+        currentTool: event.name,
+        runningTools: [
+          ...(current.runningTools ?? []).filter((call) => call.id !== event.call_id),
+          { id: event.call_id, name: event.name, args: event.arguments ?? {} },
+        ],
+      };
+    }
+
+    if (kind === 'CompactionSummaryStarted') {
+      return { ...current, standbyPreparing: true };
+    }
+
+    if (['CompactionSummary', 'ContextCompacted', 'UpstreamCompactionCompleted'].includes(kind)) {
+      if (!replay) callbacks.onScheduleRefresh();
+    }
+
+    if (kind === 'CompactionSummary' || kind === 'CompactionSummaryFailed') {
+      return { ...current, standbyPreparing: false };
+    }
+
+    if (kind === 'CompactionTranslationStarted') {
+      return { ...current, active: true, phase: 'streaming', activity: 'working' };
+    }
+
+    if (kind === 'CompactionTranslationFailed') {
+      if (!replay) callbacks.onNotice(i18n.t('notify.compactionTranslationFailed'));
+      return current;
+    }
+
+    if (kind === 'CompactionTranslationCompleted') {
+      if (!replay) callbacks.onScheduleRefresh();
+      return current;
+    }
+
+    if (kind === 'ContextCompacted') {
+      return { ...current, standbyPreparing: false };
+    }
+
+    if (['ResponseAccepted', 'ResponseInterrupted', 'ToolFinished', 'Finished'].includes(kind)) {
+      if (!replay) callbacks.onTurnComplete(kind, turnVersion);
+      if (!replay) callbacks.onScheduleRefresh();
+    }
+
+    if (kind === 'ToolFinished') {
+      const runningTools = (current.runningTools ?? []).filter((call) => call.id !== event.call?.call_id);
+      const next = runningTools.at(-1);
+      return {
+        ...current,
+        runningTools,
+        currentTool: next?.name ?? null,
+        activity: next ? 'tool' : current.activity === 'tool' ? 'working' : current.activity,
+      };
+    }
+
+    return current;
   }
 
   return {

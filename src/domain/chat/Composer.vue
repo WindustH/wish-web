@@ -25,7 +25,6 @@ import {
   attachmentDraftsFor,
   attachmentLimits,
   type StoredAttachmentReference,
-  saveAttachmentDrafts,
   type AttachmentInput,
 } from '../../core/attachments.ts';
 import { fmtBytes } from '../../core/util/fmt.ts';
@@ -219,6 +218,7 @@ const {
   syncAttachmentTags,
   clearAttachmentUndo,
   revokeAll,
+  saveAttachmentDrafts,
 } = useComposerAttachments(
   computed(() => props.owner),
   limits,
@@ -379,7 +379,7 @@ async function submit() {
     if (owner !== props.owner || sending.value || !canSend.value) return;
   }
   const payload = text.value;
-  const submittedAttachments = attachments.value;
+  const submittedAttachments = [...attachments.value];
   const chosen = attachmentsForMessage(payload, submittedAttachments);
   if (
     [...payload.matchAll(/<reply-[a-f0-9]{64}>/g)].some(

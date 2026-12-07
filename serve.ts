@@ -223,7 +223,8 @@ const server = createServer(async (req, res) => {
       url.pathname.startsWith('/assets/') && file !== join(ROOT, 'index.html')
         ? 'public, max-age=31536000, immutable'
         : 'no-cache',
-      { 'x-content-type-options': 'nosniff' },
+      { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+        'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'self'" },
     );
   } catch (err) {
     if (res.destroyed) return;

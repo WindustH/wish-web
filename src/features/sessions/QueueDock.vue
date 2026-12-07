@@ -9,7 +9,7 @@ import type { InputMode, QueuedAttachment, QueuedDelivery } from '../../core/api
 // SSE) may have unmounted this component - Vue drops emits on unmounted instances.
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { SESSION_PROVIDER_UNAVAILABLE } from '../../core/errors.ts';
-import { isApiError } from '../../core/api/client.ts';
+import { getConnectionScope, isApiError } from '../../core/api/client.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import { reportUnavailableProvider } from '../../domain/chat/providerUnavailable.ts';
 const errorDetail = (error: unknown) => describeError(error).message;
@@ -310,7 +310,10 @@ async function edit(item: QueuedDelivery) {
   if (busy.value || moving.value) return;
   busy.value = true;
   try {
+    const owner = chat.sessionId.value;
+    const scope = getConnectionScope();
     const cancelled = await chat.cancelQueued(item.id);
+    if (chat.sessionId.value !== owner || getConnectionScope() !== scope) return;
     if (cancelled) props.refill(item.text || '', item.attachments, modeOf(item));
     else toast(i18n.t('chat.queueConsumed'));
   } catch (e: any) {

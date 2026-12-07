@@ -89,6 +89,10 @@ function edit(id = '', seed: Record<string, any> = {}) {
   editSource.value = JSON.stringify([modelId.value, draft.value]);
   editing.value = true;
 }
+function setImageInput(enabled: boolean) {
+  const others = (draft.value.input_modalities ?? ['text']).filter((kind: string) => kind !== 'image');
+  draft.value.input_modalities = enabled ? [...others, 'image'] : others;
+}
 function apply(close = true) {
   try {
     const id = modelId.value.trim();
@@ -368,7 +372,7 @@ const choices = computed(() =>
             :model-value="!!draft.input_modalities?.includes('image')"
             class="cfg-switch"
             :aria-label="tr('支持图片输入', 'Supports image input')"
-            @update:model-value="draft.input_modalities = $event ? ['text', 'image'] : ['text']"
+            @update:model-value="setImageInput"
             ><SwitchThumb class="cfg-switch-thumb"
           /></SwitchRoot>
         </div>

@@ -304,6 +304,7 @@ export function useChatScroll(options: UseChatScrollOptions) {
         chained = 0;
       }
     } finally {
+      held.anchor?.release();
       if (owns(gen)) loadingOlderBusy = false;
     }
   }

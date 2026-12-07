@@ -271,17 +271,18 @@ async fn transport(
       )
       .await?;
       if url.scheme() == "https" {
-        let roots =
-          rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        let config = rustls::ClientConfig::builder()
-          .with_root_certificates(roots)
-          .with_no_client_auth();
+        static TLS: std::sync::LazyLock<tokio_rustls::TlsConnector> =
+          std::sync::LazyLock::new(|| {
+            let roots =
+              rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+            tokio_rustls::TlsConnector::from(Arc::new(
+              rustls::ClientConfig::builder()
+                .with_root_certificates(roots)
+                .with_no_client_auth(),
+            ))
+          });
         let name = rustls::pki_types::ServerName::try_from(host.to_owned())?;
-        Ok(Box::new(
-          tokio_rustls::TlsConnector::from(Arc::new(config))
-            .connect(name, tcp)
-            .await?,
-        ))
+        Ok(Box::new(TLS.connect(name, tcp).await?))
       } else {
         Ok(tcp)
       }

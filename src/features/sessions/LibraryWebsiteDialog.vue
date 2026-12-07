@@ -14,6 +14,12 @@ const controller = new AbortController();
 onBeforeUnmount(() => controller.abort());
 async function save() {
   if (busy.value) return;
+  try {
+    if (!['http:', 'https:'].includes(new URL(url.value.trim()).protocol)) throw new Error();
+  } catch {
+    error.value = tr('请输入 HTTP 或 HTTPS 地址。', 'Enter an HTTP or HTTPS URL.');
+    return;
+  }
   busy.value = true;
   error.value = '';
   try {

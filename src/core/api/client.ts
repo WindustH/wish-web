@@ -129,8 +129,9 @@ function managementHeaders(init?: HeadersInit) {
   return headers;
 }
 
-export function managementRefused(signal?: AbortSignal) {
-  const error = new PairingError('mismatch');
+function managementRefused(signal: AbortSignal | undefined, details: unknown) {
+  const expected = details && typeof details === 'object' && 'expected' in details ? details.expected : undefined;
+  const error = new PairingError('mismatch', typeof expected === 'number' && Number.isSafeInteger(expected) ? expected : undefined);
   if (signal) rejectPairing(signal, error);
   return error;
 }
@@ -153,16 +154,11 @@ export async function apiFetch(url: string, init: RequestInit = {}) {
     signal?.throwIfAborted();
     const response = await fetch(url, { ...init, headers: managementHeaders(init.headers), signal, redirect: 'error' });
     signal?.throwIfAborted();
-    if (
-      response.status === 409 &&
-      (
-        await response
-          .clone()
-          .json()
-          .catch(() => null)
-      )?.error?.code === CONTRACT_MISMATCH
-    )
-      throw managementRefused(epoch);
+    if (response.status === 409) {
+      const issue = (await response.clone().json().catch(() => null))?.error;
+      signal?.throwIfAborted();
+      if (issue?.code === CONTRACT_MISMATCH) throw managementRefused(epoch, issue.details);
+    }
     signal?.throwIfAborted();
     if (fallback && response.body) return releaseWithBody(response, fallback.dispose);
     fallback?.dispose();
@@ -273,7 +269,7 @@ async function request(
     if (!response.ok) {
       const error = await readApiError(response);
       cancellation.signal.throwIfAborted();
-      if (error.code === CONTRACT_MISMATCH && response.status === 409) throw managementRefused(epoch);
+      if (error.code === CONTRACT_MISMATCH && response.status === 409) throw managementRefused(epoch, error.details);
       throw error;
     }
     if (response.status === 204) return null;

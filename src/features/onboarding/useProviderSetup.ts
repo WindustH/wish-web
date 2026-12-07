@@ -204,10 +204,17 @@ export function useProviderSetup({ preview = false } = {}) {
     }
   }
 
+  // Keep the marker from the saved provider, not the editable draft: typing and then
+  // clearing a replacement must restore the original secret, even after an env reference.
+  function stored(field?: string) {
+    const saved = existing.value ? snapshot.value?.config.providers[choice.value.slice(9)] : undefined;
+    return (field ? saved?.credentials?.[field] : saved?.api_key) === REDACTED;
+  }
   function setSecret(text: string, field?: string) {
-    if (field) writeCredential(provider.value.credentials, provider.value.credentials_env, field, text);
+    const kept = stored(field) ? REDACTED : null;
+    if (field) writeCredential(provider.value.credentials, provider.value.credentials_env, field, text, kept);
     else {
-      const { value, env } = readSecret(text);
+      const { value, env } = readSecret(text, kept);
       provider.value.api_key_env = env;
       provider.value.api_key = value;
     }
@@ -217,8 +224,6 @@ export function useProviderSetup({ preview = false } = {}) {
       ? secretText(provider.value.credentials[field], provider.value.credentials_env[field])
       : secretText(provider.value.api_key, provider.value.api_key_env);
   }
-  /** Whether a secret is stored already: it shows redacted, and an empty field keeps it. */
-  const stored = (field?: string) => (field ? provider.value.credentials[field] : provider.value.api_key) === REDACTED;
 
   const validUrl = (text: string) => {
     try {
