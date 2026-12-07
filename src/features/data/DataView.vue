@@ -14,6 +14,7 @@ import SessionListAction, { type ActionTarget } from '../sessions/SessionListAct
 import PruneDialog from '../sessions/PruneDialog.vue';
 import OverlayWindow from '../../ui/components/OverlayWindow.vue';
 import DataCheckbox from './DataCheckbox.vue';
+import MoreRows from './MoreRows.vue';
 import DataRow, { type DataItem } from './DataRow.vue';
 import ArchivesList from './ArchivesList.vue';
 import SelectField from '../../ui/components/SelectField.vue';
@@ -211,18 +212,15 @@ const shown = computed(() => {
   };
   return [...list].sort(by[order.value] ?? by.updated);
 });
-const page = ref(0);
-const pageSize = 100;
-const pageCount = computed(() => Math.max(1, Math.ceil(shown.value.length / pageSize)));
-const pageItems = computed(() => shown.value.slice(page.value * pageSize, (page.value + 1) * pageSize));
-const pageMaxBytes = computed(() => Math.max(0, ...pageItems.value.map((item) => item.bytes.total)));
+const batchSize = 40;
+const visibleLimit = ref(batchSize);
+const visibleItems = computed(() => shown.value.slice(0, visibleLimit.value));
+function revealMore() {
+  visibleLimit.value = Math.min(shown.value.length, visibleLimit.value + batchSize);
+}
 const runningCount = computed(() => snapshot.value?.items.filter((item) => item.running).length ?? 0);
-
-watch([query, order], () => {
-  page.value = 0;
-});
-watch(pageCount, (count) => {
-  page.value = Math.min(page.value, count - 1);
+watch([query, order, view], () => {
+  visibleLimit.value = batchSize;
 });
 
 // What a session's bytes are made of, in the order the bars show them.
@@ -322,11 +320,11 @@ const cleanupSummary = computed(() => {
     return tr('可清理失效记录或空文件', 'Stale records or empty files can be cleared');
   return tr('已检查的会话没有可清理的历史', 'No reclaimable history in checked sessions');
 });
-const pageSelected = computed(() => pageItems.value.filter((row) => chosen.value.has(row.id)).length);
-function togglePage() {
+const visibleSelected = computed(() => visibleItems.value.filter((row) => chosen.value.has(row.id)).length);
+function toggleVisible() {
   const next = new Set(chosen.value);
-  for (const row of pageItems.value) {
-    if (pageSelected.value === pageItems.value.length) next.delete(row.id);
+  for (const row of visibleItems.value) {
+    if (visibleSelected.value === visibleItems.value.length) next.delete(row.id);
     else next.add(row.id);
   }
   chosen.value = next;
@@ -433,28 +431,28 @@ function deleted() {
                   : tr('还没有会话。', 'No sessions yet.')
               }}
             </p>
-            <nav v-if="pageCount > 1" class="data-pagination" :aria-label="tr('分页', 'Pagination')">
-              <button class="btn sm" :disabled="page === 0" @click="page--">{{ tr('上一页', 'Previous') }}</button>
-              <span>{{ page + 1 }} / {{ pageCount }}</span>
-              <button class="btn sm" :disabled="page + 1 >= pageCount" @click="page++">
-                {{ tr('下一页', 'Next') }}
-              </button>
-            </nav>
-            <div v-if="pageItems.length" class="data-list">
-              <DataCheckbox
-                class="page-select"
-                :label="tr('选择本页', 'Select page')"
-                :checked="pageSelected === pageItems.length"
-                :mixed="pageSelected > 0 && pageSelected < pageItems.length"
-                @toggle="togglePage"
-                >{{ tr('选择本页', 'Select page') }} ·
-                {{ tr(pageItems.length + ' 个会话', pageItems.length + ' sessions') }}</DataCheckbox
-              >
+            <div v-if="visibleItems.length" class="data-list">
+              <div class="list-heading">
+                <DataCheckbox
+                  class="page-select"
+                  :label="tr('选择已显示的会话', 'Select displayed sessions')"
+                  :checked="visibleSelected === visibleItems.length"
+                  :mixed="visibleSelected > 0 && visibleSelected < visibleItems.length"
+                  @toggle="toggleVisible"
+                >
+                  {{ tr('选择已显示', 'Select displayed') }}
+                </DataCheckbox>
+                <small class="list-count">{{
+                  tr(
+                    `已显示 ${visibleItems.length} / ${shown.length}`,
+                    `Showing ${visibleItems.length} of ${shown.length}`,
+                  )
+                }}</small>
+              </div>
               <DataRow
-                v-for="item in pageItems"
+                v-for="item in visibleItems"
                 :key="item.id"
                 :item="item"
-                :max-bytes="pageMaxBytes"
                 :parts="parts"
                 :actions="item.children?.total ? groupActions : sessionActions"
                 :chosen="chosen.has(item.id)"
@@ -462,6 +460,7 @@ function deleted() {
                 @act="(key) => act(item, key)"
               />
             </div>
+            <MoreRows v-if="visibleItems.length < shown.length" :key="visibleItems.length" @more="revealMore" />
           </template>
         </section>
       </template>
@@ -496,7 +495,7 @@ function deleted() {
             tr(`已选 ${chosen.size} 个，共 ${fmtBytes(chosenBytes)}`, `${chosen.size} chosen, ${fmtBytes(chosenBytes)}`)
           }}</span>
           <button
-            v-if="shown.length > pageSize && chosen.size < shown.length"
+            v-if="shown.length > visibleItems.length && chosen.size < shown.length"
             class="btn ghost"
             @click="chosen = new Set(shown.map((row) => row.id))"
           >
@@ -558,12 +557,19 @@ function deleted() {
 </template>
 
 <style scoped>
-.data-pagination {
+.list-heading {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
-  margin: 12px 0;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  background: var(--bg-sunken);
+}
+.list-count {
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .data-body {
   display: grid;
@@ -665,7 +671,7 @@ function deleted() {
 }
 .page-select {
   display: flex;
-  padding: 8px;
+  padding: 10px 0;
 }
 @media (max-width: 599px) {
   .page-select {

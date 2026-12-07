@@ -16,7 +16,6 @@ const props = defineProps<{
   item: DataItem;
   // What the bytes can be made of, with the legend's colors.
   parts: { key: keyof SessionBytes; label: string; color: string }[];
-  maxBytes?: number;
   actions: MenuItem[];
   chosen: boolean;
 }>();
@@ -34,10 +33,6 @@ const breakdown = computed(() =>
 // Show the session's model before its stored parts.
 const about = computed(() => modelLabel(props.item.model ?? '') || props.item.model || '');
 const tags = computed(() => (props.item.kind === 'session' ? (props.item.tags ?? []) : []));
-const meterWidth = computed(() => {
-  const total = props.item.bytes.total;
-  return total ? Math.max(2, 100 * Math.sqrt(total / Math.max(total, props.maxBytes ?? total))) : 0;
-});
 </script>
 
 <template>
@@ -56,13 +51,13 @@ const meterWidth = computed(() => {
         <span v-if="item.running" class="data-running">{{ tr('运行中', 'Running') }}</span>
       </div>
       <div class="data-meta">
-        <small v-if="item.parent_id" class="tag-chip"
-          >{{ tr('子代理', 'Subagent') }} · #{{ item.parent_name || item.parent_id.slice(0, 8) }}</small
-        >
-        <small class="data-about"
-          >{{ about }}<span v-if="about"> · </span
-          ><time :title="fmtDateTime(item.updated_at)">{{ relTime(item.updated_at, i18n.t) }}</time></small
-        >
+        <small class="data-about" v-if="about" :title="about">{{ about }}</small>
+        <time :title="fmtDateTime(item.updated_at)">{{ relTime(item.updated_at, i18n.t) }}</time>
+      </div>
+      <div v-if="item.parent_id || tags.length" class="data-context">
+        <small v-if="item.parent_id" class="parent-label" :title="item.parent_name || item.parent_id">
+          {{ tr('子代理', 'Subagent') }} · {{ item.parent_name || item.parent_id.slice(0, 8) }}
+        </small>
         <span v-for="tag in tags.slice(0, 2)" :key="tag" class="tag-chip">{{ tag }}</span>
         <span v-if="tags.length > 2" class="tag-chip" :data-hint="tags.slice(2).join(' · ')"
           >+{{ tags.length - 2 }}</span
@@ -70,7 +65,8 @@ const meterWidth = computed(() => {
       </div>
     </div>
     <div class="composition" :data-hint="breakdown">
-      <span class="data-meter" :style="{ width: meterWidth + '%' }" role="img" :aria-label="breakdown"
+      <strong class="data-figure">{{ fmtBytes(item.bytes.total) }}</strong>
+      <span class="data-meter" role="img" :aria-label="breakdown"
         ><i
           v-for="part in shownParts"
           :key="part.key"
@@ -80,9 +76,11 @@ const meterWidth = computed(() => {
         largest ? largest.label + ' ' + fmtBytes(item.bytes[largest.key]) : tr('没有内容', 'Nothing stored')
       }}</small>
     </div>
-    <strong class="data-figure">{{ fmtBytes(item.bytes.total) }}</strong>
     <span class="data-row-menu" @click.stop
-      ><Menu :items="actions" :label="tr('更多操作', 'More actions')" @select="(key) => emit('act', key)"
+      ><Menu
+        :items="actions"
+        :label="tr('更多操作', 'More actions') + ' · ' + sessionTitle(item)"
+        @select="(key) => emit('act', key)"
         ><Icon name="ellipsis-vertical" /></Menu
     ></span>
   </article>
@@ -90,13 +88,12 @@ const meterWidth = computed(() => {
 <style scoped>
 .data-row {
   display: grid;
-  grid-template-columns: var(--check-column, 28px) minmax(0, 1fr) auto auto;
+  grid-template-columns: var(--check-column, 28px) minmax(0, 1fr) clamp(90px, 18%, 132px) auto;
   align-items: center;
-  cursor: pointer;
-  gap: 3px 9px;
-  padding: 9px 8px;
+  gap: 10px;
+  padding: 11px 12px;
   border-top: 1px solid var(--line);
-  font-variant-numeric: tabular-nums;
+  cursor: pointer;
 }
 @media (hover: hover) {
   .data-row:hover {
@@ -106,109 +103,130 @@ const meterWidth = computed(() => {
 .data-row.chosen {
   background: var(--accent-soft);
 }
-.data-title button {
-  background: none;
-  color: inherit;
-  border: 0;
-  font: inherit;
-  cursor: pointer;
-}
 .data-row-select {
   height: 40px;
 }
-.data-meta {
-  display: flex;
+.data-main,
+.data-title,
+.data-meta,
+.data-context,
+.composition {
   min-width: 0;
-  align-items: center;
-  gap: 4px;
-  overflow: hidden;
 }
-.data-meta .tag-chip {
-  flex: none;
-  white-space: nowrap;
-  max-width: 8em;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.data-main {
+  display: grid;
+  gap: 3px;
 }
-.data-title {
+.data-title,
+.data-meta,
+.data-context {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
+}
+.data-title button,
+.data-about,
+.parent-label,
+.tag-chip,
+.composition small {
   overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .data-title button {
-  text-align: start;
   padding: 0;
-  font-weight: 550;
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
 }
 .data-title button:focus-visible {
   outline-offset: -2px;
 }
+.data-meta,
+.data-context,
+.composition small {
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.data-meta small,
+.parent-label {
+  font-size: inherit;
+}
+.data-meta time {
+  flex: none;
+  white-space: nowrap;
+}
+.data-meta small + time::before {
+  content: '·';
+  margin-inline-end: 6px;
+}
 .data-running {
   color: var(--ok);
-  white-space: nowrap;
   font-size: 11px;
-}
-.data-about,
-.composition small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--fg-subtle);
-  font-size: 12px;
+}
+.data-context {
+  flex-wrap: wrap;
+  gap: 3px 6px;
+}
+.parent-label {
+  max-width: 100%;
+}
+.tag-chip {
+  max-width: 10em;
+}
+.composition {
+  display: grid;
+  gap: 4px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.data-figure {
+  font-size: 15px;
+  line-height: 1.15;
+  white-space: nowrap;
 }
 .data-meter {
   display: flex;
-  overflow: hidden;
+  width: 100%;
   height: 4px;
   border-radius: 4px;
   background: var(--bg-sunken);
-  margin-top: 4px;
+  overflow: hidden;
 }
 .data-meter i {
   flex-basis: 0;
 }
-.data-figure {
-  text-align: end;
-  font-size: 14px;
-  white-space: nowrap;
-}
-.data-row-select {
-  grid-area: 1/1 / span 2;
-}
-.data-main {
-  grid-area: 1/2;
-  min-width: 0;
-}
-.data-figure {
-  grid-area: 1/3;
-}
 .data-row-menu {
-  grid-area: 1/4 / span 2;
-}
-.composition {
-  grid-area: 2/2/3/4;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
-  column-gap: 12px;
-}
-.data-meter {
-  margin: 0;
 }
 @media (max-width: 599px) {
   .data-row {
     --check-column: 24px;
-    gap: 3px 7px;
+    grid-template-columns: 24px minmax(0, 1fr) minmax(80px, 26%) 28px;
+    gap: 6px;
+    padding: 10px 6px;
   }
-  .data-meter {
-    height: 3px;
+  .data-row-menu :deep(button) {
+    min-width: 28px;
+    width: 28px;
+    height: 40px;
+    padding: 0;
+  }
+  .composition small,
+  .data-context {
+    font-size: 11px;
+  }
+  .data-meta {
+    flex-wrap: wrap;
+    gap: 2px 5px;
   }
 }
 </style>

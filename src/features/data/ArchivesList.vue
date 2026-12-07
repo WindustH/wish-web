@@ -14,6 +14,7 @@ import { packageUrl } from '../sessions/sessionPackages.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Modal from '../../ui/components/Modal.vue';
 import Menu from '../../ui/components/Menu.vue';
+import MoreRows from './MoreRows.vue';
 import ArchiveRestoreDialog from './ArchiveRestoreDialog.vue';
 import { canRestoreArchive, useArchiveRestore } from './useArchiveRestore.ts';
 import { bus } from '../../core/bus.ts';
@@ -94,6 +95,7 @@ const orders = computed(() => [
 ]);
 let controller: AbortController | undefined;
 async function load(more = false) {
+  if (more && (loading.value || deleting.value || !next.value)) return;
   controller?.abort();
   const own = (controller = new AbortController());
   loading.value = true;
@@ -192,9 +194,9 @@ async function remove() {
       </button>
     </div>
     <p v-if="error" class="load-error" role="alert">
-      {{ error }} <button class="btn sm" @click="load()">{{ tr('重试', 'Retry') }}</button>
+      {{ error }} <button class="btn sm" @click="load(!!next)">{{ tr('重试', 'Retry') }}</button>
     </p>
-    <p v-if="loading" class="hint" role="status">
+    <p v-if="loading && !rows.length" class="hint" role="status">
       <Icon name="loader-circle" class="spin" /> {{ tr('正在读取归档…', 'Loading archives…') }}
     </p>
     <p v-else-if="!rows.length && !error" class="hint">
@@ -203,8 +205,7 @@ async function remove() {
     <ul v-if="rows.length">
       <li v-for="r in rows" :key="r.archive_id">
         <div>
-          <strong>{{ nameOf(r) }}</strong
-          ><small
+          <strong>{{ nameOf(r) }}</strong><small
             >{{ labels[r.kind]
             }}<template v-if="r.kind === 'session_group' && r.included_sessions != null">
               · {{ tr(`含 ${r.included_sessions} 个会话`, `Includes ${r.included_sessions} sessions`) }}</template
@@ -214,8 +215,7 @@ async function remove() {
         </div>
         <span :title="tr('原始大小 ', 'Original size ') + fmtBytes(r.original_bytes)">{{
           fmtBytes(r.archive_bytes)
-        }}</span
-        ><button
+        }}</span><button
           v-if="canRestoreArchive(r)"
           class="btn ghost icon-only archive-restore"
           :aria-label="tr('还原归档', 'Restore archive') + ' ' + nameOf(r)"
@@ -246,9 +246,8 @@ async function remove() {
         </button>
       </li>
     </ul>
-    <button v-if="next" class="btn" :disabled="loading || !!deleting" @click="load(true)">
-      {{ tr('加载更多', 'Load more') }}
-    </button>
+    <p v-if="loading && rows.length" class="hint" role="status">{{ tr('正在读取归档…', 'Loading archives…') }}</p>
+    <MoreRows v-if="next && !error && !loading && !deleting" :key="next" @more="load(true)" />
     <ArchiveRestoreDialog
       v-if="restoreSelection"
       :name="restoreSelection.name"
