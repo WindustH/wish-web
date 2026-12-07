@@ -186,8 +186,7 @@ const groups = computed(() =>
             mode,
             ordered,
             pending,
-            title:
-              mode === 'steer' ? tr('加入当前运行', 'Join current run') : tr('当前运行结束后', 'After current run'),
+            title: mode === 'steer' ? tr('立刻发送', 'Send now') : tr('运行结束后发送', 'Send after the run ends'),
           },
         ]
       : [];
