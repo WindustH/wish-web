@@ -475,7 +475,7 @@ onMounted(sessions.reopen);
   <div ref="keyboardRoot" class="sessions-pane" data-workspace-region="list" tabindex="-1">
     <header v-if="!isMobile" class="sl-brand">
       <span class="sl-toggle-space" aria-hidden="true" />
-      <img class="sl-brand-mark" src="/app-icons/mark.svg" alt="" /><Wordmark class="sl-brand-word" />
+      <Wordmark class="sl-brand-word" />
     </header>
     <header v-if="isMobile" class="page-bar">
       <button type="button" class="btn ghost icon-only" :aria-label="i18n.t('chatbar.back')" @click="goHome(router)">
@@ -814,7 +814,7 @@ onMounted(sessions.reopen);
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   padding: 10px 12px 2px 8px;
 }
 .sl-toggle-space {
@@ -822,13 +822,8 @@ onMounted(sessions.reopen);
   width: 36px;
   height: 36px;
 }
-.sl-brand-mark {
-  display: block;
-  width: 22px;
-  height: auto;
-}
 .sl-brand-word {
-  height: 14px;
+  height: 17px;
   color: var(--fg);
 }
 .sl-new {

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="90.2 90.0 332.7 332.7">
+  <!-- Full-bleed transparent crane for browser tab favicons (no background tile). -->
+  <path d="M 95.5 279 Q 86.9 271.9 97.6 274.9 L 186.7 299.5 L 218.5 375.3 Q 212.9 375.2 206.7 370.1 Z" fill="#f6ae85" stroke="#f6ae85" stroke-width="0.45" stroke-linejoin="round"/>
+  <path d="M 186.7 299.5 L 263.9 320.9 L 232.2 366.5 Q 226 375.5 218.5 375.3 Z" fill="#df744a" stroke="#df744a" stroke-width="0.45" stroke-linejoin="round"/>
+  <path d="M 251.1 207.9 L 296.3 143.5 Q 305.9 129.9 309.4 146.1 L 327.5 229.4 Z" fill="#f6ae85" stroke="#f6ae85" stroke-width="0.45" stroke-linejoin="round"/>
+  <path d="M 186.7 299.5 L 140.7 189.8 Q 134.6 175.2 149.8 179.5 L 251.1 207.9 Z" fill="#f6ae85" stroke="#f6ae85" stroke-width="0.45" stroke-linejoin="round"/>
+  <path d="M 263.9 320.9 L 327.5 229.4 L 351.1 338.4 Q 345 343.3 334.4 340.3 Z" fill="#df744a" stroke="#df744a" stroke-width="0.45" stroke-linejoin="round"/>
+  <path d="M 186.7 299.5 L 251.1 207.9 L 327.5 229.4 L 263.9 320.9 Z" fill="#b84320" stroke="#b84320" stroke-width="0.45" stroke-linejoin="round"/>
+  <path d="M 327.5 229.4 L 346.6 201.9 L 391.9 206.8 L 357.8 327.1 Q 355.7 334.8 351.1 338.4 Z" fill="#f6ae85" stroke="#f6ae85" stroke-width="0.45" stroke-linejoin="round"/>
+  <path d="M 400.5 176.3 L 419.1 202.1 Q 425.1 210.5 414.9 209.3 L 391.9 206.8 Z" fill="#f6ae85" stroke="#f6ae85" stroke-width="0.45" stroke-linejoin="round"/>
+  <path d="M 346.6 201.9 L 375.3 160.5 Q 382.1 150.8 389 160.4 L 400.5 176.3 L 391.9 206.8 Z" fill="#df744a" stroke="#df744a" stroke-width="0.45" stroke-linejoin="round"/>
+</svg>

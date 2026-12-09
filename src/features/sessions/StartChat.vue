@@ -537,13 +537,14 @@ onScopeDispose(() => {
 .start-brand {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 17px;
   margin-bottom: 28px;
 }
 .start-mark {
   display: block;
-  width: 64px;
-  height: auto;
+  width: auto;
+  height: 52px;
+  transform: translateY(-3.5%);
 }
 .start-wordmark {
   height: 36px;
@@ -671,20 +672,21 @@ onScopeDispose(() => {
     padding: 0;
   }
   .start-brand {
-    gap: 12px;
+    gap: 14px;
     margin-bottom: 24px;
   }
   .start-mark {
-    width: 52px;
+    height: 43px;
   }
   .start-wordmark {
     height: 30px;
   }
   .mobile-home .start-brand {
+    gap: 12px;
     margin-bottom: 16px;
   }
   .mobile-home .start-mark {
-    width: 44px;
+    height: 37px;
   }
   .mobile-home .start-wordmark {
     height: 26px;

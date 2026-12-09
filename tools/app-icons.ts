@@ -12,6 +12,7 @@ const execute = promisify(execFile);
 
 async function renderIcons() {
   const source = resolve('public/app-icons/icon.svg');
+  const favicon = resolve('public/app-icons/favicon.svg');
   const dir = await mkdtemp(join(tmpdir(), 'wish-app-icons-'));
   try {
     await execute(process.execPath, [cli, 'icon', source, '-p', '192', '-p', '512', '-o', dir]);
@@ -19,12 +20,15 @@ async function renderIcons() {
       ['app-icons/icon-192.png', await readFile(join(dir, '192x192.png'))],
       ['app-icons/icon-512.png', await readFile(join(dir, '512x512.png'))],
     ]);
-    // Full bleed paper and a smaller central crane leave room for launcher masks.
+    // Full-bleed transparent crane PNG fallback for browser tabs without an opaque tile.
+    await execute(process.execPath, [cli, 'icon', favicon, '-p', '192', '-o', dir]);
+    icons.set('app-icons/favicon-192.png', await readFile(join(dir, '192x192.png')));
+    // Full bleed white paper and a centered crane leave room for launcher masks.
     const artwork = await readFile(source, 'utf8');
     const maskable = join(dir, 'maskable.svg');
     await writeFile(
       maskable,
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#f5f1e8"/><g transform="translate(40.96 38.96) scale(.84)">${artwork}</g></svg>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#ffffff"/><g transform="translate(25.6 25.6) scale(.9)">${artwork}</g></svg>`,
     );
     await execute(process.execPath, [cli, 'icon', maskable, '-p', '512', '-o', dir]);
     icons.set('app-icons/maskable-512.png', await readFile(join(dir, '512x512.png')));

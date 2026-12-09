@@ -665,14 +665,15 @@ onActivated(() => {
 .settings-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-top: auto;
   color: var(--fg);
 }
 .settings-brand img {
   display: block;
-  width: 26px;
-  height: auto;
+  width: auto;
+  height: 17.5px;
+  transform: translateY(-3.5%);
 }
 .settings-brand-word {
   height: 12px;
@@ -950,7 +951,9 @@ onActivated(() => {
     padding: 40px 0 8px;
   }
   .settings-brand img {
-    width: 40px;
+    width: auto;
+    height: 30px;
+    transform: none;
   }
   .settings-brand-word {
     height: 18px;

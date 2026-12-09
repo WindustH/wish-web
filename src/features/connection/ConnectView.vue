@@ -413,8 +413,9 @@ async function submit(signal: AbortSignal) {
 }
 .connect-brand img {
   display: block;
-  width: 30px;
-  height: auto;
+  width: auto;
+  height: 24.5px;
+  transform: translateY(-3.5%);
 }
 .connect-wordmark {
   height: 17px;
