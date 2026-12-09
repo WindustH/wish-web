@@ -201,8 +201,6 @@ const imageSrc = () =>
 }
 .message-file-preview:focus-visible,
 .message-file-download:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 3px;
   border-radius: 3px;
 }
 </style>

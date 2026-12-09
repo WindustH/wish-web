@@ -249,10 +249,7 @@ p.setup-status {
     background: var(--bg-hover);
   }
 }
-.setup-row:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
+
 .setup-row.chosen {
   background: var(--accent-soft);
 }

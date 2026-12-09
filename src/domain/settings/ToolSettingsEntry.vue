@@ -27,9 +27,7 @@ defineProps<{ title: string; icon: string; disabled?: boolean }>();
   opacity: 0.55;
   cursor: default;
 }
-.tool-settings-entry:focus-visible {
-  outline-offset: -3px;
-}
+
 .tool-settings-chevron {
   width: 16px;
   height: 16px;

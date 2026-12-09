@@ -92,9 +92,10 @@ a {
 ::selection {
   background: var(--selection);
 }
+/* Paint on the existing edge, including borderless controls. Never grow the box or add a halo. */
 :focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: 1px solid var(--focus-edge-color, var(--focus-ring));
+  outline-offset: -1px;
 }
 /* A dialog can hold keyboard focus between controls. Keep the ring on the controls themselves. */
 :is([role='dialog'], [role='alertdialog']):focus-visible {

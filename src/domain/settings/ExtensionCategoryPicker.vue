@@ -99,7 +99,4 @@ const mobile = useIsMobile();
     background-color: var(--bg-hover);
   }
 }
-.extension-pages button:focus-visible {
-  outline-offset: -2px;
-}
 </style>

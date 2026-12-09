@@ -50,8 +50,10 @@ input:indeterminate + span {
   border-color: transparent;
 }
 input:focus-visible + span {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  border-color: var(--focus-ring);
+}
+input:is(:checked, :indeterminate):focus-visible + span {
+  border-color: var(--accent-fg);
 }
 .icon {
   width: 13px;

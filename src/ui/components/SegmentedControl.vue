@@ -100,8 +100,8 @@ const selected = computed(() =>
   color: var(--accent);
 }
 .segment:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: 1px solid var(--focus-ring);
+  outline-offset: -1px;
 }
 .segment.danger {
   color: var(--danger);

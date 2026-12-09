@@ -31,8 +31,4 @@ defineEmits<{ retry: [] }>();
     background: color-mix(in srgb, var(--err) 10%, transparent);
   }
 }
-.retry-run:focus-visible {
-  outline: 2px solid var(--err);
-  outline-offset: 2px;
-}
 </style>

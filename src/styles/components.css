@@ -34,6 +34,7 @@
   cursor: default;
 }
 .btn.primary {
+  --focus-edge-color: var(--accent-fg);
   background: var(--accent);
   color: var(--accent-fg);
   border-color: transparent;
@@ -59,6 +60,7 @@
 }
 /* The button that deletes or clears for good: filled in the danger color, like primary in the accent. */
 .btn.danger.solid {
+  --focus-edge-color: var(--danger-fg);
   background: var(--danger);
   color: var(--danger-fg);
   border-color: transparent;
@@ -146,7 +148,7 @@ select.input {
   border-color: var(--accent);
   background-color: var(--bg-control);
 }
-/* Text fields and selects use their edge for focus. Buttons keep the visible ring from base.css. */
+/* Text fields and selects change their existing border instead of painting a second line. */
 :is(.input, .textarea, .control-select):focus-visible {
   outline: none;
   border-color: var(--accent) !important;
@@ -327,6 +329,10 @@ select.input {
   width: 32px;
   height: 32px;
   min-height: 32px;
+}
+.dialog-toolbar .btn.icon-only:focus-visible {
+  outline: none;
+  border-color: var(--focus-ring);
 }
 .dialog-toolbar .icon {
   width: 16px;

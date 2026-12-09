@@ -1162,9 +1162,7 @@ onBeforeUnmount(() => {
 .generation-entry.link-after::after {
   bottom: 0;
 }
-.generation-entry:focus-visible {
-  outline-offset: -2px;
-}
+
 @media (hover: hover) {
   .generation-entry:hover {
     background: var(--bg-hover);

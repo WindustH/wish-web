@@ -134,10 +134,7 @@ const reduced = useReducedMotion();
   text-align: start;
   cursor: pointer;
 }
-.skill-fold:focus-visible,
-.skill-open:focus-visible {
-  outline-offset: -2px;
-}
+
 .folder-name,
 .skill-name,
 .skill-description,

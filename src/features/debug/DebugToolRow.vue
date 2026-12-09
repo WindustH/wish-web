@@ -75,8 +75,6 @@ defineEmits<{ open: [] }>();
   }
 }
 .debug-tool-row:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -3px;
   border-radius: 10px;
 }
 @media (max-width: 599px) {

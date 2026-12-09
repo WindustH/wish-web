@@ -615,10 +615,7 @@
   opacity: 0.5;
   cursor: default;
 }
-.skill-check:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
+
 .skill-check-mark {
   display: grid;
   place-items: center;

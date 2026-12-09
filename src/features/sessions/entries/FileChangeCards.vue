@@ -193,8 +193,4 @@ const fileName = (path: string) => path.split(/[\\/]/).at(-1) || path;
     background: var(--bg-hover);
   }
 }
-.file-change-card:focus-visible {
-  outline: 2px solid var(--fg-subtle);
-  outline-offset: 3px;
-}
 </style>

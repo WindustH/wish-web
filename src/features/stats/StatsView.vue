@@ -326,10 +326,7 @@ onDeactivated(stats.stopAuto);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.statistics-model:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
+
 .statistics-model span {
   flex: 1;
   min-width: 0;

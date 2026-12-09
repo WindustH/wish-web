@@ -147,14 +147,7 @@ watch(
     color: var(--fg);
   }
 }
-.image-grid-more:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.album-thumbnails :deep(img:focus-visible) {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -3px;
-}
+
 .album-thumbnails :deep(.entry-anchor.located) {
   animation: located-content 3s ease-out;
 }

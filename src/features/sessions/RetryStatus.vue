@@ -136,8 +136,6 @@ onBeforeUnmount(() => clearInterval(timer));
   flex: none;
 }
 .retry-reason-toggle:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 3px;
   border-radius: 3px;
 }
 .retry-reason-content {

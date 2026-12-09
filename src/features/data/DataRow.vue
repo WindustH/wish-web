@@ -144,9 +144,7 @@ const tags = computed(() => (props.item.kind === 'session' ? (props.item.tags ??
   text-align: start;
   cursor: pointer;
 }
-.data-title button:focus-visible {
-  outline-offset: -2px;
-}
+
 .data-meta,
 .data-context,
 .composition small {

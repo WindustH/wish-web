@@ -274,10 +274,6 @@ function move(index: number, by: number) {
   justify-content: flex-start;
   color: var(--fg-subtle);
 }
-.pool-surface > :is(.pool-footer, .pool-select):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
 @media (hover: hover) {
   .pool-list .icon-only:hover:not(:disabled) {
     border-color: var(--line);

@@ -380,10 +380,7 @@ const requestedStep = computed(() => {
     background: var(--bg-hover);
   }
 }
-.file-change-details summary:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
+
 .activity-dialog-host {
   display: contents;
 }

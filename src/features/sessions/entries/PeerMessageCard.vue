@@ -115,8 +115,7 @@ onBeforeUnmount(() => observer?.disconnect());
   }
 }
 .peer-card:has(.peer-card-open:focus-visible) {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  border-color: var(--focus-ring);
 }
 .peer-card-open {
   position: absolute;

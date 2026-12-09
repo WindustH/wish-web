@@ -33,7 +33,7 @@ For application choices, use `SelectField` or the relevant Wish picker. Style th
 | Canvas, raised item, floating surface | `--bg`, `--bg-raised`, `--bg-overlay` | Use the canvas for pages and scrimmed windows, a raised surface for their cards, and the floating surface for menus. |
 | Control, recess, mobile group | `--bg-control`, `--bg-sunken`, `--bg-group` | Inputs, inset areas and grouped mobile rows each have a distinct surface. Hover, active and selected states need to remain legible on each. |
 | Text hierarchy | `--fg`, `--fg-muted`, `--fg-subtle`, `--fg-faint` | Give names, results and values first reading priority. Supporting text, paths and times can recede. Read essential instructions against both themes. |
-| Edge and focus | `--line`, `--line-strong`, `--focus-ring` | Use a quiet separator between adjacent panes. Bordered controls change their existing edge on keyboard focus. Other keyboard targets retain a visible focus indicator. |
+| Edge and focus | `--line`, `--line-strong`, `--focus-ring` | Use a quiet separator between adjacent panes. Keyboard focus highlights the existing edge only: on borderless targets use a one-pixel inward outline, with no external gap, glow, or layout change. Keep the edge contrasting on filled controls. |
 | Accent, outcome, danger | `--accent`, `--accent-soft`, `--ok`, `--warn`, `--err`, `--danger` | Pair selection color with an indicator or outline. Give an error a cause in words. Reserve a solid danger button for the action that commits the destructive change. |
 | Elevation and obscuring the background | `--shadow-menu`, `--shadow-pop`, `--scrim` | Menus and notifications use a close shadow. Dialogs have a broader shadow. A docked panel shares a single divider with the pane beside it. |
 
