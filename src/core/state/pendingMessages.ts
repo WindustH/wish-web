@@ -34,7 +34,10 @@ type Submission = {
   metadata?: unknown;
   mode?: InputMode;
 };
+// The composer keeps its draft until the first input receipt (or an uncertain handoff to the outbox).
+export type FirstAttempt = { status: 'accepted' | 'uncertain' | 'forgotten' } | { status: 'refused'; error: unknown };
 type Job = Submission & {
+  notify?: (outcome: FirstAttempt) => void;
   scope: string;
   controller: AbortController;
   body?: Parameters<typeof messageSend>[1];
@@ -102,13 +105,20 @@ export function createPendingMessages({
   function update(id: string, change: Partial<PendingMessage>) {
     messages.value = messages.value.map((item) => (item.id === id ? { ...item, ...change } : item));
   }
-  function release(id: string) {
+  function notify(id: string, outcome: FirstAttempt) {
+    const job = jobs.get(id);
+    const callback = job?.notify;
+    if (job) delete job.notify;
+    callback?.(outcome);
+  }
+  function release(id: string, status: 'accepted' | 'forgotten' = 'accepted') {
     const item = messages.value.find((value) => value.id === id);
     if (!item) return;
     clearTimeout(awaitingEcho.get(id));
     awaitingEcho.delete(id);
     releaseMessageDraft(item.draft);
     messages.value = messages.value.filter((value) => value.id !== id);
+    notify(id, { status });
     jobs.delete(id);
   }
   function expirePreview(id: string) {
@@ -157,17 +167,26 @@ export function createPendingMessages({
           const refusal =
             error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408;
           const submitted = !!job.body;
-          const uncertain = Boolean(item.uncertain || (submitted && !refusal));
-          if (refusal && !uncertain) job.body = undefined;
           const refusedReplay = error instanceof ApiError && outcomeUnknown(error.code);
-          const retryable = !refusedReplay && scope() === job.scope && (!uncertain || !!job.body?.request_id);
-          update(item.id, { state: 'failed', error, uncertain, retryable });
+          const uncertain = Boolean(item.uncertain || (submitted && (!refusal || refusedReplay)));
+          if (refusal && !uncertain) job.body = undefined;
+          // Nothing was delivered. An awaiting composer still owns the editable original;
+          // don't make a second recoverable copy or let a toast own it.
+          if (job.notify && !uncertain) {
+            notify(item.id, { status: 'refused', error });
+            release(item.id);
+          } else {
+            notify(item.id, { status: 'uncertain' });
+            const retryable = !refusedReplay && scope() === job.scope && (!uncertain || !!job.body?.request_id);
+            update(item.id, { state: 'failed', error, uncertain, retryable });
+          }
           // Only a definite rejection of the input POST, not an upload failure or a lost receipt.
           if (submitted && refusal && !uncertain) rejected?.(owner, error);
           settled?.(owner);
           continue;
         }
         if (!jobs.has(item.id)) continue;
+        notify(item.id, { status: 'accepted' });
         update(item.id, { state: 'acked', entry: receipt.entry, uncertain: false });
         expirePreview(item.id);
         accepted(owner, receipt);
@@ -176,11 +195,17 @@ export function createPendingMessages({
       draining.delete(owner);
     }
   }
-  function enqueue(owner: string, submission: Submission, draft: MessageDraft, queued: boolean) {
+  function enqueue(
+    owner: string,
+    submission: Submission,
+    draft: MessageDraft,
+    queued: boolean,
+    notify?: Job['notify'],
+  ) {
     const id = requestId();
     const retained = captureMessageDraft(draft);
     const controller = new AbortController();
-    jobs.set(id, { ...submission, scope: scope(), controller });
+    jobs.set(id, { ...submission, scope: scope(), controller, notify });
     messages.value = [
       ...messages.value,
       { id, owner, queued, ...(submission.mode ? { mode: submission.mode } : {}), draft: retained, state: 'waiting' },
@@ -230,7 +255,7 @@ export function createPendingMessages({
     for (const item of messages.value) {
       if (item.owner !== owner) continue;
       jobs.get(item.id)?.controller.abort();
-      release(item.id);
+      release(item.id, 'forgotten');
     }
   }
   return { messages, enqueue, acceptInitial, retry, discard, reconcile, forget };

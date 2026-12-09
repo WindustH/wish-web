@@ -8,7 +8,7 @@ import { errorDetail, isUnavailableProvider } from '../errors.ts';
 import { absUrl, getConnectionScope } from '../api/client.ts';
 import { createBoundedCache } from '../util/boundedCache.ts';
 import { createChatDeliveries } from './chatDeliveries.ts';
-import { createPendingMessages, type MessageDraft } from './pendingMessages.ts';
+import { createPendingMessages, type FirstAttempt, type MessageDraft } from './pendingMessages.ts';
 import { userInputRequestId } from '../api/userContent.ts';
 import { discardAttachmentDrafts, type AttachmentInput } from '../attachments.ts';
 import { sessionNaming } from './sessionNaming.ts';
@@ -226,13 +226,31 @@ ${id}`;
     attachments: AttachmentInput[],
     draft: MessageDraft,
     metadata?: unknown,
+    notify?: (result: FirstAttempt) => void,
   ) {
     if (sessionId.value !== owner) return null;
     const queued = draft.mode === 'queue' || shouldQueue(owner);
     reportedProviderFailure = false;
-    const id = pending.enqueue(owner, { text, attachments, metadata, mode: draft.mode }, draft, queued);
+    const id = pending.enqueue(owner, { text, attachments, metadata, mode: draft.mode }, draft, queued, notify);
     if (!queued) sentRun.value = { sessionId: owner, deliveryId: id };
     return id;
+  }
+  function submitDraft(
+    owner: string,
+    text: string,
+    attachments: AttachmentInput[],
+    draft: MessageDraft,
+    metadata?: unknown,
+  ) {
+    return new Promise<boolean>((resolve, reject) => {
+      if (
+        !stageMessage(owner, text, attachments, draft, metadata, (result) => {
+          if (result.status === 'refused') reject(result.error);
+          else resolve(result.status !== 'forgotten');
+        })
+      )
+        resolve(false);
+    });
   }
   function shouldQueue(owner: string) {
     return (
@@ -722,6 +740,7 @@ ${id}`;
     deliveries,
     pendingMessages: pending.messages,
     stageMessage,
+    submitDraft,
     acceptInitialMessage: pending.acceptInitial,
     discardPendingMessage: pending.discard,
     retryPendingMessage,

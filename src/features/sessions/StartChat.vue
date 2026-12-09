@@ -21,8 +21,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { sessions } from '../../core/state/sessionsSlice.ts';
 import * as api from '../../core/api/endpoints.ts';
 import { i18n } from '../../core/i18n/index.ts';
-import { errorText, isUnavailableProvider } from '../../core/errors.ts';
-import { asSendNotice, useSendNotices } from '../../domain/chat/useSendNotices.ts';
+import { errorText, outcomeUnknown } from '../../core/errors.ts';
+import { useSendNotices } from '../../domain/chat/useSendNotices.ts';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { pageActivityKey, usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useModelCatalog } from '../../domain/providers/useModelCatalog.ts';
@@ -138,13 +138,6 @@ const stopConfiguration = bus.on('configuration.changed', () => {
 });
 onScopeDispose(stopConfiguration);
 function selectModel(value: ModelSelection) {
-  if (
-    preview.value?.state === 'failed' &&
-    !preview.value.uncertain &&
-    isUnavailableProvider(preview.value.error) &&
-    creation?.request.provider !== value.provider
-  )
-    clearPreview(true);
   manuallySelected.value = true;
   selection.value = value;
 }
@@ -210,7 +203,7 @@ function clearPreview(edit = false) {
   preview.value = undefined;
   creation = undefined;
 }
-function send(text: string, attachments: AttachmentInput[], draft: MessageDraft) {
+async function send(text: string, attachments: AttachmentInput[], draft: MessageDraft) {
   if (creation) return '';
   const { provider, model, reasoning_effort } = selection.value;
   const id = requestId();
@@ -232,7 +225,7 @@ function send(text: string, attachments: AttachmentInput[], draft: MessageDraft)
     uncertain: false,
   };
   preview.value = { id, owner: 'new-session', queued: false, draft: captureMessageDraft(draft), state: 'waiting' };
-  void createPendingSession();
+  await createPendingSession();
   return id;
 }
 async function createPendingSession() {
@@ -262,10 +255,10 @@ async function createPendingSession() {
     await finishSession(owner, message, await api.submitSessionCreate(owner.prepared));
   } catch (error) {
     const rejected = error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408;
-    owner.uncertain ||= posted && !rejected;
-    if (rejected && !owner.uncertain) {
-      owner.prepared = undefined;
-      if (error.status === 400) owner.request.first_input = undefined;
+    owner.uncertain ||= posted && (!rejected || (error instanceof ApiError && outcomeUnknown(error.code)));
+    if (!owner.uncertain) {
+      clearPreview();
+      throw error; // Composer still owns the original text, attachments and mode.
     }
     preview.value = {
       ...message,
@@ -325,12 +318,14 @@ async function checkPendingSession() {
     busy.value = false;
   }
 }
-useSendNotices(() => (visible.value && preview.value?.state === 'failed' ? [preview.value] : []), {
-  check: checkPendingSession,
-  retry: createPendingSession,
-  edit: () => clearPreview(true),
-  remove: () => clearPreview(),
-});
+const showInlineFailure = useSendNotices(
+  () => (visible.value && preview.value?.state === 'failed' ? [preview.value] : []),
+  {
+    check: checkPendingSession,
+    retry: createPendingSession,
+    edit: () => clearPreview(true),
+  },
+);
 onScopeDispose(() => {
   if (preview.value) releaseMessageDraft(preview.value.draft);
 });
@@ -376,7 +371,7 @@ onScopeDispose(() => {
         <img class="start-mark" src="/app-icons/mark.svg" alt="" /><Wordmark class="start-wordmark" />
       </div>
       <PendingMessageCard
-        v-if="preview?.state === 'failed' && !asSendNotice(preview)"
+        v-if="preview?.state === 'failed' && showInlineFailure(preview)"
         :message="preview"
         :busy="busy"
         compact

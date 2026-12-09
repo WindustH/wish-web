@@ -1,12 +1,11 @@
-import { onScopeDispose, watch } from 'vue';
+import { onScopeDispose, shallowReactive, watch } from 'vue';
 import type { PendingMessage } from '../../core/state/pendingMessages.ts';
 import { isUnavailableProvider } from '../../core/errors.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { toast, dismissToast } from '../../ui/toast.ts';
 
-export const asSendNotice = (m: PendingMessage) =>
-  m.state === 'failed' && (m.uncertain || isUnavailableProvider(m.error));
+const asSendNotice = (m: PendingMessage) => m.state === 'failed' && (m.uncertain || isUnavailableProvider(m.error));
 /** Notices own presentation only. The outbox still owns retry identity, attachments, and echo reconciliation. */
 export function useSendNotices(
   messages: () => PendingMessage[],
@@ -14,9 +13,9 @@ export function useSendNotices(
     check: () => unknown;
     retry: (id: string) => unknown;
     edit: (id: string) => unknown;
-    remove: (id: string) => unknown;
   },
 ) {
+  const dismissed = shallowReactive(new Set<string>());
   const showing = new Map<string, { message: PendingMessage; toastId: number }>();
   watch(
     messages,
@@ -25,6 +24,7 @@ export function useSendNotices(
         if (!current.includes(shown.message)) {
           dismissToast(shown.toastId);
           showing.delete(id);
+          dismissed.delete(id);
         }
       for (const m of current) {
         if (!asSendNotice(m) || showing.has(m.id)) continue;
@@ -45,7 +45,7 @@ export function useSendNotices(
             tone: m.uncertain ? 'warning' : 'error',
             detail: describeError(m.error).message,
             actions,
-            onDismiss: guarded(() => (m.uncertain ? ops.remove(m.id) : ops.edit(m.id))),
+            onDismiss: guarded(() => dismissed.add(m.id)),
           },
         );
         showing.set(m.id, { message: m, toastId });
@@ -56,4 +56,6 @@ export function useSendNotices(
   onScopeDispose(() => {
     for (const item of showing.values()) dismissToast(item.toastId);
   });
+  // Closing an alert never discards an unresolved submission. Its recovery actions move inline.
+  return (m: PendingMessage) => !asSendNotice(m) || dismissed.has(m.id);
 }

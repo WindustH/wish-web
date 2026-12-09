@@ -7,6 +7,7 @@ import { referenceDescription, type ReplyReference } from '../../core/replyRefer
 import { interruptReply } from './interruptReply.ts';
 import { historyPage, blobUrl } from '../../core/api/endpoints.ts';
 import { cfg } from '../../core/config.ts';
+import { getConnectionScope } from '../../core/api/client.ts';
 import {
   createPromptHistory,
   sessionPrompts,
@@ -28,7 +29,7 @@ import {
   type AttachmentInput,
 } from '../../core/attachments.ts';
 import { fmtBytes } from '../../core/util/fmt.ts';
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { i18n } from '../../core/i18n/index.ts';
 import { chat } from '../../core/state/chatSlice.ts';
 import type { MessageDraft } from '../../core/state/pendingMessages.ts';
@@ -42,7 +43,7 @@ import ComposerSendButtons from './ComposerSendButtons.vue';
 import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
 import ComposerAttachmentTray from './ComposerAttachmentTray.vue';
-import { asSendNotice, useSendNotices } from './useSendNotices.ts';
+import { useSendNotices } from './useSendNotices.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import PendingMessageCard from './PendingMessageCard.vue';
 import { useAutoGrow } from './useAutoGrow.ts';
@@ -86,14 +87,14 @@ const failedDrafts = computed(() =>
     : [],
 );
 const activePage = usePageActivity();
-useSendNotices(() => (activePage.value ? failedDrafts.value : []), {
+const showInlineFailure = useSendNotices(() => (activePage.value ? failedDrafts.value : []), {
   retry: chat.retryPendingMessage,
   check: chat.checkPendingMessage,
   edit: restorePending,
-  remove: chat.discardPendingMessage,
 });
-const inlineFailures = computed(() => failedDrafts.value.filter((m) => !asSendNotice(m)));
-const sending = ref(false);
+const inlineFailures = computed(() => failedDrafts.value.filter(showInlineFailure));
+const sendingOwners = reactive(new Set<string>());
+const sending = computed(() => sendingOwners.has(props.owner));
 const stream = computed(() => (live.value ? chat.stream.value : null));
 const caps = computed(() => (live.value ? chat.capabilities.value : null));
 const sendOnEnter = computed(() => prefs.sendOnEnter.value);
@@ -422,20 +423,31 @@ async function submit() {
     return;
   }
   const mode = deliveryMode.value;
-  sending.value = true;
+  const scope = getConnectionScope();
+  sendingOwners.add(owner);
   try {
     const receipt = props.sendMessage
       ? await props.sendMessage(sent.text, sent.attachments, { text: payload, attachments: chosen })
-      : chat.stageMessage(owner, sent.text, sent.attachments, { text: payload, attachments: chosen, mode }, metadata);
-    if (!receipt) return;
-    if (mode === 'queue') chat.setDraftInputMode(owner, 'steer');
+      : await chat.submitDraft(
+          owner,
+          sent.text,
+          sent.attachments,
+          { text: payload, attachments: chosen, mode },
+          metadata,
+        );
+    if (!receipt || getConnectionScope() !== scope) return;
+    const remainingText = chat.getDraft(owner);
+    const changed = remainingText !== payload;
+    const consumed = (a: Attachment) =>
+      submittedAttachments.includes(a) && !(changed && a.placeholder && remainingText.includes(a.placeholder));
+    if (mode === 'queue' && !changed) chat.setDraftInputMode(owner, 'steer');
     if (attachmentsOwnerId.value !== owner) {
-      chat.setDraft('', owner);
+      if (!changed) chat.setDraft('', owner);
       saveAttachmentDrafts(
         owner,
-        attachmentDraftsFor<Attachment>(owner).filter((i) => !submittedAttachments.includes(i)),
+        attachmentDraftsFor<Attachment>(owner).filter((i) => !consumed(i)),
       );
-      revokeAll(submittedAttachments);
+      revokeAll(submittedAttachments.filter(consumed));
       return;
     }
     if (text.value === payload) {
@@ -444,13 +456,14 @@ async function submit() {
     }
     resetPromptHistory();
     clearAttachmentUndo();
-    attachments.value = attachments.value.filter((i) => !submittedAttachments.includes(i));
+    attachments.value = attachments.value.filter((i) => !consumed(i));
     saveAttachmentDrafts(owner, attachments.value);
-    revokeAll(submittedAttachments);
+    revokeAll(submittedAttachments.filter(consumed));
   } catch (e: any) {
-    if (attachmentsOwnerId.value === owner) toast(errorDetail(e), { tone: 'error' });
+    if (getConnectionScope() === scope)
+      toast(tr('发送失败，草稿已保留', 'Send failed — draft kept'), { tone: 'error', detail: errorDetail(e) });
   } finally {
-    sending.value = false;
+    sendingOwners.delete(owner);
   }
 }
 
