@@ -1,16 +1,11 @@
-export interface UsagePoint {
-  at: number;
-  tokens: number;
-  tps: number | null;
-  attempts: number;
-}
+export type CumulativeTokenPoint = [at: number, tokens: number];
 export interface UsageModel {
   provider: string | null;
   model: string | null;
   tokens: number;
   tps: number | null;
   samples: { at_ms: number; tps: number; duration_ms: number; output_tokens: number; attempt_id: string }[];
-  points: UsagePoint[];
+  cumulativeTokens: CumulativeTokenPoint[];
 }
 export interface UsageChartData {
   models: UsageModel[];
@@ -64,7 +59,7 @@ export interface UsageSeriesResponse {
     samples: { at_ms: number; tps: number; duration_ms: number; output_tokens: number; attempt_id: string }[];
     provider: string | null;
     model: string | null;
-    window: Omit<UsageBucket, 'start_ms'>;
+    window: Pick<UsageBucket, 'total_tokens' | 'tps'>;
     buckets: UsageBucket[];
   }[];
 }

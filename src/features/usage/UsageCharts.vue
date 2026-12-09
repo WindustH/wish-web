@@ -5,13 +5,7 @@ import UsageChartPanel from './UsageChartPanel.vue';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { createCachedResource } from '../../core/util/cachedResource.ts';
 import { chartData } from '../../core/usage/normalize.ts';
-import {
-  usageQueries,
-  rangeBounds,
-  offsetLabel,
-  type RangeSelection,
-  type TotalsRange,
-} from '../../core/usage/windows.ts';
+import { usageQueries, offsetLabel, type RangeSelection, type TotalsRange } from '../../core/usage/windows.ts';
 import { usageDaily, usageSeries } from '../../core/api/endpoints.ts';
 import { cfg } from '../../core/config.ts';
 import type { SeriesQuery, DailyQuery } from '../../core/usage/types.ts';
@@ -63,7 +57,6 @@ function readSeries(clear = false) {
     return Promise.resolve();
   }
   const query = usageQueries(range.value).series;
-  if (props.sharedRange && range.value.period === 'custom') Object.assign(query, rangeBounds(range.value));
   return series.load({ sessionId: props.sessionId, query }, clear);
 }
 function readCalendar(clear = false) {

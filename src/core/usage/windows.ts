@@ -21,7 +21,7 @@ const rangeDays = { day: 1, week: 7, month: 30, quarter: 90, year: 365 };
 export function localDate(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
-/** Dates are sent with the same explicit fixed offset used by the backend. */
+/** Custom series use the overview’s local-date bounds; the heatmap uses a fixed UTC offset. */
 export function usageQueries(
   range: UsageRange | RangeSelection,
   now = Date.now(),
@@ -40,11 +40,7 @@ export function usageQueries(
       ? {
           window: 'custom',
           bucket,
-          from_ms: Date.parse(selected.start!) - offsetMinutes * 60_000,
-          to_ms: Math.min(
-            Date.parse(end) + 86_400_000 - offsetMinutes * 60_000,
-            Math.ceil(now / 3_600_000) * 3_600_000,
-          ),
+          ...rangeBounds(selected, now),
         }
       : {
           window: ({ day: '1d', week: '7d', month: '30d', quarter: '90d', year: '365d' } as const)[selected.period],

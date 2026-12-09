@@ -1,6 +1,22 @@
-import type { UsageChartData, UsageSeriesResponse } from './types.ts';
+import type { CumulativeTokenPoint, UsageBucket, UsageChartData, UsageSeriesResponse } from './types.ts';
 
-/** Preserve backend samples and nulls; TPS points are never fitted or interpolated. */
+/** The backend counts each bucket over [start, end), relative to the selected window. */
+function cumulativeTokenPoints(
+  buckets: UsageBucket[],
+  { from_ms, to_ms, bucket_ms }: UsageSeriesResponse['query'],
+): CumulativeTokenPoint[] {
+  const tokensByStart = new Map(buckets.map((bucket) => [bucket.start_ms, bucket.total_tokens]));
+  const points: CumulativeTokenPoint[] = [[from_ms, 0]];
+  let total = 0;
+  // Empty buckets hold the previous total. The last bucket can be shorter than bucket_ms.
+  for (let start = from_ms; bucket_ms > 0 && start < to_ms; start += bucket_ms) {
+    total += tokensByStart.get(start) ?? 0;
+    points.push([Math.min(start + bucket_ms, to_ms), total]);
+  }
+  return points;
+}
+
+/** Preserve the backend’s TPS samples and aggregates unchanged. */
 export function chartData(response: UsageSeriesResponse, timezone: string): UsageChartData {
   return {
     samples: response.coverage.stream_samples,
@@ -13,12 +29,7 @@ export function chartData(response: UsageSeriesResponse, timezone: string): Usag
       samples: group.samples,
       tokens: group.window.total_tokens,
       tps: group.window.tps,
-      points: group.buckets.map((bucket) => ({
-        at: bucket.start_ms,
-        tokens: bucket.total_tokens,
-        tps: bucket.tps,
-        attempts: bucket.attempts,
-      })),
+      cumulativeTokens: cumulativeTokenPoints(group.buckets, response.query),
     })),
   };
 }

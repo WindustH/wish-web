@@ -37,7 +37,13 @@ function filterTpsOutliers(points: PlotSeries['points']): PlotSeries['points'] {
   }
   return kept;
 }
-export function lineOptions(series: PlotSeries[], style: ChartStyle, locale: string, unit: string): EChartsCoreOption {
+export function lineOptions(
+  series: PlotSeries[],
+  style: ChartStyle,
+  locale: string,
+  unit: string,
+  cumulativeLabel?: string,
+): EChartsCoreOption {
   const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   const times = series.flatMap((item) => item.points.map((point) => point[0]));
   const span = times.length
@@ -71,13 +77,12 @@ export function lineOptions(series: PlotSeries[], style: ChartStyle, locale: str
       extraCssText: 'max-width:calc(100% - 24px);white-space:normal;box-sizing:border-box;pointer-events:none;',
       textStyle: { color: style.foreground, fontFamily: style.font, fontSize: 12 },
       formatter: (params: any) => {
-        const actual = (Array.isArray(params) ? params : [params]).filter(
-          (point: any) => !point.data?.virtual && !(unit === 'Token' && point.value?.[1] === 0),
-        );
+        const actual = (Array.isArray(params) ? params : [params]).filter((point: any) => !point.data?.virtual);
         if (!actual.length) return '';
         const content = document.createElement('div');
         const time = document.createElement('div');
-        time.textContent = new Date(actual[0].value[0]).toLocaleString(locale);
+        const at = new Date(actual[0].value[0]).toLocaleString(locale);
+        time.textContent = cumulativeLabel ? `${cumulativeLabel} · ${at}` : at;
         time.style.cssText = `font-size:11px;line-height:1.5;color:${style.muted};margin-bottom:4px;`;
         content.append(time);
         for (const point of actual) {
@@ -113,7 +118,7 @@ export function lineOptions(series: PlotSeries[], style: ChartStyle, locale: str
     yAxis: {
       type: 'value',
       min: 0,
-      name: unit,
+      name: cumulativeLabel ?? unit,
       nameTextStyle: { color: style.muted, align: 'left' },
       axisLabel: {
         color: style.muted,
@@ -126,9 +131,11 @@ export function lineOptions(series: PlotSeries[], style: ChartStyle, locale: str
       name: item.label,
       type: item.scatter ? 'scatter' : 'line',
       data: item.scatter ? filterTpsOutliers(item.points) : item.points,
+      // Keep the previous total until the next bucket actually ends.
+      step: cumulativeLabel && !item.scatter ? 'end' : false,
       smooth: false,
       connectNulls: false,
-      showSymbol: true,
+      showSymbol: !cumulativeLabel || !!item.scatter,
       symbol: 'circle',
       symbolSize: item.scatter ? 5 : 4,
       lineStyle: { width: 2 },

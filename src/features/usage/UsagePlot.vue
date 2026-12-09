@@ -19,6 +19,7 @@ const props = defineProps<{
   series?: PlotSeries[];
   heat?: HeatData;
   unit?: string;
+  cumulativeLabel?: string;
   label: string;
   refreshing?: boolean;
 }>();
@@ -91,7 +92,13 @@ const option = computed(
       ? pieOptions(props.pie, style.value)
       : props.heat
         ? calendarOptions(props.heat, style.value, i18n.locale.value, width.value)
-        : lineOptions(props.series ?? [], style.value, i18n.locale.value, props.unit ?? 'Token/s')),
+        : lineOptions(
+            props.series ?? [],
+            style.value,
+            i18n.locale.value,
+            props.unit ?? 'Token/s',
+            props.cumulativeLabel,
+          )),
 );
 </script>
 <template>
