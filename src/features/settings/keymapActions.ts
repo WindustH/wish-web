@@ -40,7 +40,7 @@ export const appActions = computed(() => [
 ]);
 export const navigationActions = computed<{ id: NavigationAction; label: string }[]>(() => [
   { id: 'focus', label: tr('聚焦消息输入框', 'Focus message input') },
-  { id: 'exit', label: tr('退出消息输入框', 'Leave message input') },
+  { id: 'exit', label: tr('退出文本输入框', 'Leave text input') },
   { id: 'down', label: tr('向下滚动 / 下一项', 'Scroll down / next item') },
   { id: 'up', label: tr('向上滚动 / 上一项', 'Scroll up / previous item') },
   { id: 'nextMessage', label: tr('下一条用户消息', 'Next user message') },

@@ -114,7 +114,7 @@ defineExpose({ close });
     :title="title"
     :before-close="beforeClose"
     :dismissable="dismissable"
-    :content-class="contentClass"
+    :content-class="host ? [contentClass, 'settings-input-surface'].filter(Boolean).join(' ') : contentClass"
     v-bind="$attrs"
     @close="emit('close')"
   >

@@ -95,6 +95,7 @@ function selectEffort(value: string) {
     />
     <CommandPanel ref="panel" v-if="open === 'model'" :title="tr('默认模型', 'Default model')" @close="open = ''">
       <PickerList
+        class="settings-input-surface"
         :model-value="selected"
         :items="choices"
         :placeholder="tr('搜索模型…', 'Search models…')"
@@ -132,6 +133,7 @@ function selectEffort(value: string) {
       @close="open = ''"
     >
       <PickerList
+        class="settings-input-surface"
         :model-value="defaults.reasoning?.effort || ''"
         :items="efforts"
         v-model:query="effortQuery"

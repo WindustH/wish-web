@@ -58,7 +58,7 @@ const returns = useSettingsReturn(
     <Modal
       page
       :before-close="returns.confirm"
-      content-class="mobile-settings-page"
+      content-class="mobile-settings-page settings-input-surface"
       :open="!!page"
       :title="titles[page] || ''"
       @close="page = ''"

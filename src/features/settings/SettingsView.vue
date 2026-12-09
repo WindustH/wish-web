@@ -35,12 +35,14 @@ import MatchText from '../../ui/components/MatchText.vue';
 import Wordmark from '../../ui/components/Wordmark.vue';
 import { cfg } from '../../core/config.ts';
 import { useSettingsGuard } from './useSettingsGuard.ts';
+import { useSettingsInputNavigation } from './useSettingsInputNavigation.ts';
 import { provideSettingsPages } from '../../ui/composables/settingsPages.ts';
 import { closeOverlayKey } from '../../ui/composables/overlay.ts';
 import { extensionSection as validExtension, settingsBackTarget } from '../shell/settingsNavigation.ts';
 
 const isMobile = useIsMobile();
 const pageActive = usePageActivity();
+useSettingsInputNavigation(pageActive);
 const focus = useDialogFocus();
 const hasChildDialog = useDialogNesting(() => pageActive.value);
 
@@ -270,7 +272,7 @@ onActivated(() => {
           }
         "
       >
-        <div class="page native-settings" data-navigation-page @keydown="saveShortcut">
+        <div class="page native-settings settings-input-surface" data-navigation-page @keydown="saveShortcut">
           <aside v-show="!isMobile || !mobileSection" class="settings-sidebar">
             <header class="settings-heading settings-home-heading page-bar">
               <button

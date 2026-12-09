@@ -102,6 +102,7 @@ function resetOptions() {
         >
         <input
           id="navigation-sequence"
+          data-navigation-ignore
           class="input navigation-binding set-end"
           :value="sequenceDraft"
           placeholder="ji"
@@ -121,6 +122,7 @@ function resetOptions() {
         >
         <input
           id="navigation-timeout"
+          data-navigation-ignore
           class="input navigation-binding set-end"
           type="number"
           min="100"

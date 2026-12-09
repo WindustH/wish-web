@@ -46,7 +46,7 @@ const actions = computed(() => [
     label: a.label,
     context:
       a.id === 'exit'
-        ? tr('输入框', 'Message input')
+        ? tr('输入框', 'Text input')
         : isSidebarCycle(a.id)
           ? tr('右侧栏', 'Right sidebar')
           : a.id === 'openItem'
