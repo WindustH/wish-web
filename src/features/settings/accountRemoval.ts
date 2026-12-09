@@ -22,9 +22,6 @@ export function accountRemovalPlan(config: any, accountId: string) {
   const searches = removed('search'),
     readers = removed('fetch'),
     images = removed('image_generation');
-  const media = ['video_generation', 'audio_generation', 'audio_transcription'].flatMap((group) =>
-    removed(group).map((id) => ({ group, id })),
-  );
   const mcp = Object.keys(config.mcp?.servers ?? {}).filter((id) =>
     models.includes(config.mcp.servers[id].auth_provider),
   );
@@ -35,7 +32,6 @@ export function accountRemovalPlan(config: any, accountId: string) {
     searches,
     readers,
     images,
-    media,
     mcp,
     resetsDefault: models.includes(config.defaults?.provider),
   };
@@ -61,10 +57,6 @@ export function removeAccountAndServices(config: any, accountId: string) {
     if (!group) continue;
     for (const id of ids) delete group.providers[id];
     if (group.order) group.order = group.order.filter((id: string) => !ids.includes(id));
-  }
-  for (const { group, id } of plan.media) {
-    delete config[group].providers[id];
-    config[group].order = config[group].order.filter((key: string) => key !== id);
   }
   if (plan.resetsDefault) {
     config.defaults.provider = '';

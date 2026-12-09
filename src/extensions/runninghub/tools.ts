@@ -1,4 +1,4 @@
-import { mediaFailed, argumentsView, imageResult, mediaResult } from '../shared/presentation.ts';
+import { argumentsView, imageResult } from '../shared/presentation.ts';
 import type { ExtensionToolPresentation } from '../types.ts';
 export default [
   {
@@ -10,11 +10,5 @@ export default [
     },
     invocation: argumentsView,
     result: imageResult,
-  },
-  {
-    ...{ name: 'runninghub_video', title: 'RunningHub Video', icon: 'video', tags: ['video', 'generation'] },
-    invocation: argumentsView,
-    result: mediaResult,
-    failed: mediaFailed,
   },
 ] satisfies ExtensionToolPresentation[];

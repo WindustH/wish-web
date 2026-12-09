@@ -1,6 +1,5 @@
 import type { GenerationPreset } from '../../core/generationPresets.ts';
 import type { ImagePreset, ImageService } from '../../core/imageGeneration.ts';
-import type { MediaPreset, MediaService } from '../../core/mediaGeneration.ts';
 
 export interface GenerationPresetGroup<T extends GenerationPreset> {
   id: string;
@@ -52,14 +51,4 @@ export function selectImageModel(service: ImageService, previous: ImagePreset, n
   service.preset = next.id;
   service.model = next.model;
   return reset;
-}
-
-export function selectMediaModel(service: MediaService, next: MediaPreset) {
-  const options = { ...service.parameters };
-  if (options.resolution && !next.resolutions?.includes(options.resolution)) delete options.resolution;
-  if (options.aspect_ratio && !next.aspect_ratios?.includes(options.aspect_ratio)) delete options.aspect_ratio;
-  if (next.video?.modes.length === 1 && next.video.modes[0] === 'edit') delete options.duration;
-  service.preset = next.id;
-  service.model = next.model;
-  service.parameters = options;
 }

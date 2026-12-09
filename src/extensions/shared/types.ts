@@ -17,7 +17,6 @@ export interface ExtensionToolPresentation {
   title: string;
   icon: string;
   tags: readonly string[];
-  failed?(output: unknown): boolean;
   invocation?(context: ToolRenderContext): ToolRenderBinding | undefined;
   result(context: ToolRenderContext): ToolRenderBinding | undefined;
 }

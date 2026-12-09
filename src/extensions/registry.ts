@@ -1,8 +1,6 @@
 import discovery from './discovery/manifest.ts';
 import exa from './exa/manifest.ts';
 import seedance from './seedance/manifest.ts';
-import luma from './luma/manifest.ts';
-import elevenlabs from './elevenlabs/manifest.ts';
 import siliconflow from './siliconflow/manifest.ts';
 import together from './together/manifest.ts';
 import jina from './jina/manifest.ts';
@@ -12,7 +10,6 @@ import zaiCoding from './zai_coding/manifest.ts';
 import zhipuCoding from './zhipu_coding/manifest.ts';
 import serper from './serper/manifest.ts';
 import metaso from './metaso/manifest.ts';
-import xiaoyunque from './xiaoyunque/manifest.ts';
 import openai from './openai/manifest.ts';
 import runninghub from './runninghub/manifest.ts';
 import stability from './stability/manifest.ts';
@@ -33,7 +30,6 @@ import novelai from './novelai/manifest.ts';
 import bfl from './bfl/manifest.ts';
 import minimax from './minimax/manifest.ts';
 import xai from './xai/manifest.ts';
-import runway from './runway/manifest.ts';
 // Only bundled manifests are executable. Backend metadata never supplies JavaScript or component paths.
 export const manifests: readonly ExtensionPresentation[] = [
   discovery,
@@ -42,11 +38,8 @@ export const manifests: readonly ExtensionPresentation[] = [
   bfl,
   minimax,
   xai,
-  runway,
   exa,
   seedance,
-  luma,
-  elevenlabs,
   siliconflow,
   together,
   jina,
@@ -56,7 +49,6 @@ export const manifests: readonly ExtensionPresentation[] = [
   zhipuCoding,
   serper,
   metaso,
-  xiaoyunque,
   openai,
   runninghub,
   stability,

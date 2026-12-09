@@ -46,8 +46,8 @@ const removalPlan = computed(() => accountRemovalPlan(draft.value, removing.valu
 const serviceTags = computed(() =>
   Object.fromEntries(
     Object.keys(draft.value.accounts ?? {}).map((id) => {
-      const { pools, extPools, models, searches, readers, images, media, mcp } = accountRemovalPlan(draft.value, id);
-      const groups = new Set([...media, ...extPools].map((item) => item.group));
+      const { pools, extPools, models, searches, readers, images, mcp } = accountRemovalPlan(draft.value, id);
+      const groups = new Set(extPools.map((item) => item.group));
       return [
         id,
         [
@@ -55,9 +55,6 @@ const serviceTags = computed(() =>
           (searches.length || groups.has('search')) && tr('搜索', 'Search'),
           (readers.length || groups.has('fetch')) && tr('网页读取', 'Web fetch'),
           (images.length || groups.has('image_generation')) && tr('图片生成', 'Images'),
-          groups.has('video_generation') && tr('视频生成', 'Video'),
-          groups.has('audio_generation') && tr('音频生成', 'Audio'),
-          groups.has('audio_transcription') && tr('语音转写', 'Transcription'),
           mcp.length && 'MCP',
         ].filter((tag): tag is string => typeof tag === 'string'),
       ];
@@ -70,7 +67,6 @@ const keptPools = computed(() => [
 ]);
 const affected = computed(() => [
   ...removalPlan.value.mcp.map((id) => `MCP · ${id}`),
-  ...removalPlan.value.media.map(({ id }) => `${tr('媒体服务', 'Media service')} · ${id}`),
   ...removalPlan.value.models.map((id) => `${tr('模型', 'Model')} · ${draft.value.providers[id].display_name || id}`),
   ...removalPlan.value.searches.map((id) => `${tr('搜索', 'Search')} · ${id}`),
   ...removalPlan.value.images.map((id) => `${tr('图片生成', 'Image generation')} · ${id}`),

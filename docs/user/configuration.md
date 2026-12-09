@@ -13,15 +13,17 @@ Changes apply immediately to subsequent requests and commands without restarting
 ## Server sections
 
 - **Sessions**: Sets defaults inherited by new sessions—default model and reasoning effort, initial working directory, fixed system instructions, and automatic compaction thresholds.
-- **Accounts**: Centralizes shared API keys, `${ENV_NAME}` references, and interactive OAuth/device logins (**ChatGPT**, **Google Antigravity**, **GitHub Copilot**) so model, search, fetch, and media services can reuse one account cleanly. Deleting an account shows linked services and asks whether to remove them together.
+- **Accounts**: Centralizes shared API keys, `${ENV_NAME}` references, and interactive OAuth/device logins (**ChatGPT**, **Google Antigravity**, **GitHub Copilot**) so model, search, fetch, and image services can reuse one account cleanly. Deleting an account shows linked services and asks whether to remove them together.
 - **Models**: Configures providers (`providers.*`), wire protocols, endpoints, proxy toggles, and per-model capabilities (context window, max output tokens, reasoning efforts, image support), plus a raw JSON view for custom headers.
 - **Tools**: Configures which built-in tools (`shell`, `blob`, `history_search`, `ask_user`, `sessions`, `mcp`, `skills`) start enabled, parallel vs serial execution, `background_tools_on_input`, and the default host `shell` binary/arguments.
-- **Extension tools**: Configures default delivery modes and ordered service lists for **Image generation**, **Video generation**, **Audio generation**, **Transcription**, **Web search**, and **Web fetch**, linking back to shared **Accounts**.
+- **Extension tools**: Configures default delivery modes and ordered service lists for **Image generation**, **Web search**, and **Web fetch**, linking back to shared **Accounts**.
 - **MCP**: Configures `stdio` and Streamable HTTP (`http`) MCP servers, per-session vs shared instance scope, idle timeouts, and live **Check** tool inspection.
 - **Skills**: Adds extra `SKILL.md` directories, shows discovered skills across roots (including shadowed or invalid entries), and disables individual skills.
 - **Network**: Sets the shared outbound proxy policy (`environment`, `manual`, or `direct`) and displays proxy environment variables visible to the Wish process.
 
-Image and video services appear once in **Add service**. Choose among their bundled models inside the service editor, or enter a **Custom model ID**. Model selection updates the corresponding interface and available options while retaining the account and any custom base URL. Unsupported resolution/aspect-ratio choices are cleared; switching image protocols resets incompatible JSON parameters with a notification. Existing services remain unchanged until edited. Regional endpoints, subscription accounts, and API accounts remain separate choices.
+Image services appear once in **Add service**. Choose among their bundled models inside the service editor, or enter a **Custom model ID**. Model selection updates the corresponding interface and available options while retaining the account and any custom base URL. Switching image protocols resets incompatible JSON parameters with a notification. Existing services remain unchanged until edited. Regional endpoints, subscription accounts, and API accounts remain separate choices.
+
+Built-in video and audio generation and speech transcription are no longer configurable. Existing audio and video files can still be opened from the Library, including hidden artifacts. Older tool calls remain in session history as saved tool output.
 
 ## Browser-local sections
 

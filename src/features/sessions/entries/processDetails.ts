@@ -137,31 +137,19 @@ export function summarizeSteps(steps: any[], zh: boolean): string {
     parts.push(zh ? '查阅了会话历史' : 'looked through the history');
   const images = count('view_image');
   if (images) parts.push(zh ? `查看了 ${images} 张图片` : `viewed ${plural(images, 'image')}`);
-  for (const name of ['image_generate', 'video_generate', 'audio_generate', 'audio_transcribe']) {
-    const n = count(name);
-    if (n)
-      parts.push(
-        zh ? `调用了 ${n} 次 ${toolTitle(name)}` : `used ${toolTitle(name)} ${n} ${n === 1 ? 'time' : 'times'}`,
-      );
-  }
+  const generated = count('image_generate');
+  if (generated)
+    parts.push(
+      zh
+        ? `调用了 ${generated} 次 ${toolTitle('image_generate')}`
+        : `used ${toolTitle('image_generate')} ${generated} ${generated === 1 ? 'time' : 'times'}`,
+    );
   if (count('ask_user')) parts.push(zh ? '向你提问' : 'asked you');
   for (const name of calls.keys()) {
     if (
       name.startsWith('shell') ||
       name.startsWith('history_') ||
-      [
-        'image_generate',
-        'video_generate',
-        'audio_generate',
-        'audio_transcribe',
-        'web_search',
-        'web_fetch',
-        'task',
-        'session',
-        'blob',
-        'view_image',
-        'ask_user',
-      ].includes(name)
+      ['image_generate', 'web_search', 'web_fetch', 'task', 'session', 'blob', 'view_image', 'ask_user'].includes(name)
     )
       continue;
     parts.push(zh ? `调用了 ${toolTitle(name)}` : `used ${toolTitle(name)}`);
@@ -186,7 +174,6 @@ export function stepFailed(step: any): boolean {
     output = resultOutput(result, stepToolName(step));
   return (
     result?.status === 'failed' ||
-    extensionTool(stepToolName(step))?.failed?.(output) === true ||
     ['failed', 'killed'].includes(output?.process?.status) ||
     (output?.process?.exit_code != null && output.process.exit_code !== 0)
   );

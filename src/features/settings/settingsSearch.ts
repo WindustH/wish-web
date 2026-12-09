@@ -23,17 +23,11 @@ export const settingTerms: Record<string, string[]> = {
   ],
   extensions: [
     '图片 生图 图像 image generation provider API Key',
-    '视频 video generation 分辨率 时长',
-    '音频 音乐 配音 音色 audio music speech sound voice',
-    '语音识别 语音转写 ASR transcription speech to text',
     '网页读取 Web fetch reader',
     '联网搜索 Web search',
     '扩展工具 Extension tools 提供方式 delivery',
   ],
   image_generation: ['图片 生图 图像 image generation provider API Key'],
-  video_generation: ['视频 video generation provider API Key 分辨率 时长'],
-  audio_generation: ['音频 音乐 语音 音效 配音 音色 audio music speech sound voice API Key'],
-  audio_transcription: ['语音识别 语音转写 ASR transcription speech to text API Key'],
   tools: [
     'Shell 终端 执行命令 预置 环境变量 environment variables env 代理 proxy',
     '内置工具 Built-in tools',

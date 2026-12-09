@@ -9,7 +9,6 @@ import ToolSwitchRows from '../../domain/settings/ToolSwitchRows.vue';
 import { configDraftKey } from './useConfigDraft.ts';
 import { extensionSections } from './settingsSections.ts';
 import ImageGenerationSettings from './ImageGenerationSettings.vue';
-import MediaGenerationSettings from './MediaGenerationSettings.vue';
 import FetchSettings from './FetchSettings.vue';
 import SearchSettings from './SearchSettings.vue';
 
@@ -60,13 +59,6 @@ const current = computed(() => extensionSections.value.find((item) => item.id ==
         </div>
       </fieldset>
       <ImageGenerationSettings v-if="current.id === 'image_generation'" />
-      <MediaGenerationSettings
-        v-else-if="
-          current.id === 'video_generation' || current.id === 'audio_generation' || current.id === 'audio_transcription'
-        "
-        :key="current.id"
-        :section="current.id"
-      />
       <FetchSettings v-else-if="current.id === 'fetch'" :save="save" />
       <SearchSettings
         v-else

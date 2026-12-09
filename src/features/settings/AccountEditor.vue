@@ -18,8 +18,7 @@ import { useAccountCatalog } from './useAccountCatalog.ts';
 import { tr } from '../../core/i18n/tr.ts';
 const props = defineProps<{ id: string; allowRemove?: boolean; suggestServices?: boolean }>();
 const emit = defineEmits<{ close: []; remove: [] }>();
-const { draft, saveConfig, load, catalog, searchCatalog, fetchCatalog, imageCatalog, mediaCatalog } =
-  inject(configDraftKey)!;
+const { draft, saveConfig, load, catalog, searchCatalog, fetchCatalog, imageCatalog } = inject(configDraftKey)!;
 const suggesting = ref(false);
 const services = computed(() =>
   accountServices(draft.value, props.id, {
@@ -27,7 +26,6 @@ const services = computed(() =>
     search: searchCatalog.value,
     fetch: fetchCatalog.value,
     image: imageCatalog.value,
-    media: mediaCatalog.value,
   }),
 );
 const account = computed(() => draft.value.accounts[props.id]);
@@ -38,8 +36,8 @@ const hadCredentialsAtOpen = !!account.value && hasAccountCredentials(account.va
 const signIn = useTemplateRef<InstanceType<typeof SubscriptionSignIn>>('signIn');
 const hasUnlinkedChoices = computed(() => {
   if (!services.value.length) return false;
-  const { pools, extPools, models, searches, readers, images, media, mcp } = accountRemovalPlan(draft.value, props.id);
-  return ![pools, extPools, models, searches, readers, images, media, mcp].some((ids) => ids.length);
+  const { pools, extPools, models, searches, readers, images, mcp } = accountRemovalPlan(draft.value, props.id);
+  return ![pools, extPools, models, searches, readers, images, mcp].some((ids) => ids.length);
 });
 const shouldSuggestAfterLogin = computed(
   () => hasUnlinkedChoices.value || (!!props.suggestServices && services.value.length > 0),

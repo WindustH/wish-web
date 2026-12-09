@@ -66,9 +66,6 @@ const cloneCompaction = (value?: Compaction | null): Compaction | null =>
 const compaction = ref<Compaction | null>(null);
 const tools = ref<ToolSwitches>({
   image_generate: false,
-  video_generate: false,
-  audio_generate: false,
-  audio_transcribe: false,
   history_search: false,
   shell: false,
   ask_user: false,

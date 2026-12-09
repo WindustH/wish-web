@@ -41,7 +41,6 @@ export const ICONS: Record<string, string> = {
   audio: [4, 10, 16, 10, 4]
     .map((height, index) => `<path d="M${4 + 4 * index} ${12 - height / 2}v${height}"/>`)
     .join(''),
-  mic: `<rect x="9" y="2" width="6" height="12" rx="3" ${SOFT}/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/>`,
 
   instruction: documentIcon('<path d="M8.5 12.5h7M8.5 16.5h7"/>'),
   // Controls

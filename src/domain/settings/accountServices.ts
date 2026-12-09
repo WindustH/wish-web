@@ -7,7 +7,6 @@ import {
 } from '../../core/provider-presets.ts';
 import type { SearchPreset, FetchPreset } from '../../core/api/endpoints.ts';
 import type { ImagePreset } from '../../core/imageGeneration.ts';
-import type { MediaPreset } from '../../core/mediaGeneration.ts';
 import type { AccountServiceOption } from './accountServiceTypes.ts';
 import { providerName } from '../providers/providerPresentation.ts';
 import { uniqueId } from '../../core/util/uniqueId.ts';
@@ -26,7 +25,6 @@ export interface ServiceCatalogs {
   search: SearchPreset[];
   fetch: FetchPreset[];
   image: ImagePreset[];
-  media: MediaPreset[];
 }
 export interface AccountServiceChoice extends AccountServiceOption {
   add: () => void;
@@ -55,9 +53,6 @@ export function accountServices(
     ['search', 'search', 'search'],
     ['fetch', 'fetch', 'fetch'],
     ['image_generation', 'image', 'image'],
-    ['video_generation', 'media', 'video'],
-    ['audio_generation', 'media', 'audio'],
-    ['audio_transcription', 'media', 'transcription'],
   ] as const) {
     for (const [id, p] of Object.entries(config[section]?.providers ?? {})) {
       const spec = catalogs[family].find((s) => s.id === p.preset);
@@ -226,44 +221,6 @@ export function accountServices(
           enabled: true,
           proxy_enabled: true,
           parameters: {},
-        };
-        section.order.push(id);
-      },
-    });
-  }
-  for (const family of generationServices(catalogs.media)) {
-    const preset = family.defaultPreset;
-    const ids = family.presets.map((p) => p.id);
-    const group =
-      preset.kind === 'video'
-        ? 'video_generation'
-        : preset.kind === 'transcription'
-          ? 'audio_transcription'
-          : 'audio_generation';
-    if (!ready(preset.account_presets, preset.required_credentials) || linked(config[group]?.providers, ids)) continue;
-    choices.push({
-      key: `${group}:${preset.id}`,
-      initiallySelected: !ids.some((id) => pooledPresets.has(`${group}:${id}`)),
-      title: family.name,
-      brand: preset.brand,
-      detail: preset.model,
-      category:
-        preset.kind === 'video'
-          ? tr('视频生成', 'Video generation')
-          : preset.kind === 'transcription'
-            ? tr('语音转写', 'Transcription')
-            : tr('音频生成', 'Audio generation'),
-      add() {
-        const section = (config[group] ??= { order: [], providers: {} });
-        if (linked(section.providers, ids)) return;
-        const id = uniqueId(preset.id, (key) => key in section.providers);
-        section.providers[id] = {
-          preset: preset.id,
-          credential_id: accountId,
-          model: preset.model,
-          enabled: true,
-          proxy_enabled: true,
-          parameters: { ...preset.defaults },
         };
         section.order.push(id);
       },

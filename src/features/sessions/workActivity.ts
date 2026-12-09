@@ -10,9 +10,6 @@ const actions = {
   read: ['读取网页', 'Reading a web page'],
   image: ['生成图像', 'Generating an image'],
   editImage: ['编辑图像', 'Editing an image'],
-  video: ['生成视频', 'Generating video'],
-  audio: ['生成音频', 'Generating audio'],
-  transcribe: ['转写音频', 'Transcribing audio'],
   shell: ['运行命令', 'Running a command'],
   edit: ['编辑文件', 'Editing a file'],
   history: ['读取会话历史', 'Reading session history'],
@@ -36,9 +33,6 @@ function toolAction(name: string): Action {
   if (tags.includes('search') || name === 'web_search') return 'search';
   if (tags.includes('fetch') || name === 'web_fetch') return 'read';
   if (tags.includes('image')) return tags.includes('editing') && !tags.includes('generation') ? 'editImage' : 'image';
-  if (tags.includes('video')) return 'video';
-  if (tags.includes('transcription')) return 'transcribe';
-  if (tags.includes('audio')) return 'audio';
   if (name === 'shell_edit') return 'edit';
   if (name.startsWith('shell')) return 'shell';
   if (name.startsWith('history_')) return 'history';

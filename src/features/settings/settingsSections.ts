@@ -25,8 +25,8 @@ export const sections = computed(() => [
     label: tr('账户', 'Accounts'),
     summary: tr('凭据与订阅登录', 'Credentials and sign-in'),
     description: tr(
-      '模型、搜索、网页读取、媒体生成与语音转写服务使用的账户。',
-      'Accounts for models, search, web fetch, media generation and transcription.',
+      '模型、搜索、网页读取、图片生成服务使用的账户。',
+      'Accounts for models, search, web fetch, and image generation.',
     ),
   },
   {
@@ -56,7 +56,7 @@ export const sections = computed(() => [
     group: 'capabilities',
     icon: 'extensions',
     label: tr('扩展工具', 'Extension tools'),
-    summary: tr('媒体生成、语音转写与联网服务', 'Media generation, transcription and web services'),
+    summary: tr('图片生成与联网服务', 'Image generation and web services'),
     description: tr(
       '管理扩展工具的默认启用方式、服务与账户。',
       'Manage default tool delivery, services and accounts for extensions.',

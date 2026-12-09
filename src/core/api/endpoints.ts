@@ -842,16 +842,6 @@ export const imagePresets = (): Promise<{
   presets: import('../imageGeneration.ts').ImagePreset[];
 }> => get('/image-presets');
 
-export const mediaPresets = (): Promise<{
-  presets: import('../mediaGeneration.ts').MediaPreset[];
-}> => get('/media-presets');
-export const mediaJobStatus = (
-  session: string,
-  kind: 'video' | 'audio',
-  job: string,
-  opts?: EndpointOptions,
-): Promise<import('../mediaGeneration.ts').MediaJob> =>
-  post(`${path(session)}/media/${kind}/${encodeURIComponent(job)}/status`, {}, { timeoutMs: 610_000, ...opts });
 export const mediaPlayback = async (
   session: string,
   blob: string,

@@ -10,7 +10,6 @@ const options: AccountServiceOption[] = [
   { key: 'search', title: tr('网页搜索', 'Web search'), category: tr('搜索', 'Search') },
   { key: 'fetch', title: tr('网页读取', 'Web fetch'), category: tr('网页读取', 'Web fetch') },
   { key: 'images', title: tr('图片服务', 'Image service'), category: tr('图片生成', 'Image generation') },
-  { key: 'audio', title: tr('语音服务', 'Speech service'), category: tr('音频生成', 'Audio generation') },
 ];
 function confirm(keys: string[]) {
   result.value = tr(

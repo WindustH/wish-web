@@ -10,8 +10,6 @@ const icons: Partial<Record<WorkGlyphKind, string>> = {
   search: 'web-search',
   read: 'web-reader',
   image: 'image',
-  video: 'video',
-  audio: 'audio',
   edit: 'file-diff',
   history: 'history-read',
   question: 'question',
@@ -62,10 +60,6 @@ const icons: Partial<Record<WorkGlyphKind, string>> = {
           fill="currentColor"
           fill-opacity=".2"
         />
-      </g>
-      <g v-else-if="kind === 'transcribe'">
-        <path d="M3 9v5m3-8v11m3-8v5" />
-        <path class="glyph-type" d="M13 8h8m-8 5h6m-6 5h8" />
       </g>
       <g v-else-if="kind === 'shell'">
         <rect x="3" y="4" width="18" height="16" rx="3" fill="currentColor" fill-opacity=".12" />
@@ -158,22 +152,9 @@ const icons: Partial<Record<WorkGlyphKind, string>> = {
   .glyph-brush {
     animation: brush-stroke 1.45s ease-in-out infinite;
   }
-  [data-glyph='audio'] :deep(path) {
-    transform-origin: 12px 12px;
-    animation: sound-wave 0.85s ease-in-out infinite alternate;
-  }
-  [data-glyph='audio'] :deep(path:nth-child(2n)) {
-    animation-delay: -0.55s;
-  }
-  [data-glyph='audio'] :deep(path:nth-child(3)) {
-    animation-delay: -0.3s;
-  }
   .glyph-type {
     stroke-dasharray: 8;
     animation: type-line 1.45s steps(4) infinite;
-  }
-  [data-glyph='video'] :deep(path:last-child) {
-    animation: advance-frame 1.5s ease-in-out infinite;
   }
   [data-glyph='session'] :deep(path:last-child) {
     animation: hop 1.35s ease-in-out infinite;
@@ -331,14 +312,6 @@ const icons: Partial<Record<WorkGlyphKind, string>> = {
     transform: translate(0, 1px);
   }
 }
-@keyframes sound-wave {
-  from {
-    transform: scaleY(0.38);
-  }
-  to {
-    transform: scaleY(1.2);
-  }
-}
 @keyframes type-line {
   0% {
     stroke-dashoffset: 8;
@@ -346,18 +319,6 @@ const icons: Partial<Record<WorkGlyphKind, string>> = {
   70%,
   100% {
     stroke-dashoffset: 0;
-  }
-}
-@keyframes advance-frame {
-  0% {
-    transform: translateX(-2.5px);
-    opacity: 0.35;
-  }
-  65% {
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(2.2px);
   }
 }
 @keyframes hop {

@@ -78,18 +78,7 @@ const taskChoices = computed(() =>
     : [{ value: 'off', label: i18n.t('tools.shellOff') }],
 );
 function setCapability(
-  key:
-    | 'video_generate'
-    | 'audio_generate'
-    | 'audio_transcribe'
-    | 'image_generate'
-    | 'browser'
-    | 'ask_user'
-    | 'web_fetch'
-    | 'web_search'
-    | 'blob'
-    | 'history_search'
-    | 'sessions',
+  key: 'image_generate' | 'browser' | 'ask_user' | 'web_fetch' | 'web_search' | 'blob' | 'history_search' | 'sessions',
   value: string,
 ) {
   tools.value[key] = value !== 'off';
@@ -98,9 +87,6 @@ function setCapability(
 function deliveryKey(
   key:
     | 'shell'
-    | 'video_generate'
-    | 'audio_generate'
-    | 'audio_transcribe'
     | 'image_generate'
     | 'browser'
     | 'ask_user'
@@ -113,9 +99,6 @@ function deliveryKey(
   return key === 'shell'
     ? ('task_delivery' as const)
     : (`${key}_delivery` as
-        | 'video_generate_delivery'
-        | 'audio_generate_delivery'
-        | 'audio_transcribe_delivery'
         | 'image_generate_delivery'
         | 'browser_delivery'
         | 'ask_user_delivery'
@@ -128,9 +111,6 @@ function deliveryKey(
 function delivery(
   key:
     | 'shell'
-    | 'video_generate'
-    | 'audio_generate'
-    | 'audio_transcribe'
     | 'image_generate'
     | 'browser'
     | 'ask_user'
