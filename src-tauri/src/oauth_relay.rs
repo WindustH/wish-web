@@ -24,6 +24,8 @@ use tokio::{net::TcpListener, sync::{Mutex as AsyncMutex, mpsc}, task::JoinHandl
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
+const API_CONTRACT: u32 = 4;
+const CONTRACT_HEADER: &str = "X-Wish-Api-Contract";
 const CALLBACK: &str = "/auth/callback";
 const LIFETIME: Duration = Duration::from_secs(600);
 const STYLE: &str = "<style>:root{color-scheme:light dark;--bg:#f6f5f2;--fg:#2e2d2a;--muted:#6d6862;--card:#fbfaf8;--line:#e3dfd7}@media(prefers-color-scheme:dark){:root{--bg:#1c1c1c;--fg:#e8e8e8;--muted:#a5a5a5;--card:#222;--line:#323232}}body{margin:0;min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--fg);font:15px/1.6 system-ui,-apple-system,sans-serif}main{max-width:26rem;width:100%;padding:24px;border-radius:16px;background:var(--card);border:1px solid var(--line);box-sizing:border-box}h1{margin:0 0 8px;font-size:18px;font-weight:600}p{margin:0;color:var(--muted);font-size:14px}</style>";
@@ -113,7 +115,7 @@ impl Grant {
       .build()?;
     let payload = serde_json::json!({"callback_url": self.redirect.as_str()});
     for attempt in 0..2 {
-      let mut request = client.post(self.endpoint.clone()).header("X-Wish-Api-Contract", "3");
+      let mut request = client.post(self.endpoint.clone()).header(CONTRACT_HEADER, API_CONTRACT);
       if let Some(auth) = &self.authorization {
         request = request.header(header::AUTHORIZATION, auth);
       }
@@ -348,7 +350,7 @@ pub async fn start_oauth_callback_relay(
   confirmed: Channel<()>,
   authorization: Option<String>,
 ) -> Result<bool, String> {
-  if api_contract != 3 {
+  if api_contract != API_CONTRACT {
     return Err("Unsupported Wish pairing contract".into());
   }
   let base = bridge.base().ok_or("No active Wish connection")?;
@@ -434,6 +436,7 @@ mod tests {
         received.lock().unwrap().push((
           uri.path().to_owned(),
           headers[header::AUTHORIZATION].clone(),
+          headers[CONTRACT_HEADER].clone(),
           body,
         ));
         if transient.swap(false, Ordering::SeqCst) {
@@ -557,7 +560,8 @@ mod tests {
       "/api/providers/account:work%2Fqa/chatgpt-login/complete"
     );
     assert_eq!(recorded[0].1, "Bearer fixture");
-    assert_eq!(recorded[0].2["callback_url"], callback);
+    assert_eq!(recorded[0].2, "4");
+    assert_eq!(recorded[0].3["callback_url"], callback);
 
     // A transient 503 during background wake retries once and still succeeds.
     fail_once.store(true, Ordering::SeqCst);

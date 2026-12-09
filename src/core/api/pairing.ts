@@ -3,7 +3,7 @@ import { readonly, shallowRef } from 'vue';
 import { tr } from '../i18n/tr.ts';
 import { createAbortScope } from '../util/abortScope.ts';
 
-export const API_CONTRACT = 3;
+export const API_CONTRACT = 4;
 export const CONTRACT_HEADER = 'X-Wish-Api-Contract';
 export const CONTRACT_MISMATCH = 'client.api_contract_mismatch';
 
