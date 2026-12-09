@@ -153,10 +153,29 @@ export function calendarLayout(count: number, width: number) {
   const cell = Math.max(1, Math.floor(available / columns));
   return { columns, rows, cell, width: columns * cell, height: rows * cell, canvasHeight: rows * cell + 32 };
 }
+// Rank only visible, nonempty intervals. Tied amounts share the middle rank of their run.
+function heatRanks(buckets: HeatData['buckets']) {
+  const sorted = buckets
+    .map((bucket) => bucket.total_tokens)
+    .filter((value) => value > 0)
+    .sort((a, b) => a - b);
+  const ranks = new Map<number, number>();
+  for (let first = 0; first < sorted.length;) {
+    const value = sorted[first]!;
+    let end = first + 1;
+    while (end < sorted.length && sorted[end] === value) end++;
+    const midpoint = (first + end - 1) / 2;
+    const level =
+      end === sorted.length ? 4 : first === 0 ? 1 : Math.min(4, 1 + Math.floor((4 * midpoint) / (sorted.length - 1)));
+    ranks.set(value, level);
+    first = end;
+  }
+  return ranks;
+}
 export function calendarOptions(heat: HeatData, style: ChartStyle, locale: string, width = 800): EChartsCoreOption {
   const layout = calendarLayout(heat.buckets.length, width);
   const { rows, columns } = layout;
-  const max = Math.max(1, ...heat.buckets.map((bucket) => bucket.total_tokens));
+  const ranks = heatRanks(heat.buckets);
   const numberFormat = new Intl.NumberFormat(locale);
   const dateFormat = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'numeric', day: 'numeric' });
   const timeFormat = new Intl.DateTimeFormat(locale, {
@@ -231,21 +250,20 @@ export function calendarOptions(heat: HeatData, style: ChartStyle, locale: strin
     yAxis: { type: 'category', inverse: true, data: Array.from({ length: rows }, (_, i) => i), show: false },
     visualMap: {
       show: false,
-      dimension: 2,
+      dimension: 4,
       type: 'piecewise',
-      pieces: [
-        { value: 0, color: style.heat[0] },
-        ...[0, 1, 2, 3].map((index) => ({
-          gt: (max * index) / 4,
-          lte: (max * (index + 1)) / 4,
-          color: style.heat[index + 1],
-        })),
-      ],
+      pieces: style.heat.map((color, value) => ({ value, color })),
     },
     series: [
       {
         type: 'heatmap',
-        data: heat.buckets.map((bucket, index) => [Math.floor(index / rows), index % rows, bucket.total_tokens, index]),
+        data: heat.buckets.map((bucket, index) => [
+          Math.floor(index / rows),
+          index % rows,
+          bucket.total_tokens,
+          index,
+          ranks.get(bucket.total_tokens) ?? 0,
+        ]),
         itemStyle: { borderColor: style.surface, borderWidth: 2, borderRadius: 3 },
         emphasis: { itemStyle: { borderColor: style.foreground, borderWidth: 1 } },
       },

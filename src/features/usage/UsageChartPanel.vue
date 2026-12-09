@@ -210,7 +210,16 @@ const activeDays = computed(() => props.days?.filter((day) => day[1] > 0).length
               {{ tr('每日数据', 'Daily data') }}
             </button></span
           >
-          <div class="usage-heat-legend">
+          <div
+            class="usage-heat-legend"
+            :title="
+              tr(
+                '按所选范围内非零用量的排名分色；灰色表示零用量。',
+                'Colors rank nonzero usage in this range. Gray means no usage.',
+              )
+            "
+          >
+            <span>{{ tr('区间排名', 'Range rank') }}</span>
             <span>{{ tr('少', 'Less') }}</span><i
               v-for="index in [0, 1, 2, 3, 4]"
               :key="index"
