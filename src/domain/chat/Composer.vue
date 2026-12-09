@@ -1,3 +1,9 @@
+<script lang="ts">
+import { shallowReactive } from 'vue';
+// A route remount must not give the same in-flight draft a second send button.
+const submittingDrafts = shallowReactive(new Set<string>());
+</script>
+
 <script setup lang="ts">
 import { useOpenImage } from '../media/useOpenImage.ts';
 import { inject } from 'vue';
@@ -29,7 +35,7 @@ import {
   type AttachmentInput,
 } from '../../core/attachments.ts';
 import { fmtBytes } from '../../core/util/fmt.ts';
-import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { i18n } from '../../core/i18n/index.ts';
 import { chat } from '../../core/state/chatSlice.ts';
 import type { MessageDraft } from '../../core/state/pendingMessages.ts';
@@ -93,8 +99,8 @@ const showInlineFailure = useSendNotices(() => (activePage.value ? failedDrafts.
   edit: restorePending,
 });
 const inlineFailures = computed(() => failedDrafts.value.filter(showInlineFailure));
-const sendingOwners = reactive(new Set<string>());
-const sending = computed(() => sendingOwners.has(props.owner));
+const submissionKey = computed(() => JSON.stringify([getConnectionScope(), props.owner]));
+const sending = computed(() => submittingDrafts.has(submissionKey.value));
 const stream = computed(() => (live.value ? chat.stream.value : null));
 const caps = computed(() => (live.value ? chat.capabilities.value : null));
 const sendOnEnter = computed(() => prefs.sendOnEnter.value);
@@ -424,7 +430,8 @@ async function submit() {
   }
   const mode = deliveryMode.value;
   const scope = getConnectionScope();
-  sendingOwners.add(owner);
+  const key = submissionKey.value;
+  submittingDrafts.add(key);
   try {
     const receipt = props.sendMessage
       ? await props.sendMessage(sent.text, sent.attachments, { text: payload, attachments: chosen })
@@ -441,31 +448,31 @@ async function submit() {
     const consumed = (a: Attachment) =>
       submittedAttachments.includes(a) && !(changed && a.placeholder && remainingText.includes(a.placeholder));
     if (mode === 'queue' && !changed) chat.setDraftInputMode(owner, 'steer');
-    if (attachmentsOwnerId.value !== owner) {
-      if (!changed) chat.setDraft('', owner);
-      saveAttachmentDrafts(
-        owner,
-        attachmentDraftsFor<Attachment>(owner).filter((i) => !consumed(i)),
-      );
-      revokeAll(submittedAttachments.filter(consumed));
-      return;
+    if (!changed) chat.setDraft('', owner);
+    saveAttachmentDrafts(
+      owner,
+      attachmentDraftsFor<Attachment>(owner).filter((i) => !consumed(i)),
+    );
+    if (attachmentsOwnerId.value === owner) {
+      resetPromptHistory();
+      clearAttachmentUndo();
     }
-    if (text.value === payload) {
-      text.value = '';
-      chat.setDraft('', owner);
-    }
-    resetPromptHistory();
-    clearAttachmentUndo();
-    attachments.value = attachments.value.filter((i) => !consumed(i));
-    saveAttachmentDrafts(owner, attachments.value);
     revokeAll(submittedAttachments.filter(consumed));
   } catch (e: any) {
     if (getConnectionScope() === scope)
       toast(tr('发送失败，草稿已保留', 'Send failed — draft kept'), { tone: 'error', detail: errorDetail(e) });
   } finally {
-    sendingOwners.delete(owner);
+    submittingDrafts.delete(key);
   }
 }
+
+// Refresh whichever editor currently owns this draft, not the one that happened to send it.
+watch(sending, (pending, wasPending) => {
+  if (wasPending && !pending) {
+    text.value = chat.getDraft(props.owner);
+    attachments.value = attachmentDraftsFor<Attachment>(props.owner);
+  }
+});
 
 async function pickAttachment(kind: 'image' | 'file', event: MouseEvent) {
   const button = event.currentTarget as HTMLButtonElement;
