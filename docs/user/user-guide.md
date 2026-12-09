@@ -6,7 +6,7 @@ Wish Web is the desktop and mobile interface for your [Wish](https://github.com/
 
 When you open Wish before any model provider is ready, a three-step onboarding wizard walks you through getting started:
 
-1. **Choose platform**: Pick a built-in preset (such as OpenAI, ChatGPT, Anthropic, Google Gemini, Google Antigravity, GitHub Copilot, DeepSeek, or a local server like Ollama) or add a custom provider.
+1. **Choose platform**: Pick a built-in preset (such as OpenAI, ChatGPT, Anthropic, Google Gemini, Google Antigravity, GitHub Copilot, or DeepSeek). For an endpoint-only service such as Ollama, LM Studio, or vLLM, choose **Custom provider** and enter its URL.
 2. **Connect account**: Sign in with OAuth/device code (for ChatGPT, Google Antigravity, or GitHub Copilot) or enter an API key (or `${ENV_NAME}` to read a server environment variable).
 3. **Choose model**: Pick the default model for new sessions.
 
@@ -19,6 +19,8 @@ Click **New session** (or press `Ctrl + Shift + O`) to open the start page. Abov
 Sending your first message creates the session, generates a suggested title in the background, and saves your chosen model and reasoning effort as the default for future sessions. If you already have a folder open in the session list, the new session is created inside it.
 
 ## Chatting with the agent
+
+If the server refuses a message (for example, the selected provider was disabled), its text and attachments stay in the composer. You can close the error, change models, and send the draft yourself. A lost receipt is different: check delivery before resending. Closing that warning leaves the recovery controls beside the composer.
 
 ### Live output and process steps
 
