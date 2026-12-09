@@ -1,4 +1,4 @@
-export type ExtensionFamily = 'search' | 'fetch' | 'image' | 'media';
+export type ExtensionFamily = 'search' | 'fetch' | 'image';
 export interface CredentialBinding {
   credential_id?: string | null;
   credential_ids?: string[];
@@ -44,6 +44,21 @@ export interface ProviderConfig extends CredentialBinding {
   account_state?: string | null;
   account_state_base_url?: string | null;
 }
+/** A generic service, with its API version (usually /v1) in the base URL. */
+export const createCustomProvider = (): ProviderConfig => ({
+  enabled: true,
+  proxy_enabled: true,
+  protocol: 'compatible_chat',
+  base_url: '',
+  path: '/chat/completions',
+  auth: 'bearer',
+  credentials: {},
+  credentials_env: {},
+  headers: {},
+  models: {},
+  model_list: 'openai_models',
+  model_list_path: '/models',
+});
 export interface ProviderPreset {
   id: string;
   provider: string;

@@ -2,16 +2,17 @@
 // The provider chosen in the first step, shown above the later ones with the way back to change it.
 import { computed } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
-import { presetDescription, providerName } from '../../domain/providers/providerPresentation.ts';
+import { presetBrand, presetDescription, providerName } from '../../domain/providers/providerPresentation.ts';
 import ProviderIcon from '../../domain/providers/ProviderIcon.vue';
 import type { SetupState } from './useProviderSetup.ts';
 
 const props = defineProps<{ setup: SetupState }>();
+const brand = computed(() => props.setup.preset?.provider || presetBrand(props.setup.provider.preset ?? ''));
 const title = computed(
   () =>
     props.setup.provider.display_name ||
-    (props.setup.preset
-      ? providerName(props.setup.preset.provider)
+    (brand.value
+      ? providerName(brand.value)
       : props.setup.custom
         ? tr('自定义提供商', 'Custom provider')
         : props.setup.id),
@@ -23,9 +24,7 @@ const description = computed(() =>
 
 <template>
   <div class="setup-chosen">
-    <span class="setup-mark"
-      ><ProviderIcon :brand="setup.preset?.provider" :fallback="setup.custom ? 'plus' : 'providers'"
-    /></span>
+    <span class="setup-mark"><ProviderIcon :brand="brand" :fallback="setup.custom ? 'plus' : 'providers'" /></span>
     <span class="setup-row-text"
       ><span>{{ title }}</span
       ><small>{{ description }}</small></span

@@ -5,7 +5,7 @@ import { computed, ref } from 'vue';
 import { SwitchRoot, SwitchThumb } from 'reka-ui';
 import type { ProviderConfig, ProviderPreset } from '../../core/provider-presets.ts';
 import { presetProfile } from '../providers/preset-profile.ts';
-import { presetDescription, providerName } from '../../domain/providers/providerPresentation.ts';
+import { presetBrand, presetDescription, providerName } from '../../domain/providers/providerPresentation.ts';
 import { protocolPresentation } from '../../domain/providers/protocolPresentation.ts';
 import ProviderIcon from '../../domain/providers/ProviderIcon.vue';
 import ProviderAccounts from './ProviderAccounts.vue';
@@ -58,9 +58,8 @@ const returns = useSettingsReturn(
 function closeEditor() {
   editing.value = false;
 }
-const displayName = computed(
-  () => props.value.display_name || (props.preset ? providerName(props.preset.provider) : props.id),
-);
+const brand = computed(() => props.preset?.provider || presetBrand(props.value.preset ?? ''));
+const displayName = computed(() => props.value.display_name || (brand.value ? providerName(brand.value) : props.id));
 const panels = computed(() => [
   { id: 'connection', label: tr('连接', 'Connection'), value: protocolPresentation(props.value.protocol).label },
   {
@@ -102,7 +101,7 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
     "
     @remove="emit('remove')"
   >
-    <template #mark><ProviderIcon :brand="preset?.provider" /></template>
+    <template #mark><ProviderIcon :brand="brand" /></template>
     <template v-if="!isMobile" #actions
       ><Hint :text="tr('模型', 'Models')"
         ><button
@@ -156,7 +155,7 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
         :class="{ 'mobile-fields': isMobile, returning: mobileReturning }"
       >
         <header v-if="isMobile && !mobilePanel" class="provider-hero">
-          <span class="provider-mark"><ProviderIcon :brand="preset?.provider" /></span>
+          <span class="provider-mark"><ProviderIcon :brand="brand" /></span>
           <div>
             <strong>{{ displayName }}</strong><small
               >{{ id }}<template v-if="preset"> · {{ presetDescription(preset) }}</template></small
@@ -168,7 +167,7 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
           }}<input
             class="input"
             :value="value.display_name ?? ''"
-            :placeholder="preset ? providerName(preset.provider) : id"
+            :placeholder="brand ? providerName(brand) : id"
             @input="value.display_name = ($event.target as HTMLInputElement).value || null"
         /></label>
         <div v-if="!isMobile" class="provider-toggle">
@@ -264,6 +263,14 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
             />
           </div>
           <p v-if="profile?.note" class="hint">{{ profile.note }}</p>
+          <p v-else-if="!preset" class="hint">
+            {{
+              tr(
+                '地址和路径应与服务一致；127.0.0.1 指运行 Wish 后端的机器。服务不需要密钥时，请选择「无需认证」。',
+                'Use the base URL and path from your service. 127.0.0.1 refers to the Wish server. If your endpoint needs no key, choose No authentication.',
+              )
+            }}
+          </p>
         </section>
         <section v-show="!isMobile || mobilePanel === 'auth'" class="preset-section provider-auth">
           <h3>{{ tr('身份验证', 'Authentication') }}</h3>
@@ -272,7 +279,7 @@ const optional = (items: string[]) => [{ value: '', label: tr('不使用', 'Disa
             }}<SelectField
               v-model="value.auth"
               :options="[
-                { value: 'none', label: tr('无需认证', 'None') },
+                { value: 'none', label: tr('无需认证', 'No authentication') },
                 { value: 'bearer', label: 'Bearer' },
                 { value: 'anthropic_key', label: 'Anthropic API Key' },
                 { value: 'google_key', label: 'Google API Key' },

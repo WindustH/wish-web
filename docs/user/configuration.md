@@ -25,6 +25,12 @@ Image services appear once in **Add service**. Choose among their bundled models
 
 Built-in video and audio generation and speech transcription are no longer configurable. Existing audio and video files can still be opened from the Library, including hidden artifacts. Older tool calls remain in session history as saved tool output.
 
+### Custom model providers
+
+For a compatible gateway or local model server, choose **Settings → Models → Add provider → Custom provider** (also available during first-run setup). For example, connect to a local OpenAI-compatible server with base URL `http://127.0.0.1:11434/v1`, protocol **OpenAI-compatible Chat**, and request path `/chat/completions`. `127.0.0.1` is relative to the machine running Wish Core. Choose **No authentication** for an endpoint that does not require a key, or **Bearer** and a shared account for one that does. If the service doesn't offer a model list, add its model ID by hand.
+
+Old endpoint-only presets are no longer in the add picker. Existing entries are still editable, with their addresses, credentials, provider IDs, and session/default model selections unchanged. No need to re-add them.
+
 ## Browser-local sections
 
 ### Interface

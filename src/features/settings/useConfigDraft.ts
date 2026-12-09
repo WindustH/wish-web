@@ -20,13 +20,13 @@ import {
 import { requireAvailableModel } from '../../core/api/providers.ts';
 import { replayConfigChanges } from '../../core/configMerge.ts';
 import { tr } from '../../core/i18n/tr.ts';
-import { providerTitles } from '../../domain/providers/providerPresentation.ts';
+import { presetBrand, providerTitles } from '../../domain/providers/providerPresentation.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import { toast } from '../../ui/toast.ts';
 import type { ConfigCatalog, ProviderPreset } from '../../core/provider-presets.ts';
 import type { ShellCatalog } from '../../core/api/endpoints.ts';
 import { uniqueId } from '../../core/util/uniqueId.ts';
-import { MODEL_PROTOCOLS } from '../../core/provider-presets.ts';
+import { createCustomProvider, MODEL_PROTOCOLS } from '../../core/provider-presets.ts';
 
 export function useConfigDraft() {
   const snapshot = ref<SettingsConfig>();
@@ -90,7 +90,7 @@ export function useConfigDraft() {
       return {
         value: id,
         label: providerTitle(id),
-        brand: p?.provider,
+        brand: p?.provider || presetBrand(value.preset ?? ''),
         preset: value.preset ?? undefined,
       };
     }),
@@ -267,22 +267,7 @@ export function useConfigDraft() {
     const id = uniqueId(preset?.id || 'custom', (taken) => taken in draft.value.providers);
     const first = preset?.protocols[0];
     draft.value.providers[id] =
-      preset && first
-        ? JSON.parse(JSON.stringify(preset.variants[first]))
-        : {
-            enabled: true,
-            proxy_enabled: true,
-            protocol: 'openai_chat',
-            base_url: '',
-            path: '/v1/chat/completions',
-            auth: 'bearer',
-            api_key: null,
-            api_key_env: null,
-            models: {},
-            headers: {},
-            credentials: {},
-            credentials_env: {},
-          };
+      preset && first ? JSON.parse(JSON.stringify(preset.variants[first])) : createCustomProvider();
     newProviderId.value = id;
     adding.value = false;
   }

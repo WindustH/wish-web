@@ -1,5 +1,10 @@
 import { computed, onScopeDispose, ref, shallowRef, type UnwrapNestedRefs } from 'vue';
-import type { ConfigCatalog, ProviderConfig } from '../../core/provider-presets.ts';
+import {
+  createCustomProvider,
+  providerCredentialIds,
+  type ConfigCatalog,
+  type ProviderConfig,
+} from '../../core/provider-presets.ts';
 import { isApiError } from '../../core/api/client.ts';
 import { errorText } from '../../core/errors.ts';
 import { providerReady } from '../../core/providerReadiness.ts';
@@ -43,22 +48,6 @@ export interface SetupModel {
 /** What the catalog read gave: models, none to give (the provider has no catalog), or a failure. */
 type CatalogState = 'idle' | 'loading' | 'ready' | 'none' | 'failed';
 
-// Laid out as the OpenAI-compatible presets are: the address ends in /v1 and paths follow it, so the
-// model list of such a service is tried too.
-const customProvider = (): ProviderConfig => ({
-  enabled: true,
-  protocol: 'compatible_chat',
-  base_url: '',
-  path: '/chat/completions',
-  auth: 'bearer',
-  models: {},
-  model_list: 'openai_models',
-  model_list_path: '/models',
-  credentials: {},
-  credentials_env: {},
-  headers: {},
-  proxy_enabled: true,
-});
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 const filled = (value?: string | null) => !!value?.trim();
 // Credentials asked for beside the key, by how the provider signs its requests.
@@ -107,7 +96,7 @@ export function useProviderSetup({ preview = false } = {}) {
   const choice = ref(''),
     id = ref(''),
     model = ref('');
-  const provider = ref<ProviderConfig>(customProvider());
+  const provider = ref<ProviderConfig>(createCustomProvider());
   // The models the chosen preset or configured provider names, offered first.
   const named = shallowRef<SetupModel[]>([]);
   const models = shallowRef<SetupModel[]>([]);
@@ -119,6 +108,7 @@ export function useProviderSetup({ preview = false } = {}) {
   const profile = computed(() => (preset.value ? presetProfile(preset.value) : undefined));
   const existing = computed(() => choice.value.startsWith('existing:'));
   const custom = computed(() => choice.value === 'custom');
+  const usesSavedAccount = computed(() => providerCredentialIds(provider.value).length > 0);
   const usesKey = computed(() => !['none', 'sig_v4'].includes(provider.value.auth));
   const credentialFields = computed(() => [
     ...new Set([...(preset.value?.required_credentials ?? []), ...(provider.value.auth === 'sig_v4' ? SIG_V4 : [])]),
@@ -148,7 +138,7 @@ export function useProviderSetup({ preview = false } = {}) {
         ? snapshot.value.config.providers[configured]
         : selected
           ? selected.variants[selected.protocols[0]!]
-          : customProvider(),
+          : createCustomProvider(),
     );
     if (shared) provider.value.credential_id = value.slice(8);
     provider.value.enabled = true;
@@ -244,14 +234,14 @@ export function useProviderSetup({ preview = false } = {}) {
     if (!filled(id.value)) return tr('填写提供商 ID。', 'Enter a provider ID.');
     if (
       usesKey.value &&
-      !current.credential_id &&
+      !usesSavedAccount.value &&
       !signedIn.value &&
       !filled(current.api_key) &&
       !filled(current.api_key_env)
     )
       return tr('填写密钥后继续。', 'Enter the key to continue.');
     const missing =
-      !current.credential_id &&
+      !usesSavedAccount.value &&
       credentialFields.value.find(
         (field) =>
           !optionalCredential(field) && !filled(current.credentials[field]) && !filled(current.credentials_env[field]),
@@ -469,6 +459,7 @@ export function useProviderSetup({ preview = false } = {}) {
     existing,
     custom,
     usesKey,
+    usesSavedAccount,
     credentialFields,
     optionalCredential,
     authMissing,

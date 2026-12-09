@@ -41,8 +41,8 @@ onUnmounted(() => {
         <p v-if="!isMobile">
           {{
             tr(
-              '选择预置服务商后填写密钥，也可以引用服务器环境变量。',
-              'Choose a preset, then enter credentials or reference server environment variables.',
+              '选择内置集成，或为兼容接口及本地服务添加自定义提供商。',
+              'Choose a built-in integration, or add a custom provider for a compatible endpoint or local server.',
             )
           }}
         </p>

@@ -21,36 +21,12 @@ const docs: Record<string, string> = {
   MiniMax: 'https://platform.minimax.io/docs/guides/quickstart-preparation',
   OpenRouter: 'https://openrouter.ai/docs/api_reference/authentication',
   'Hugging Face Router': 'https://huggingface.co/docs/inference-providers/en/index',
-  OpenCode: 'https://opencode.ai/docs/zen/',
   Mistral: 'https://docs.mistral.ai/',
-  xAI: 'https://docs.x.ai/overview',
-  Groq: 'https://console.groq.com/docs/quickstart',
-  Cerebras: 'https://inference-docs.cerebras.ai/quickstart',
-  Ollama: 'https://docs.ollama.com/api/authentication',
-  'LM Studio': 'https://lmstudio.ai/docs/developer/core/authentication',
-  vLLM: 'https://docs.vllm.ai/en/latest/serving/openai_compatible_server/',
   'GitHub Copilot': 'https://docs.github.com/copilot',
-  StepFun: 'https://platform.stepfun.ai',
-  'Baidu Qianfan': 'https://cloud.baidu.com/doc/qianfan/s/Dmrabu8b6',
-  'Volcengine Ark': 'https://www.volcengine.com/docs/82379/1925114',
-  'Huawei Cloud': 'https://support.huaweicloud.com/Token-plan-maas/tokenplan-maas-0001.html',
-  'Together AI': 'https://docs.together.ai/',
-  Fireworks: 'https://fireworks.ai',
-  'NVIDIA NIM': 'https://build.nvidia.com',
-  ModelScope: 'https://modelscope.cn/docs/model-service/API-Inference/intro',
-  AiHubMix: 'https://aihubmix.com',
-  '302.AI': 'https://302.ai',
-  CherryIN: 'https://open.cherryin.ai',
-  PipeLLM: 'https://www.pipellm.ai',
-  鱼鱼连线: 'https://yylx.io',
-  'Command Code': 'https://commandcode.ai/docs/provider',
   Magpie: 'https://github.com/yetone/magpie/blob/main/docs/reference.md#connecting-anything-else',
-  oMLX: 'https://omlx.ai',
-  'MLX-Serve': 'https://github.com/ddalcu/mlx-serve',
 };
 export function presetProfile(p: ProviderPreset) {
   const brand = providerName(p.provider);
-  const local = p.billing === 'local';
   const codex = p.id === 'openai_codex';
   const aws = p.id === 'aws_bedrock';
   const workspace = p.required_credentials.includes('workspace_id');
@@ -105,22 +81,11 @@ export function presetProfile(p: ProviderPreset) {
       '模型名称为 provider/model。服务地址相对于运行 Wish 后端的机器；连接另一台机器的 Magpie 时，同时修改服务地址和账户查询地址。',
       'Models are named provider/model. The address is relative to the Wish server; for a Magpie on another machine, change both the base URL and the account base URL.',
     );
-  } else if (p.id === 'ollama_cloud') {
-    keyHint = tr(
-      '填写 ollama.com 创建的 API Key，用于 Ollama 的云端模型。',
-      "Use an API key created on ollama.com, for Ollama's cloud models.",
-    );
-    documentation = 'https://docs.ollama.com/cloud';
   } else if (!Object.values(p.variants).some((variant) => variant.model_list)) {
     keyHint = tr('填写该服务或套餐对应的 API Key。', 'Use the API key of this service or plan.');
     note = tr(
       '该服务不提供模型列表，请在模型中手动添加模型 ID，以服务或套餐页面列出的为准。',
       'The service offers no model list; add model IDs by hand, as its service or plan page lists them.',
-    );
-  } else if (local) {
-    note = tr(
-      '服务地址相对于运行 Wish 后端的机器；127.0.0.1 不是浏览器所在的机器。服务需已启动并提供所选模型。',
-      'The address is relative to the Wish backend host; 127.0.0.1 is not the browser host. Start the service and make the selected model available.',
     );
   } else if (p.id === 'huggingface_router') {
     keyLabel = 'Hugging Face Token';
@@ -165,14 +130,13 @@ export function presetProfile(p: ProviderPreset) {
       'Use an API key for Kimi Code with available plan resources.',
     );
     documentation = 'https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/configuration/providers.md';
-  } else if (p.id.startsWith('opencode_')) {
-    const plan = p.id === 'opencode_go' ? 'Go' : 'Zen';
-    keyLabel = `OpenCode ${plan} API Key`;
+  } else if (p.id === 'opencode_go') {
+    keyLabel = 'OpenCode Go API Key';
     keyHint = tr(
-      `填写 OpenCode 账户的 API Key，此预设使用 ${plan} 服务地址。`,
-      `Use your OpenCode account API key. This preset connects to ${plan}.`,
+      '填写 OpenCode 账户的 API Key，此预设使用 Go 服务地址。',
+      'Use your OpenCode account API key. This preset connects to Go.',
     );
-    documentation = `https://opencode.ai/docs/${plan.toLowerCase()}/`;
+    documentation = 'https://opencode.ai/docs/go/';
     note = tr(
       '按目标模型选择协议；同一账户不代表所有模型都能使用同一种协议。',
       'Select the protocol for the target model; one account does not imply one protocol works for every model.',

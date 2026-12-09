@@ -41,7 +41,7 @@ const title = computed(() =>
         : tr(`连接 ${name.value}`, `Connect ${name.value}`),
 );
 const intro = computed(() => {
-  if (setup.provider.credential_id)
+  if (setup.usesSavedAccount)
     return tr(
       '使用已保存的共享账户。下一步会验证连接并读取模型列表。',
       'Use the saved shared account. Next, verify the connection and read available models.',
@@ -67,7 +67,7 @@ const intro = computed(() => {
       'Enter the service address and how it signs requests. The next step reads its model list to make sure they work.',
     );
   if (local.value)
-    return tr('确认服务地址即可，本地服务不需要密钥。', 'Check the service address. A local service needs no key.');
+    return tr('确认服务地址即可。此连接无需密钥。', 'Check the service address. This connection needs no key.');
   return (
     setup.profile?.keyHint ||
     tr(
@@ -77,10 +77,10 @@ const intro = computed(() => {
   );
 });
 const showKey = computed(
-  () => !setup.provider.credential_id && setup.usesKey && !copilot.value && (!browser.value || manualToken.value),
+  () => !setup.usesSavedAccount && setup.usesKey && !copilot.value && (!browser.value || manualToken.value),
 );
 const credentials = computed(() =>
-  setup.credentialFields.filter(() => !setup.provider.credential_id && (!browser.value || manualToken.value)),
+  setup.credentialFields.filter(() => !setup.usesSavedAccount && (!browser.value || manualToken.value)),
 );
 // The service address is part of a preset; only a custom or local one asks for it up front.
 const addressFirst = computed(() => setup.custom || local.value);
@@ -123,8 +123,8 @@ const placeholder = (field?: string) =>
         />
         <small v-if="setup.custom" class="setup-hint">{{
           tr(
-            'OpenAI 兼容服务的地址通常以 /v1 结尾。',
-            'The address of an OpenAI-compatible service usually ends in /v1.',
+            'OpenAI 兼容服务的地址通常以 /v1 结尾。127.0.0.1 指运行 Wish 后端的机器。',
+            'An OpenAI-compatible base URL usually ends in /v1. 127.0.0.1 refers to the Wish server, not your browser.',
           )
         }}</small>
       </label>

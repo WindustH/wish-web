@@ -23,11 +23,12 @@ const query = ref('');
 const configured = computed<Choice[]>(() =>
   Object.entries(props.setup.snapshot?.config.providers ?? {}).map(([id, provider]: [string, any]) => {
     const preset = props.setup.catalog.presets.find((item) => item.id === provider.preset);
+    const brand = preset?.provider || presetBrand(provider.preset ?? '');
     return {
       key: `existing:${id}`,
-      title: provider.display_name || (preset ? providerName(preset.provider) : id),
+      title: provider.display_name || (brand ? providerName(brand) : id),
       description: preset ? `${presetDescription(preset)} · ${id}` : provider.base_url || id,
-      brand: preset?.provider,
+      brand,
       icon: 'providers',
       search: `${id} ${provider.base_url ?? ''}`,
     };
@@ -47,7 +48,7 @@ const presets = computed<Choice[]>(() =>
 const custom = computed<Choice>(() => ({
   key: 'custom',
   title: tr('自定义提供商', 'Custom provider'),
-  description: tr('OpenAI 兼容接口，或其他自建服务', 'An OpenAI-compatible API or another service you run'),
+  description: tr('OpenAI 兼容接口、中转服务或本地服务', 'An OpenAI-compatible endpoint, router, or local server'),
   icon: 'plus',
   search: 'custom openai compatible',
 }));

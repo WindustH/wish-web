@@ -11,29 +11,7 @@ export function providerPriority(brand: string): number {
     MiMo: 5,
   };
   if (brand in preferred) return preferred[brand]!;
-  if (
-    [
-      'SiliconFlow',
-      'AWS Bedrock',
-      'OpenRouter',
-      'Hugging Face Router',
-      'OpenCode',
-      'Groq',
-      'Cerebras',
-      'Together AI',
-      'Fireworks',
-      'NVIDIA NIM',
-      'ModelScope',
-      'AiHubMix',
-      '302.AI',
-      'CherryIN',
-      'PipeLLM',
-      '鱼鱼连线',
-      'Command Code',
-      'Magpie',
-    ].includes(brand)
-  )
+  if (['SiliconFlow', 'AWS Bedrock', 'OpenRouter', 'Hugging Face Router', 'OpenCode', 'Magpie'].includes(brand))
     return 100;
-  if (['Ollama', 'LM Studio', 'vLLM', 'oMLX', 'MLX-Serve'].includes(brand)) return 200;
   return 20;
 }
