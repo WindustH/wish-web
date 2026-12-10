@@ -62,9 +62,14 @@ export function orderedUserContent(message: any, sessionId: string, fallback: Co
   }
   const parts = message.metadata?.input_parts;
   const attachments = message.metadata?.attachments ?? [];
+  const references = Array.isArray(message.metadata?.references) ? message.metadata.references : [];
   if (!Array.isArray(parts)) return fallback;
   return parts.flatMap((part): ContentBlock[] => {
     if (part.type === 'text') return [{ type: 'text', text: part.text }];
+    if (part.type === 'reference') {
+      const reference = references[part.index];
+      return validReference(reference) ? [{ type: 'reply', reference }] : [];
+    }
     const file = attachments[part.index];
     return file
       ? [

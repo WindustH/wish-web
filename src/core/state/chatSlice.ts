@@ -18,6 +18,7 @@ import { createChatHistory } from './chatHistory.ts';
 import { runAttention } from './runAttention.ts';
 import { createEmptyStream, createStreamProcessor } from './chatStream.ts';
 import type { InputMode } from '../api/types.ts';
+import type { ReplyReference } from '../replyReferences.ts';
 import type { EntryView, SessionView } from '../api/projections.ts';
 import type { SessionUpsert } from './syncSlice.ts';
 
@@ -226,13 +227,13 @@ ${id}`;
     text: string,
     attachments: AttachmentInput[],
     draft: MessageDraft,
-    metadata?: unknown,
+    references?: ReplyReference[],
     notify?: (result: FirstAttempt) => void,
   ) {
     if (sessionId.value !== owner) return null;
     const queued = draft.mode === 'queue' || shouldQueue(owner);
     reportedProviderFailure = false;
-    const id = pending.enqueue(owner, { text, attachments, metadata, mode: draft.mode }, draft, queued, notify);
+    const id = pending.enqueue(owner, { text, attachments, references, mode: draft.mode }, draft, queued, notify);
     if (!queued) sentRun.value = { sessionId: owner, deliveryId: id };
     return id;
   }
@@ -241,11 +242,11 @@ ${id}`;
     text: string,
     attachments: AttachmentInput[],
     draft: MessageDraft,
-    metadata?: unknown,
+    references?: ReplyReference[],
   ) {
     return new Promise<boolean>((resolve, reject) => {
       if (
-        !stageMessage(owner, text, attachments, draft, metadata, (result) => {
+        !stageMessage(owner, text, attachments, draft, references, (result) => {
           if (result.status === 'refused') reject(result.error);
           else resolve(result.status !== 'forgotten');
         })

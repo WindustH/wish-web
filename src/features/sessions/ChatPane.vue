@@ -358,7 +358,7 @@ watch(
     for (const entry of chat.entries.value) {
       if (entry.seq <= replyHighWater || entry.kind !== 'user_message') continue;
       observedReplyInput = true;
-      const references = entry.payload.metadata?.custom?.reply_references;
+      const references = entry.payload.metadata?.references ?? entry.payload.metadata?.custom?.reply_references;
       if (Array.isArray(references))
         for (const reference of references)
           if (validReference(reference) && reference.session === session) pendingReplySources.add(reference.source);

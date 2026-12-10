@@ -7,6 +7,7 @@ import { splitAttachmentText } from '../attachmentPlaceholders.ts';
 import { expandPastedText } from '../pastedText.ts';
 import type { InputMode } from '../api/types.ts';
 import type { ContentBlock } from '../api/userContent.ts';
+import type { ReplyReference } from '../replyReferences.ts';
 import { randomUuid as requestId } from '../../platform/uuid.ts';
 
 export interface MessageDraft {
@@ -31,6 +32,7 @@ export interface PendingMessage {
 type Submission = {
   text: string;
   attachments: AttachmentInput[];
+  references?: ReplyReference[];
   metadata?: unknown;
   mode?: InputMode;
 };
@@ -140,6 +142,7 @@ export function createPendingMessages({
       job.body = {
         content: job.text,
         blocks,
+        ...(job.references?.length ? { references: job.references } : {}),
         ...(job.mode === 'queue' ? { mode: job.mode } : {}),
         request_id: item.id,
         metadata: job.metadata,

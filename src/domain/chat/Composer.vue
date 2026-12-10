@@ -9,7 +9,7 @@ import { useOpenImage } from '../media/useOpenImage.ts';
 import { inject } from 'vue';
 import type { InputMode, QueuedAttachment } from '../../core/api/types.ts';
 import { replyContextKey } from '../references/context.ts';
-import { referenceDescription, type ReplyReference } from '../../core/replyReferences.ts';
+import type { ReplyReference } from '../../core/replyReferences.ts';
 import { interruptReply } from './interruptReply.ts';
 import { historyPage, blobUrl } from '../../core/api/endpoints.ts';
 import { cfg } from '../../core/config.ts';
@@ -413,33 +413,12 @@ async function submit() {
     return;
   }
   const references = chosen.filter((a) => a.reply).map((a) => a.reply!);
-  let expanded = payload;
-  for (const item of chosen)
-    if (item.reply && item.placeholder) {
-      expanded = expanded.replaceAll(
-        item.placeholder,
-        referenceDescription(item.reply) + (item.kind === 'image' ? `\n<image-${item.reply.imageId}>` : '') + '\n',
-      );
-    }
-  const outgoing = chosen
-    .filter((a) => !a.reply || a.kind === 'image')
-    .map((a) => (a.reply ? { ...a, placeholder: `<image-${a.reply.imageId}>` } : a));
+  const outgoing = chosen.filter((a) => !a.reply || a.kind === 'image');
   const unique = outgoing.filter(
     (item, index, items) =>
       !item.placeholder || items.findIndex((other) => other.placeholder === item.placeholder) === index,
   );
-  const sent = expandPastedText(expanded, unique);
-  const metadata = references.length
-    ? {
-        reply_references: references,
-        reply_sources: Object.fromEntries(references.map((r) => [r.source, true])),
-        reply_draft: expandPastedText(payload, chosen).text,
-      }
-    : undefined;
-  if (metadata && new TextEncoder().encode(JSON.stringify(metadata)).length > 60000) {
-    toast(tr('引用内容过长，请减少引用', 'References are too large; remove some'));
-    return;
-  }
+  const sent = expandPastedText(payload, unique);
   const mode = deliveryMode.value;
   const scope = getConnectionScope();
   const key = submissionKey.value;
@@ -452,7 +431,7 @@ async function submit() {
           sent.text,
           sent.attachments,
           { text: payload, attachments: chosen, mode },
-          metadata,
+          references.length ? references : undefined,
         );
     if (!receipt || getConnectionScope() !== scope) return;
     const remainingText = chat.getDraft(owner);

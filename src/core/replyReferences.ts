@@ -50,27 +50,6 @@ export function validReference(value: unknown): value is ReplyReference {
       (Number.isSafeInteger(v.start) && v.start >= 0 && Number.isSafeInteger(v.end) && v.end! >= v.start))
   );
 }
-export function referenceDescription(ref: ReplyReference) {
-  if (ref.region)
-    return (
-      `[Reference: ${ref.label}; ${ref.blob ? `file=${ref.blob}` : 'browser viewport'}${ref.page ? `; page=${ref.page}` : ''}${ref.time === undefined ? '' : `; time=${ref.time}s`}; ` +
-      `coordinates(top-left, ${ref.region.unit})=${JSON.stringify(ref.region)}; the following image is the selected region.]`
-    );
-  const header =
-    ref.source === 'webpage'
-      ? `[Webpage reference: ${JSON.stringify(ref.fileName ?? ref.label)}${ref.blob ? `; file=${ref.blob}` : ''}]`
-      : ref.blob
-        ? `[Reference: ${JSON.stringify(ref.fileName ?? ref.label)}; file=${ref.blob}${ref.lineStart === undefined ? '' : `; lines=${ref.lineStart}:${ref.lineEnd}`}; source range ${ref.start}:${ref.end}]`
-        : `[Reply to message ${ref.seq}, text block ${ref.block}, source range ${ref.start}:${ref.end}]`;
-  return (
-    header +
-    '\n' +
-    ref.text
-      .split('\n')
-      .map((line) => `> ${line}`)
-      .join('\n')
-  );
-}
 
 /** getRandomValues also works for LAN HTTP deployments (randomUUID requires a secure context). */
 export function replyReferenceId(): string {

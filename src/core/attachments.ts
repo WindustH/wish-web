@@ -137,14 +137,14 @@ export async function uploadAttachments(
     if (attachment.kind !== 'image' && attachment.kind !== 'file')
       throw new WebError('web.attachment_kind', 'Invalid attachment kind');
     let stored = attachment.stored?.owner === owner ? attachment.stored : undefined;
-    if (!stored && attachment.stored && attachment.size !== undefined && !attachment.bytes.byteLength)
+    if (!stored && attachment.stored && (attachment.size !== undefined || attachment.reply) && !attachment.bytes.byteLength)
       throw new Error('Referenced file belongs to another conversation');
     if (stored) {
       try {
         await verifyStored(`${owner}/${stored.id}`);
       } catch (error) {
         if ((error as { status?: number }).status !== 404) throw error;
-        if (attachment.size !== undefined && !attachment.bytes.byteLength) throw error;
+        if ((attachment.size !== undefined || attachment.reply) && !attachment.bytes.byteLength) throw error;
         stored = undefined; // Cleanup removed it; the restored draft still owns the original bytes.
       }
     }
@@ -152,12 +152,13 @@ export async function uploadAttachments(
       ? { sha256: stored.id, byte_count: attachment.size ?? attachment.bytes.byteLength, mime_type: attachment.mime }
       : await upload(owner, attachment.bytes, {
           signal,
-          query: { ...(attachment.reply?.region ? { temporary: true } : {}), name: attachment.name },
+          query: { ...(attachment.reply ? { temporary: true } : {}), name: attachment.name },
         });
     if (attachment.kind === 'image') images++;
     else files++;
     if (images > limits.imageCount || files > limits.fileCount)
       throw new WebError('web.attachment_count', 'Too many attachments');
+    if (attachment.reply) continue;
     const block = {
       type: attachment.kind,
       blob_id: blob.sha256,

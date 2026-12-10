@@ -21,6 +21,7 @@ import { SESSION_PROVIDER_UNAVAILABLE, WebError } from '../errors.ts';
 import type { SeriesQuery, DailyQuery, UsageSeriesResponse, UsageDailyResponse } from '../usage/types.ts';
 import { mapConcurrent } from '../util/mapConcurrent.ts';
 import type { ConfigCatalog } from '../provider-presets.ts';
+import { validReference, type ReplyReference } from '../replyReferences.ts';
 import type {
   BatchFailure,
   BlobMetadata,
@@ -43,6 +44,7 @@ import type {
   ArchiveRestorePreview,
   ExportTicket,
   QuestionAnswer,
+  QueuedAttachment,
   QueuedDelivery,
   InputMode,
   SearchHit,
@@ -383,6 +385,7 @@ export const messageSend = async (
   body: {
     content?: string;
     blocks?: readonly MessageBlock[];
+    references?: readonly ReplyReference[];
     metadata?: unknown;
     request_id: string;
     mode?: InputMode;
@@ -395,6 +398,7 @@ export const messageSend = async (
       text: body.content ?? '',
       ...(body.mode === 'queue' ? { mode: body.mode } : {}),
       attachments: inputAttachments(body.blocks),
+      ...(body.references?.length ? { references: body.references } : {}),
       request_id: body.request_id,
       ...(body.metadata ? { metadata: body.metadata } : {}),
     },
@@ -446,6 +450,7 @@ export async function deliveriesList(
             source?: string;
             input_text?: string;
             attachments?: any[];
+            references?: unknown[];
           };
           content: { Text?: { text: string } }[];
         }
@@ -457,13 +462,24 @@ export async function deliveriesList(
         .filter((b: any) => b.Text)
         .map((b: any) => b.Text.text)
         .join('\n');
-    const attachments = (message.metadata?.attachments ?? []).map((a: any) => ({
-      kind: a.kind,
-      blob_id: `${id}/${a.id}`,
-      filename: a.name,
-      byte_count: a.byte_count,
-      placeholder: a.placeholder,
-    }));
+    const attachments: QueuedAttachment[] = [
+      ...(message.metadata?.attachments ?? []).map((a: any) => ({
+        kind: a.kind,
+        blob_id: `${id}/${a.id}`,
+        filename: a.name,
+        byte_count: a.byte_count,
+        placeholder: a.placeholder,
+      })),
+      ...(Array.isArray(message.metadata?.references) ? message.metadata.references : [])
+        .filter(validReference)
+        .map((reference: ReplyReference): QueuedAttachment => ({
+          kind: reference.imageId ? 'image' : 'file',
+          blob_id: reference.imageId ? `${id}/${reference.imageId}` : '',
+          filename: reference.label,
+          placeholder: `<reply-${reference.id}>`,
+          reply: reference,
+        })),
+    ];
     const request = message.metadata?.input_request_id;
     return {
       id: String(entry),

@@ -1,4 +1,5 @@
 import type { SettingsConfig } from '../configTypes.ts';
+import type { ReplyReference } from '../replyReferences.ts';
 // The shapes the endpoints take and return. Session and entry views are in projections.ts.
 import type { RequestOptions } from './client.ts';
 import type { ChildCounts, SessionConfig, SessionView } from './projections.ts';
@@ -121,6 +122,7 @@ export interface QueuedAttachment {
   filename?: string | null;
   byte_count?: number;
   placeholder?: string;
+  reply?: ReplyReference;
 }
 export interface QueuedDelivery {
   id: string;

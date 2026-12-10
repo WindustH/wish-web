@@ -163,6 +163,80 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
     try {
       for (const item of items) {
         if (signal.aborted) return;
+        if (item.reply) {
+          const placeholder = item.placeholder ?? `<reply-${item.reply.id}>`;
+          if (!item.reply.imageId) {
+            attachments.value = [
+              ...attachments.value,
+              {
+                reply: item.reply,
+                kind: 'file',
+                name: item.reply.label,
+                placeholder,
+                mime: 'text/plain',
+                bytes: new ArrayBuffer(0),
+                localUrl: '',
+              },
+            ];
+            saveAttachmentDrafts(attachmentsOwnerId.value, attachments.value);
+            continue;
+          }
+          try {
+            const scope = createAbortScope([signal], 60_000);
+            let previewBlob: Blob;
+            try {
+              const response = await apiFetch(imagePreviewUrl(blobUrl(item.blob_id), 384, false), {
+                signal: scope.signal,
+              });
+              if (!response.ok) throw new Error(`blob ${item.blob_id}: ${response.status}`);
+              previewBlob = await response.blob();
+            } finally {
+              scope.dispose();
+            }
+            if (epoch !== attachmentEpoch || !hasAttachmentSpace('image')) continue;
+            attachments.value = [
+              ...attachments.value,
+              {
+                reply: item.reply,
+                kind: 'image',
+                name: item.reply.label,
+                mime: item.mime_type || previewBlob.type || 'image/png',
+                stored: { owner: item.blob_id.split('/')[0], id: item.reply.imageId },
+                placeholder,
+                bytes: new ArrayBuffer(0),
+                previewBlob,
+                localUrl: URL.createObjectURL(previewBlob),
+              },
+            ];
+            saveAttachmentDrafts(attachmentsOwnerId.value, attachments.value);
+          } catch {
+            if (epoch === attachmentEpoch) {
+              attachments.value = [
+                ...attachments.value,
+                {
+                  reply: item.reply,
+                  kind: 'image',
+                  name: item.reply.label,
+                  placeholder,
+                  stored: { owner: item.blob_id.split('/')[0], id: item.reply.imageId },
+                  mime: item.mime_type || 'image/png',
+                  bytes: new ArrayBuffer(0),
+                  localUrl: '',
+                  unavailable: true,
+                },
+              ];
+              saveAttachmentDrafts(attachmentsOwnerId.value, attachments.value);
+              toast(
+                tr(
+                  '附件无法恢复，可能已被清理。请移除或重新添加原文件。',
+                  'Attachment unavailable; it may have been cleaned up. Remove it or attach the original file again.',
+                ),
+                { tone: 'warning' },
+              );
+            }
+          }
+          continue;
+        }
         const kind = item.kind;
         if (kind !== 'image' && kind !== 'file') continue;
         try {
