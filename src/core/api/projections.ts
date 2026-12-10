@@ -271,7 +271,14 @@ export function entryView(item: any, sessionId: string): EntryView {
         kind: 'assistant_message',
         payload: {
           via: 'command',
-          content: [{ type: 'tool_call', id: sent.call_id, name: sent.name, arguments: sent.arguments }],
+          content: [
+            {
+              type: 'tool_call',
+              id: sent.call_id ?? `cmd-${item.record.sequence}`,
+              name: sent.name,
+              arguments: sent.arguments,
+            },
+          ],
         },
       };
     }
@@ -438,7 +445,11 @@ export function entryView(item: any, sessionId: string): EntryView {
     case 'Reasoning':
       result.kind = 'assistant_message';
       result.payload.content = [
-        { type: 'reasoning', display_summary: message.display != null, text: message.display || message.plaintext },
+        {
+          type: 'reasoning',
+          display_summary: typeof message.display === 'string' && message.display.length > 0,
+          text: message.display || message.plaintext,
+        },
       ];
       break;
     case 'ToolUse':
