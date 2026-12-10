@@ -178,6 +178,7 @@ html.resizing * {
 }
 
 .chat-main[data-workspace-region],
+.start-chat[data-workspace-region],
 .sessions-pane[data-workspace-region] {
   position: relative;
   outline: none;
@@ -187,8 +188,12 @@ html.resizing * {
   &[data-focus-region='list'] > .sessions-pane::after,
   &[data-focus-region='side'] #session-sidebar::after,
   &[data-focus-region='chat'] .chat-main::after,
+  &[data-focus-region='chat'] .content-pane:has(> .start-chat[data-workspace-region='chat'])::after,
   &[data-focus-region='side']:not(:has(#session-sidebar)) .chat-main::after,
-  &[data-focus-region='list'].sidebar-collapsed .chat-main::after {
+  &[data-focus-region='side']:not(:has(#session-sidebar))
+    .content-pane:has(> .start-chat[data-workspace-region='chat'])::after,
+  &[data-focus-region='list'].sidebar-collapsed .chat-main::after,
+  &[data-focus-region='list'].sidebar-collapsed .content-pane:has(> .start-chat[data-workspace-region='chat'])::after {
     content: '';
     position: absolute;
     bottom: 10px;

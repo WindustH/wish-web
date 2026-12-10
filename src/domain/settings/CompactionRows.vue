@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The three numbers compaction runs by, a row each: its label and value -
-// beside the field, with `showCompact`, the value in compact form (235929 reads "23.6万").
+// beside the field, with `showCompact`, the value in compact form (235929 reads "236K").
 import { tr } from '../../core/i18n/tr.ts';
 import { compactPositive } from '../../core/util/fmt.ts';
 

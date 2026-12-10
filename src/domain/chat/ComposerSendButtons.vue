@@ -1,13 +1,22 @@
 <script setup lang="ts">
 // During a run, an empty draft offers stop; a populated draft offers queue-send instead.
+// On the start page, an empty draft with custom session settings offers creating the session directly.
 import Hint from '../../ui/components/Hint.vue';
 import Icon from '../../ui/components/Icon.vue';
 import { useShortcutHint } from '../../ui/composables/useShortcutHint.ts';
 import { i18n } from '../../core/i18n/index.ts';
+import { tr } from '../../core/i18n/tr.ts';
 
-defineProps<{ running: boolean; sending: boolean; canSend: boolean; queueable: boolean; showShortcut: boolean }>();
+defineProps<{
+  running: boolean;
+  sending: boolean;
+  canSend: boolean;
+  canCreate?: boolean;
+  queueable: boolean;
+  showShortcut: boolean;
+}>();
 const shortcut = useShortcutHint('interruptReply');
-const emit = defineEmits<{ send: []; stop: [] }>();
+const emit = defineEmits<{ send: []; stop: []; create: [] }>();
 </script>
 
 <template>
@@ -20,17 +29,19 @@ const emit = defineEmits<{ send: []; stop: [] }>();
     :text="
       running
         ? `${i18n.t('chat.stop')}${showShortcut && shortcut.label.value ? ` (${shortcut.label.value})` : ''}`
-        : i18n.t('chat.send')
+        : canCreate
+          ? tr('创建会话', 'Create session')
+          : i18n.t('chat.send')
     "
     ><button
       :aria-keyshortcuts="running && showShortcut ? shortcut.aria.value : undefined"
       class="send-btn"
       :class="{ stop: running }"
-      :disabled="sending || (!running && !canSend)"
-      :aria-label="i18n.t(running ? 'chat.stop' : 'chat.send')"
-      @click="running ? emit('stop') : emit('send')"
+      :disabled="sending || (!running && !canSend && !canCreate)"
+      :aria-label="running ? i18n.t('chat.stop') : canCreate ? tr('创建会话', 'Create session') : i18n.t('chat.send')"
+      @click="running ? emit('stop') : canCreate ? emit('create') : emit('send')"
     >
       <Icon v-if="sending" name="loader-circle" class="spin" />
-      <Icon v-else :name="running ? 'square' : 'send'" /></button
+      <Icon v-else :name="running ? 'square' : canCreate ? 'plus' : 'send'" /></button
   ></Hint>
 </template>

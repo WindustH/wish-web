@@ -78,6 +78,7 @@ const modelOpen = ref(false),
 const settingsOpen = ref(false);
 const settingsTitle = computed(() => tr('设置', 'Settings'));
 const settings = ref<StartOverrides>({});
+const hasCustomSettings = computed(() => Object.keys(settings.value).length > 0);
 const baseSettings = ref<EffectiveConfig>();
 const editableSettings = computed(() => !!baseSettings.value && !preview.value && !busy.value);
 const mobileActions = computed(() => [
@@ -187,6 +188,7 @@ const previewContent = computed(() =>
 let creation:
   | {
       request: api.CreateSessionBody;
+      customName: boolean;
       text: string;
       attachments: AttachmentInput[];
       route: string;
@@ -207,7 +209,8 @@ async function send(text: string, attachments: AttachmentInput[], draft: Message
   if (creation) return '';
   const { provider, model, reasoning_effort } = selection.value;
   const id = requestId();
-  const name = initialSessionName(text, attachments);
+  const customName = settings.value.name?.trim() || '';
+  const name = customName || initialSessionName(text, attachments);
   creation = {
     request: {
       ...settings.value,
@@ -218,6 +221,7 @@ async function send(text: string, attachments: AttachmentInput[], draft: Message
       cwd: cwd.value.trim(),
       folder: folder.value,
     },
+    customName: Boolean(customName),
     text,
     attachments,
     route: route.fullPath,
@@ -227,6 +231,53 @@ async function send(text: string, attachments: AttachmentInput[], draft: Message
   preview.value = { id, owner: 'new-session', queued: false, draft: captureMessageDraft(draft), state: 'waiting' };
   await createPendingSession();
   return id;
+}
+async function createEmpty() {
+  if (creation || busy.value) return;
+  const { provider, model, reasoning_effort } = selection.value;
+  if (!model || !cwd.value.trim()) return;
+  const scope = getConnectionScope();
+  const originRoute = route.fullPath;
+  busy.value = true;
+  try {
+    const request: api.CreateSessionBody = {
+      ...settings.value,
+      provider,
+      model,
+      reasoning_effort: reasoning_effort ?? effectiveEffort.value,
+      name: settings.value.name?.trim() || '',
+      cwd: cwd.value.trim(),
+      folder: folder.value,
+    };
+    const prepared = await api.prepareSessionCreate(request);
+    if (getConnectionScope() !== scope) return;
+    const session = await api.submitSessionCreate(prepared);
+    if (getConnectionScope() !== scope) return;
+    bus.emit('list.changed');
+    const remembered = { provider, model, reasoning_effort: request.reasoning_effort };
+    void api
+      .rememberDefaultModel(remembered)
+      .then(() => {
+        ++defaultGeneration;
+        defaultModel.value = remembered;
+      })
+      .catch((error) => {
+        defaultError.value = error;
+      });
+    settings.value = {};
+    manuallySelected.value = false;
+    manuallySetCwd.value = false;
+    cwd.value = defaultCwd.value;
+    if (visible.value && route.fullPath === originRoute) {
+      try {
+        await router.replace('/s/' + session.id);
+      } catch (error) {
+        defaultError.value = error;
+      }
+    }
+  } finally {
+    busy.value = false;
+  }
 }
 async function createPendingSession() {
   const owner = creation;
@@ -278,7 +329,8 @@ async function finishSession(
 ) {
   const id = session.id;
   bus.emit('list.changed');
-  if (session.first_input_entry != null) void sessionNaming.generate(id, session.first_input_entry);
+  if (!owner.customName && session.first_input_entry != null)
+    void sessionNaming.generate(id, session.first_input_entry);
   const { provider, model, reasoning_effort } = owner.request;
   const remembered = { provider, model, reasoning_effort };
   void api
@@ -386,6 +438,7 @@ onScopeDispose(() => {
         :mobile="mobile"
         start
         :send-message="send"
+        :create-session="hasCustomSettings ? createEmpty : undefined"
         :mobile-actions="mobileActions"
         @mobile-action="$event === 'start-settings' && openSettings()"
         :disabled="!selection.model || !cwd.trim() || !!preview || busy || (!manuallySelected && !defaultReady)"

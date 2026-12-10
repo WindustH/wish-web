@@ -1,13 +1,10 @@
 // Formatting helpers shared by core and UI (DOM-free).
 import { i18n, type Locale } from '../i18n/index.ts';
-import { intlLocale } from '../i18n/tr.ts';
 
-const compactFmt: Record<Locale, Intl.NumberFormat | undefined> = { zh: undefined, en: undefined };
-/** A number in compact notation, in the UI language: 235929 reads "23.6万" / "236K". */
+const compactFmt = new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 });
+/** A number in compact K/M/B/T notation regardless of UI language: 235929 reads "236K", 1154000000 reads "1.15B". */
 export function compactNumber(n: number) {
-  const loc = i18n.locale.value;
-  compactFmt[loc] ??= new Intl.NumberFormat(intlLocale(), { notation: 'compact', maximumFractionDigits: 1 });
-  return compactFmt[loc].format(n);
+  return compactFmt.format(n);
 }
 
 /** A positive number in compact notation, and nothing for anything else. */
@@ -15,7 +12,7 @@ export const compactPositive = (value: unknown) => (typeof value === 'number' &&
 
 export function fmtTokens(n: number | null | undefined) {
   if (n == null) return '—';
-  return compactNumber(n);
+  return compactNumber(Math.round(n));
 }
 
 export function relTime(tsMs: number | null | undefined, t: typeof i18n.t) {

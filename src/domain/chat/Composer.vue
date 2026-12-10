@@ -65,6 +65,8 @@ const props = defineProps<{
   disabled?: boolean;
   /** Where the message goes when starting a new session. */
   sendMessage?: (text: string, attachments: AttachmentInput[], draft: MessageDraft) => Promise<string> | string;
+  /** Creates a new session directly without a first message when custom start settings are applied. */
+  createSession?: () => Promise<void> | void;
 }>();
 
 const emit = defineEmits<{ mobileAction: [key: string] }>();
@@ -369,6 +371,16 @@ const canSend = computed(
     !historyLoading.value &&
     !props.disabled,
 );
+const canCreate = computed(
+  () =>
+    Boolean(props.createSession) &&
+    text.value.trim().length === 0 &&
+    attachments.value.length === 0 &&
+    !sending.value &&
+    !readingAttachments.value &&
+    !historyLoading.value &&
+    !props.disabled,
+);
 const queueable = computed(() => running.value && (text.value.trim().length > 0 || attachments.value.length > 0));
 
 // The field grows with its text; the start page's larger one on a desktop keeps its height.
@@ -484,6 +496,21 @@ async function pickAttachment(kind: 'image' | 'file', event: MouseEvent) {
     // File pickers can return focus to the touch trigger after they close.
     // Keep keyboard focus for keyboard activation, but clear pointer focus.
     if (event.detail > 0 && document.activeElement === button) button.blur();
+  }
+}
+
+async function createEmptySession() {
+  if (sending.value || !canCreate.value || !props.createSession) return;
+  const scope = getConnectionScope();
+  const key = submissionKey.value;
+  submittingDrafts.add(key);
+  try {
+    await props.createSession();
+  } catch (e: any) {
+    if (getConnectionScope() === scope)
+      toast(tr('创建会话失败', 'Failed to create session'), { tone: 'error', detail: errorDetail(e) });
+  } finally {
+    submittingDrafts.delete(key);
   }
 }
 
@@ -751,9 +778,11 @@ function onKeydown(e: KeyboardEvent) {
         :running="running"
         :sending="sending"
         :can-send="canSend"
+        :can-create="canCreate"
         :queueable="queueable"
         :show-shortcut="!mobile"
         @send="submit()"
+        @create="createEmptySession()"
         @stop="onStop()"
       />
     </div>

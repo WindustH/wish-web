@@ -138,7 +138,7 @@ On desktop, the left sidebar (`Shift + Tab`) organizes folders and sessions into
 From the app menu:
 
 - **Settings** (`Ctrl + ,`): Opens the 11-section configuration window (see [Configuration](configuration.md)).
-- **Stats**: Shows an activity calendar, **Estimated TPS** and **Cumulative tokens** per model, and cache hit rates. Token lines start at zero for the selected range and hold steady in idle intervals. The calendar ranks only intervals with usage: zero stays gray, and equal amounts share a color. Hover or tap a cell for its actual token count.
+- **Stats**: Shows an activity calendar, **Estimated TPS** and **Cumulative tokens** per model, and cache hit rates. Token lines start at zero for the selected range and use monotonic cubic Hermite interpolation (PCHIP) to pass through every bucket total smoothly without overshoot. The calendar ranks only intervals with usage: zero stays gray, and equal amounts share a color. Hover or tap a cell for its actual token count.
 - **Account status**: Displays balances, plan tiers, and rolling quota countdowns for configured providers.
 - **Storage**: Shows total disk usage by category, database details, and disk usage per session (**History**, **Attachments**, **Command output**), lets you prune old out-of-context history, clean up leftover usage stats from deleted sessions, or delete sessions cleanly.
 - **Sign out**: Disconnects or switches directly to another Wish server using its URL and access token.

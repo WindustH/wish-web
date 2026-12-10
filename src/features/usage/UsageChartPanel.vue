@@ -115,8 +115,8 @@ const activeDays = computed(() => props.days?.filter((day) => day[1] > 0).length
             :text="
               metric === 'tokens'
                 ? tr(
-                    '各模型从所选时段起点的零值开始，在每个时间桶结束时加上该桶内消耗的 Token。',
-                    'Each model starts at zero at the beginning of the selected range. Tokens used in each time bucket are added at the end of that bucket.',
+                    '各模型从所选时段起点的零值开始累计各时间桶内消耗的 Token，并通过单调三次埃尔米特样条（PCHIP）精确穿过每个时间桶的累计值，保持曲线光滑且单调不减。',
+                    'Each model accumulates tokens across buckets from zero at the start of the selected range, plotted with monotonic cubic Hermite interpolation (PCHIP) that passes through every bucket total smoothly without overshoot.',
                   )
                 : tr(
                     '每个流式请求每秒采样一次，按收到的正文、明文思考和工具参数的 UTF-8 字节数 ÷ 4 估算 Token，再除以实际采样时长。包含请求等待和停顿；结束或打断时保留不足一秒的末点。散点按当前时间范围内各模型的均值 ±2σ 逐轮过滤异常值，每轮重新计算，最多 8 轮，仅影响绘图，不改变汇总 TPS 或用量统计。',
@@ -209,8 +209,8 @@ const activeDays = computed(() => props.days?.filter((day) => day[1] > 0).length
           @columns="emit('calendarColumns', $event)"
           :label="
             tr(
-              `所选日期共消耗 ${num(dailyTotal)} Token，${activeDays} 天有用量记录。`,
-              `${num(dailyTotal)} tokens over ${activeDays} active days in the selected range.`,
+              `所选日期共消耗 ${fmtTokens(dailyTotal)} Token，${activeDays} 天有用量记录。`,
+              `${fmtTokens(dailyTotal)} tokens over ${activeDays} active days in the selected range.`,
             )
           "
         />
@@ -249,7 +249,7 @@ const activeDays = computed(() => props.days?.filter((day) => day[1] > 0).length
             <tbody>
               <tr v-for="day in days.filter((day) => day[1] > 0).reverse()" :key="day[0]">
                 <td>{{ day[0] }}</td>
-                <td>{{ num(day[1]) }}</td>
+                <td :title="num(day[1])">{{ fmtTokens(day[1]) }}</td>
               </tr>
             </tbody>
           </table>

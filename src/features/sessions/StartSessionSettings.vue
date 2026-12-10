@@ -25,6 +25,8 @@ const props = defineProps<{
 const emit = defineEmits<{ apply: [value: StartOverrides]; close: [] }>();
 const modal = ref<InstanceType<typeof Modal>>();
 const title = computed(() => tr('设置', 'Settings'));
+const sessionNameTitle = computed(() => tr('会话名称', 'Session title'));
+const sessionName = ref(props.value.name ?? '');
 const instructionTitle = computed(() => tr('附加系统提示词', 'Additional system instructions'));
 const overriding = ref(props.value.custom_instructions !== undefined);
 const instructions = ref(props.value.custom_instructions ?? props.base.defaults.instructions ?? '');
@@ -68,6 +70,25 @@ const invalidCompaction = computed(() => {
       value.target_tokens >= value.trigger_tokens)
   );
 });
+const hasChanges = computed(() => {
+  if (Object.keys(props.value).length > 0) return true;
+  if (sessionName.value.trim()) return true;
+  if (overriding.value) return true;
+  if (Object.entries(tools.value).some(([key, value]) => value !== baseTools[key as keyof ToolSwitches])) return true;
+  if (execution.value !== (props.base.session_config?.run?.tools ?? 'Parallel')) return true;
+  if (background.value !== (props.base.session_config?.run?.background_tools_on_input ?? false)) return true;
+  return JSON.stringify(compaction.value) !== JSON.stringify(baseCompaction);
+});
+function resetDefaults() {
+  sessionName.value = '';
+  useDefaultInstructions();
+  tools.value = { ...baseTools };
+  execution.value = props.base.session_config?.run?.tools ?? 'Parallel';
+  background.value = props.base.session_config?.run?.background_tools_on_input ?? false;
+  compaction.value = copyCompaction(baseCompaction);
+  emit('apply', {});
+  void modal.value?.close();
+}
 function apply() {
   if (invalidInstructions.value || invalidCompaction.value) return;
   const changes = Object.fromEntries(
@@ -77,7 +98,9 @@ function apply() {
   if (execution.value !== (props.base.session_config?.run?.tools ?? 'Parallel')) run.tools = execution.value;
   if (background.value !== (props.base.session_config?.run?.background_tools_on_input ?? false))
     run.background_tools_on_input = background.value;
+  const trimmedName = sessionName.value.trim();
   emit('apply', {
+    ...(trimmedName ? { name: trimmedName } : {}),
     ...(overriding.value ? { custom_instructions: instructions.value } : {}),
     ...(Object.keys(changes).length ? { tools: changes } : {}),
     ...(Object.keys(run).length ? { run } : {}),
@@ -109,12 +132,22 @@ function apply() {
     </template>
     <p class="start-settings-note" tabindex="-1" data-initial-focus>
       {{
-        tr(
-          '从首条消息起仅对此会话生效，不会更改全局设置。',
-          'Applies to this session from the first message. Global settings stay unchanged.',
-        )
+        tr('仅对此新会话生效，不会更改全局设置。', 'Applies only to this new session. Global settings stay unchanged.')
       }}
     </p>
+    <section class="set-section">
+      <header class="set-section-head">
+        <h3>{{ sessionNameTitle }}</h3>
+      </header>
+      <input
+        v-model="sessionName"
+        type="text"
+        class="input start-settings-name"
+        :aria-label="sessionNameTitle"
+        :placeholder="tr('留空则根据首条消息自动命名', 'Leave blank to name from the first message')"
+        maxlength="120"
+      />
+    </section>
     <section class="set-section">
       <header class="set-section-head">
         <h3>{{ instructionTitle }}</h3>
@@ -200,9 +233,12 @@ function apply() {
       </p>
     </section>
     <template #footer>
+      <button type="button" class="btn ghost start-settings-reset" :disabled="!hasChanges" @click="resetDefaults">
+        {{ tr('恢复默认', 'Reset defaults') }}
+      </button>
       <button type="button" class="btn ghost" @click="modal?.close()">{{ tr('取消', 'Cancel') }}</button>
       <button type="button" class="btn primary" :disabled="!!invalidCompaction || invalidInstructions" @click="apply">
-        {{ tr('应用到本次会话', 'Apply to this session') }}
+        {{ tr('应用', 'Apply') }}
       </button>
     </template>
   </Modal>
@@ -214,6 +250,10 @@ function apply() {
   line-height: 1.5;
   margin: 0 0 12px;
   font-size: 13px;
+}
+.start-settings-name {
+  display: block;
+  width: 100%;
 }
 .start-settings-instructions {
   display: block;
@@ -245,5 +285,8 @@ function apply() {
 }
 .start-settings-heading .btn {
   flex: none;
+}
+.start-settings-reset {
+  margin-right: auto;
 }
 </style>

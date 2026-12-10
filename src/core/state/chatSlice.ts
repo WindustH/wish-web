@@ -201,7 +201,8 @@ ${id}`;
       if (sessionId.value === owner) scheduleRefresh();
     },
     accepted(owner, receipt) {
-      if (receipt.first_user_message) void sessionNaming.generate(owner, receipt.entry);
+      const hasName = snapshot.value?.id === owner && Boolean(snapshot.value.name?.trim());
+      if (receipt.first_user_message && !hasName) void sessionNaming.generate(owner, receipt.entry);
       if (sessionId.value === owner) scheduleRefresh();
     },
   });

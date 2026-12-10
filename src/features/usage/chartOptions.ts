@@ -1,5 +1,6 @@
 import type { PieSlice } from './pieDistribution.ts';
 import type { EChartsCoreOption } from 'echarts/core';
+import { compactNumber, fmtTokens } from '../../core/util/fmt.ts';
 export interface PlotSeries {
   key: string;
   label: string;
@@ -37,6 +38,74 @@ function filterTpsOutliers(points: PlotSeries['points']): PlotSeries['points'] {
   }
   return kept;
 }
+function endpointSlope(h0: number, h1: number, d0: number, d1: number): number {
+  if (d0 === 0) return 0;
+  let slope = ((2 * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
+  if (slope > 0 !== d0 > 0) return 0;
+  if (Math.abs(slope) > Math.abs(3 * d0)) slope = 3 * d0;
+  return slope;
+}
+// Fritsch-Carlson monotonic piecewise cubic Hermite interpolation (PCHIP).
+// Passes through every bucket point exactly while keeping a C1 smooth, non-decreasing curve
+// without overshoot or ECharts smoothMonotone horizontal-tangent ripples.
+function interpolateCumulativeTokens(points: PlotSeries['points']): PlotSeries['points'] {
+  const n = points.length;
+  if (n <= 2) return points;
+  const xs = new Float64Array(n);
+  const ys = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const y = points[i]![1];
+    if (y == null || !Number.isFinite(y)) return points;
+    xs[i] = points[i]![0];
+    ys[i] = y;
+  }
+  const h = new Float64Array(n - 1);
+  const delta = new Float64Array(n - 1);
+  for (let i = 0; i < n - 1; i++) {
+    const dx = xs[i + 1]! - xs[i]!;
+    if (!(dx > 0)) return points;
+    h[i] = dx;
+    delta[i] = (ys[i + 1]! - ys[i]!) / dx;
+  }
+  const slopes = new Float64Array(n);
+  for (let i = 1; i < n - 1; i++) {
+    const d0 = delta[i - 1]!;
+    const d1 = delta[i]!;
+    if (d0 === 0 || d1 === 0 || d0 > 0 !== d1 > 0) {
+      slopes[i] = 0;
+    } else {
+      const w1 = 2 * h[i]! + h[i - 1]!;
+      const w2 = h[i]! + 2 * h[i - 1]!;
+      slopes[i] = (w1 + w2) / (w1 / d0 + w2 / d1);
+    }
+  }
+  slopes[0] = endpointSlope(h[0]!, h[1]!, delta[0]!, delta[1]!);
+  slopes[n - 1] = endpointSlope(h[n - 2]!, h[n - 3]!, delta[n - 2]!, delta[n - 3]!);
+
+  const substeps = Math.min(16, Math.max(1, Math.ceil(180 / (n - 1))));
+  const fitted: PlotSeries['points'] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const x0 = xs[i]!;
+    const y0 = ys[i]!;
+    const y1 = ys[i + 1]!;
+    const hi = h[i]!;
+    const m0 = slopes[i]!;
+    const m1 = slopes[i + 1]!;
+    const lo = Math.min(y0, y1);
+    const hiY = Math.max(y0, y1);
+    fitted.push([x0, y0]);
+    for (let s = 1; s < substeps; s++) {
+      const t = s / substeps;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const value =
+        (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * hi * m0 + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * hi * m1;
+      fitted.push([x0 + hi * t, Math.min(hiY, Math.max(lo, value))]);
+    }
+  }
+  fitted.push([xs[n - 1]!, ys[n - 1]!]);
+  return fitted;
+}
 export function lineOptions(
   series: PlotSeries[],
   style: ChartStyle,
@@ -49,7 +118,7 @@ export function lineOptions(
   const span = times.length
     ? times.reduce((a, b) => Math.max(a, b), -Infinity) - times.reduce((a, b) => Math.min(a, b), Infinity)
     : 0;
-  const axisNumber = new Intl.NumberFormat(locale, { notation: 'compact' });
+  const formatTokenValue = !!cumulativeLabel || unit === 'Token';
   const axisTime = new Intl.DateTimeFormat(locale, {
     month: 'numeric',
     day: 'numeric',
@@ -74,29 +143,71 @@ export function lineOptions(
       borderColor: style.line,
       padding: [10, 12],
       borderRadius: 8,
-      extraCssText: 'max-width:calc(100% - 24px);white-space:normal;box-sizing:border-box;pointer-events:none;',
+      extraCssText:
+        'max-width:calc(100% - 24px);max-height:calc(100% - 16px);overflow:hidden;white-space:normal;box-sizing:border-box;pointer-events:none;',
       textStyle: { color: style.foreground, fontFamily: style.font, fontSize: 12 },
       formatter: (params: any) => {
         const actual = (Array.isArray(params) ? params : [params]).filter((point: any) => !point.data?.virtual);
         if (!actual.length) return '';
+        const sorted = [...actual].sort((a: any, b: any) => {
+          const av = a.value?.[1];
+          const bv = b.value?.[1];
+          if (av == null && bv == null) return 0;
+          if (av == null) return 1;
+          if (bv == null) return -1;
+          return bv - av;
+        });
+        const maxRows = 7;
+        let visible = sorted;
+        let hidden: any[] = [];
+        if (sorted.length > maxRows) {
+          const active = formatTokenValue ? sorted.filter((point: any) => (point.value?.[1] ?? 0) > 0) : sorted;
+          visible = (active.length ? active : sorted).slice(0, maxRows - 1);
+          const shown = new Set(visible);
+          hidden = sorted.filter((point: any) => !shown.has(point));
+        }
         const content = document.createElement('div');
         const time = document.createElement('div');
         const at = new Date(actual[0].value[0]).toLocaleString(locale);
         time.textContent = cumulativeLabel ? `${cumulativeLabel} · ${at}` : at;
         time.style.cssText = `font-size:11px;line-height:1.5;color:${style.muted};margin-bottom:4px;`;
         content.append(time);
-        for (const point of actual) {
+        for (const point of visible) {
           const row = document.createElement('div');
           row.style.cssText =
-            'display:flex;align-items:center;gap:6px;line-height:1.6;font-variant-numeric:tabular-nums;';
+            'display:flex;align-items:center;gap:6px;line-height:1.5;font-variant-numeric:tabular-nums;';
           const dot = document.createElement('span');
           dot.style.cssText = `width:8px;height:8px;border-radius:50%;flex:none;background:${point.color};`;
           const name = document.createElement('span');
           name.textContent = point.seriesName;
+          name.style.cssText = 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px;';
           const value = document.createElement('strong');
-          value.textContent = point.value[1] == null ? '—' : `${format.format(point.value[1])} ${unit}`;
+          value.textContent =
+            point.value[1] == null
+              ? '—'
+              : `${formatTokenValue ? fmtTokens(point.value[1]) : format.format(point.value[1])} ${unit}`;
           value.style.cssText = 'margin-left:auto;padding-left:12px;font-weight:600;white-space:nowrap;';
           row.append(dot, name, value);
+          content.append(row);
+        }
+        if (hidden.length) {
+          const row = document.createElement('div');
+          row.style.cssText = `display:flex;align-items:center;gap:6px;line-height:1.5;margin-top:3px;padding-top:3px;border-top:1px solid ${style.line};color:${style.muted};font-variant-numeric:tabular-nums;`;
+          const dot = document.createElement('span');
+          dot.style.cssText = `width:8px;height:8px;border-radius:50%;flex:none;background:${style.muted};opacity:0.45;`;
+          const name = document.createElement('span');
+          name.textContent = locale.toLowerCase().startsWith('zh')
+            ? `其余 ${hidden.length} 个模型`
+            : `+${hidden.length} more`;
+          name.style.cssText = 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+          row.append(dot, name);
+          if (formatTokenValue) {
+            const total = hidden.reduce((sum: number, point: any) => sum + (Number(point.value?.[1]) || 0), 0);
+            const value = document.createElement('strong');
+            value.textContent = `${fmtTokens(total)} ${unit}`;
+            value.style.cssText = 'margin-left:auto;padding-left:12px;font-weight:500;white-space:nowrap;';
+            row.append(value);
+          }
           content.append(row);
         }
         return content;
@@ -122,29 +233,35 @@ export function lineOptions(
       nameTextStyle: { color: style.muted, align: 'left' },
       axisLabel: {
         color: style.muted,
-        formatter: (value: number) => axisNumber.format(value),
+        formatter: (value: number) => compactNumber(value),
       },
       splitLine: { lineStyle: { color: style.line } },
     },
-    series: series.map((item, index) => ({
-      id: item.key,
-      name: item.label,
-      type: item.scatter ? 'scatter' : 'line',
-      data: item.scatter ? filterTpsOutliers(item.points) : item.points,
-      // Keep the previous total until the next bucket actually ends.
-      step: cumulativeLabel && !item.scatter ? 'end' : false,
-      smooth: false,
-      connectNulls: false,
-      showSymbol: !cumulativeLabel || !!item.scatter,
-      symbol: 'circle',
-      symbolSize: item.scatter ? 5 : 4,
-      lineStyle: { width: 2 },
-      itemStyle: {
-        color: style.colors[(item.colorIndex ?? index) % style.colors.length],
-        opacity: item.scatter ? 0.7 : 1,
-      },
-      emphasis: { focus: 'series' },
-    })),
+    series: series.map((item, index) => {
+      const cumulative = !!cumulativeLabel && !item.scatter;
+      return {
+        id: item.key,
+        name: item.label,
+        type: item.scatter ? 'scatter' : 'line',
+        data: item.scatter
+          ? filterTpsOutliers(item.points)
+          : cumulative
+            ? interpolateCumulativeTokens(item.points)
+            : item.points,
+        step: false,
+        smooth: false,
+        connectNulls: false,
+        showSymbol: !cumulativeLabel || !!item.scatter,
+        symbol: 'circle',
+        symbolSize: item.scatter ? 5 : 4,
+        lineStyle: { width: 2 },
+        itemStyle: {
+          color: style.colors[(item.colorIndex ?? index) % style.colors.length],
+          opacity: item.scatter ? 0.7 : 1,
+        },
+        emphasis: { focus: 'series' },
+      };
+    }),
   };
 }
 export interface HeatData {
@@ -183,7 +300,6 @@ export function calendarOptions(heat: HeatData, style: ChartStyle, locale: strin
   const layout = calendarLayout(heat.buckets.length, width);
   const { rows, columns } = layout;
   const ranks = heatRanks(heat.buckets);
-  const numberFormat = new Intl.NumberFormat(locale);
   const dateFormat = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', month: 'numeric', day: 'numeric' });
   const timeFormat = new Intl.DateTimeFormat(locale, {
     timeZone: 'UTC',
@@ -226,7 +342,7 @@ export function calendarOptions(heat: HeatData, style: ChartStyle, locale: strin
         const amount = document.createElement('div');
         amount.style.cssText = 'display:flex;align-items:baseline;gap:6px;font-variant-numeric:tabular-nums;';
         const value = document.createElement('strong');
-        value.textContent = numberFormat.format(bucket.total_tokens);
+        value.textContent = fmtTokens(bucket.total_tokens);
         value.style.cssText = 'font-size:18px;font-weight:600;line-height:1.4;';
         const unit = document.createElement('span');
         unit.textContent = 'Token';

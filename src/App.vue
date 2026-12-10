@@ -64,7 +64,7 @@ const native = isNativeApp();
 const editingSetup = ref(false);
 const route = useRoute();
 const router = useRouter();
-useLastConversation(router);
+const { resuming: resumingConversation } = useLastConversation(router);
 watch(
   [admitted, () => route.params.id],
   ([ready, id]) => {
@@ -113,6 +113,7 @@ const foregroundConversation = computed(() =>
   documentVisible.value &&
   admitted.value &&
   gate.state.value === 'ready' &&
+  !resumingConversation.value &&
   !editingSetup.value &&
   route.name === 'chat' &&
   typeof route.params.id === 'string'
@@ -169,7 +170,11 @@ useCompletionSeen(foregroundConversation, sync.snapshotRevision);
           }
         "
       />
-      <main v-else-if="gate.state.value !== 'ready'" class="provider-gate-status" aria-live="polite">
+      <main
+        v-else-if="gate.state.value !== 'ready' || resumingConversation"
+        class="provider-gate-status"
+        aria-live="polite"
+      >
         <img class="brand-mark" src="/app-icons/mark.svg" alt="" />
         <p>
           {{

@@ -17,7 +17,8 @@ import { configDraftKey } from './useConfigDraft.ts';
 const configDraft = inject(configDraftKey);
 import { draftActionsKey } from '../../ui/composables/draftActions.ts';
 import { useSettingsReturn } from './settingsReturn.ts';
-import { tr, intlLocale } from '../../core/i18n/tr.ts';
+import { tr } from '../../core/i18n/tr.ts';
+import { compactNumber } from '../../core/util/fmt.ts';
 import { useReasoningEfforts, withNewModelDefaults } from './useReasoningEfforts.ts';
 const props = defineProps<{ id: string; value: ProviderConfig; preset?: ProviderPreset }>();
 const editing = ref(false),
@@ -196,7 +197,7 @@ function tokenLimit(value: number) {
     [1000, 'K'],
   ] as const)
     if (value >= base && value % base === 0) return `${value / base}${unit}`;
-  return new Intl.NumberFormat(intlLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(value);
+  return compactNumber(value);
 }
 function modelFacts(model: Record<string, any>) {
   const facts: { label: string; value: string; exact?: string }[] = [];

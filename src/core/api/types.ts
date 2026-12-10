@@ -89,7 +89,7 @@ export interface CreateSessionBody {
   compaction?: SessionConfig['compaction'];
   folder?: string | null;
 }
-export type StartOverrides = Pick<CreateSessionBody, 'custom_instructions' | 'tools' | 'run' | 'compaction'>;
+export type StartOverrides = Pick<CreateSessionBody, 'name' | 'custom_instructions' | 'tools' | 'run' | 'compaction'>;
 export interface ModelChange {
   provider?: string;
   model?: string;

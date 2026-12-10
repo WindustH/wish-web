@@ -2,6 +2,7 @@ import { nextTick, onBeforeUnmount } from 'vue';
 import { useRouter, type RouteLocationNormalized } from 'vue-router';
 import { MOBILE_QUERY } from '../../ui/composables/useMedia.ts';
 import { observeReducedMotion, prefersReducedMotion, REDUCED_FADE_MS } from '../../ui/motion/reducedMotion.ts';
+import { isSilentRestoreNavigation } from './lastConversation.ts';
 
 // Enter deeper pages from the right; reveal parents from the left.
 // Animate the mounted page so cached scroll positions and forms stay intact.
@@ -27,6 +28,7 @@ export function useMobileNavigationMotion() {
     stop();
     if (
       failure ||
+      isSilentRestoreNavigation(to) ||
       to.fullPath === from.fullPath ||
       (to.params.id && from.params.id && to.params.id === from.params.id) ||
       !matchMedia(MOBILE_QUERY).matches
