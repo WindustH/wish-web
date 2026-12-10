@@ -274,27 +274,11 @@ export function entryView(item: any, sessionId: string): EntryView {
           content: [
             {
               type: 'tool_call',
-              id: sent.call_id ?? `cmd-${item.record.sequence}`,
+              id: `cmd-${item.record.sequence}`,
               name: sent.name,
               arguments: sent.arguments,
             },
           ],
-        },
-      };
-    }
-    if (sent?.type === 'command_tool_result') {
-      return {
-        seq: item.record.sequence,
-        id: `event-${item.record.sequence}`,
-        created_at: item.record.recorded_at,
-        kind: 'tool_result',
-        payload: {
-          via: 'command',
-          tool_name: sent.name,
-          tool_call_id: sent.call_id,
-          result: sent.content,
-          metadata: sent.metadata,
-          content: [],
         },
       };
     }

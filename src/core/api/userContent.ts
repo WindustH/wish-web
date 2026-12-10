@@ -1,5 +1,4 @@
 import { validReference, type ReplyReference } from '../replyReferences.ts';
-import { splitAttachmentText } from '../attachmentPlaceholders.ts';
 // Display content blocks of a history entry.
 export type ContentBlock =
   | { type: 'reply'; reference: ReplyReference }
@@ -30,36 +29,6 @@ export function userInputRequestId(metadata: any): string | undefined {
 
 // Use persisted display parts when available; native history remains readable.
 export function orderedUserContent(message: any, sessionId: string, fallback: ContentBlock[]): ContentBlock[] {
-  const custom = message.metadata?.custom;
-  if (typeof custom?.reply_draft === 'string' && Array.isArray(custom.reply_references)) {
-    const refs = custom.reply_references.filter(validReference);
-    const files = message.metadata?.attachments ?? [];
-    const tokens = [
-      ...refs.map((reference: ReplyReference) => ({
-        placeholder: `<reply-${reference.id}>`,
-        reference,
-        file: undefined,
-      })),
-      ...files.map((file: any) => ({ placeholder: file.placeholder, reference: undefined, file })),
-    ];
-    return splitAttachmentText(custom.reply_draft, tokens).flatMap((part): ContentBlock[] => {
-      if (part.type === 'text') return [{ type: 'text', text: part.text }];
-      if (part.attachment.reference) return [{ type: 'reply', reference: part.attachment.reference }];
-      const file = part.attachment.file;
-      return file
-        ? [
-            {
-              type: file.kind,
-              blob_id: `${sessionId}/${file.id}`,
-              filename: file.name,
-              dimensions: file.dimensions,
-              byte_count: file.byte_count,
-              placeholder: file.placeholder,
-            },
-          ]
-        : [];
-    });
-  }
   const parts = message.metadata?.input_parts;
   const attachments = message.metadata?.attachments ?? [];
   const references = Array.isArray(message.metadata?.references) ? message.metadata.references : [];
