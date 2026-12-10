@@ -180,15 +180,19 @@ async function toggle(database: Database) {
           <p v-else-if="!detail" class="storage-kinds-state" role="status"><Spinner /></p>
           <ul v-else>
             <template v-for="kind in databaseKinds[opened]" :key="kind.kind">
-              <li v-if="showSmall || kind.share >= SMALL">
-                <span class="storage-kind-name">{{ kind.name }}</span>
+              <li v-if="showSmall || kind.share >= SMALL" class="storage-kind-row">
+                <div class="storage-kind-head">
+                  <span class="storage-kind-name" :title="kind.name">{{ kind.name }}</span>
+                  <span class="storage-kind-metrics">
+                    <small class="storage-share">{{ percent(kind.share) }}</small>
+                    <Hint :text="`${number(kind.bytes)} B`"
+                      ><strong class="storage-bytes">{{ fmtBytes(kind.bytes) }}</strong></Hint
+                    >
+                  </span>
+                </div>
                 <span class="storage-kind-bar" aria-hidden="true"
                   ><i :style="{ width: `${kind.share * 100}%` }"
                 /></span>
-                <small class="storage-share">{{ percent(kind.share) }}</small>
-                <Hint :text="`${number(kind.bytes)} B`"
-                  ><strong class="storage-bytes">{{ fmtBytes(kind.bytes) }}</strong></Hint
-                >
               </li>
             </template>
             <li v-if="!showSmall && databaseKinds[opened].some((kind) => kind.share < SMALL)">
@@ -297,17 +301,16 @@ button.storage-part:hover {
 }
 .storage-share {
   flex: none;
-  min-width: 44px;
   color: var(--fg-subtle);
-  font-size: 12px;
+  font-size: 11.5px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 .storage-bytes {
   display: block;
-  min-width: 64px;
+  min-width: 58px;
   font-size: 12.5px;
-  font-weight: 400;
+  font-weight: 450;
   color: var(--fg-muted);
   text-align: right;
   white-space: nowrap;
@@ -333,30 +336,44 @@ button.storage-part:hover {
 }
 .storage-kinds ul {
   display: grid;
-  gap: 2px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.storage-kinds li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.storage-kind-row {
+  display: grid;
+  gap: 5px;
   min-width: 0;
-  padding: 4px 0;
+  padding: 2px 0;
   font-size: 12.5px;
+}
+.storage-kind-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
 }
 .storage-kind-name {
   flex: 1 1 auto;
   min-width: 0;
-  color: var(--fg-muted);
+  color: var(--fg);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.storage-kind-metrics {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: none;
+  white-space: nowrap;
+}
 .storage-kind-bar {
-  flex: 0 1 140px;
-  height: 4px;
+  display: block;
+  width: 100%;
+  height: 3.5px;
   border-radius: 999px;
   background: var(--bg-sunken);
   overflow: hidden;
@@ -389,11 +406,6 @@ button.storage-part:hover {
   padding: 6px 0;
   color: var(--fg-subtle);
   font-size: 12.5px;
-}
-@media (max-width: 599px) {
-  .storage-kind-bar {
-    display: none;
-  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .storage-kinds {
