@@ -178,7 +178,7 @@ export const ICONS: Record<string, string> = {
   // A summary page, a stack of context sheets, and sheets being condensed.
   context: `<rect x="7.5" y="3" width="13" height="14.5" rx="2.5" ${SOFT}/><path d="M4 7.5v11a2.5 2.5 0 0 0 2.5 2.5H16m-5-13h6m-6 4h4"/>`,
   compact: `<path d="M12 2.5v5m-3-3 3 3 3-3M12 21.5v-5m-3 3 3-3 3 3"/><rect x="3" y="10.5" width="18" height="3" rx="1.5" ${SOFT}/>`,
-  browser: `<rect x="2.5" y="4" width="19" height="16" rx="2.8"/><path d="M3 9.5h18M6.5 6.8h3"/><path d="M4 11h16v6.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z" ${SOFT} stroke="none"/>`,
+  browser: `<circle cx="12" cy="12" r="9" ${SOFT}/><ellipse cx="12" cy="12" rx="4.5" ry="9" stroke-width="1.7"/><path d="M12 3v18M3 12h18M4.9 6.5q7.1 2.2 14.2 0M4.9 17.5q7.1-2.2 14.2 0" stroke-width="1.7"/>`,
   // A tool call.
   tool: `<path d="M14.7 3.5a5 5 0 0 0-4.6 6.9l-6.2 6.2a2.1 2.1 0 0 0 3 3l6.2-6.2a5 5 0 0 0 6.9-4.6l-3.3 1.6-2.6-.6-.6-2.6Z" ${SOFT}/>`,
   // A run's work: steps climbed.
