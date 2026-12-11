@@ -63,11 +63,10 @@ const hostedPreview = computed(
   () =>
     mode.value === 'preview' && previewKind.value === 'html' && !!props.hostedHtml && previewSubdomainBase() !== null,
 );
-const compactToolbar = computed(() => mobile.value && !!props.toolbar);
-// On phones, a single view toggle shares the filename row. File actions live in its menu.
-const localToolbar = computed(
-  () => !props.toolbar || (!!previewKind.value && separateToolbar.value && !compactToolbar.value),
-);
+const compactToolbar = computed(() => !!props.toolbar && (mobile.value || separateToolbar.value));
+// Keep the view toggle on the host toolbar whenever one is provided; only render a separate
+// local bar when SourcePreview is hosted standalone without an external toolbar.
+const localToolbar = computed(() => !props.toolbar);
 const language = computed(() => codeLanguage(props.name, props.mime) ?? 'plaintext');
 const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const target = ref<number>();
@@ -421,7 +420,7 @@ watch(
             { value: 'preview', label: tr('预览', 'Preview'), icon: 'eye' },
           ]"
         />
-        <div v-if="!compactToolbar" class="source-actions">
+        <div v-if="!compactToolbar && mode === 'source'" class="source-actions">
           <Hint v-if="mode === 'source' && pages" :text="tr('复制全文', 'Copy all text')"
             ><button
               type="button"
@@ -540,9 +539,24 @@ watch(
   align-items: center;
   gap: 4px;
 }
+.source-toolbar:not(.source-toolbar-local) :deep(.segmented-control) {
+  padding: 2px;
+  border-radius: 8px;
+}
+.source-toolbar:not(.source-toolbar-local) :deep(.segment-thumb) {
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / var(--segments));
+  border-radius: 6px;
+}
 .source-toolbar:not(.source-toolbar-local) :deep(.segment) {
-  min-height: 26px;
-  padding: 0 8px;
+  min-height: 24px;
+  padding: 0 7px;
+}
+.source-toolbar:not(.source-toolbar-local) :deep(.segment .icon) {
+  width: 15px;
+  height: 15px;
 }
 .source-toolbar-local {
   flex-wrap: wrap;

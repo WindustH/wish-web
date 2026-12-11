@@ -40,6 +40,7 @@ const pickerListing = ref<DirectoryListing | null>(null);
 const pickerLoading = ref(false);
 const pickerError = ref('');
 const pickerFilter = ref('');
+const pickerShowHidden = ref(false);
 let pickerSeq = 0;
 
 function looksLikeUrl(raw: string): string | null {
@@ -269,7 +270,7 @@ async function fetchPickerDir(path: string) {
 async function openLocalFilePicker() {
   filePickerOpen.value = true;
   pickerFilter.value = '';
-  const start = props.snapshot?.descriptor?.cwd || '/';
+  const start = props.snapshot?.descriptor?.cwd || '~';
   await fetchPickerDir(start);
 }
 
@@ -306,13 +307,15 @@ async function pickLocalFile(name: string) {
 
 const filteredPickerDirs = computed(() => {
   const q = pickerFilter.value.trim().toLowerCase();
-  const dirs = pickerListing.value?.directories ?? [];
+  const showDot = pickerShowHidden.value || q.startsWith('.');
+  const dirs = (pickerListing.value?.directories ?? []).filter((d) => showDot || !d.startsWith('.'));
   return q ? dirs.filter((d) => d.toLowerCase().includes(q)) : dirs;
 });
 
 const filteredPickerFiles = computed(() => {
   const q = pickerFilter.value.trim().toLowerCase();
-  const files = pickerListing.value?.files ?? [];
+  const showDot = pickerShowHidden.value || q.startsWith('.');
+  const files = (pickerListing.value?.files ?? []).filter((f) => showDot || !f.startsWith('.'));
   return q ? files.filter((f) => f.toLowerCase().includes(q)) : files;
 });
 </script>
@@ -451,27 +454,47 @@ const filteredPickerFiles = computed(() => {
     <Modal
       :open="filePickerOpen"
       :title="tr('打开本地文件', 'Open File')"
-      sheet
+      :sheet="mobile"
+      wide
+      body-scroll="content"
+      content-class="file-picker-modal"
       @close="filePickerOpen = false"
     >
-      <div class="picker-wrap">
+      <div class="picker-wrap" :class="{ 'is-desktop': !mobile }">
         <div class="picker-bar">
           <button
             v-if="pickerListing?.parent"
             type="button"
             class="btn ghost icon-only"
+            :title="tr('上级目录', 'Parent folder')"
             :aria-label="tr('上级目录', 'Parent folder')"
             @click="fetchPickerDir(pickerListing.parent)"
           >
             <Icon name="arrow-left" :size="15" />
           </button>
+          <button
+            type="button"
+            class="btn ghost icon-only"
+            :title="tr('主目录', 'Home directory')"
+            :aria-label="tr('主目录', 'Home directory')"
+            @click="fetchPickerDir('~')"
+          >
+            <Icon name="house" :size="15" />
+          </button>
           <input
             v-model="pickerFilter"
             class="input picker-filter"
+            data-initial-focus
             :placeholder="tr('筛选当前目录…', 'Filter current folder…')"
           />
         </div>
-        <p v-if="pickerListing?.path" class="picker-path">{{ pickerListing.path }}</p>
+        <div class="picker-meta">
+          <p v-if="pickerListing?.path" class="picker-path" :title="pickerListing.path">{{ pickerListing.path }}</p>
+          <label class="picker-hidden-toggle">
+            <input v-model="pickerShowHidden" type="checkbox" />
+            <span>{{ tr('隐藏文件', 'Hidden') }}</span>
+          </label>
+        </div>
         <div class="picker-list">
           <p v-if="pickerLoading" class="picker-state">{{ i18n.t('common.loading') }}</p>
           <p v-else-if="pickerError" class="picker-state err">{{ pickerError }}</p>
@@ -699,18 +722,36 @@ const filteredPickerFiles = computed(() => {
   gap: 8px;
   max-height: 68dvh;
 }
+.picker-wrap.is-desktop {
+  height: min(460px, 60dvh);
+}
 .picker-bar {
   display: flex;
   align-items: center;
   gap: 6px;
 }
+.picker-bar :deep(.btn.icon-only) {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 8px;
+}
 .picker-filter {
   flex: 1;
   min-width: 0;
 }
-.picker-path {
-  margin: 0;
+.picker-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   padding: 0 2px;
+}
+.picker-path {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
   font-size: 11.5px;
   color: var(--fg-subtle);
   overflow: hidden;
@@ -719,6 +760,22 @@ const filteredPickerFiles = computed(() => {
   direction: rtl;
   text-align: left;
 }
+.picker-hidden-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--fg-subtle);
+  cursor: pointer;
+  user-select: none;
+}
+.picker-hidden-toggle input {
+  margin: 0;
+  width: 12px;
+  height: 12px;
+  accent-color: var(--accent);
+}
 .picker-list {
   flex: 1;
   min-height: 0;
@@ -726,21 +783,30 @@ const filteredPickerFiles = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-sunken, var(--bg));
 }
 .picker-row {
   width: 100%;
-  min-height: 40px;
+  min-height: 36px;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 10px;
+  padding: 5px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
   color: var(--fg);
   font: 400 13.5px/1.35 var(--font);
   text-align: left;
   cursor: pointer;
+}
+@media (max-width: 899px) {
+  .picker-row {
+    min-height: 44px;
+  }
 }
 .picker-row:hover {
   background: var(--bg-hover);

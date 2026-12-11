@@ -9,7 +9,7 @@ export function usePreviewToolbar(toolbar: MaybeRefOrGetter<HTMLElement | undefi
   watch(
     () => toValue(toolbar),
     (target, _, cleanup) => {
-      const header = target?.parentElement;
+      const header = target?.closest<HTMLElement>('.fb-bar, header') ?? target?.parentElement;
       headerWidth.value = header?.clientWidth ?? Infinity;
       if (!header) return;
       const observer = new ResizeObserver(() => {
