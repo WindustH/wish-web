@@ -494,6 +494,14 @@ function isFileKind(kind: MockTab['kind']) {
             <Icon name="plus" :size="15" />
           </button>
         </div>
+        <template v-if="activeTab.kind === 'library'">
+          <button type="button" class="btn ghost icon-only sm" :title="tr('快速切换文件', 'Quick switch files')">
+            <Icon name="search" :size="15" />
+          </button>
+          <button type="button" class="btn ghost icon-only sm" :title="tr('文件库操作', 'Library actions')">
+            <Icon name="ellipsis-vertical" :size="15" />
+          </button>
+        </template>
         <button type="button" class="btn ghost icon-only sm" :title="tr('收起侧栏', 'Collapse sidebar')">
           <Icon name="panel-right" :size="15" />
         </button>
@@ -501,16 +509,29 @@ function isFileKind(kind: MockTab['kind']) {
 
       <template v-else>
         <button type="button" class="stp-mobile-title" @click="toggleSwitcher">
-          <FileTypeIcon
-            v-if="isFileKind(activeTab.kind)"
-            :name="activeTab.label"
-            :mime="activeTab.mime"
-            :size="16"
-            class="stp-icon"
-          />
-          <Icon v-else :name="activeTab.icon" :size="16" class="stp-icon" />
-          <span class="stp-mobile-label">{{ activeTab.label }}</span>
+          <template v-if="switcherOpen">
+            <span class="stp-mobile-label">{{ tr(`标签页（${tabs.length}）`, `Tabs (${tabs.length})`) }}</span>
+          </template>
+          <template v-else>
+            <FileTypeIcon
+              v-if="isFileKind(activeTab.kind)"
+              :name="activeTab.label"
+              :mime="activeTab.mime"
+              :size="16"
+              class="stp-icon"
+            />
+            <Icon v-else :name="activeTab.icon" :size="16" class="stp-icon" />
+            <span class="stp-mobile-label">{{ activeTab.label }}</span>
+          </template>
         </button>
+        <template v-if="!switcherOpen && activeTab.kind === 'library'">
+          <button type="button" class="btn ghost icon-only sm" :aria-label="tr('快速切换文件', 'Quick switch files')">
+            <Icon name="search" :size="17" />
+          </button>
+          <button type="button" class="btn ghost icon-only sm" :aria-label="tr('文件库操作', 'Library actions')">
+            <Icon name="ellipsis-vertical" :size="17" />
+          </button>
+        </template>
         <button type="button" class="btn ghost icon-only sm" :aria-label="tr('新建标签页', 'New tab')" @click="openLauncher">
           <Icon name="plus" :size="17" />
         </button>
@@ -532,10 +553,6 @@ function isFileKind(kind: MockTab['kind']) {
     <div ref="stageRef" class="stp-stage">
       <!-- Mobile Tab Switcher Overlay -->
       <section v-if="isMobile && switcherOpen" ref="switcherRef" class="stp-switcher">
-        <div class="stp-switcher-head">
-          <strong>{{ tr(`标签页（${tabs.length}）`, `Tabs (${tabs.length})`) }}</strong>
-          <button type="button" class="btn ghost sm" @click="closeSwitcherTo()">{{ tr('完成', 'Done') }}</button>
-        </div>
         <div ref="switcherListRef" class="stp-switcher-list">
           <div
             v-for="tab in tabs"
@@ -882,13 +899,6 @@ function isFileKind(kind: MockTab['kind']) {
 
       <!-- 4. Other Panel Tabs -->
       <div v-else-if="activeTab.kind === 'library'" class="stp-panel-demo">
-        <header class="stp-subbar">
-          <span>{{ tr('文件库', 'Library') }}</span>
-          <div class="stp-subbar-actions">
-            <Icon name="search" :size="14" />
-            <Icon name="ellipsis-vertical" :size="14" />
-          </div>
-        </header>
         <div class="stp-lib-grid">
           <div class="stp-lib-card" @click="activate('code')">
             <FileTypeIcon name="AccountDialog.vue" :size="24" />
@@ -1045,15 +1055,15 @@ function isFileKind(kind: MockTab['kind']) {
 }
 .stp-tab {
   flex: 0 0 auto;
-  max-width: 164px;
-  height: 29px;
+  max-width: 172px;
+  height: 34px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 6px 0 9px;
-  border-radius: 999px;
+  padding: 0 7px 0 11px;
+  border-radius: 10px;
   color: var(--fg-muted);
-  font: 400 12.5px/1 var(--font);
+  font: 400 13px/1 var(--font);
   cursor: pointer;
   user-select: none;
 }

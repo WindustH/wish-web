@@ -186,10 +186,15 @@ const props = defineProps<{
   mobile: boolean;
   open: boolean;
   embedded?: boolean;
+  headerActions?: HTMLElement;
+  showHeaderActions?: boolean;
   entries: EntryView[];
   libraryRevision: number;
   pendingTarget?: LibraryTarget;
 }>();
+const usesHostHeaderActions = computed(
+  () => !!props.headerActions && !selected.value && !inlineImage.value && !localDirectory.value,
+);
 const emit = defineEmits<{
   close: [];
   navigate: [view: SessionPanel];
@@ -1526,7 +1531,41 @@ watch(
 
 <template>
   <div class="library-embedded">
-    <header class="library-embedded-bar" data-sheet-drag-ignore>
+    <Teleport v-if="usesHostHeaderActions && (showHeaderActions ?? open)" :to="headerActions!">
+      <button
+        type="button"
+        class="btn ghost icon-only library-quick-switch-trigger"
+        :aria-label="tr('快速切换文件', 'Quick switch files')"
+        :title="
+          quickFilesHint.label.value
+            ? `${tr('快速切换文件', 'Quick switch files')} (${quickFilesHint.label.value})`
+            : tr('快速切换文件', 'Quick switch files')
+        "
+        :aria-keyshortcuts="quickFilesHint.aria.value"
+        @click="bus.emit('library.quick-switch', { session })"
+      >
+        <Icon name="search" />
+      </button>
+      <Menu
+        :items="libraryActions"
+        content-class="library-menu"
+        @select="libraryAction"
+      >
+        <template #trigger>
+          <button
+            type="button"
+            class="btn ghost icon-only library-menu-trigger"
+            :class="{ active: selecting || filterSummary }"
+            :aria-label="tr('文件库操作', 'Library actions')"
+            :title="tr('文件库操作', 'Library actions')"
+            :aria-busy="uploading"
+          >
+            <Icon :name="uploading ? 'loader-circle' : 'ellipsis-vertical'" :class="{ spin: uploading }" />
+          </button>
+        </template>
+      </Menu>
+    </Teleport>
+    <header v-if="!usesHostHeaderActions" class="library-embedded-bar" data-sheet-drag-ignore>
       <button
         v-if="
           selected ||
@@ -2292,7 +2331,8 @@ watch(
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 14px 8px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--line);
 }
 .library-filter-status > span {
   display: flex;
@@ -2336,7 +2376,7 @@ watch(
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 0 14px 16px;
+  padding: 12px 14px 16px;
 }
 .library-card {
   width: 100%;
@@ -2359,7 +2399,8 @@ watch(
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 0 10px 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
   overflow-x: auto;
   flex: none;
 }

@@ -66,6 +66,7 @@ const { tabs, activeId, activeTab } = tabStore;
 const desktopBarRef = ref<HTMLElement>();
 const stripRef = ref<HTMLElement>();
 const newBtnRef = ref<HTMLElement>();
+const panelHeaderActionsRef = ref<HTMLElement>();
 const stageRef = ref<HTMLElement>();
 const switcherRef = ref<HTMLElement>();
 const switcherListRef = ref<HTMLElement>();
@@ -429,7 +430,7 @@ let swiping = false;
 const swipeOffset = ref(0);
 
 function onTitlePointerDown(event: PointerEvent) {
-  if (!props.mobile || tabs.value.length <= 1) return;
+  if (!props.mobile || switcherOpen.value || tabs.value.length <= 1) return;
   swipeStartX = event.clientX;
   swipeStartY = event.clientY;
   swiping = true;
@@ -574,7 +575,7 @@ defineExpose({
         </button>
       </div>
 
-      <!-- Mobile: Chrome-style swipeable active title pill -->
+      <!-- Mobile: Chrome-style swipeable active title pill (or switcher heading when switcher is open) -->
       <div
         v-else
         class="sp-mobile-title"
@@ -587,22 +588,28 @@ defineExpose({
       >
         <div
           class="sp-mobile-title-inner"
-          :style="swipeOffset ? { transform: `translateX(${swipeOffset}px)` } : undefined"
+          :style="swipeOffset && !switcherOpen ? { transform: `translateX(${swipeOffset}px)` } : undefined"
         >
-          <FileTypeIcon
-            v-if="activeTab.kind === 'file'"
-            :name="activeMeta.label"
-            :mime="activeTab.file?.mime_type"
-            :size="16"
-            class="sp-tab-icon"
-          />
-          <Icon v-else :name="activeMeta.icon" :size="16" class="sp-tab-icon" />
-          <span class="sp-mobile-label">{{ activeMeta.label }}</span>
+          <template v-if="switcherOpen">
+            <span class="sp-mobile-label">{{ tr(`标签页（${tabs.length}）`, `Tabs (${tabs.length})`) }}</span>
+          </template>
+          <template v-else>
+            <FileTypeIcon
+              v-if="activeTab.kind === 'file'"
+              :name="activeMeta.label"
+              :mime="activeTab.file?.mime_type"
+              :size="16"
+              class="sp-tab-icon"
+            />
+            <Icon v-else :name="activeMeta.icon" :size="16" class="sp-tab-icon" />
+            <span class="sp-mobile-label">{{ activeMeta.label }}</span>
+          </template>
         </div>
       </div>
     </template>
 
     <template #actions>
+      <div ref="panelHeaderActionsRef" class="sp-panel-actions" data-sheet-drag-ignore />
       <template v-if="mobile">
         <button
           type="button"
@@ -628,29 +635,13 @@ defineExpose({
     </template>
 
     <div ref="stageRef" class="sp-stage" @keydown="onPaneKeydown">
-      <!-- Mobile Tab Switcher Overlay (Chrome mobile style) -->
+      <!-- Mobile Tab Switcher Overlay (Chrome mobile style; header lives in IslandSidebar top bar) -->
       <section
         v-if="mobile && switcherOpen"
         ref="switcherRef"
         class="sp-switcher"
         :aria-label="tr('已打开的标签页', 'Open tabs')"
       >
-        <header class="sp-switcher-head">
-          <strong>{{ tr(`标签页（${tabs.length}）`, `Tabs (${tabs.length})`) }}</strong>
-          <div class="sp-switcher-head-actions">
-            <button
-              v-if="tabs.length > 1 || activeTab.kind !== 'launcher'"
-              type="button"
-              class="btn ghost sm"
-              @click="closeAllFromSwitcher"
-            >
-              {{ tr('全部关闭', 'Close all') }}
-            </button>
-            <button type="button" class="btn ghost sm" @click="closeSwitcherTo()">
-              {{ tr('完成', 'Done') }}
-            </button>
-          </div>
-        </header>
         <div ref="switcherListRef" class="sp-switcher-list">
           <div
             v-for="tab in tabs"
@@ -688,6 +679,14 @@ defineExpose({
           <button type="button" class="btn sp-switcher-new" @click="openLauncherFromSwitcher($event)">
             <Icon name="plus" :size="16" />
             <span>{{ tr('新建标签页', 'New Tab') }}</span>
+          </button>
+          <button
+            v-if="tabs.length > 1 || activeTab.kind !== 'launcher'"
+            type="button"
+            class="btn ghost sp-switcher-clear"
+            @click="closeAllFromSwitcher"
+          >
+            {{ tr('全部关闭', 'Close all') }}
           </button>
         </div>
       </section>
@@ -731,9 +730,11 @@ defineExpose({
             ref="libraryRef"
             :key="`library:${libraryOwner}`"
             embedded
+            :header-actions="panelHeaderActionsRef"
             :session="libraryOwner"
             :mobile="mobile"
             :open="open && activeTab.kind === 'library' && (!switcherOpen || morphing === 'from-switcher')"
+            :show-header-actions="open && activeTab.kind === 'library' && !switcherOpen"
             :entries="libraryOwner === session ? entries : []"
             :library-revision="libraryRevision"
             :pending-target="libraryTarget"
@@ -823,15 +824,15 @@ defineExpose({
 }
 .sp-tab {
   flex: 0 0 auto;
-  max-width: 176px;
-  height: 32px;
+  max-width: 184px;
+  height: 38px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 6px 0 11px;
-  border-radius: 999px;
+  gap: 7px;
+  padding: 0 8px 0 13px;
+  border-radius: 11px;
   color: var(--fg-muted);
-  font: 400 13px/1 var(--font);
+  font: 400 13.5px/1 var(--font);
   cursor: pointer;
   user-select: none;
   transition: background var(--dur-fast), color var(--dur-fast);
@@ -857,8 +858,8 @@ defineExpose({
 }
 .sp-tab-close {
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: 0;
   border-radius: 999px;
@@ -882,14 +883,33 @@ defineExpose({
 }
 .sp-new-btn {
   flex: none;
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  border-radius: 999px;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border-radius: 10px;
 }
 .sp-new-btn :deep(.icon) {
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
+}
+.sp-panel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.sp-panel-actions:empty {
+  display: none;
+}
+.sp-panel-actions :deep(.btn.icon-only) {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 10px;
+}
+.sp-panel-actions :deep(.btn.icon-only .icon) {
+  width: 17px;
+  height: 17px;
 }
 
 /* Mobile Chrome-style header */
@@ -994,20 +1014,6 @@ defineExpose({
   background: var(--bg);
   will-change: transform, opacity;
 }
-.sp-switcher-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--line);
-  font-size: 13.5px;
-}
-.sp-switcher-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
 .sp-switcher-list {
   position: relative;
   flex: 1;
@@ -1061,13 +1067,22 @@ defineExpose({
 }
 .sp-switcher-foot {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 10px 12px max(12px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
 }
 .sp-switcher-new {
-  width: 100%;
+  flex: 1;
   min-height: 44px;
   justify-content: center;
   gap: 8px;
+}
+.sp-switcher-clear {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--fg-muted);
 }
 </style>
