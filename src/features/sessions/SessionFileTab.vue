@@ -128,7 +128,9 @@ const moreItems = computed<MenuItem[]>(() => {
   if (effectivePath.value) {
     items.push({ key: 'copy-path', icon: 'link', label: tr('复制文件路径', 'Copy file path') });
   }
-  items.push({ key: 'mention', icon: 'at-sign', label: tr('引用到输入框', 'Reference in input') });
+  if (props.mobile) {
+    items.push({ key: 'mention', icon: 'at-sign', label: tr('引用到输入框', 'Reference in input') });
+  }
   items.push({ key: 'download', icon: 'download', label: tr('下载', 'Download') });
   items.push({ key: 'library', icon: 'library', label: tr('在文件库中查看', 'Open Library') });
   return items;

@@ -296,6 +296,17 @@ export function useSidebarTabs(sessionId: Readonly<Ref<string>>) {
     commit([launcher], launcher.id);
   }
 
+  function moveTab(tabId: string, toIndex: number) {
+    const list = [...tabs.value];
+    const fromIndex = list.findIndex((t) => t.id === tabId);
+    if (fromIndex < 0) return;
+    const clamped = Math.max(0, Math.min(list.length - 1, toIndex));
+    if (fromIndex === clamped) return;
+    const [moved] = list.splice(fromIndex, 1);
+    list.splice(clamped, 0, moved);
+    commit(list, activeId.value);
+  }
+
   function cycle(direction: number) {
     const list = tabs.value;
     if (list.length <= 1) return;
@@ -321,6 +332,7 @@ export function useSidebarTabs(sessionId: Readonly<Ref<string>>) {
     closeOtherTabs,
     closeTabsToRight,
     closeAllTabs,
+    moveTab,
     cycle,
     hasKind,
   };

@@ -34,6 +34,7 @@ import {
   runCardToPageMorph,
   runPageToCardMorph,
 } from './sidebarTabAnimations.ts';
+import { useSwitcherReorder, useTabStrip } from './useTabStrip.ts';
 import type { LibraryTarget } from './libraryTarget.ts';
 
 const props = defineProps<{
@@ -124,6 +125,24 @@ watch(
   },
 );
 
+// Horizontal desktop tab overflow fade masks & Chrome-style drag-to-reorder
+const tabStrip = useTabStrip({
+  stripRef,
+  barRef: desktopBarRef,
+  itemCount: () => tabs.value.length,
+  watchKey: () =>
+    `${props.open}:${props.mobile}:${tabs.value.map((t) => `${t.id}:${t.title ?? ''}:${t.browserTitle ?? ''}`).join('|')}`,
+  onMove: (tabId, toIndex) => tabStore.moveTab(tabId, toIndex),
+  onActivate: (tabId) => tabStore.activate(tabId),
+});
+
+// Vertical mobile tab switcher drag-to-reorder
+const switcherReorder = useSwitcherReorder({
+  listRef: switcherListRef,
+  itemCount: () => tabs.value.length,
+  onMove: (tabId, toIndex) => tabStore.moveTab(tabId, toIndex),
+});
+
 // Animate desktop tab strip & mobile switcher list whenever tabs are added or removed
 const tabIds = computed(() => tabs.value.map((t) => t.id));
 let tabAnimSession = '';
@@ -133,6 +152,13 @@ watch(
     const sameSession = tabAnimSession === props.session;
     tabAnimSession = props.session;
     if (!sameSession || !prevIds || !props.open) return;
+    if (
+      tabStrip.isReordering.value ||
+      tabStrip.draggingId.value ||
+      switcherReorder.isReordering.value ||
+      switcherReorder.draggingId.value
+    )
+      return;
     if (nextIds.length === prevIds.length && nextIds.every((id, i) => id === prevIds[i])) return;
 
     if (!props.mobile) {
@@ -143,7 +169,10 @@ watch(
         nextIds,
         newBtnRef.value,
       );
-      void nextTick(() => playTabStripDiff(desktopBarRef.value, stripRef.value, snap, newBtnRef.value));
+      void nextTick(() => {
+        playTabStripDiff(desktopBarRef.value, stripRef.value, snap, newBtnRef.value);
+        tabStrip.updateOverflow();
+      });
     } else {
       if (countBoxRef.value && !prefersReducedMotion()) {
         countBoxRef.value.animate(
@@ -289,10 +318,11 @@ watch(
 watch(
   [activeId, () => props.open, () => props.mobile],
   async ([, open, mobile]) => {
-    if (!open || mobile) return;
+    if (!open || mobile || tabStrip.draggingId.value) return;
     await nextTick();
     const el = stripRef.value?.querySelector<HTMLElement>('.sp-tab.active');
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    tabStrip.updateOverflow();
   },
   { flush: 'post' },
 );
@@ -329,7 +359,10 @@ const hasTasksTab = computed(() =>
 );
 const hasLibraryTab = computed(() => tabs.value.some((t) => t.kind === 'library'));
 const hasBrowserTab = computed(() => hasDeviceBrowser && tabs.value.some((t) => t.kind === 'browser'));
-const openFileTabs = computed(() => tabs.value.filter((t) => t.kind === 'file' && t.file));
+// Keep stable DOM order for mounted file panels so tab drag-reordering never reloads iframes/PDFs.
+const openFileTabs = computed(() =>
+  tabs.value.filter((t) => t.kind === 'file' && t.file).sort((a, b) => a.id.localeCompare(b.id)),
+);
 
 function handleOpenPanel(panel: SessionPanel, options?: { taskId?: string; browserUrl?: string }) {
   resetMorph();
@@ -377,6 +410,16 @@ function onTabWheel(event: WheelEvent) {
     event.preventDefault();
     el.scrollLeft += event.deltaY;
   }
+}
+
+function onTabClick(tabId: string) {
+  if (tabStrip.shouldIgnoreClick()) return;
+  tabStore.activate(tabId);
+}
+
+function onSwitcherCardClick(tabId: string, el: HTMLElement | null) {
+  if (switcherReorder.shouldIgnoreClick()) return;
+  void closeSwitcherTo(tabId, el);
 }
 
 function onTabMouseDown(event: MouseEvent, tabId: string) {
@@ -521,9 +564,11 @@ defineExpose({
         <div
           ref="stripRef"
           class="sp-strip"
+          :class="{ 'fade-left': tabStrip.fadeLeft.value, 'fade-right': tabStrip.fadeRight.value }"
           role="tablist"
           :aria-label="tr('侧栏标签页', 'Sidebar tabs')"
           @wheel="onTabWheel"
+          @scroll.passive="tabStrip.updateOverflow"
         >
           <Menu
             v-for="tab in tabs"
@@ -535,13 +580,15 @@ defineExpose({
             <div
               class="sp-tab"
               :data-tab-id="tab.id"
-              :class="{ active: tab.id === activeId }"
+              :class="{ active: tab.id === activeId, 'is-dragging': tabStrip.draggingId.value === tab.id }"
+              :style="tabStrip.tabStyle(tab.id)"
               role="tab"
               :aria-selected="tab.id === activeId"
               :tabindex="tab.id === activeId ? 0 : -1"
               :title="tab.file?.linked_path || tab.browserUrl || tabMeta(tab).label"
-              @click="tabStore.activate(tab.id)"
+              @click="onTabClick(tab.id)"
               @mousedown="onTabMouseDown($event, tab.id)"
+              @pointerdown="tabStrip.onTabPointerDown($event, tab.id)"
             >
               <FileTypeIcon
                 v-if="tab.kind === 'file'"
@@ -648,8 +695,10 @@ defineExpose({
             :key="tab.id"
             :data-tab-id="tab.id"
             class="sp-switcher-card"
-            :class="{ active: tab.id === activeId }"
-            @click="closeSwitcherTo(tab.id, $event.currentTarget as HTMLElement)"
+            :class="{ active: tab.id === activeId, 'is-dragging': switcherReorder.draggingId.value === tab.id }"
+            :style="switcherReorder.cardStyle(tab.id)"
+            @pointerdown="switcherReorder.onCardPointerDown($event, tab.id)"
+            @click="onSwitcherCardClick(tab.id, $event.currentTarget as HTMLElement)"
           >
             <FileTypeIcon
               v-if="tab.kind === 'file'"
@@ -812,6 +861,7 @@ defineExpose({
   min-width: 0;
 }
 .sp-strip {
+  position: relative;
   flex: 0 1 auto;
   min-width: 0;
   display: flex;
@@ -821,6 +871,30 @@ defineExpose({
   overflow-x: auto;
   scrollbar-width: none;
   touch-action: pan-x;
+}
+.sp-strip.fade-left {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 100%);
+}
+.sp-strip.fade-right {
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%);
+}
+.sp-strip.fade-left.fade-right {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 28px,
+    #000 calc(100% - 28px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 28px,
+    #000 calc(100% - 28px),
+    transparent 100%
+  );
 }
 .sp-strip::-webkit-scrollbar {
   display: none;
@@ -863,14 +937,25 @@ defineExpose({
 .sp-strip > .sp-tab.active::before,
 .sp-strip > .sp-tab:hover::before,
 .sp-strip > .sp-tab:focus-visible::before,
+.sp-strip > .sp-tab.is-dragging::before,
 .sp-strip > .sp-tab.active + .sp-tab::before,
 .sp-strip > .sp-tab:hover + .sp-tab::before,
 .sp-strip > .sp-tab:focus-visible + .sp-tab::before,
+.sp-strip > .sp-tab.is-dragging + .sp-tab::before,
 .sp-strip > .sp-tab.active::after,
 .sp-strip > .sp-tab:hover::after,
 .sp-strip > .sp-tab:focus-visible::after,
+.sp-strip > .sp-tab.is-dragging::after,
 .sp-desktop-bar:has(.sp-new-btn:hover) .sp-strip > .sp-tab:last-of-type::after {
   opacity: 0;
+}
+.sp-tab.is-dragging {
+  z-index: 4;
+  background: var(--bg-hover);
+  color: var(--fg);
+  box-shadow: 0 4px 14px color-mix(in srgb, #000 22%, transparent);
+  cursor: grabbing;
+  transition: none;
 }
 .sp-tab:hover {
   background: color-mix(in srgb, var(--bg-hover) 65%, transparent);
@@ -1073,6 +1158,18 @@ defineExpose({
 .sp-switcher-card.active {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+.sp-switcher-card.is-dragging {
+  position: relative;
+  z-index: 4;
+  border-color: var(--accent);
+  box-shadow: 0 10px 24px color-mix(in srgb, #000 28%, transparent);
+  cursor: grabbing;
+}
+:global(html.wish-tab-dragging),
+:global(html.wish-tab-dragging *) {
+  user-select: none !important;
+  cursor: grabbing !important;
 }
 .sp-switcher-text {
   flex: 1;

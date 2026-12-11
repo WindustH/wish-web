@@ -13,6 +13,7 @@ import {
   runCardToPageMorph,
   runPageToCardMorph,
 } from '../sessions/sidebarTabAnimations.ts';
+import { useSwitcherReorder, useTabStrip } from '../sessions/useTabStrip.ts';
 
 export type SidebarPreviewMode =
   | 'sidebar-workspace'
@@ -230,6 +231,54 @@ watch(isMobile, () => {
   breadcrumbMenuOpen.value = false;
 });
 
+function movePreviewTab(tabId: string, toIndex: number) {
+  const list = [...tabs.value];
+  const fromIndex = list.findIndex((t) => t.id === tabId);
+  if (fromIndex < 0) return;
+  const clamped = Math.max(0, Math.min(list.length - 1, toIndex));
+  if (fromIndex === clamped) return;
+  const [moved] = list.splice(fromIndex, 1);
+  list.splice(clamped, 0, moved);
+  tabs.value = list;
+}
+
+const tabStrip = useTabStrip({
+  stripRef,
+  barRef: desktopLeftRef,
+  itemCount: () => tabs.value.length,
+  watchKey: () => `${props.mode}:${isMobile.value}:${tabs.value.map((t) => `${t.id}:${t.label}`).join('|')}`,
+  onMove: movePreviewTab,
+  onActivate: (tabId) => {
+    activeId.value = tabId;
+    breadcrumbMenuOpen.value = false;
+  },
+});
+
+const switcherReorder = useSwitcherReorder({
+  listRef: switcherListRef,
+  itemCount: () => tabs.value.length,
+  onMove: movePreviewTab,
+});
+
+function onPreviewTabWheel(event: WheelEvent) {
+  const el = stripRef.value;
+  if (!el) return;
+  if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+    event.preventDefault();
+    el.scrollLeft += event.deltaY;
+  }
+}
+
+function onPreviewTabClick(tabId: string) {
+  if (tabStrip.shouldIgnoreClick()) return;
+  activate(tabId);
+}
+
+function onPreviewCardClick(tabId: string, el: HTMLElement | null) {
+  if (switcherReorder.shouldIgnoreClick()) return;
+  void closeSwitcherTo(tabId, el);
+}
+
 const tabIds = computed(() => tabs.value.map((t) => t.id));
 let lastMode = props.mode;
 watch(
@@ -238,10 +287,20 @@ watch(
     const sameMode = lastMode === props.mode;
     lastMode = props.mode;
     if (!sameMode || !prevIds) return;
+    if (
+      tabStrip.isReordering.value ||
+      tabStrip.draggingId.value ||
+      switcherReorder.isReordering.value ||
+      switcherReorder.draggingId.value
+    )
+      return;
     if (nextIds.length === prevIds.length && nextIds.every((id, i) => id === prevIds[i])) return;
     if (!isMobile.value) {
       const snap = captureTabStripSnapshot(desktopLeftRef.value, stripRef.value, prevIds, nextIds, newBtnRef.value);
-      void nextTick(() => playTabStripDiff(desktopLeftRef.value, stripRef.value, snap, newBtnRef.value));
+      void nextTick(() => {
+        playTabStripDiff(desktopLeftRef.value, stripRef.value, snap, newBtnRef.value);
+        tabStrip.updateOverflow();
+      });
     } else {
       if (countBoxRef.value && !prefersReducedMotion()) {
         countBoxRef.value.animate(
@@ -453,16 +512,25 @@ function isFileKind(kind: MockTab['kind']) {
     <header class="stp-header">
       <template v-if="!isMobile">
         <div ref="desktopLeftRef" class="stp-desktop-left">
-          <div ref="stripRef" class="stp-strip" role="tablist">
+          <div
+            ref="stripRef"
+            class="stp-strip"
+            :class="{ 'fade-left': tabStrip.fadeLeft.value, 'fade-right': tabStrip.fadeRight.value }"
+            role="tablist"
+            @wheel="onPreviewTabWheel"
+            @scroll.passive="tabStrip.updateOverflow"
+          >
             <div
               v-for="tab in tabs"
               :key="tab.id"
               :data-tab-id="tab.id"
               class="stp-tab"
-              :class="{ active: tab.id === activeId }"
+              :class="{ active: tab.id === activeId, 'is-dragging': tabStrip.draggingId.value === tab.id }"
+              :style="tabStrip.tabStyle(tab.id)"
               role="tab"
               :aria-selected="tab.id === activeId"
-              @click="activate(tab.id)"
+              @pointerdown="tabStrip.onTabPointerDown($event, tab.id)"
+              @click="onPreviewTabClick(tab.id)"
             >
               <FileTypeIcon
                 v-if="isFileKind(tab.kind)"
@@ -575,8 +643,10 @@ function isFileKind(kind: MockTab['kind']) {
             :key="tab.id"
             :data-tab-id="tab.id"
             class="stp-switcher-card"
-            :class="{ active: tab.id === activeId }"
-            @click="closeSwitcherTo(tab.id, $event.currentTarget as HTMLElement)"
+            :class="{ active: tab.id === activeId, 'is-dragging': switcherReorder.draggingId.value === tab.id }"
+            :style="switcherReorder.cardStyle(tab.id)"
+            @pointerdown="switcherReorder.onCardPointerDown($event, tab.id)"
+            @click="onPreviewCardClick(tab.id, $event.currentTarget as HTMLElement)"
           >
             <FileTypeIcon
               v-if="isFileKind(tab.kind)"
@@ -1051,6 +1121,7 @@ function isFileKind(kind: MockTab['kind']) {
   height: 17px;
 }
 .stp-strip {
+  position: relative;
   flex: 0 1 auto;
   min-width: 0;
   display: flex;
@@ -1059,6 +1130,30 @@ function isFileKind(kind: MockTab['kind']) {
   padding-right: 4px;
   overflow-x: auto;
   scrollbar-width: none;
+}
+.stp-strip.fade-left {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 100%);
+}
+.stp-strip.fade-right {
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
+}
+.stp-strip.fade-left.fade-right {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 24px,
+    #000 calc(100% - 24px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 24px,
+    #000 calc(100% - 24px),
+    transparent 100%
+  );
 }
 .stp-strip::-webkit-scrollbar {
   display: none;
@@ -1101,14 +1196,25 @@ function isFileKind(kind: MockTab['kind']) {
 .stp-strip > .stp-tab.active::before,
 .stp-strip > .stp-tab:hover::before,
 .stp-strip > .stp-tab:focus-visible::before,
+.stp-strip > .stp-tab.is-dragging::before,
 .stp-strip > .stp-tab.active + .stp-tab::before,
 .stp-strip > .stp-tab:hover + .stp-tab::before,
 .stp-strip > .stp-tab:focus-visible + .stp-tab::before,
+.stp-strip > .stp-tab.is-dragging + .stp-tab::before,
 .stp-strip > .stp-tab.active::after,
 .stp-strip > .stp-tab:hover::after,
 .stp-strip > .stp-tab:focus-visible::after,
+.stp-strip > .stp-tab.is-dragging::after,
 .stp-desktop-left:has(.stp-new-btn:hover) .stp-strip > .stp-tab:last-of-type::after {
   opacity: 0;
+}
+.stp-tab.is-dragging {
+  z-index: 4;
+  background: var(--bg-hover);
+  color: var(--fg);
+  box-shadow: 0 4px 14px color-mix(in srgb, #000 22%, transparent);
+  cursor: grabbing;
+  transition: none;
 }
 .stp-tab:hover {
   background: color-mix(in srgb, var(--bg-hover) 65%, transparent);
@@ -1247,6 +1353,13 @@ function isFileKind(kind: MockTab['kind']) {
 .stp-switcher-card.active {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+.stp-switcher-card.is-dragging {
+  position: relative;
+  z-index: 4;
+  border-color: var(--accent);
+  box-shadow: 0 10px 24px color-mix(in srgb, #000 28%, transparent);
+  cursor: grabbing;
 }
 .stp-switcher-text {
   flex: 1;
