@@ -1123,6 +1123,7 @@ watch(
   { flush: 'sync' },
 );
 watch(includeHidden, () => {
+  loadedKey = '';
   stopSelecting();
   controller?.abort();
   loading.value = false;
@@ -1267,11 +1268,13 @@ async function load(more = false, quiet = false) {
     }
   }
 }
+let loadedKey = '';
 watch(
   [() => props.session, folder, active],
   (_, previous, onCleanup) => {
     const owner = props.session;
     const ownerChanged = owner !== previous?.[0];
+    const folderChanged = folder.value !== previous?.[1];
     let disposed = false;
     controller?.abort();
     cancelOperations();
@@ -1282,59 +1285,73 @@ watch(
     folderAction.value = undefined;
     cleanupOpen.value = false;
     if (ownerChanged) {
+      loadedKey = '';
       folders.value = [];
       uploadedNames.value.clear();
     }
     deleteTargets.value = [];
-    restoringListing.value = true;
     linkOpen.value = false;
     localPath.value = '';
     linkError.value = '';
-    loading.value = false;
-    items.value = [];
-    // Reopening refreshes the listing while retaining the mounted media viewer.
-    if (ownerChanged || folder.value !== previous?.[1]) selected.value = null;
-    next.value = null;
-    total.value = 0;
-    const restored = { ...saved.value };
-    filter.value = filters.includes(restored.filter as (typeof filters)[number])
-      ? (restored.filter as (typeof filters)[number])
-      : 'all';
-    void (async () => {
-      await load();
-      if (disposed) return;
-      while (
-        !disposed &&
-        props.session === owner &&
-        next.value !== null &&
-        items.value.length < Math.min(restored.loaded, 2000)
-      ) {
-        const before = items.value.length;
-        await load(true);
-        if (items.value.length === before) break;
+    if (ownerChanged || folderChanged) selected.value = null;
+
+    const currentKey = `${owner}\0${folder.value ?? ''}\0${includeHidden.value}`;
+    const reuseLoaded = !ownerChanged && !folderChanged && loadedKey === currentKey;
+
+    if (reuseLoaded) {
+      if (props.embedded && saved.value.selected) saved.value.selected = '';
+      if (!selected.value && !selecting.value && next.value === null) {
+        void load(false, true);
+        void bookmarks.load();
       }
-      if (disposed || props.session !== owner) return;
-      restoringListing.value = false;
-      saved.value.scroll = restored.scroll;
-      if (restored.selected && !props.embedded) {
-        try {
-          const blob = items.value.find((item) => item.id === restored.selected) ?? {
-            ...(await blobMetadata(`${owner}/${restored.selected}`)),
-            modified_at: 0,
-            name: restored.name,
-          };
-          if (!disposed && props.session === owner && saved.value.selected === restored.selected) selected.value = blob;
-        } catch {
-          if (!disposed && props.session === owner && saved.value.selected === restored.selected) {
-            saved.value.selected = '';
-          }
+    } else {
+      restoringListing.value = true;
+      loading.value = false;
+      items.value = [];
+      next.value = null;
+      total.value = 0;
+      const restored = { ...saved.value };
+      filter.value = filters.includes(restored.filter as (typeof filters)[number])
+        ? (restored.filter as (typeof filters)[number])
+        : 'all';
+      void (async () => {
+        await load();
+        if (disposed) return;
+        while (
+          !disposed &&
+          props.session === owner &&
+          next.value !== null &&
+          items.value.length < Math.min(restored.loaded, 2000)
+        ) {
+          const before = items.value.length;
+          await load(true);
+          if (items.value.length === before) break;
         }
-      } else if (props.embedded && saved.value.selected) {
-        saved.value.selected = '';
-      }
-      await nextTick();
-      restoreGrid();
-    })();
+        if (disposed || props.session !== owner) return;
+        loadedKey = `${owner}\0${folder.value ?? ''}\0${includeHidden.value}`;
+        restoringListing.value = false;
+        saved.value.scroll = restored.scroll;
+        if (restored.selected && !props.embedded) {
+          try {
+            const blob = items.value.find((item) => item.id === restored.selected) ?? {
+              ...(await blobMetadata(`${owner}/${restored.selected}`)),
+              modified_at: 0,
+              name: restored.name,
+            };
+            if (!disposed && props.session === owner && saved.value.selected === restored.selected)
+              selected.value = blob;
+          } catch {
+            if (!disposed && props.session === owner && saved.value.selected === restored.selected) {
+              saved.value.selected = '';
+            }
+          }
+        } else if (props.embedded && saved.value.selected) {
+          saved.value.selected = '';
+        }
+        await nextTick();
+        restoreGrid();
+      })();
+    }
     const timer = setInterval(() => {
       if (
         active.value &&
@@ -2008,7 +2025,7 @@ watch(
   align-items: center;
   gap: 6px;
   min-height: 36px;
-  padding: 2px 8px;
+  padding: 2px 10px 2px 14px;
   border-bottom: 1px solid var(--line);
 }
 .library-bar-label {

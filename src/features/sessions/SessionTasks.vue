@@ -471,10 +471,14 @@ watch(
   [active, () => props.session, () => saved.value.tab, () => saved.value.selected, revision, outputLimit],
   (_, __, cleanup) => {
     outputError.value = '';
-    if (!active.value || saved.value.tab !== 'background' || !saved.value.selected) {
+    if (!saved.value.selected) {
       output.value = '';
       outputBytes.value = 0;
       windowStart.value = 0;
+      loadingEarlier.value = false;
+      return;
+    }
+    if (!active.value || saved.value.tab !== 'background') {
       loadingEarlier.value = false;
       return;
     }
