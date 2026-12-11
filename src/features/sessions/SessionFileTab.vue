@@ -2,10 +2,12 @@
 import { computed, nextTick, provide, ref, watch } from 'vue';
 import type { BlobMetadata, LibraryBlob } from '../../core/api/types.ts';
 import { pageActivityKey, usePageActivity } from '../../ui/composables/usePageActivity.ts';
-import { blobUrl, linkSessionFile } from '../../core/api/endpoints.ts';
+import { blobUrl, linkSessionFile, updateBlobLibrary } from '../../core/api/endpoints.ts';
 import type { StoredAttachmentReference } from '../../core/attachments.ts';
+import { bus } from '../../core/bus.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
+import { prefs } from '../../core/state/prefsSlice.ts';
 import { copyText } from '../../ui/clipboard.ts';
 import { saveApiFile } from '../../ui/download.ts';
 import { toast } from '../../ui/toast.ts';
@@ -28,7 +30,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   updateFile: [patch: Partial<SidebarFileData>];
-  openFile: [file: SidebarFileData];
+  openFile: [file: SidebarFileData, options?: { background?: boolean }];
   openLibrary: [];
   mention: [files: StoredAttachmentReference[]];
 }>();
@@ -40,6 +42,7 @@ provide(pageActivityKey, tabActive);
 const previewRef = ref<InstanceType<typeof SessionBlobPreview>>();
 const mediaToolbar = ref<HTMLElement>();
 const liveMeta = ref<BlobMetadata>();
+const updatingVisibility = ref(false);
 
 const previewBlob = computed<LibraryBlob & { version?: string }>(() => ({
   id: props.file.id,
@@ -54,6 +57,7 @@ const previewBlob = computed<LibraryBlob & { version?: string }>(() => ({
 
 const displayName = computed(() => previewBlob.value.name || props.file.name || props.file.id);
 const effectivePath = computed(() => previewBlob.value.local_path || props.file.localPath || null);
+const isVisibleInLibrary = computed(() => (liveMeta.value?.visible ?? props.file.visible) !== false);
 
 function onMetadata(meta: BlobMetadata) {
   liveMeta.value = meta;
@@ -61,6 +65,7 @@ function onMetadata(meta: BlobMetadata) {
     name: meta.name || props.file.name,
     mime_type: meta.mime_type,
     byte_count: meta.byte_count,
+    visible: meta.visible,
   });
   rememberFileVisit(props.file.owner, {
     id: props.file.id,
@@ -71,6 +76,7 @@ function onMetadata(meta: BlobMetadata) {
     linked_folder: props.file.linkedFolder ?? null,
     linked_path: props.file.linkedPath ?? null,
     linked: props.file.linked,
+    visible: meta.visible,
   });
 }
 
@@ -89,20 +95,25 @@ watch(
   { immediate: true, flush: 'post' },
 );
 
-async function selectLocalFile(path: string, name: string) {
+async function selectLocalFile(path: string, name: string, background = false) {
   try {
     const owner = props.file.owner || props.session;
     const linked = await linkSessionFile(owner, path, true);
-    emit('openFile', {
-      owner,
-      id: linked.id,
-      name,
-      mime_type: linked.mime_type,
-      byte_count: linked.byte_count,
-      linked: true,
-      linked_path: path,
-      localPath: path,
-    });
+    emit(
+      'openFile',
+      {
+        owner,
+        id: linked.id,
+        name,
+        mime_type: linked.mime_type,
+        byte_count: linked.byte_count,
+        visible: false,
+        linked: true,
+        linked_path: path,
+        localPath: path,
+      },
+      background ? { background: true } : undefined,
+    );
   } catch (err) {
     toast(describeError(err).message, { tone: 'error' });
   }
@@ -125,14 +136,29 @@ const moreItems = computed<MenuItem[]>(() => {
   if (previewRef.value?.canCopy) {
     items.push({ key: 'copy-content', icon: 'copy', label: tr('复制全文', 'Copy content') });
   }
+  if (previewRef.value?.canWrap) {
+    items.push({
+      key: 'wrap',
+      icon: 'wrap-text',
+      label: tr('自动换行', 'Wrap lines'),
+      checked: prefs.sourceWrap.value,
+    });
+  }
   if (effectivePath.value) {
     items.push({ key: 'copy-path', icon: 'link', label: tr('复制文件路径', 'Copy file path') });
   }
   if (props.mobile) {
     items.push({ key: 'mention', icon: 'at-sign', label: tr('引用到输入框', 'Reference in input') });
   }
-  items.push({ key: 'download', icon: 'download', label: tr('下载', 'Download') });
-  items.push({ key: 'library', icon: 'library', label: tr('在文件库中查看', 'Open Library') });
+  items.push({
+    key: 'toggle-visible',
+    icon: isVisibleInLibrary.value ? 'eye-off' : 'eye',
+    label: isVisibleInLibrary.value ? tr('从库中隐藏', 'Hide from Library') : tr('在文件库中显示', 'Show in Library'),
+    disabled: updatingVisibility.value,
+  });
+  if (previewBlob.value.mime_type !== 'application/vnd.wish.website') {
+    items.push({ key: 'download', icon: 'download', label: tr('下载', 'Download') });
+  }
   return items;
 });
 
@@ -144,6 +170,10 @@ async function onMoreSelect(key: string) {
     });
     return;
   }
+  if (key === 'wrap') {
+    prefs.setSourceWrap(!prefs.sourceWrap.value);
+    return;
+  }
   if (key === 'copy-path' && effectivePath.value) {
     await copyText(effectivePath.value);
     toast(tr('已复制', 'Copied'));
@@ -153,16 +183,44 @@ async function onMoreSelect(key: string) {
     mentionCurrent();
     return;
   }
+  if (key === 'toggle-visible') {
+    if (updatingVisibility.value) return;
+    updatingVisibility.value = true;
+    const nextVisible = !isVisibleInLibrary.value;
+    try {
+      const updated = await updateBlobLibrary(`${props.file.owner}/${props.file.id}`, { visible: nextVisible });
+      if (liveMeta.value) liveMeta.value = { ...liveMeta.value, visible: updated.visible };
+      emit('updateFile', { visible: updated.visible });
+      rememberFileVisit(props.file.owner, {
+        id: props.file.id,
+        name: displayName.value,
+        mime_type: previewBlob.value.mime_type,
+        byte_count: previewBlob.value.byte_count,
+        local_path: effectivePath.value,
+        linked_folder: props.file.linkedFolder ?? null,
+        linked_path: props.file.linkedPath ?? null,
+        linked: props.file.linked,
+        visible: updated.visible,
+      });
+      bus.emit('library.files.changed', { session: props.file.owner });
+      toast(
+        updated.visible === false
+          ? tr('已从文件库隐藏', 'Hidden from Library')
+          : tr('已在文件库中显示', 'Shown in Library'),
+      );
+    } catch (err) {
+      toast(describeError(err).message, { tone: 'error' });
+    } finally {
+      updatingVisibility.value = false;
+    }
+    return;
+  }
   if (key === 'download') {
     try {
       await saveApiFile(blobUrl(`${props.file.owner}/${props.file.id}`), displayName.value);
     } catch (err) {
       toast(describeError(err).message, { tone: 'error' });
     }
-    return;
-  }
-  if (key === 'library') {
-    emit('openLibrary');
   }
 }
 </script>

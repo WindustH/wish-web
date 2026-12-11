@@ -200,7 +200,7 @@ const emit = defineEmits<{
   navigate: [view: SessionPanel];
   targetHandled: [request: number];
   mention: [files: StoredAttachmentReference[]];
-  openFileTab: [file: SidebarFileData];
+  openFileTab: [file: SidebarFileData, options?: { background?: boolean }];
 }>();
 const items = ref<LibraryBlob[]>([]),
   selected = ref<LibraryBlob | null>(null);
@@ -320,21 +320,27 @@ async function renameFile(name: string, signal: AbortSignal) {
       updating.value.delete(blob.id);
     });
 }
-async function openLinkedChild(child: LinkedFolderChild) {
+async function openLinkedChild(child: LinkedFolderChild, options?: { background?: boolean }) {
   const folderId = linkedFolder.value?.id;
   if (!folderId) return;
-  const request = ++opening,
-    owner = props.session;
-  linkedOpenController?.abort();
-  const controller = new AbortController();
-  linkedOpenController = controller;
+  const background = Boolean(options?.background && props.embedded);
+  const request = background ? opening : ++opening;
+  const owner = props.session;
+  let controller: AbortController;
+  if (background) {
+    controller = new AbortController();
+  } else {
+    linkedOpenController?.abort();
+    controller = new AbortController();
+    linkedOpenController = controller;
+  }
   try {
     const opts = { signal: controller.signal };
     const blob = await openLinkedFolderFile(owner, folderId, child.path, opts);
     const metadata = await blobMetadata(`${owner}/${blob.id}`, opts);
     if (
       controller.signal.aborted ||
-      request !== opening ||
+      (!background && request !== opening) ||
       props.session !== owner ||
       folder.value !== folderId ||
       !active.value
@@ -342,18 +348,20 @@ async function openLinkedChild(child: LinkedFolderChild) {
       return;
     const childDir = shortLocalDir('/' + child.path);
     const folderLabel = [linkedFolder.value?.name, childDir].filter(Boolean).join(' / ');
-    navigate(() => {
+    const open = () => {
       selectBlob(
         { ...metadata, linked: true, local_path: blob.path, modified_at: 0 },
-        { folderLabel, linkedFolder: folderId, linkedPath: child.path },
+        { folderLabel, linkedFolder: folderId, linkedPath: child.path, background },
       );
-      linkedSelection.value = { folder: folderId, path: child.path };
-    });
+      if (!background) linkedSelection.value = { folder: folderId, path: child.path };
+    };
+    if (background) open();
+    else navigate(open);
   } catch (cause) {
-    if (!controller.signal.aborted && request === opening && props.session === owner)
+    if (!controller.signal.aborted && (background || request === opening) && props.session === owner)
       toast(describeError(cause).message, { tone: 'error' });
   } finally {
-    if (linkedOpenController === controller) linkedOpenController = undefined;
+    if (!background && linkedOpenController === controller) linkedOpenController = undefined;
   }
 }
 const cleanupOpen = ref(false);
@@ -515,11 +523,13 @@ function stopSelecting() {
 }
 function selectBlob(
   blob: LibraryBlob | null,
-  context?: { folderLabel?: string; linkedFolder?: string; linkedPath?: string },
+  context?: { folderLabel?: string; linkedFolder?: string; linkedPath?: string; background?: boolean },
 ) {
-  inlineImage.value = undefined;
-  linkedSelection.value = undefined;
-  if (blob) stopSelecting();
+  if (!context?.background) {
+    inlineImage.value = undefined;
+    linkedSelection.value = undefined;
+    if (blob) stopSelecting();
+  }
   if (blob) {
     rememberFileVisit(props.session, {
       id: blob.id,
@@ -536,19 +546,24 @@ function selectBlob(
       pinned: blob.pinned,
     });
     if (props.embedded) {
-      emit('openFileTab', {
-        owner: props.session,
-        id: blob.id,
-        name: filename(blob),
-        mime_type: blob.mime_type,
-        byte_count: blob.byte_count,
-        linked: blob.linked,
-        linked_path: blob.local_path ?? null,
-        localPath: blob.local_path ?? undefined,
-        linkedFolder: context?.linkedFolder,
-        linkedPath: context?.linkedPath,
-        folderName: context?.folderLabel || trail.value.at(-1)?.name,
-      });
+      emit(
+        'openFileTab',
+        {
+          owner: props.session,
+          id: blob.id,
+          name: filename(blob),
+          mime_type: blob.mime_type,
+          byte_count: blob.byte_count,
+          visible: blob.visible,
+          linked: blob.linked,
+          linked_path: blob.local_path ?? null,
+          localPath: blob.local_path ?? undefined,
+          linkedFolder: context?.linkedFolder,
+          linkedPath: context?.linkedPath,
+          folderName: context?.folderLabel || trail.value.at(-1)?.name,
+        },
+        context?.background ? { background: true } : undefined,
+      );
       return;
     }
   }
@@ -1029,6 +1044,11 @@ const allPinned = computed(() => chosenFiles.value.length > 0 && chosenFiles.val
 const allHidden = computed(
   () => chosenFiles.value.length > 0 && chosenFiles.value.every((blob) => blob.visible === false),
 );
+function auxActivateBlob(blob: LibraryBlob, event: MouseEvent) {
+  if (event.button !== 1 || selecting.value || !props.embedded) return;
+  event.preventDefault();
+  selectBlob(blob, { background: true });
+}
 function activateBlob(blob: LibraryBlob, event: MouseEvent) {
   if (event.button !== 0) return;
   if (!selecting.value && !event.shiftKey) return navigate(() => selectBlob(blob));
@@ -1367,7 +1387,10 @@ function reload(quiet = false) {
 }
 onBeforeUnmount(
   bus.on('library.files.changed', ({ session }) => {
-    if (session === props.session) void reload(true);
+    if (session === props.session) {
+      if (active.value) void reload(true);
+      else loadedKey = '';
+    }
   }),
 );
 async function load(more = false, quiet = false) {
@@ -1934,9 +1957,10 @@ watch(
                   :aria-pressed="selecting ? chosen.has(blob.id) : undefined"
                   :aria-label="filename(blob)"
                   :title="blob.local_path || undefined"
-                  @mousedown="$event.shiftKey && $event.preventDefault()"
+                  @mousedown="($event.shiftKey || $event.button === 1) && $event.preventDefault()"
                   @dragstart="dragFile(blob, $event)"
                   @touchstart.passive="pressFile(blob, $event)"
+                  @auxclick="auxActivateBlob(blob, $event)"
                   @click="activateBlob(blob, $event)"
                 >
                   <LibraryThumbnail v-if="view === 'icons'" :session="session" :blob="blob" />

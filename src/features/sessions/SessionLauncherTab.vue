@@ -20,11 +20,12 @@ const props = defineProps<{
   snapshot?: SessionView | null;
   mobile: boolean;
   active: boolean;
+  autoFocus?: boolean;
 }>();
 
 const emit = defineEmits<{
   openPanel: [panel: SessionPanel, options?: { taskId?: string; browserUrl?: string }];
-  openFile: [file: SidebarFileData];
+  openFile: [file: SidebarFileData, options?: { background?: boolean }];
 }>();
 
 const query = ref('');
@@ -101,7 +102,7 @@ watch(
 );
 
 onMounted(() => {
-  if (!props.mobile && props.active) inputRef.value?.focus({ preventScroll: true });
+  if (!props.mobile && props.active && props.autoFocus) inputRef.value?.focus({ preventScroll: true });
 });
 
 const mergedFiles = computed<SidebarFileData[]>(() => {
@@ -113,6 +114,7 @@ const mergedFiles = computed<SidebarFileData[]>(() => {
       name: rec.name,
       mime_type: rec.mime_type,
       byte_count: rec.byte_count,
+      visible: rec.visible,
       linked: rec.linked,
       linked_path: rec.local_path ?? undefined,
       localPath: rec.local_path ?? undefined,
@@ -129,6 +131,7 @@ const mergedFiles = computed<SidebarFileData[]>(() => {
         name: blob.name || blob.id,
         mime_type: blob.mime_type,
         byte_count: blob.byte_count,
+        visible: blob.visible,
         linked: blob.linked,
         linked_path: blob.local_path,
         localPath: blob.local_path ?? undefined,
@@ -433,6 +436,8 @@ const filteredPickerFiles = computed(() => {
           class="launcher-row"
           data-workspace-item
           :class="{ selected: normalizedQuery && flatResults[selectedIndex]?.key === `file:${file.id}` }"
+          @mousedown="$event.button === 1 && $event.preventDefault()"
+          @auxclick="$event.button === 1 && ($event.preventDefault(), emit('openFile', file, { background: true }))"
           @click="emit('openFile', file)"
         >
           <FileTypeIcon :name="file.name" :mime="file.mime_type" :size="15" class="launcher-row-icon" />

@@ -77,6 +77,7 @@ const countBoxRef = ref<HTMLElement>();
 const switcherOpen = ref(false);
 const morphing = ref<'to-switcher' | 'from-switcher' | null>(null);
 const everOpened = ref(props.open);
+const focusLauncherOnMount = ref(false);
 const fileNavigations = ref<Record<string, FileTabNavigation>>({});
 
 const libraryRef = ref<InstanceType<typeof SessionLibrary>>();
@@ -365,21 +366,26 @@ const openFileTabs = computed(() =>
 );
 
 function handleOpenPanel(panel: SessionPanel, options?: { taskId?: string; browserUrl?: string }) {
+  focusLauncherOnMount.value = false;
   resetMorph();
   switcherOpen.value = false;
   tabStore.openPanel(panel, options);
 }
 
-function handleOpenFile(file: SidebarFileData, nav?: FileTabNavigation) {
-  resetMorph();
-  switcherOpen.value = false;
-  const tab = tabStore.openFile(file);
+function handleOpenFile(file: SidebarFileData, nav?: FileTabNavigation, options?: { background?: boolean }) {
+  if (!options?.background) {
+    focusLauncherOnMount.value = false;
+    resetMorph();
+    switcherOpen.value = false;
+  }
+  const tab = tabStore.openFile(file, options);
   if (nav) {
     fileNavigations.value = { ...fileNavigations.value, [tab.id]: nav };
   }
 }
 
 function handleCloseTab(tabId: string) {
+  focusLauncherOnMount.value = false;
   const shouldClosePane = tabStore.closeTab(tabId);
   if (fileNavigations.value[tabId]) {
     const next = { ...fileNavigations.value };
@@ -394,6 +400,7 @@ function handleCloseTab(tabId: string) {
 }
 
 function handleOpenLauncher(event?: MouseEvent) {
+  focusLauncherOnMount.value = true;
   if (props.mobile && switcherOpen.value) {
     void openLauncherFromSwitcher(event);
     return;
@@ -519,6 +526,29 @@ function handleBack() {
   emit('close');
 }
 
+function handleKeyboardBack() {
+  if (switcherOpen.value) {
+    void closeSwitcherTo();
+    return;
+  }
+  if (activeTab.value.kind === 'library' && libraryRef.value?.goBack()) return;
+  if (isTaskTab.value && tasksRef.value?.goBack()) return;
+  handleCloseTab(activeTab.value.id);
+  if (props.open) {
+    void nextTick(() => {
+      const sidebar = document.getElementById('session-sidebar');
+      if (sidebar && !sidebar.contains(document.activeElement)) {
+        sidebar.focus({ preventScroll: true });
+      }
+    });
+  }
+}
+
+function handleSidebarBack(source?: 'workspace' | 'escape') {
+  if (source === 'workspace') handleKeyboardBack();
+  else handleBack();
+}
+
 // Single authoritative mobile back-layer for the unified sidebar sheet
 useBackLayer(
   () => props.open && props.mobile && pageActive.value,
@@ -556,7 +586,7 @@ defineExpose({
     @update:width="prefs.setRightSidebarWidth"
     @update:expanded="prefs.setRightSidebarExpanded"
     @close="emit('close')"
-    @back="handleBack"
+    @back="handleSidebarBack"
   >
     <template #title>
       <!-- Desktop / Tablet: Antigravity-style horizontal tab strip -->
@@ -754,8 +784,9 @@ defineExpose({
             :snapshot="snapshot"
             :mobile="mobile"
             :active="open && activeTab.kind === 'launcher' && (!switcherOpen || morphing === 'from-switcher')"
+            :auto-focus="focusLauncherOnMount"
             @open-panel="handleOpenPanel"
-            @open-file="(file) => handleOpenFile(file)"
+            @open-file="(file, options) => handleOpenFile(file, undefined, options)"
           />
         </div>
 
@@ -768,7 +799,7 @@ defineExpose({
             :active="open && activeTab.id === tab.id && (!switcherOpen || morphing === 'from-switcher')"
             :navigation="fileNavigations[tab.id]"
             @update-file="(patch) => tabStore.updateTab(tab.id, { file: { ...tab.file!, ...patch }, title: patch.name ?? tab.title })"
-            @open-file="(file) => handleOpenFile(file)"
+            @open-file="(file, options) => handleOpenFile(file, undefined, options)"
             @open-library="handleOpenPanel('library')"
             @mention="emit('mention', $event)"
           />
@@ -788,7 +819,7 @@ defineExpose({
             :library-revision="libraryRevision"
             :pending-target="libraryTarget"
             @target-handled="emit('targetHandled', $event)"
-            @open-file-tab="(file) => handleOpenFile(file)"
+            @open-file-tab="(file, options) => handleOpenFile(file, undefined, options)"
             @navigate="handleOpenPanel"
             @close="emit('close')"
             @mention="emit('mention', $event)"

@@ -18,7 +18,7 @@ const props = defineProps<{
   path: string;
   filter?: BlobKind | 'all' | 'bookmarks';
 }>();
-const emit = defineEmits<{ open: [child: LinkedFolderChild]; browse: [path: string] }>();
+const emit = defineEmits<{ open: [child: LinkedFolderChild, options?: { background?: boolean }]; browse: [path: string] }>();
 const active = usePageActivity();
 const path = computed(() => props.path);
 const trail = computed(() => path.value.split('/').filter(Boolean));
@@ -70,6 +70,11 @@ function open(item: LinkedFolderChild) {
   if (item.directory) emit('browse', item.path);
   else emit('open', item);
 }
+function auxOpen(item: LinkedFolderChild, event: MouseEvent) {
+  if (event.button !== 1 || item.directory) return;
+  event.preventDefault();
+  emit('open', item, { background: true });
+}
 async function rename(name: string, signal: AbortSignal) {
   if (editing.value)
     await renameLinkedFolderChild(props.session, props.folder.id, editing.value.path, name, { signal });
@@ -110,7 +115,13 @@ const shown = computed(() =>
     </p>
     <Menu v-for="item in shown" :key="item.path" context :items="actions()" @select="editing = item">
       <div class="linked-folder-row">
-        <button class="linked-child" :data-linked-path="item.path" @click="open(item)">
+        <button
+          class="linked-child"
+          :data-linked-path="item.path"
+          @mousedown="$event.button === 1 && !item.directory && $event.preventDefault()"
+          @auxclick="auxOpen(item, $event)"
+          @click="open(item)"
+        >
           <FileTypeIcon :name="item.name" :folder="item.directory" :size="17" /><span
             ><strong>{{ item.display_name || item.name }}</strong
             ><small v-if="item.display_name">{{ item.name }}</small></span

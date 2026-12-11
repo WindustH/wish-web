@@ -15,6 +15,7 @@ export interface SidebarFileData {
   name: string;
   mime_type?: string;
   byte_count?: number;
+  visible?: boolean;
   linked?: boolean;
   linked_path?: string | null;
   linkedFolder?: string;
@@ -202,7 +203,7 @@ export function useSidebarTabs(sessionId: Readonly<Ref<string>>) {
     return tab;
   }
 
-  function openFile(file: SidebarFileData, options?: { replaceTabId?: string }): SidebarTab {
+  function openFile(file: SidebarFileData, options?: { replaceTabId?: string; background?: boolean }): SidebarTab {
     const list = [...tabs.value];
     const targetId = fileTabId(file.owner, file.id);
     const existingIndex = list.findIndex((t) => t.id === targetId);
@@ -213,7 +214,7 @@ export function useSidebarTabs(sessionId: Readonly<Ref<string>>) {
         file: { ...list[existingIndex].file, ...file },
       };
       list[existingIndex] = merged;
-      commit(list, merged.id);
+      commit(list, options?.background ? activeId.value : merged.id);
       return merged;
     }
     const tab: SidebarTab = {
@@ -226,19 +227,19 @@ export function useSidebarTabs(sessionId: Readonly<Ref<string>>) {
       const replaceIdx = list.findIndex((t) => t.id === options.replaceTabId);
       if (replaceIdx >= 0) {
         list[replaceIdx] = tab;
-        commit(list, tab.id);
+        commit(list, options?.background ? activeId.value : tab.id);
         return tab;
       }
     }
     const activeIdx = list.findIndex((t) => t.id === activeId.value);
-    if (activeIdx >= 0 && list[activeIdx].kind === 'launcher') {
+    if (!options?.background && activeIdx >= 0 && list[activeIdx].kind === 'launcher') {
       list[activeIdx] = tab;
     } else if (activeIdx >= 0) {
       list.splice(activeIdx + 1, 0, tab);
     } else {
       list.push(tab);
     }
-    commit(list, tab.id);
+    commit(list, options?.background ? activeId.value : tab.id);
     return tab;
   }
 

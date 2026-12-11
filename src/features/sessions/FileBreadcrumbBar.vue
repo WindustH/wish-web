@@ -28,7 +28,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  selectLocalFile: [path: string, name: string];
+  selectLocalFile: [path: string, name: string, background?: boolean];
   openLibrary: [];
 }>();
 
@@ -208,13 +208,13 @@ function goUpDirectory() {
   }
 }
 
-function pickFile(name: string) {
+function pickFile(name: string, background = false) {
   if (!listing.value) return;
   const base = listing.value.path;
   const sep = base.includes('\\') && !base.includes('/') ? '\\' : '/';
   const full = base.endsWith(sep) ? base + name : base + sep + name;
-  closeDropdown();
-  emit('selectLocalFile', full, name);
+  if (!background) closeDropdown();
+  emit('selectLocalFile', full, name, background);
 }
 
 const filteredDirs = computed(() => {
@@ -329,6 +329,8 @@ onBeforeUnmount(() => {
               type="button"
               class="fb-dd-item"
               :class="{ active: file === activeHighlight }"
+              @mousedown="$event.button === 1 && $event.preventDefault()"
+              @auxclick="$event.button === 1 && ($event.preventDefault(), pickFile(file, true))"
               @click="pickFile(file)"
             >
               <FileTypeIcon :name="file" :size="15" class="fb-dd-file-icon" />

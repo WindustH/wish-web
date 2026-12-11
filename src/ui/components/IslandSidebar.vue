@@ -13,12 +13,12 @@ const props = withDefaults(
   defineProps<{ title: string; overlay?: boolean; standalone?: boolean; open: boolean; retainContent?: boolean }>(),
   { retainContent: true },
 );
-const emit = defineEmits<{ close: []; back: [] }>();
+const emit = defineEmits<{ close: []; back: [source?: 'workspace' | 'escape'] }>();
 function onEscape(event: KeyboardEvent) {
   event.preventDefault(); // Suppress the dialog's automatic dismissal.
   if (event.composedPath().some((node) => node instanceof HTMLElement && node.hasAttribute('data-terminal-input')))
     return;
-  emit('back');
+  emit('back', 'escape');
 }
 const focus = useDialogFocus();
 const resizing = ref(false);
@@ -161,7 +161,7 @@ onBeforeUnmount(() => {
       class="island-sidebar"
       data-workspace-region="side"
       tabindex="-1"
-      @workspace-back="emit('back')"
+      @workspace-back="emit('back', 'workspace')"
       :class="{
         'island-overlay': modal,
         'island-drawer': drawer,
