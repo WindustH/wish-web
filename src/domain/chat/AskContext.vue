@@ -64,10 +64,10 @@ defineExpose({ submitQuestion, stopAnswer, focus, busy });
 
 <template>
   <section class="ask-context" :class="{ 'external-input': externalInput }">
-    <div ref="log" class="ask-log chatlog" role="log" :aria-label="tr('Side Question 问答', 'Side Question conversation')">
+    <div ref="log" class="ask-log chatlog" role="log" :aria-label="tr('临时对话', 'Side Question conversation')">
       <div v-if="!turns.length" class="ask-empty">
         <span class="ask-empty-icon"><Icon name="side-question" :size="22" /></span>
-        <h3>Side Question</h3>
+        <h3>{{ tr('临时对话', 'Side Question') }}</h3>
         <p>
           {{
             tr(
@@ -110,7 +110,7 @@ defineExpose({ submitQuestion, stopAnswer, focus, busy });
         data-initial-focus
         data-focus-input
         rows="2"
-        :aria-label="tr('输入 Side Question', 'Enter a side question')"
+        :aria-label="tr('输入临时对话问题', 'Enter a side question')"
         :placeholder="tr('顺便问一下…', 'Ask a side question…')"
         @keydown="onKeydown"
       />
@@ -120,8 +120,8 @@ defineExpose({ submitQuestion, stopAnswer, focus, busy });
           type="button"
           class="btn ghost icon-only sm ask-clear-btn"
           :disabled="!canClear"
-          :title="tr('清除 Side Question 上下文', 'Clear Side Question context')"
-          :aria-label="tr('清除 Side Question 上下文', 'Clear Side Question context')"
+          :title="tr('清除临时对话上下文', 'Clear Side Question context')"
+          :aria-label="tr('清除临时对话上下文', 'Clear Side Question context')"
           @click="clearContext"
         >
           <Icon name="trash-2" :size="15" />

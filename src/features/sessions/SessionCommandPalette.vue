@@ -92,7 +92,7 @@ const commands = computed(() =>
         {
           value: 'btw ',
           label: 'btw',
-          hint: tr('在侧栏打开 Side Question 临时提问', 'Open Side Question in the sidebar'),
+          hint: tr('在侧栏打开临时对话', 'Open Side Question in the sidebar'),
         },
         { value: 'rename ', label: 'rename <name>', hint: tr('重命名当前会话', 'Rename this session') },
         { value: 'clear', label: 'clear', hint: tr('清空当前上下文，保留历史', 'Clear context, keep history') },
@@ -209,7 +209,7 @@ const argumentHint = computed(() => {
     (
       {
         rename: tr('新名称 · 支持空格，按 Enter 保存', 'New name · Spaces allowed, Enter to save'),
-        btw: tr('输入 Side Question；留空直接打开侧栏面板', 'Ask a Side Question, or leave empty to open the sidebar tab'),
+        btw: tr('输入临时对话问题；留空直接打开侧栏面板', 'Ask a Side Question, or leave empty to open the sidebar tab'),
         model: tr(
           '模型 [思考强度] · 同名模型使用 provider/model',
           'model [effort] · Qualify duplicate names with provider/model',
@@ -383,7 +383,7 @@ async function execute() {
       if (question && !askBtw(owner, question))
         throw new Error(
           tr(
-            'Side Question 正在回答，请先等待或停止回答。',
+            '临时对话正在回答，请先等待或停止回答。',
             'Side Question is answering. Wait or stop the response first.',
           ),
         );

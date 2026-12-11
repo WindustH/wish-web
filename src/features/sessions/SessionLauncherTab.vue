@@ -162,7 +162,7 @@ const quickActions = computed<QuickAction[]>(() => {
       key: `panel:${view.key}`,
       icon: view.icon,
       label: view.label,
-      search: view.key === 'side-question' ? 'btw side question 顺便问 临时提问' : undefined,
+      search: view.key === 'side-question' ? 'btw side question 顺便问 临时提问 临时对话' : undefined,
       badge:
         view.key === 'background' && runningTasksCount.value
           ? runningTasksCount.value
