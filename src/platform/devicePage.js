@@ -56,6 +56,12 @@ function wishPageAction(args) {
     case 'back':
       history.back();
       break;
+    case 'forward':
+      history.forward();
+      break;
+    case 'reload':
+      location.reload();
+      break;
     case 'scroll':
       scrollBy(Number(args.dx) || 0, Number(args.dy) || 0);
       break;

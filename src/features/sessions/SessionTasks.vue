@@ -4,10 +4,8 @@ import SessionSubagents from './SessionSubagents.vue';
 import type { ChildRow } from '../../core/state/subagents.ts';
 import { sessionTitle } from '../../core/state/sessionsSlice.ts';
 import type { SessionView } from '../../core/api/projections.ts';
-import SessionSidebarTitle from './SessionSidebarTitle.vue';
 import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
 import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue';
-import IslandSidebar from '../../ui/components/IslandSidebar.vue';
 import Icon from '../../ui/components/Icon.vue';
 import Hint from '../../ui/components/Hint.vue';
 import SelectField from '../../ui/components/SelectField.vue';
@@ -15,7 +13,6 @@ import CopyButton from '../../ui/components/CopyButton.vue';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useVisitHistory } from '../../ui/composables/useVisitHistory.ts';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
-import Menu from '../../ui/components/Menu.vue';
 import { useTaskViews } from './taskViews.ts';
 import { prefs } from '../../core/state/prefsSlice.ts';
 import {
@@ -39,10 +36,12 @@ const props = withDefaults(
   defineProps<{
     snapshot?: SessionView | null;
     commandTab?: 'background' | 'terminal' | 'subagents';
+    selectedTaskId?: string;
     session: string;
     open: boolean;
     active?: boolean;
     mobile: boolean;
+    embedded?: boolean;
   }>(),
   {
     active: undefined,
@@ -59,7 +58,7 @@ const visible = useDocumentVisible();
 const active = computed(() => props.open && parentActive.value && visible.value);
 const tasks = ref<BackgroundTask[]>([]);
 const runningCount = computed(() => tasks.value.filter((task) => task.process.status === 'running').length);
-const { saved, current: currentView } = useTaskViews(
+const { saved } = useTaskViews(
   () => props.session,
   () => props.snapshot?.children,
   () => runningCount.value,
@@ -89,10 +88,20 @@ watch(
   (tab) => {
     if (!tab) return;
     saved.value.tab = tab;
-    if (tab === 'background') {
+    if (tab === 'background' && !props.selectedTaskId) {
       saved.value.selected = '';
       launchOpen.value = false;
     }
+  },
+  { immediate: true },
+);
+watch(
+  () => props.selectedTaskId,
+  (taskId) => {
+    if (!taskId) return;
+    saved.value.tab = 'background';
+    saved.value.selected = taskId;
+    launchOpen.value = false;
   },
   { immediate: true },
 );
@@ -380,18 +389,28 @@ function jumpBottom() {
   if (el) el.scrollTop = el.scrollHeight;
 }
 
-function back() {
+function tryStepBack(): boolean {
   if (childPreview.value) {
     childPreview.value = undefined;
-    return;
+    return true;
   }
-  if (visit.back()) return;
-  if (saved.value.tab === 'background' && saved.value.selected) saved.value.selected = '';
-  else if (saved.value.tab === 'background' && launchOpen.value) launchOpen.value = false;
-  else emit('close');
+  if (visit.back()) return true;
+  if (saved.value.tab === 'background' && saved.value.selected) {
+    saved.value.selected = '';
+    return true;
+  }
+  if (saved.value.tab === 'background' && launchOpen.value) {
+    launchOpen.value = false;
+    return true;
+  }
+  return false;
 }
+function back() {
+  if (!tryStepBack()) emit('close');
+}
+defineExpose({ goBack: tryStepBack });
 useBackLayer(
-  () => props.open && props.mobile,
+  () => !props.embedded && props.open && props.mobile,
   () => {
     if (childPreview.value) childPreview.value = undefined;
     else if (!visit.back()) emit('close');
@@ -521,71 +540,54 @@ watch(
 </script>
 
 <template>
-  <IslandSidebar
-    class="tasks-sidebar-host"
-    :open="open"
-    :overlay="mobile"
-    :title="currentView.title"
-    :width="prefs.rightSidebarWidth.value"
-    :expanded="prefs.rightSidebarExpanded.value"
-    @update:width="prefs.setRightSidebarWidth"
-    @update:expanded="prefs.setRightSidebarExpanded"
-    @close="emit('close')"
-    @back="back"
-  >
-    <template #title>
-      <span v-if="childPreview">{{ sessionTitle(childPreview) }}</span>
-      <SessionSidebarTitle
-        v-else
-        :current="saved.tab === 'terminal' || saved.tab === 'subagents' ? saved.tab : 'background'"
-        @select="emit('navigate', $event)"
-    /></template>
-    <template #leading
-      ><button
+  <div class="tasks-embedded">
+    <div
+      v-if="childPreview || saved.tab === 'background'"
+      class="tasks-embedded-bar"
+      data-sheet-drag-ignore
+    >
+      <button
         v-if="childPreview || (saved.tab === 'background' && (saved.selected || (mobile && launchOpen)))"
-        class="btn ghost icon-only"
+        type="button"
+        class="btn ghost icon-only sm"
         :aria-label="tr('返回', 'Back')"
         @click="back"
       >
-        <Icon name="arrow-left" /></button
-    ></template>
-    <template #actions>
+        <Icon name="arrow-left" :size="15" />
+      </button>
+      <span class="tasks-embedded-title">
+        {{
+          childPreview
+            ? sessionTitle(childPreview)
+            : current
+              ? current.command
+              : tr('后台任务', 'Background tasks')
+        }}
+      </span>
       <template v-if="saved.tab === 'background'">
-        <div class="task-actions-full">
-          <Hint v-if="!current" :text="tr('运行后台命令', 'Run background command')"
-            ><button
-              class="btn ghost icon-only"
-              :aria-label="tr('运行后台命令', 'Run background command')"
-              :aria-expanded="launchOpen"
-              @click="toggleLaunch"
-            >
-              <Icon name="plus" /></button
-          ></Hint>
-          <Hint :text="tr('刷新', 'Refresh')"
-            ><button
-              class="btn ghost icon-only"
-              :disabled="loading"
-              :aria-label="tr('刷新', 'Refresh')"
-              @click="revision++"
-            >
-              <Icon name="refresh-cw" /></button
-          ></Hint>
-        </div>
-        <div class="task-actions-compact">
-          <Menu
-            :label="tr('后台任务操作', 'Background task actions')"
-            :items="[
-              ...(!current
-                ? [{ key: 'launch', icon: 'plus', label: tr('运行后台命令', 'Run background command') }]
-                : []),
-              { key: 'refresh', icon: 'refresh-cw', label: tr('刷新', 'Refresh'), disabled: loading },
-            ]"
-            @select="(key) => (key === 'launch' ? toggleLaunch() : revision++)"
-            ><Icon name="ellipsis-vertical"
-          /></Menu>
-        </div>
+        <button
+          v-if="!current"
+          type="button"
+          class="btn ghost icon-only sm"
+          :title="tr('运行后台命令', 'Run background command')"
+          :aria-label="tr('运行后台命令', 'Run background command')"
+          :aria-expanded="launchOpen"
+          @click="toggleLaunch"
+        >
+          <Icon name="plus" :size="15" />
+        </button>
+        <button
+          type="button"
+          class="btn ghost icon-only sm"
+          :disabled="loading"
+          :title="tr('刷新', 'Refresh')"
+          :aria-label="tr('刷新', 'Refresh')"
+          @click="revision++"
+        >
+          <Icon name="refresh-cw" :size="14" :class="{ spin: loading }" />
+        </button>
       </template>
-    </template>
+    </div>
     <SessionSubagents
       v-if="showingChildren"
       v-show="!childPreview"
@@ -852,10 +854,36 @@ watch(
         </div>
       </template>
     </div>
-  </IslandSidebar>
+  </div>
 </template>
 
 <style scoped>
+.tasks-embedded {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tasks-embedded-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.tasks-embedded-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fg-muted);
+}
 .task-actions-full {
   display: flex;
 }

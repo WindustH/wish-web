@@ -8,6 +8,7 @@ import { observeLayout } from '../../ui/observeLayout.ts';
 type Guest = ReturnType<typeof deviceBrowser>;
 interface PageState {
   url: string;
+  title?: string;
   documentId: number;
   loaded: boolean;
 }
@@ -21,6 +22,7 @@ export function useSessionBrowser(
   visible: () => boolean,
 ) {
   const address = ref('');
+  const pageTitle = ref('');
   const error = ref('');
   const status = ref<'connecting' | 'ready' | 'closed'>('closed');
   const navigating = ref(false);
@@ -53,6 +55,7 @@ export function useSessionBrowser(
     pageCreated.value = false;
     navigating.value = false;
     address.value = '';
+    pageTitle.value = '';
   }
   async function state(current: Guest) {
     const response = (await current.run({ action: 'pageState' })) as {
@@ -93,6 +96,8 @@ export function useSessionBrowser(
           (previous?.documentId !== page.documentId ||
             (previous && destination.href !== previous.url && page.url === destination.href))
         ) {
+          address.value = page.url || destination.href;
+          if (page.title) pageTitle.value = page.title;
           return { dispatched: true, url: page.url };
         }
         await new Promise((resolve) => setTimeout(resolve, 120));
@@ -200,13 +205,66 @@ export function useSessionBrowser(
   );
   onBeforeUnmount(closePage);
 
-  async function openAddress() {
+  async function openAddress(explicitUrl?: string) {
     try {
       error.value = '';
-      const input = address.value.trim();
-      await navigate(input.includes('://') ? input : 'https://' + input);
+      const input = (explicitUrl ?? address.value).trim();
+      if (!input) return;
+      const target = input.includes('://')
+        ? input
+        : /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(input)
+          ? 'http://' + input
+          : 'https://' + input;
+      await navigate(target);
     } catch (reason) {
       error.value = String(reason);
+    }
+  }
+  async function syncStateAfterAction() {
+    const current = guest;
+    if (!current || !pageCreated.value) return;
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    if (current !== guest) return;
+    try {
+      const page = await state(current);
+      if (current !== guest || !page) return;
+      if (page.url) address.value = page.url;
+      if (page.title) pageTitle.value = page.title;
+    } catch {
+      // Transient navigation errors are harmless.
+    }
+  }
+  async function goBack() {
+    if (!guest || !pageCreated.value) return;
+    try {
+      error.value = '';
+      await guest.run({ action: 'back' });
+      void syncStateAfterAction();
+    } catch (reason) {
+      error.value = String(reason);
+    }
+  }
+  async function goForward() {
+    if (!guest || !pageCreated.value) return;
+    try {
+      error.value = '';
+      await guest.run({ action: 'forward' });
+      void syncStateAfterAction();
+    } catch (reason) {
+      error.value = String(reason);
+    }
+  }
+  async function reload() {
+    if (!guest || !pageCreated.value) return;
+    try {
+      error.value = '';
+      navigating.value = true;
+      await guest.run({ action: 'reload' });
+      await syncStateAfterAction();
+    } catch (reason) {
+      error.value = String(reason);
+    } finally {
+      navigating.value = false;
     }
   }
   function connect() {
@@ -214,6 +272,8 @@ export function useSessionBrowser(
   }
   return {
     pageCreated,
+    navigating,
+    pageTitle,
     snapshot: async () => {
       if (!guest || !pageCreated.value) throw new Error('Browser is unavailable');
       return guest.snapshot();
@@ -222,6 +282,9 @@ export function useSessionBrowser(
     error,
     status,
     openAddress,
+    goBack,
+    goForward,
+    reload,
     connect,
   };
 }

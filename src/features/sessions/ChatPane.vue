@@ -47,7 +47,6 @@ const commandsRef = ref<InstanceType<typeof SessionCommands>>();
 const logRef = ref<InstanceType<typeof ChatLog>>();
 import Composer from '../../domain/chat/Composer.vue';
 import QueueDock from './QueueDock.vue';
-import InfoPane from './InfoPane.vue';
 import { useComposerHeight } from '../../domain/chat/useComposerHeight.ts';
 import ModelSettings from './ModelSettings.vue';
 import ReasoningSettings from './ReasoningSettings.vue';
@@ -58,10 +57,8 @@ import { sessionSelectionChange } from './useSessionSelection.ts';
 import { touchButton } from '../../ui/touchButton.ts';
 import { prefersReducedMotion } from '../../ui/motion/reducedMotion.ts';
 import { useWorkspaceState } from '../../ui/composables/useWorkspaceState.ts';
-import SessionBrowser from './SessionBrowser.vue';
-import SessionTasks from './SessionTasks.vue';
 import { useBackgroundTaskCount } from './useBackgroundTaskCount.ts';
-import SessionLibrary from './SessionLibrary.vue';
+import SessionSidePane from './SessionSidePane.vue';
 import LibraryQuickSwitch, { type QuickFileSelection } from './LibraryQuickSwitch.vue';
 import type { StoredAttachmentReference } from '../../core/attachments.ts';
 import { openLocalMention, type LibraryTarget } from './libraryTarget.ts';
@@ -283,24 +280,22 @@ onBeforeUnmount(
 watch(id, () => {
   fileQuickSwitchOpen.value = false;
 });
+const sidePaneRef = ref<InstanceType<typeof SessionSidePane>>();
 async function openQuickFile(file: QuickFileSelection) {
   const owner = id.value;
-  const request = ++openingFile;
-  const withinVisit = isMobile.value && sidebarOpen.value && sidebarDisplayedKind.value === 'library';
-  if (!withinVisit) await openSidebar('library');
-  if (request !== openingFile || owner !== id.value) return;
-  libraryTarget.value = {
-    request,
-    withinVisit,
-    target: {
-      owner,
-      id: file.id,
-      name: file.name,
-      localPath: file.localPath,
-      linkedFolder: file.linkedFolder,
-      linkedPath: file.linkedPath,
-    },
-  };
+  if (!owner) return;
+  sidebarOpen.value = true;
+  await nextTick();
+  sidePaneRef.value?.openFile({
+    owner,
+    id: file.id,
+    name: file.name || file.id,
+    linked: !!file.localPath || !!file.linkedPath,
+    linked_path: file.localPath ?? null,
+    localPath: file.localPath ?? undefined,
+    linkedFolder: file.linkedFolder ?? undefined,
+    linkedPath: file.linkedPath ?? undefined,
+  });
 }
 provide(inlineImageKey, (image) => {
   openSidebar('library');
@@ -317,20 +312,35 @@ provide(fileMentionKey, async (file, view, source) => {
     file = resolved;
   }
   if (request !== openingFile || sourceSession !== id.value) return;
+  const localPath = file.kind === 'local' ? file.path : undefined;
   const blob = file.kind === 'local' ? await openLocalMention(fileOwner, file) : file;
   if (request !== openingFile || sourceSession !== id.value) return;
   if (!isMobile.value && blob.owner !== id.value) await router.push({ name: 'chat', params: { id: blob.owner } });
   if (request !== openingFile || (isMobile.value ? sourceSession : blob.owner) !== id.value) return;
-  const withinVisit =
-    source === 'library' &&
-    isMobile.value &&
-    blob.owner === fileOwner &&
-    sidebarOpen.value &&
-    sidebarDisplayedKind.value === 'library';
-  if (!withinVisit) openSidebar('library');
-  visitingLibrary.value = blob.owner !== id.value ? blob.owner : undefined;
   if (readingAtTap) sheetReading = readingAtTap;
-  libraryTarget.value = { request, target: blob, view, withinVisit };
+  if ('directory' in blob) {
+    openSidebar('library');
+    visitingLibrary.value = blob.owner !== id.value ? blob.owner : undefined;
+    libraryTarget.value = { request, target: blob, view };
+    return;
+  }
+  sidebarOpen.value = true;
+  await nextTick();
+  sidePaneRef.value?.openFile(
+    {
+      owner: blob.owner,
+      id: blob.id,
+      name: blob.name || blob.id,
+      linked: !!localPath,
+      linked_path: localPath ?? null,
+      localPath,
+    },
+    {
+      request,
+      location: { line: blob.line, page: blob.page, time: blob.time },
+      view,
+    },
+  );
 });
 const replyRevision = ref(0);
 const focusedReference = ref<ReplyReference>();
@@ -499,29 +509,11 @@ const reasoningOpen = ref(false);
 // Keep the original storage scope so existing sidebar preferences survive this expansion.
 const sidebarState = useWorkspaceState('library-open', () => id.value, {
   open: false,
-  view: 'library',
+  view: 'launcher',
   section: 'overview',
 });
-const panelKey = computed<SessionPanel>(() => {
-  const { view, section } = sidebarState.value;
-  if (view === 'info') return section === 'settings' || section === 'context' ? section : 'overview';
-  if (view === 'tasks') return 'background';
-  return sidebarViews.value.find((item) => item.key === view)?.key ?? 'library';
-});
-const infoInitialSection = computed(() =>
-  panelKey.value === 'settings' || panelKey.value === 'context' ? panelKey.value : 'overview',
-);
-const taskTab = computed(() =>
-  panelKey.value === 'subagents' || panelKey.value === 'terminal'
-    ? panelKey.value
-    : panelKey.value === 'background'
-      ? 'background'
-      : undefined,
-);
-const sidebarKind = computed(() => {
-  const key = panelKey.value;
-  return key === 'library' || key === 'browser' ? key : taskTab.value ? 'tasks' : 'info';
-});
+const activeSidebarPanel = ref<string>('launcher');
+const panelKey = computed<string>(() => activeSidebarPanel.value);
 const sidebarOpen = computed({
   get: () => sidebarState.value.open,
   set: (value) => {
@@ -568,80 +560,20 @@ const sidebarRestoring = ref(sidebarOpen.value);
 watch([id, sidebarOpen], ([session, open], [previousSession]) => {
   sidebarRestoring.value = session !== previousSession && open;
 });
-// Keep the current panel in place until its contents have faded out.
-const sidebarDisplayedKind = ref(sidebarKind.value);
 watch(
-  [sidebarOpen, sidebarDisplayedKind],
+  [sidebarOpen, activeSidebarPanel],
   ([open, kind]) => {
-    taskPanelOpen.value = open && kind === 'tasks';
-  },
-  { immediate: true },
-);
-const sidebarFading = ref(false);
-const sidebarSwitching = ref(false);
-const sidebarSwitched = ref(false);
-watch([sidebarKind, sidebarOpen, id], ([kind, open, session], previous, onCleanup) => {
-  let cancelled = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let frame = 0;
-  onCleanup(() => {
-    cancelled = true;
-    clearTimeout(timer);
-    cancelAnimationFrame(frame);
-  });
-  sidebarFading.value = false;
-  sidebarSwitching.value = false;
-  if (!open || !previous?.[1] || session !== previous[2]) sidebarSwitched.value = false;
-  if (
-    !open ||
-    !previous?.[1] ||
-    session !== previous[2] ||
-    prefersReducedMotion() ||
-    kind === sidebarDisplayedKind.value
-  ) {
-    sidebarDisplayedKind.value = kind;
-    return;
-  }
-  sidebarSwitching.value = true;
-  sidebarSwitched.value = true;
-  sidebarFading.value = true;
-  timer = setTimeout(async () => {
-    sidebarDisplayedKind.value = kind;
-    await nextTick();
-    if (cancelled) return;
-    frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
-        if (cancelled) return;
-        sidebarFading.value = false;
-        timer = setTimeout(() => {
-          sidebarSwitching.value = false;
-        }, 140);
-      });
-    });
-  }, 100);
-});
-const infoMounted = ref(false),
-  libraryMounted = ref(false),
-  tasksMounted = ref(false);
-watch(
-  [sidebarOpen, sidebarDisplayedKind, id],
-  ([open, kind, session], previous) => {
-    if (previous && session !== previous[2]) {
-      infoMounted.value = false;
-      libraryMounted.value = false;
-      tasksMounted.value = false;
-    }
-    if (open && kind === 'info') infoMounted.value = true;
-    if (open && kind === 'library') libraryMounted.value = true;
-    if (open && kind === 'tasks') tasksMounted.value = true;
+    taskPanelOpen.value = open && (kind === 'background' || kind === 'terminal' || kind === 'subagents');
   },
   { immediate: true },
 );
 const libraryRevision = ref(0);
 function cycleSidebar(direction: number) {
-  const views = sidebarViews.value;
-  const index = views.findIndex((view) => view.key === panelKey.value);
-  openSidebar(views[(index + direction + views.length) % views.length].key);
+  if (!sidebarOpen.value) {
+    sidebarOpen.value = true;
+    return;
+  }
+  sidePaneRef.value?.cycle(direction);
 }
 function openingChild(child: string) {
   router.options.history.replace(route.fullPath, {
@@ -652,9 +584,12 @@ function openingChild(child: string) {
 function openSidebar(kind: SessionPanel) {
   visitingLibrary.value = undefined;
   if (kind === 'browser' && !hasDeviceBrowser) return;
-  if (kind === 'library' && sidebarOpen.value && sidebarKind.value === kind) libraryRevision.value++;
+  if (kind === 'library' && sidebarOpen.value && activeSidebarPanel.value === 'library') libraryRevision.value++;
   sidebarState.value.view = kind;
   sidebarOpen.value = true;
+  void nextTick(() => {
+    sidePaneRef.value?.openPanel(kind);
+  });
 }
 watch(id, () => {
   modelOpen.value = false;
@@ -723,10 +658,7 @@ watch(
     <div
       class="chat-workspace-body"
       :class="{
-        'sidebar-switching': sidebarSwitching,
         'sidebar-restoring': sidebarRestoring,
-        'sidebar-switched': sidebarSwitched,
-        'sidebar-fading': sidebarFading,
       }"
     >
       <div
@@ -837,59 +769,31 @@ watch(
           />
         </div>
       </div>
-      <InfoPane
-        @navigate="openSidebar"
-        v-if="infoMounted && id"
-        :key="`info:${id}`"
-        sidebar
-        :open="sidebarOpen && sidebarDisplayedKind === 'info'"
-        :initial-section="infoInitialSection"
+      <SessionSidePane
+        v-if="id"
+        ref="sidePaneRef"
+        :key="`sidepane:${id}`"
+        :session="id"
+        :library-owner="libraryOwner"
+        :open="sidebarOpen"
+        :mobile="isMobile"
+        :snapshot="snapshot?.id === id ? snapshot : null"
+        :entries="chat.entries.value"
+        :library-revision="libraryRevision"
+        :library-target="libraryTarget"
         :selection-model="modelLabel(shownSelection?.model || '')"
         :selection-effort="effortLabel(effort)"
         :selection-busy="!!changingSelection || !shownSelection"
         @close="dismissSidebar"
-      />
-      <SessionBrowser
-        v-if="id && hasDeviceBrowser"
-        :open="sidebarOpen && sidebarDisplayedKind === 'browser'"
-        :key="id"
-        :session="id"
-        :enabled="snapshot?.id === id && !!snapshot?.descriptor?.tools.browser"
-        :mobile="isMobile"
-        @navigate="openSidebar"
-        @close="dismissSidebar"
-      />
-      <SessionTasks
         @opening-child="openingChild"
-        @navigate="openSidebar"
-        @count="backgroundTaskCount = $event"
-        v-if="tasksMounted && id"
-        :key="`tasks:${id}`"
-        :snapshot="snapshot?.id === id ? snapshot : null"
-        :command-tab="taskTab"
-        :session="id"
-        :open="sidebarOpen && sidebarDisplayedKind === 'tasks'"
-        :active="sidebarOpen && sidebarDisplayedKind === 'tasks'"
-        :mobile="isMobile"
-        @close="dismissSidebar"
-      />
-      <SessionLibrary
-        @navigate="openSidebar"
-        v-if="libraryMounted && id"
-        :open="sidebarOpen && sidebarDisplayedKind === 'library'"
-        :key="`library:${libraryOwner}`"
-        :session="libraryOwner"
-        :mobile="isMobile"
-        :entries="libraryOwner === id ? chat.entries.value : []"
-        :library-revision="libraryRevision"
-        :pending-target="libraryTarget"
+        @task-count="backgroundTaskCount = $event"
+        @mention="mentionBlobs"
+        @active-panel-change="activeSidebarPanel = $event"
         @target-handled="
           (request) => {
             if (libraryTarget?.request === request) libraryTarget = undefined;
           }
         "
-        @close="dismissSidebar"
-        @mention="mentionBlobs"
       />
     </div>
   </div>

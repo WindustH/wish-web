@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SessionPanel } from './sidebarViews.ts';
+import type { SidebarFileData } from './sidebarTabs.ts';
 import LibraryWebsiteDialog from './LibraryWebsiteDialog.vue';
-import SessionSidebarTitle from './SessionSidebarTitle.vue';
 import { bus } from '../../core/bus.ts';
 import type { LibraryTarget } from './libraryTarget.ts';
 import {
@@ -55,7 +55,6 @@ import { saveApiFile } from '../../ui/download.ts';
 import InlineImagePreview from '../../domain/media/InlineImagePreview.vue';
 import { fileMentionKey, useFileMention } from '../../domain/references/useFileMention.ts';
 import { inlineImageKey, type InlineImage } from '../../domain/media/useOpenImage.ts';
-import IslandSidebar from '../../ui/components/IslandSidebar.vue';
 import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
 import DirectoryPicker from '../../ui/components/DirectoryPicker.vue';
@@ -184,6 +183,7 @@ const props = defineProps<{
   session: string;
   mobile: boolean;
   open: boolean;
+  embedded?: boolean;
   entries: EntryView[];
   libraryRevision: number;
   pendingTarget?: LibraryTarget;
@@ -193,6 +193,7 @@ const emit = defineEmits<{
   navigate: [view: SessionPanel];
   targetHandled: [request: number];
   mention: [files: StoredAttachmentReference[]];
+  openFileTab: [file: SidebarFileData];
 }>();
 const items = ref<LibraryBlob[]>([]),
   selected = ref<LibraryBlob | null>(null);
@@ -495,6 +496,22 @@ function selectBlob(
       linked: blob.linked,
       pinned: blob.pinned,
     });
+    if (props.embedded) {
+      emit('openFileTab', {
+        owner: props.session,
+        id: blob.id,
+        name: filename(blob),
+        mime_type: blob.mime_type,
+        byte_count: blob.byte_count,
+        linked: blob.linked,
+        linked_path: blob.local_path ?? null,
+        localPath: blob.local_path ?? undefined,
+        linkedFolder: context?.linkedFolder,
+        linkedPath: context?.linkedPath,
+        folderName: context?.folderLabel || trail.value.at(-1)?.name,
+      });
+      return;
+    }
   }
   selected.value = blob;
   saved.value.selected = blob?.id ?? '';
@@ -1154,20 +1171,38 @@ function parentFolder() {
   }
   if (folder.value) openFolder(trail.value.at(-1)?.parent ?? null);
 }
-function back() {
-  if (visit.back()) return;
-  if (selecting.value) stopSelecting();
-  else if (selected.value || inlineImage.value) selectBlob(null);
-  else if (localDirectory.value) {
+function tryStepBack(): boolean {
+  if (visit.back()) return true;
+  if (selecting.value) {
+    stopSelecting();
+    return true;
+  }
+  if (selected.value || inlineImage.value) {
+    selectBlob(null);
+    return true;
+  }
+  if (localDirectory.value) {
     opening++;
     localTrail.value.pop();
-  } else if (filter.value === 'bookmarks') filter.value = 'all';
-  else if (folder.value) parentFolder();
-  else emit('close');
+    return true;
+  }
+  if (filter.value === 'bookmarks') {
+    filter.value = 'all';
+    return true;
+  }
+  if (folder.value) {
+    parentFolder();
+    return true;
+  }
+  return false;
 }
+function back() {
+  if (!tryStepBack()) emit('close');
+}
+defineExpose({ goBack: tryStepBack });
 // Native Back never invents a parent for a direct chat target.
 useBackLayer(
-  () => props.open && props.mobile,
+  () => !props.embedded && props.open && props.mobile,
   () => {
     if (!visit.back()) emit('close');
   },
@@ -1341,18 +1376,8 @@ watch(
 </script>
 
 <template>
-  <IslandSidebar
-    :width="prefs.rightSidebarWidth.value"
-    :expanded="prefs.rightSidebarExpanded.value"
-    @update:width="prefs.setRightSidebarWidth"
-    @update:expanded="prefs.setRightSidebarExpanded"
-    :open="open"
-    :title="title"
-    :overlay="mobile"
-    @close="emit('close')"
-    @back="back"
-  >
-    <template #leading>
+  <div class="library-embedded">
+    <header class="library-embedded-bar" data-sheet-drag-ignore>
       <button
         v-if="
           selected ||
@@ -1360,19 +1385,20 @@ watch(
           localDirectory ||
           (mobile && (visit.canBack.value || selecting || folder || filter === 'bookmarks'))
         "
-        class="btn ghost icon-only"
+        type="button"
+        class="btn ghost icon-only sm"
         :aria-label="i18n.t('library.back')"
         @click="back"
       >
-        <Icon name="arrow-left" />
+        <Icon name="arrow-left" :size="15" />
       </button>
-    </template>
-    <template #title>
       <span v-if="inlineImage" class="library-file-title">{{ title }}</span>
       <span v-else-if="!selected && localDirectory" class="library-file-title" :title="localDirectory.path"
         ><span>{{ localDirectory.path }}</span></span
       >
-      <SessionSidebarTitle v-else-if="!selected" current="library" @select="emit('navigate', $event)" />
+      <span v-else-if="!selected" class="library-bar-label">
+        {{ filter === 'bookmarks' ? tr('书签', 'Bookmarks') : i18n.t('library.title') }}
+      </span>
       <span
         v-else
         class="library-file-title"
@@ -1383,65 +1409,63 @@ watch(
           >{{ selected.mime_type }} · {{ fmtBytes(selected.byte_count) }}</small
         >
       </span>
-    </template>
-    <template v-if="selected || inlineImage" #toolbar
-      ><div ref="mediaToolbar" class="library-media-toolbar"
-    /></template>
-    <template #actions>
-      <button
-        v-if="!selected && !inlineImage && !localDirectory"
-        type="button"
-        class="btn ghost icon-only library-quick-switch-trigger"
-        :aria-label="tr('快速切换文件', 'Quick switch files')"
-        :title="
-          quickFilesHint.label.value
-            ? `${tr('快速切换文件', 'Quick switch files')} (${quickFilesHint.label.value})`
-            : tr('快速切换文件', 'Quick switch files')
-        "
-        :aria-keyshortcuts="quickFilesHint.aria.value"
-        @click="bus.emit('library.quick-switch', { session })"
-      >
-        <Icon name="search" />
-      </button>
-      <Menu
-        v-if="!selected && !inlineImage && !localDirectory"
-        :items="libraryActions"
-        content-class="library-menu"
-        @select="libraryAction"
-      >
-        <template #trigger>
-          <button
-            type="button"
-            class="btn ghost icon-only library-menu-trigger"
-            :class="{ active: selecting || filterSummary }"
-            :aria-label="tr('文件库操作', 'Library actions')"
-            :title="tr('文件库操作', 'Library actions')"
-            :aria-busy="uploading"
-          >
-            <Icon :name="uploading ? 'loader-circle' : 'ellipsis-vertical'" :class="{ spin: uploading }" />
-          </button>
-        </template>
-      </Menu>
-      <Menu
-        v-if="selected"
-        :items="previewActions"
-        :disabled="previewBusy"
-        content-class="library-preview-menu"
-        @select="previewAction"
-      >
-        <template #trigger>
-          <button
-            type="button"
-            class="btn ghost icon-only library-preview-menu-trigger"
-            :aria-label="tr('文件操作', 'File actions')"
-            :title="tr('文件操作', 'File actions')"
-            :aria-busy="previewBusy"
-          >
-            <Icon :name="previewBusy ? 'loader-circle' : 'ellipsis-vertical'" :class="{ spin: previewBusy }" />
-          </button>
-        </template>
-      </Menu>
-    </template>
+      <div v-if="selected || inlineImage" ref="mediaToolbar" class="library-media-toolbar" />
+      <div class="library-bar-actions">
+        <button
+          v-if="!selected && !inlineImage && !localDirectory"
+          type="button"
+          class="btn ghost icon-only sm library-quick-switch-trigger"
+          :aria-label="tr('快速切换文件', 'Quick switch files')"
+          :title="
+            quickFilesHint.label.value
+              ? `${tr('快速切换文件', 'Quick switch files')} (${quickFilesHint.label.value})`
+              : tr('快速切换文件', 'Quick switch files')
+          "
+          :aria-keyshortcuts="quickFilesHint.aria.value"
+          @click="bus.emit('library.quick-switch', { session })"
+        >
+          <Icon name="search" :size="15" />
+        </button>
+        <Menu
+          v-if="!selected && !inlineImage && !localDirectory"
+          :items="libraryActions"
+          content-class="library-menu"
+          @select="libraryAction"
+        >
+          <template #trigger>
+            <button
+              type="button"
+              class="btn ghost icon-only sm library-menu-trigger"
+              :class="{ active: selecting || filterSummary }"
+              :aria-label="tr('文件库操作', 'Library actions')"
+              :title="tr('文件库操作', 'Library actions')"
+              :aria-busy="uploading"
+            >
+              <Icon :name="uploading ? 'loader-circle' : 'ellipsis-vertical'" :size="15" :class="{ spin: uploading }" />
+            </button>
+          </template>
+        </Menu>
+        <Menu
+          v-if="selected"
+          :items="previewActions"
+          :disabled="previewBusy"
+          content-class="library-preview-menu"
+          @select="previewAction"
+        >
+          <template #trigger>
+            <button
+              type="button"
+              class="btn ghost icon-only sm library-preview-menu-trigger"
+              :aria-label="tr('文件操作', 'File actions')"
+              :title="tr('文件操作', 'File actions')"
+              :aria-busy="previewBusy"
+            >
+              <Icon :name="previewBusy ? 'loader-circle' : 'ellipsis-vertical'" :size="15" :class="{ spin: previewBusy }" />
+            </button>
+          </template>
+        </Menu>
+      </div>
+    </header>
     <InlineImagePreview v-if="inlineImage" :image="inlineImage" :toolbar="mediaToolbar" />
     <template v-else-if="selected">
       <SessionBlobPreview
@@ -1754,8 +1778,7 @@ watch(
         </button>
       </div>
     </template>
-    <template v-if="selecting && !selected" #footer>
-      <div class="library-selection-wrap">
+    <div v-if="selecting && !selected" class="library-selection-wrap">
         <div class="library-selection" role="toolbar" :aria-label="tr('已选文件操作', 'Selected file actions')">
           <div class="library-selection-head">
             <button
@@ -1825,8 +1848,7 @@ watch(
           </div>
         </div>
       </div>
-    </template>
-  </IslandSidebar>
+  </div>
   <LibraryRenameDialog
     :open="!!bookmarks.editing.value"
     :name="bookmarks.editing.value?.name ?? ''"
@@ -1970,6 +1992,38 @@ watch(
 </template>
 
 <style scoped>
+.library-embedded {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.library-embedded-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.library-bar-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fg-muted);
+}
+.library-bar-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
 .library-uploading img {
   width: 100%;
   max-height: 88px;

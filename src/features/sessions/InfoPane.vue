@@ -28,6 +28,7 @@ const props = withDefaults(
   defineProps<{
     initialSection?: 'overview' | 'context' | 'settings';
     sidebar?: boolean;
+    embedded?: boolean;
     open?: boolean;
     selectionModel?: string;
     selectionEffort?: string;
@@ -153,13 +154,14 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
     retain-content
     :open="open"
     :sidebar="sidebar"
+    :embedded="embedded"
     :back-layer="sidebar || !isMobile"
     :content-class="`${section === 'context' ? 'context-tab-window ' : ''}session-window usage-info-window`"
     :title="i18n.t('info.title')"
     :page="isMobile"
     @close="$emit('close')"
   >
-    <template v-if="sidebar" #title
+    <template v-if="sidebar && !embedded" #title
       ><SessionSidebarTitle :current="section" @select="emit('navigate', $event)"
     /></template>
     <SessionSettingsPane
