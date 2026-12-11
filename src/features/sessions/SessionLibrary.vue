@@ -2062,7 +2062,7 @@ watch(
               :title="i18n.t('library.mention')"
               @click="mentionChosen"
             >
-              <Icon name="at-sign" />{{ tr('引用', 'Mention') }}
+              <Icon name="at-sign" />{{ tr('提及', 'Mention') }}
             </button>
             <button
               type="button"

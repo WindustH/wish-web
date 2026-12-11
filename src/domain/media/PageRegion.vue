@@ -80,7 +80,7 @@ async function quote() {
     emit('freeze', true);
   } catch (e) {
     observer.disconnect();
-    if (request === controller) toast(tr('无法引用画面：', 'Could not capture page: ') + String(e), { tone: 'error' });
+    if (request === controller) toast(tr('无法引用画面：', 'Could not quote page: ') + String(e), { tone: 'error' });
   } finally {
     clearTimeout(timer);
     if (request === controller) busy.value = false;
@@ -95,8 +95,8 @@ async function quote() {
       class="btn ghost icon-only page-quote"
       :class="{ floating: !toolbar }"
       :aria-pressed="armed"
-      :aria-label="armed || busy ? tr('取消框选', 'Cancel selection') : tr('框选引用', 'Reference page region')"
-      :title="tr('框选引用', 'Reference page region')"
+      :aria-label="armed || busy ? tr('取消框选', 'Cancel selection') : tr('框选引用', 'Quote region')"
+      :title="tr('框选引用', 'Quote region')"
       @click="quote"
     >
       <Icon :name="busy ? 'loader-circle' : armed ? 'x' : 'quote'" :class="{ spin: busy }" />
@@ -105,7 +105,7 @@ async function quote() {
   <div v-if="armed" class="page-region frozen-page" :class="{ armed: !selecting && !busy }">
     <img ref="picture" :src="snapshot" draggable="false" :alt="name" />
     <span v-if="!selecting" class="quote-hint" role="status">{{
-      busy ? tr('正在生成引用…', 'Capturing region…') : tr('拖动框选画面', 'Drag to reference a region')
+      busy ? tr('正在生成引用…', 'Creating quote…') : tr('拖动框选画面', 'Drag to quote a region')
     }}</span>
     <RegionSelection
       webpage

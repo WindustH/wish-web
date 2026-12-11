@@ -18,9 +18,9 @@ function show() {
   <div class="blob-mention-cards">
     <div v-if="files.length > 3" class="mention-stack">
       <button class="mention-stack-card" type="button" aria-haspopup="dialog" :disabled="!open" @click="show">
-        <Icon name="file" />
+        <Icon name="at-sign" />
         <span class="mention-stack-label">
-          <strong>{{ tr(`${files.length} 个引用文件`, `${files.length} referenced files`) }}</strong>
+          <strong>{{ tr(`${files.length} 个提及文件`, `${files.length} mentioned files`) }}</strong>
           <small
             >{{
               files

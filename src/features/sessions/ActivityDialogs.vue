@@ -132,7 +132,7 @@ const requestedStep = computed(() => {
       :key="selected.requestId"
       :open="true"
       :sheet="isMobile"
-      :title="tr(`引用文件 · ${selected.mentions.length}`, `Referenced files · ${selected.mentions.length}`)"
+      :title="tr(`提及文件 · ${selected.mentions.length}`, `Mentioned files · ${selected.mentions.length}`)"
       @close="selected && closeActivity(selected.chipKey)"
     >
       <div class="blob-mention-list">

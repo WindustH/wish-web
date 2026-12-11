@@ -142,7 +142,7 @@ const replies = inject(replyContextKey, undefined);
 async function reference(reference: ReplyReference, image?: Blob) {
   if (reference.session !== props.owner || !live.value) return;
   if (attachments.value.filter((a) => a.reply).length >= 8 || reference.text.length > 16000) {
-    toast(tr('引用过多或选区过长，请缩小范围', 'Too many references or selection too long'), { tone: 'warning' });
+    toast(tr('引用过多或选区过长，请缩小范围', 'Too many quotes or selection too long'), { tone: 'warning' });
     return;
   }
   const owner = props.owner;
@@ -407,7 +407,7 @@ async function submit() {
     toast(
       tr(
         '引用草稿已不可用，请移除标签后重新引用',
-        'Reference draft unavailable; remove the token and select the source again',
+        'Quote draft unavailable; remove the token and quote the source again',
       ),
     );
     return;
@@ -640,7 +640,7 @@ function onKeydown(e: KeyboardEvent) {
         <button v-if="img.reply" class="attachment-file reply-card" @click="replies?.locate(img.reply)">
           <img v-if="img.kind === 'image' && img.localUrl" :src="img.localUrl" alt="" /><Icon
             v-else
-            name="reply"
+            name="quote"
           /><span>{{ img.reply.label }}</span>
         </button>
         <div v-else-if="img.unavailable" class="attachment-file" role="status">
@@ -663,6 +663,7 @@ function onKeydown(e: KeyboardEvent) {
         <div
           v-else
           class="attachment-file"
+          :class="{ 'mention-card': !!img.stored }"
           role="button"
           tabindex="0"
           aria-haspopup="dialog"
@@ -672,7 +673,7 @@ function onKeydown(e: KeyboardEvent) {
           @keydown.enter.prevent="openAttachmentPreview(img, $event)"
           @keydown.space.prevent="openAttachmentPreview(img, $event)"
         >
-          <Icon :name="img.pastedText ? 'clipboard' : img.kind === 'image' ? 'image' : 'paperclip'" />
+          <Icon :name="img.stored ? 'at-sign' : img.pastedText ? 'clipboard' : img.kind === 'image' ? 'image' : 'paperclip'" />
           <div class="attachment-file-label">
             <span>{{ img.name || i18n.t('chat.attachment') }}</span><small>{{
               fmtBytes(img.size ?? img.bytes.byteLength)
@@ -785,6 +786,10 @@ function onKeydown(e: KeyboardEvent) {
   max-width: 240px;
   cursor: pointer;
   text-align: left;
+}
+.reply-card > .icon,
+.mention-card > .icon {
+  color: var(--accent);
 }
 .reply-card > img {
   width: 36px;

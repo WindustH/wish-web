@@ -386,8 +386,8 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
         if (file.size > MAX_BUFFERED_ATTACHMENT) {
           toast(
             tr(
-              '超过 50 MiB 的附件请上传到库，再引用到消息中。',
-              'Upload attachments larger than 50 MiB to the Library, then reference them in the message.',
+              '超过 50 MiB 的附件请上传到库，再提及到消息中。',
+              'Upload attachments larger than 50 MiB to the Library, then mention them in the message.',
             ),
             { tone: 'warning' },
           );

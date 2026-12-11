@@ -25,7 +25,7 @@ async function show() {
 </script>
 <template>
   <button type="button" class="blob-mention-card" :disabled="busy || !open" :aria-busy="busy" @click="show">
-    <Icon :name="mention.page ? 'file-pdf' : mention.time !== undefined ? 'video' : 'file'" />
+    <Icon name="at-sign" />
     <span class="blob-mention-label"
       ><strong>{{ mention.name || mention.id.slice(0, 12) }}</strong>
       <small v-if="mention.line">{{ tr(`第 ${mention.line} 行`, `Line ${mention.line}`) }}</small>

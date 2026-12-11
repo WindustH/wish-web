@@ -152,8 +152,8 @@ function togglePick() {
         type="button"
         class="btn ghost icon-only page-state-quote"
         :disabled="busy"
-        :aria-label="tr('引用页面状态', 'Reference page state')"
-        :title="tr('引用页面状态', 'Reference page state')"
+        :aria-label="tr('引用页面状态', 'Quote page state')"
+        :title="tr('引用页面状态', 'Quote page state')"
         @click="quoteState"
       >
         <Icon :name="busy ? 'loader-circle' : 'quote'" :class="{ spin: busy }" />
@@ -172,7 +172,7 @@ function togglePick() {
     </div>
   </Teleport>
   <span v-if="picking" class="pick-hint popup-palette" role="status">
-    {{ tr('点击页面元素以引用（Esc 取消）', 'Click an element to reference (Esc to cancel)') }}
+    {{ tr('点击页面元素以引用（Esc 取消）', 'Click an element to quote (Esc to cancel)') }}
   </span>
 </template>
 

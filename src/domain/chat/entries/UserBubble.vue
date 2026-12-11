@@ -98,7 +98,7 @@ const imageSrc = () =>
           class="btn ghost reply-message-chip"
           @click="replies?.locate(block.reference)"
         >
-          <Icon name="quote" />{{ block.reference.label }}
+          <Icon name="quote" /><span>{{ block.reference.label }}</span>
         </button>
         <figure v-else-if="block.type === 'image'" class="message-image">
           <BlobImage
@@ -153,6 +153,36 @@ const imageSrc = () =>
 <style scoped>
 .image-bubble .message-image {
   margin: 0;
+}
+.reply-message-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-raised));
+  color: var(--fg);
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: left;
+}
+.reply-message-chip > .icon {
+  flex: none;
+  color: var(--accent);
+}
+.reply-message-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .reply-message-chip:hover {
+    background: color-mix(in srgb, var(--accent) 14%, var(--bg-raised));
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  }
 }
 .image-bubble img {
   max-height: 420px;

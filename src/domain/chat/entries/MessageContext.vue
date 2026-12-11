@@ -62,7 +62,7 @@ let selectedReferences: ReplyReference[] = [];
 const canReply = ref(false);
 const selectionItems = computed<MenuItem[]>(() => [
   { key: 'copy-selection', icon: 'copy', label: tr('复制', 'Copy') },
-  ...(replies && canReply.value ? [{ key: 'reply', icon: 'reply', label: tr('回复', 'Reply') }] : []),
+  ...(replies && canReply.value ? [{ key: 'reply', icon: 'quote', label: tr('引用', 'Quote') }] : []),
   ...(replies?.bookmark && canReply.value
     ? [
         {

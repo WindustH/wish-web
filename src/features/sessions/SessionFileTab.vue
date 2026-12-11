@@ -148,7 +148,7 @@ const moreItems = computed<MenuItem[]>(() => {
     items.push({ key: 'copy-path', icon: 'link', label: tr('复制文件路径', 'Copy file path') });
   }
   if (props.mobile) {
-    items.push({ key: 'mention', icon: 'at-sign', label: tr('引用到输入框', 'Reference in input') });
+    items.push({ key: 'mention', icon: 'at-sign', label: tr('提及到输入框', 'Mention in input') });
   }
   items.push({
     key: 'toggle-visible',
@@ -253,8 +253,8 @@ async function onMoreSelect(key: string) {
           v-if="!mobile"
           type="button"
           class="btn ghost icon-only"
-          :title="tr('引用到输入框', 'Reference in input')"
-          :aria-label="tr('引用到输入框', 'Reference in input')"
+          :title="tr('提及到输入框', 'Mention in input')"
+          :aria-label="tr('提及到输入框', 'Mention in input')"
           @click="mentionCurrent"
         >
           <Icon name="at-sign" />

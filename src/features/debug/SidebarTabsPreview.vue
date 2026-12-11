@@ -937,7 +937,7 @@ function isFileKind(kind: MockTab['kind']) {
             </button>
             <span v-else-if="activeTab.kind === 'file-pdf'" class="stp-pdf-counter">3 / 18</span>
             <button type="button" class="btn ghost icon-only sm"><Icon name="refresh-cw" :size="13" /></button>
-            <button v-if="!isMobile" type="button" class="btn ghost icon-only sm">
+            <button v-if="!isMobile" type="button" class="btn ghost icon-only sm" :title="tr('提及到输入框', 'Mention in input')">
               <Icon name="at-sign" :size="13" />
             </button>
             <button type="button" class="btn ghost icon-only sm"><Icon name="ellipsis-vertical" :size="13" /></button>
@@ -1074,7 +1074,7 @@ function isFileKind(kind: MockTab['kind']) {
           <div class="stp-website-card">
             <Icon name="globe" :size="28" class="stp-accent" />
             <strong>http://localhost:5173/demo</strong>
-            <small>{{ tr('托管网页预览 · 支持框选引用与独立刷新', 'Hosted website preview · Supports region capture & reload') }}</small>
+            <small>{{ tr('托管网页预览 · 支持框选引用与独立刷新', 'Hosted website preview · Supports region quotes & reload') }}</small>
           </div>
         </div>
 

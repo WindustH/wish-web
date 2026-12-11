@@ -344,8 +344,8 @@ onBeforeUnmount(() => {
           class="btn ghost icon-only video-quote"
           :disabled="!frameReady && !quoting"
           :aria-pressed="quoting"
-          :aria-label="quoting ? tr('取消框选', 'Cancel selection') : tr('框选引用', 'Reference video region')"
-          :title="quoting ? tr('取消框选', 'Cancel selection') : tr('框选引用', 'Reference video region')"
+          :aria-label="quoting ? tr('取消框选', 'Cancel selection') : tr('框选引用', 'Quote region')"
+          :title="quoting ? tr('取消框选', 'Cancel selection') : tr('框选引用', 'Quote region')"
           @click="quote"
         >
           <Icon :name="quoting ? 'x' : 'quote'" />
@@ -361,7 +361,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <p v-if="quoting" class="video-notice" role="status">
-        {{ tr('拖动框选画面，松开后加入输入框', 'Drag over the frame to add a reference to your message') }}
+        {{ tr('拖动框选画面，松开后加入输入框', 'Drag over the frame to quote a region in the input') }}
       </p>
       <p v-if="notice" class="video-notice" role="status">{{ notice }}</p>
     </div>

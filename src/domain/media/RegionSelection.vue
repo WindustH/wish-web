@@ -322,7 +322,7 @@ async function reply() {
   } catch (error) {
     if (at === revision && enabled.value) {
       if (props.capture) clear();
-      toast(tr('无法引用选区：', 'Could not reference selection: ') + String(error), { tone: 'error' });
+      toast(tr('无法引用选区：', 'Could not quote selection: ') + String(error), { tone: 'error' });
     }
   } finally {
     busy.value = false;
@@ -452,7 +452,7 @@ const mask = computed(() => {
       }"
     >
       <button class="btn ghost" role="menuitem" :disabled="busy" @click="reply">
-        <Icon name="reply" />{{ tr('回复', 'Reply') }}
+        <Icon name="quote" />{{ tr('引用', 'Quote') }}
       </button>
       <button class="btn ghost icon-only" :aria-label="tr('取消选区', 'Cancel selection')" @click="clear">
         <Icon name="x" />
