@@ -1,6 +1,7 @@
 import type { DeepReadonly } from 'vue';
 import { isSidebarCycle, keyBinding, navigationAction, type NavigationPreferences } from '../core/shortcuts.ts';
 import { backLayers } from './backLayers.ts';
+import { findSingleFocusInput } from './textInputExit.ts';
 
 const surfaces =
   '[role="dialog"]:not(.island-sidebar),.island-sheet,[role="alertdialog"],[role="menu"],[role="listbox"]';
@@ -104,14 +105,7 @@ export function navigateOverlay(event: KeyboardEvent, navigation: DeepReadonly<N
   }
   if (!surface) return true;
   if (action === 'focus') {
-    if (!event.repeat)
-      [
-        ...surface.querySelectorAll<HTMLElement>(
-          'input:not([type="hidden"]):not(:disabled):not([readonly]),textarea:not(:disabled):not([readonly]),[contenteditable="true"]',
-        ),
-      ]
-        .find(visible)
-        ?.focus();
+    if (!event.repeat) findSingleFocusInput(surface)?.focus({ preventScroll: true });
     return true;
   }
   const down = action === 'down' || action === 'nextMessage';

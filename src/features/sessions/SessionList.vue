@@ -490,6 +490,7 @@ onMounted(sessions.reopen);
           v-model="query"
           ref="searchInput"
           type="search"
+          data-focus-input
           @compositionstart="composing = true"
           @compositionend="
             composing = false;

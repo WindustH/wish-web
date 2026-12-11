@@ -330,7 +330,7 @@ async function act(kind: 'compact' | 'clear') {
     </section>
     <SessionInstructionsEditor v-if="snapshot && open" :key="snapshot.id" :session="snapshot" :locked="running" />
 
-    <section class="set-section">
+    <section class="set-section" data-focus-input="false">
       <header class="set-section-head">
         <h3>{{ tr('上下文压缩', 'Context compaction') }}</h3>
         <p>
@@ -437,7 +437,7 @@ async function act(kind: 'compact' | 'clear') {
       </ToolSettingsDialog>
     </section>
 
-    <section class="set-section">
+    <section class="set-section" data-focus-input="false">
       <header class="set-section-head">
         <h3>{{ tr('命令环境', 'Command environment') }}</h3>
         <p>

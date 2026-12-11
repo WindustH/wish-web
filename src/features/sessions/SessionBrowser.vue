@@ -224,6 +224,7 @@ defineExpose({ goBack, pageCreated });
           <input
             v-model="address"
             class="bt-input"
+            data-focus-input
             :aria-label="tr('网址', 'Address')"
             :placeholder="tr('输入网址…', 'Enter a URL…')"
             inputmode="url"

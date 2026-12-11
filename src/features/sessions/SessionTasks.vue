@@ -750,6 +750,7 @@ const usesHostHeaderActions = computed(
               <input
                 v-model="stdinText"
                 class="input"
+                data-focus-input
                 :disabled="sendingInput"
                 :placeholder="tr('发送标准输入…', 'Send stdin…')"
                 :aria-label="tr('发送标准输入', 'Send stdin')"
@@ -774,6 +775,7 @@ const usesHostHeaderActions = computed(
               ref="launchInput"
               v-model="launchCommand"
               class="input"
+              data-focus-input
               :disabled="launching"
               :placeholder="tr('输入要在后台运行的命令…', 'Enter a command to run in background…')"
               :aria-label="tr('后台命令', 'Background command')"

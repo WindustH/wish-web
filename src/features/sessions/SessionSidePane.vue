@@ -807,7 +807,7 @@ defineExpose({
   position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   width: 100%;
   min-width: 0;
 }
@@ -816,7 +816,8 @@ defineExpose({
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
+  padding-right: 4px;
   overflow-x: auto;
   scrollbar-width: none;
   touch-action: pan-x;
@@ -825,6 +826,7 @@ defineExpose({
   display: none;
 }
 .sp-tab {
+  position: relative;
   flex: 0 0 auto;
   max-width: 184px;
   height: 38px;
@@ -838,6 +840,37 @@ defineExpose({
   cursor: pointer;
   user-select: none;
   transition: background var(--dur-fast), color var(--dur-fast);
+}
+.sp-strip > .sp-tab + .sp-tab::before,
+.sp-strip > .sp-tab:last-of-type::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 16px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: var(--line-strong);
+  pointer-events: none;
+  transition: opacity var(--dur-fast);
+}
+.sp-strip > .sp-tab + .sp-tab::before {
+  left: -4px;
+}
+.sp-strip > .sp-tab:last-of-type::after {
+  right: -4px;
+}
+.sp-strip > .sp-tab.active::before,
+.sp-strip > .sp-tab:hover::before,
+.sp-strip > .sp-tab:focus-visible::before,
+.sp-strip > .sp-tab.active + .sp-tab::before,
+.sp-strip > .sp-tab:hover + .sp-tab::before,
+.sp-strip > .sp-tab:focus-visible + .sp-tab::before,
+.sp-strip > .sp-tab.active::after,
+.sp-strip > .sp-tab:hover::after,
+.sp-strip > .sp-tab:focus-visible::after,
+.sp-desktop-bar:has(.sp-new-btn:hover) .sp-strip > .sp-tab:last-of-type::after {
+  opacity: 0;
 }
 .sp-tab:hover {
   background: color-mix(in srgb, var(--bg-hover) 65%, transparent);

@@ -10,6 +10,7 @@ import { shortcuts } from '../../core/state/shortcutsSlice.ts';
 import { getConnectionScope } from '../../core/api/client.ts';
 import { readWorkspaceState, writeWorkspaceState } from '../../core/util/workspaceState.ts';
 import { topSurface, scrollContainer } from '../../ui/keyboardNavigation.ts';
+import { findSingleFocusInput } from '../../ui/textInputExit.ts';
 
 export type WorkspaceRegion = 'list' | 'chat' | 'side';
 type Region = WorkspaceRegion;
@@ -212,11 +213,7 @@ export function navigateWorkspace(event: KeyboardEvent) {
       terminal.dispatchEvent(new Event('workspace-focus'));
       return consume();
     }
-    Array.from(
-      current.querySelectorAll<HTMLElement>('input:not([type="hidden"]):not(:disabled),textarea:not(:disabled)'),
-    )
-      .find(visible)
-      ?.focus();
+    if (!event.repeat) findSingleFocusInput(current)?.focus({ preventScroll: true });
     return consume();
   }
   const rows = itemList(current);

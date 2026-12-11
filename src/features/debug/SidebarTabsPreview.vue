@@ -487,7 +487,7 @@ function isFileKind(kind: MockTab['kind']) {
           <button
             ref="newBtnRef"
             type="button"
-            class="btn ghost icon-only sm"
+            class="btn ghost icon-only sm stp-new-btn"
             :title="tr('新建标签页', 'New tab')"
             @click="openLauncher"
           >
@@ -1019,7 +1019,7 @@ function isFileKind(kind: MockTab['kind']) {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 .stp-header :deep(.btn.icon-only),
 .stp-bt-bar :deep(.btn.icon-only),
@@ -1055,7 +1055,8 @@ function isFileKind(kind: MockTab['kind']) {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
+  padding-right: 4px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -1063,6 +1064,7 @@ function isFileKind(kind: MockTab['kind']) {
   display: none;
 }
 .stp-tab {
+  position: relative;
   flex: 0 0 auto;
   max-width: 172px;
   height: 34px;
@@ -1075,6 +1077,38 @@ function isFileKind(kind: MockTab['kind']) {
   font: 400 13px/1 var(--font);
   cursor: pointer;
   user-select: none;
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+.stp-strip > .stp-tab + .stp-tab::before,
+.stp-strip > .stp-tab:last-of-type::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 15px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: var(--line-strong);
+  pointer-events: none;
+  transition: opacity var(--dur-fast);
+}
+.stp-strip > .stp-tab + .stp-tab::before {
+  left: -4px;
+}
+.stp-strip > .stp-tab:last-of-type::after {
+  right: -4px;
+}
+.stp-strip > .stp-tab.active::before,
+.stp-strip > .stp-tab:hover::before,
+.stp-strip > .stp-tab:focus-visible::before,
+.stp-strip > .stp-tab.active + .stp-tab::before,
+.stp-strip > .stp-tab:hover + .stp-tab::before,
+.stp-strip > .stp-tab:focus-visible + .stp-tab::before,
+.stp-strip > .stp-tab.active::after,
+.stp-strip > .stp-tab:hover::after,
+.stp-strip > .stp-tab:focus-visible::after,
+.stp-desktop-left:has(.stp-new-btn:hover) .stp-strip > .stp-tab:last-of-type::after {
+  opacity: 0;
 }
 .stp-tab:hover {
   background: color-mix(in srgb, var(--bg-hover) 65%, transparent);

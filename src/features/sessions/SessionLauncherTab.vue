@@ -329,6 +329,7 @@ const filteredPickerFiles = computed(() => {
           ref="inputRef"
           v-model="query"
           class="launcher-input"
+          data-focus-input
           :placeholder="
             hasDeviceBrowser
               ? tr('搜索文件、面板或输入网址…', 'Search or enter a URL')
@@ -357,6 +358,7 @@ const filteredPickerFiles = computed(() => {
         <button
           type="button"
           class="launcher-row is-url"
+          data-workspace-item
           :class="{ selected: flatResults[selectedIndex]?.key === `url:${urlCandidate}` }"
           @click="openUrl(urlCandidate)"
         >
@@ -376,6 +378,7 @@ const filteredPickerFiles = computed(() => {
           :key="item.key"
           type="button"
           class="launcher-row"
+          data-workspace-item
           :class="{ selected: normalizedQuery && flatResults[selectedIndex]?.key === item.key }"
           @click="item.run()"
         >
@@ -395,6 +398,7 @@ const filteredPickerFiles = computed(() => {
           :key="task.task_id"
           type="button"
           class="launcher-row"
+          data-workspace-item
           :class="{ selected: normalizedQuery && flatResults[selectedIndex]?.key === `task:${task.task_id}` }"
           @click="emit('openPanel', 'background', { taskId: task.task_id })"
         >
@@ -410,6 +414,7 @@ const filteredPickerFiles = computed(() => {
           v-if="!normalizedQuery && tasks.length > 5"
           type="button"
           class="launcher-see-all"
+          data-workspace-item
           @click="emit('openPanel', 'background')"
         >
           {{ tr('查看全部', 'See all') }}
@@ -426,6 +431,7 @@ const filteredPickerFiles = computed(() => {
           :key="file.id"
           type="button"
           class="launcher-row"
+          data-workspace-item
           :class="{ selected: normalizedQuery && flatResults[selectedIndex]?.key === `file:${file.id}` }"
           @click="emit('openFile', file)"
         >
@@ -437,6 +443,7 @@ const filteredPickerFiles = computed(() => {
           v-if="!normalizedQuery && mergedFiles.length > 6"
           type="button"
           class="launcher-see-all"
+          data-workspace-item
           @click="emit('openPanel', 'library')"
         >
           {{ i18n.t('library.title') }}
@@ -645,9 +652,11 @@ const filteredPickerFiles = computed(() => {
   }
 }
 .launcher-row:hover,
-.launcher-row.selected {
+.launcher-row.selected,
+.launcher-row:focus-visible {
   background: var(--bg-hover);
   color: var(--fg);
+  outline: none;
 }
 .launcher-row.is-url {
   color: var(--fg);
@@ -707,8 +716,10 @@ const filteredPickerFiles = computed(() => {
   font-size: 12.5px;
   cursor: pointer;
 }
-.launcher-see-all:hover {
+.launcher-see-all:hover,
+.launcher-see-all:focus-visible {
   color: var(--fg);
+  outline: none;
 }
 .launcher-empty {
   margin: 24px 0;

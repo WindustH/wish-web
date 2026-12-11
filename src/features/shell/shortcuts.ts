@@ -2,6 +2,7 @@ import { browserShortcut, keyBinding, shortcutAction, type ShortcutId } from '..
 import { browserBlockedKeys as browserBlocked } from '../../ui/shortcutEvents.ts';
 import { navigateOverlay } from '../../ui/keyboardNavigation.ts';
 import { trackTabCapture } from '../../ui/tabShortcutCapture.ts';
+import { installTextInputExit } from '../../ui/textInputExit.ts';
 import { shortcuts } from '../../core/state/shortcutsSlice.ts';
 
 export interface ShortcutCommands {
@@ -16,6 +17,7 @@ export interface ShortcutCommands {
 }
 export function installShortcuts(commands: ShortcutCommands) {
   const stopTabCapture = trackTabCapture();
+  const stopTextInputExit = installTextInputExit();
   const localKey = (event: KeyboardEvent, physicalSpace = false, palette = false) =>
     (event.defaultPrevented && !browserBlocked.has(event)) ||
     (!physicalSpace && (event.isComposing || event.keyCode === 229)) ||
@@ -126,6 +128,7 @@ export function installShortcuts(commands: ShortcutCommands) {
     window.removeEventListener('keydown', terminalTabKey);
     window.removeEventListener('keydown', capture, true);
     document.removeEventListener('keydown', command);
+    stopTextInputExit();
     stopTabCapture();
   };
 }

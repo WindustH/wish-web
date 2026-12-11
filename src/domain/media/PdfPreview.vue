@@ -294,6 +294,7 @@ onBeforeUnmount(() => {
         <label class="pdf-page-number">
           <input
             type="number"
+            data-focus-input="false"
             min="1"
             :max="document.pages"
             :value="page"

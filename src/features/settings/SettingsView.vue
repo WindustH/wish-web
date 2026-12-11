@@ -35,14 +35,12 @@ import MatchText from '../../ui/components/MatchText.vue';
 import Wordmark from '../../ui/components/Wordmark.vue';
 import { cfg } from '../../core/config.ts';
 import { useSettingsGuard } from './useSettingsGuard.ts';
-import { useSettingsInputNavigation } from './useSettingsInputNavigation.ts';
 import { provideSettingsPages } from '../../ui/composables/settingsPages.ts';
 import { closeOverlayKey } from '../../ui/composables/overlay.ts';
 import { extensionSection as validExtension, settingsBackTarget } from '../shell/settingsNavigation.ts';
 
 const isMobile = useIsMobile();
 const pageActive = usePageActivity();
-useSettingsInputNavigation(pageActive);
 const focus = useDialogFocus();
 const hasChildDialog = useDialogNesting(() => pageActive.value);
 
