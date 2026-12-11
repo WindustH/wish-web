@@ -46,58 +46,89 @@ export function useSessionSelection(
     if (!id) throw new Error('Selection requires a session or a draft');
     loading.value = true;
     error.value = undefined;
-    snapshot.value = undefined;
+    snapshot.value = chat.snapshot.value?.id === id ? chat.snapshot.value : undefined;
     try {
       const next = await api.sessionGet(id, { signal: controller.signal });
       if (owns(gen, id)) snapshot.value = next;
     } catch (cause) {
-      if (owns(gen, id)) error.value = cause;
+      if (owns(gen, id)) {
+        snapshot.value = undefined;
+        error.value = cause;
+      }
     } finally {
       if (owns(gen, id)) loading.value = false;
     }
   }
   async function save(body: { provider?: string; model?: string; reasoning_effort?: string }) {
-    if (saving.value || !snapshot.value) return false;
+    if (loading.value || saving.value || !snapshot.value) return false;
     if (local?.value && select) {
       const next = body.model
         ? { provider: local.value.provider, model: body.model, ...body }
         : { ...local.value, ...body };
+      snapshot.value = { ...next, revision: 0 };
       select(next);
       return true;
     }
     const id = sessionId.value;
     if (!id || id !== chat.sessionId.value) return false;
-    const { provider, model, reasoning_effort, revision } = snapshot.value;
+    const gen = generation;
+    const previous = snapshot.value;
+    const { provider, model, reasoning_effort, revision } = previous;
     const selection: ModelSelection = {
       provider,
       model,
       reasoning_effort: body.model ? undefined : reasoning_effort,
       ...body,
     };
+    snapshot.value = { ...previous, ...selection };
     changes.set(id, selection);
     error.value = undefined;
-    void commit(id, body, revision);
+    void commit(id, gen, body, revision, previous);
     return true;
   }
-  async function commit(id: string, body: Parameters<typeof api.sessionUpdateModel>[1], revision: number) {
+  async function commit(
+    id: string,
+    gen: number,
+    body: Parameters<typeof api.sessionUpdateModel>[1],
+    revision: number,
+    previous: SelectionSnapshot,
+  ) {
     try {
       const next = await api.sessionUpdateModel(id, body, revision);
+      if (owns(gen, id)) snapshot.value = next;
       if (chat.sessionId.value === id) {
         chat.adoptSnapshot(id, next);
         await chat.reloadCapabilities();
       }
     } catch (cause) {
       toast(describeError(cause).message, { tone: 'error' });
-      if (isApiError(cause, 'session.changed', 409) && chat.sessionId.value === id)
+      if (isApiError(cause, 'session.changed', 409) && chat.sessionId.value === id) {
         void api
           .sessionGet(id)
-          .then((current) => chat.adoptSnapshot(id, current))
-          .catch(() => {});
+          .then((current) => {
+            chat.adoptSnapshot(id, current);
+            if (owns(gen, id)) snapshot.value = current;
+          })
+          .catch(() => {
+            if (owns(gen, id)) snapshot.value = previous;
+          });
+      } else if (owns(gen, id)) {
+        snapshot.value = previous;
+      }
     } finally {
       changes.delete(id);
     }
   }
   watch(() => [sessionId.value, local?.value], reload, { immediate: true });
+  watch(
+    () => chat.snapshot.value,
+    (next) => {
+      if (local?.value || saving.value || loading.value || !next || next.id !== sessionId.value) return;
+      if (snapshot.value && next.revision > snapshot.value.revision) {
+        snapshot.value = next;
+      }
+    },
+  );
   onScopeDispose(() => {
     generation++;
     controller.abort();

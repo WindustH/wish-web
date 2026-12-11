@@ -28,7 +28,8 @@ const metadata = shallowRef<Omit<ModelInfo, 'id'>>();
 const metadataError = shallowRef<unknown>();
 const metadataBusy = ref(false);
 const selected = ref('default'),
-  query = ref('');
+  query = ref(''),
+  closing = ref(false);
 const key = (effort?: string) => (effort ? `effort:${effort}` : 'default');
 let controller = new AbortController();
 const providerEfforts = shallowRef<Record<string, string | number>>({});
@@ -147,29 +148,32 @@ const choices = computed<EffortItem[]>(() => {
   return items;
 });
 async function apply(value: string) {
-  if (loading.value || saving.value || metadataBusy.value || !snapshot.value) return;
+  if (loading.value || saving.value || closing.value || metadataBusy.value || !snapshot.value) return;
   const current = key(snapshot.value.reasoning_effort);
   if (value === current) {
+    closing.value = true;
     panel.value?.close();
     return;
   }
   const choice = choices.value.find((item) => item.key === value);
   if (!choice || choice.disabled) return;
   const body = { reasoning_effort: choice.effort };
-  if (await save(body)) panel.value?.close();
-  else selected.value = current;
+  if (await save(body)) {
+    closing.value = true;
+    panel.value?.close();
+  } else selected.value = current;
 }
 </script>
 
 <template>
-  <CommandPanel ref="panel" :title="i18n.t('reasoning.title')" :busy="saving" @close="emit('close')">
+  <CommandPanel ref="panel" :title="i18n.t('reasoning.title')" @close="emit('close')">
     <PickerList
       v-model="selected"
       v-model:query="query"
       :items="choices"
       :icons="false"
       :placeholder="i18n.t('reasoning.search')"
-      :disabled="loading || saving || metadataBusy"
+      :disabled="loading || (saving && !closing) || metadataBusy"
       @select="apply"
     >
       <template #status>
@@ -178,8 +182,8 @@ async function apply(value: string) {
           :error="error"
           :conflict="conflict"
           :loading="loading"
-          :saving="saving"
-          :busy="loading || saving || metadataBusy"
+          :saving="saving && !closing"
+          :busy="loading || (saving && !closing) || metadataBusy"
           :loading-text="i18n.t('reasoning.loading')"
           @retry="reload"
         />

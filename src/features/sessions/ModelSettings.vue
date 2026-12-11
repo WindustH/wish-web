@@ -36,6 +36,7 @@ const providerTitle = useProviderTitles();
 const query = ref('');
 const highlightedIndex = ref(0);
 const expandedKey = ref<string | null>(null);
+const closing = ref(false);
 
 // Desktop hover/keyboard Thinking Effort side flyout state
 const flyoutKey = ref<string | null>(null);
@@ -222,7 +223,7 @@ function toggleMobileExpand(choice: ModelChoice) {
 }
 
 function onRowClick(choice: ModelChoice) {
-  if (choice.disabled || loading.value || saving.value) return;
+  if (choice.disabled || loading.value || saving.value || closing.value) return;
   if (isMobile.value && choice.isCurrent && hasEfforts(choice)) {
     toggleMobileExpand(choice);
     return;
@@ -231,28 +232,37 @@ function onRowClick(choice: ModelChoice) {
 }
 
 async function apply(value: string, effort?: string) {
-  if (loading.value || saving.value || !snapshot.value) return;
+  if (loading.value || saving.value || closing.value || !snapshot.value) return;
   const choice = choiceByKey.value.get(value);
   if (!choice || choice.disabled) return;
   closeFlyout();
 
+  const finishClose = () => {
+    closing.value = true;
+    panel.value?.close();
+  };
+
   if (effort !== undefined) {
     if (choice.isCurrent && effort === choice.activeEffort) {
-      panel.value?.close();
+      finishClose();
       return;
     }
+    const idx = filtered.value.findIndex((item) => item.key === choice.key);
+    if (idx >= 0) highlightedIndex.value = idx;
     const body = choice.isCurrent
       ? { reasoning_effort: effort }
       : { provider: choice.provider, model: choice.model, reasoning_effort: effort };
-    if (await save(body)) panel.value?.close();
+    if (await save(body)) finishClose();
     return;
   }
 
   if (choice.isCurrent) {
-    panel.value?.close();
+    finishClose();
     return;
   }
-  if (await save({ provider: choice.provider, model: choice.model })) panel.value?.close();
+  const idx = filtered.value.findIndex((item) => item.key === choice.key);
+  if (idx >= 0) highlightedIndex.value = idx;
+  if (await save({ provider: choice.provider, model: choice.model })) finishClose();
 }
 
 function findRowEl(index: number): HTMLElement | null {
@@ -360,7 +370,7 @@ onBeforeUnmount(clearFlyoutTimer);
 </script>
 
 <template>
-  <CommandPanel ref="panel" :title="i18n.t('model.title')" :busy="saving" @close="emit('close')">
+  <CommandPanel ref="panel" :title="i18n.t('model.title')" @close="emit('close')">
     <div class="mp-root" :class="{ unread: !providerTitlesRead }" @keydown="onKeydown">
       <div class="mp-search">
         <Icon name="search" :size="15" aria-hidden="true" />
@@ -373,7 +383,7 @@ onBeforeUnmount(clearFlyoutTimer);
           :aria-expanded="filtered.length > 0"
           :placeholder="i18n.t('model.search')"
           :aria-label="i18n.t('model.search')"
-          :disabled="saving || loading"
+          :disabled="(saving && !closing) || loading"
           autocomplete="off"
           spellcheck="false"
         />
@@ -384,8 +394,8 @@ onBeforeUnmount(clearFlyoutTimer);
         :error="error"
         :conflict="conflict"
         :loading="loading"
-        :saving="saving"
-        :busy="loading || saving || catalog.pending.value"
+        :saving="saving && !closing"
+        :busy="loading || (saving && !closing) || catalog.pending.value"
         :loading-text="i18n.t('model.loading')"
         @retry="reload"
       >
@@ -466,7 +476,7 @@ onBeforeUnmount(clearFlyoutTimer);
                   type="button"
                   class="mp-effort-pill"
                   :class="{ active: opt.value === choice.activeEffort }"
-                  :disabled="saving || loading"
+                  :disabled="(saving && !closing) || loading"
                   @click.stop="apply(choice.key, opt.value)"
                 >
                   <span>{{ opt.label }}</span>
@@ -525,7 +535,7 @@ onBeforeUnmount(clearFlyoutTimer);
             active: opt.value === flyoutChoice.activeEffort,
             highlighted: flyoutFocused && idx === flyoutEffortIndex,
           }"
-          :disabled="saving || loading"
+          :disabled="(saving && !closing) || loading"
           @pointerenter="
             flyoutFocused = true;
             flyoutEffortIndex = idx;
