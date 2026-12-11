@@ -42,7 +42,7 @@ const rows = computed(
 const keys = computed(() => filtered.value.map((item) => item.key));
 const estimate = (index: number) => {
   const row = rows.value.get(keys.value[index]!)!;
-  return (row.annotation ? 70 : 52) + (row.heading ? 32 : 0);
+  return (row.annotation ? 54 : 38) + (row.heading ? 26 : 0);
 };
 const listHeight = computed(() =>
   keys.value.length ? keys.value.reduce((height, _, index) => height + estimate(index), 0) : 80,
@@ -67,7 +67,7 @@ const listFingerprint = computed(() => pickerFingerprint(filtered.value));
     <slot name="status" />
     <!-- Reka caches virtual rows by index. A changed result set must reset
          both memoized options and the measured group offsets/scroll position. -->
-    <div class="picker-viewport" :style="{ height: `min(${listHeight}px, 48dvh, 380px)` }">
+    <div class="picker-viewport" :style="{ height: `min(${listHeight}px, 58dvh, 460px)` }">
       <ListboxContent :key="listFingerprint" class="picker-list" :aria-label="placeholder">
         <ListboxVirtualizer :options="keys" :estimate-size="estimate" :text-content="textContent" :overscan="5">
           <template #default="{ option, virtualItem }">
@@ -184,26 +184,27 @@ const listFingerprint = computed(() => pickerFingerprint(filtered.value));
 .picker-group {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  font-size: 12px;
+  gap: 7px;
+  height: 26px;
+  font-size: 11.5px;
   color: var(--fg-subtle);
   padding-inline: 10px;
 }
 .picker-group .provider-icon {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
 }
 .picker-row {
-  height: 50px;
+  height: 36px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
-  border-radius: 6px;
+  gap: 9px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 13.5px;
 }
 .picker-row.annotated {
-  height: 68px;
+  height: 52px;
 }
 .picker-label .picker-annotation {
   color: var(--fg-muted);

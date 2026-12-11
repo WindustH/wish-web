@@ -55,7 +55,7 @@ watch(
   { flush: 'sync' },
 );
 onBeforeUnmount(clearCloseTimer);
-defineExpose({ close });
+defineExpose({ close, layer });
 </script>
 
 <template>
@@ -87,7 +87,12 @@ defineExpose({ close });
         "
         @interact-outside="
           (event) => {
-            if (busy || hasChildDialog) event.preventDefault();
+            if (
+              busy ||
+              hasChildDialog ||
+              (event.detail.originalEvent.target as Element | null)?.closest?.('[data-command-popover]')
+            )
+              event.preventDefault();
           }
         "
       >
@@ -127,9 +132,12 @@ defineExpose({ close });
 
 .command-close {
   position: absolute;
-  top: 7px;
-  right: 7px;
+  top: 6px;
+  right: 6px;
   z-index: 1;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
 }
 .command-panel :deep(.picker) {
   display: flex;
@@ -139,9 +147,9 @@ defineExpose({ close });
 }
 .command-panel :deep(.picker-search) {
   flex: none;
-  min-height: 54px;
+  min-height: 44px;
   margin: 0;
-  padding: 12px 54px 12px 16px;
+  padding: 8px 46px 8px 14px;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
