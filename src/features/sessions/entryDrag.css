@@ -4,10 +4,10 @@
   z-index: 80;
   top: 0;
   left: 0;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  max-width: 70vw;
+  gap: 8px;
+  max-width: min(260px, 72vw);
   margin: -56px 0 0 -24px;
   padding: 8px 12px;
   border: 1px solid var(--line-strong);
@@ -15,10 +15,8 @@
   background: var(--bg-overlay);
   box-shadow: var(--shadow-pop);
   color: var(--fg);
-  font-size: 13.5px;
+  font: 500 13px/1.2 var(--font);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   pointer-events: none;
 }
 .sl-touch-ghost .icon {
@@ -27,6 +25,63 @@
   height: 15px;
   color: var(--fg-subtle);
 }
+.sl-touch-ghost-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Custom desktop HTML5 drag preview card (passed to dataTransfer.setDragImage). */
+.sl-drag-card {
+  position: fixed;
+  top: -9999px;
+  left: -9999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 11px;
+  background: var(--bg-overlay);
+  color: var(--fg);
+  font: 500 13px/1.25 var(--font);
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+.sl-drag-glyph {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 16px;
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1;
+}
+.sl-drag-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sl-drag-count {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font: 600 11.5px/1 var(--font);
+}
+
 .sl-drag-badge {
   position: fixed;
   top: -100px;

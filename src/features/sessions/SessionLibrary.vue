@@ -68,6 +68,7 @@ import { cfg } from '../../core/config.ts';
 import { toast } from '../../ui/toast.ts';
 import Icon from '../../ui/components/Icon.vue';
 import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
+import { nerdFileIcon, nerdFolderIcon } from '../../ui/nerdFileIcons.ts';
 import SessionBlobPreview from './SessionBlobPreview.vue';
 import { attachmentNames, blobKind, blobIcon, blobName, type BlobKind } from './libraryFiles.ts';
 import LibraryRenameDialog from './LibraryRenameDialog.vue';
@@ -363,12 +364,22 @@ function openFolder(id: string | null) {
 async function moveFiles(ids: string[], into: string | null) {
   if (!ids.length || folders.value.some((item) => item.id === into && item.linked_path)) return;
   const owner = props.session;
-  const clear = setBlobEdits(ids, owner, { folder: into });
+  const idSet = new Set(ids);
+  const movedFolders = folders.value.some((item) => idSet.has(item.id));
+  const previousFolders = movedFolders ? folders.value : null;
+  if (movedFolders) {
+    folders.value = folders.value.map((item) => (idSet.has(item.id) ? { ...item, parent: into } : item));
+  }
+  const blobIds = ids.filter((id) => !folders.value.some((item) => item.id === id));
+  const clear = blobIds.length ? setBlobEdits(blobIds, owner, { folder: into }) : () => {};
   stopSelecting();
   try {
     await moveLibraryItems(owner, ids, into);
-    applyCatalogChanges(owner, new Map(ids.map((id) => [id, { folder: into }])));
+    if (blobIds.length) {
+      applyCatalogChanges(owner, new Map(blobIds.map((id) => [id, { folder: into }])));
+    }
   } catch (cause) {
+    if (previousFolders && props.session === owner) folders.value = previousFolders;
     toast(describeError(cause).message, { tone: 'error' });
   } finally {
     clear();
@@ -378,15 +389,37 @@ const drag = useListDrag(
   (ids, into) => void moveFiles(ids, into),
   openFolder,
   (into) => !folders.value.some((item) => item.id === into && item.linked_path),
+  () =>
+    toast(
+      tr('链接文件夹仅映射本地目录，无法移入库文件', 'Linked folders mirror a local directory and cannot accept moved items'),
+      { tone: 'warning' },
+    ),
 );
+function isDragging(id: string) {
+  return !!drag.dragging.value?.ids.includes(id);
+}
 function dragIds(blob: LibraryBlob) {
   return chosen.value.has(blob.id) ? [...chosen.value] : [blob.id];
 }
 function dragFile(blob: LibraryBlob, event: DragEvent) {
-  drag.start(event, dragIds(blob), folder.value);
+  const name = filename(blob);
+  const icon = nerdFileIcon(name, blob.mime_type);
+  drag.start(event, dragIds(blob), folder.value, undefined, { label: name, ...icon });
 }
 function pressFile(blob: LibraryBlob, event: TouchEvent) {
-  if (!selecting.value) drag.press(event, [blob.id], folder.value, filename(blob));
+  if (selecting.value) return;
+  const name = filename(blob);
+  const icon = nerdFileIcon(name, blob.mime_type);
+  drag.press(event, [blob.id], folder.value, name, icon);
+}
+function dragFolder(item: LibraryFolder, event: DragEvent) {
+  const icon = nerdFolderIcon(item.name);
+  drag.start(event, [item.id], folder.value, undefined, { label: item.name, ...icon });
+}
+function pressFolder(item: LibraryFolder, event: TouchEvent) {
+  if (selecting.value) return;
+  const icon = nerdFolderIcon(item.name);
+  drag.press(event, [item.id], folder.value, item.name, icon);
 }
 function folderMenu(item?: LibraryFolder) {
   return [
@@ -1090,6 +1123,7 @@ async function actOnChosen(key: LibraryBatchAction, targets = [...chosenFiles.va
   }
 }
 const gridViewport = ref<HTMLElement>();
+const gridRef = ref<HTMLElement>();
 const grid = useVirtualGrid(
   gridViewport,
   computed(() => catalogItems.value.length + gridFolders.value.length),
@@ -1102,6 +1136,101 @@ const visibleItems = computed(() =>
     Math.max(0, grid.start.value - gridFolders.value.length),
     Math.max(0, grid.end.value - gridFolders.value.length),
   ),
+);
+
+// Smooth FLIP reflow + enter/leave animations whenever items or folders are added, removed, or reordered.
+const itemKey = (item: LibraryItem) => (isUpload(item) ? `u:${item.id}` : isBookmark(item) ? `b:${item.id}` : `i:${item.id}`);
+const gridKeys = computed(() => [
+  ...gridFolders.value.map((item) => `f:${item.id}`),
+  ...catalogItems.value.map(itemKey),
+]);
+let lastGridContext = '';
+let flipSeq = 0;
+watch(
+  gridKeys,
+  (nextKeys, prevKeys) => {
+    const ctx = `${props.session}\0${folder.value ?? ''}\0${view.value}`;
+    const sameContext = ctx === lastGridContext;
+    lastGridContext = ctx;
+    if (
+      !sameContext ||
+      !prevKeys ||
+      (prevKeys.length === 0 && loading.value) ||
+      !active.value ||
+      !gridRef.value ||
+      !gridViewport.value ||
+      restoringListing.value ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const nextSet = new Set(nextKeys);
+    const prevSet = new Set(prevKeys);
+    if (nextKeys.length === prevKeys.length && nextKeys.every((key, i) => key === prevKeys[i])) return;
+
+    const seq = ++flipSeq;
+    const viewport = gridViewport.value;
+    const vpRect = viewport.getBoundingClientRect();
+    const beforeRects = new Map<string, DOMRect>();
+    const leavingClones: Array<{ el: HTMLElement; rect: DOMRect }> = [];
+    for (const node of gridRef.value.querySelectorAll<HTMLElement>('[data-grid-key]')) {
+      const key = node.dataset.gridKey;
+      if (!key) continue;
+      const rect = node.getBoundingClientRect();
+      beforeRects.set(key, rect);
+      if (!nextSet.has(key) && leavingClones.length < 12 && rect.width > 0 && rect.height > 0) {
+        const clone = node.cloneNode(true) as HTMLElement;
+        clone.removeAttribute('data-grid-key');
+        clone.classList.add('library-leaving-ghost');
+        clone.style.left = `${rect.left - vpRect.left + viewport.scrollLeft}px`;
+        clone.style.top = `${rect.top - vpRect.top + viewport.scrollTop}px`;
+        clone.style.width = `${rect.width}px`;
+        clone.style.height = `${rect.height}px`;
+        leavingClones.push({ el: clone, rect });
+      }
+    }
+
+    void nextTick(() => {
+      if (seq !== flipSeq || !gridRef.value || !gridViewport.value) return;
+      for (const { el } of leavingClones) {
+        gridViewport.value.append(el);
+        const anim = el.animate(
+          [
+            { opacity: 0.85, transform: 'scale(1)' },
+            { opacity: 0, transform: 'scale(0.86)' },
+          ],
+          { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' },
+        );
+        anim.onfinish = () => el.remove();
+        anim.oncancel = () => el.remove();
+      }
+      for (const node of gridRef.value.querySelectorAll<HTMLElement>('[data-grid-key]')) {
+        const key = node.dataset.gridKey;
+        if (!key) continue;
+        const old = beforeRects.get(key);
+        if (old) {
+          const now = node.getBoundingClientRect();
+          const dx = old.left - now.left;
+          const dy = old.top - now.top;
+          if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+            node.animate(
+              [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
+              { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+            );
+          }
+        } else if (!prevSet.has(key)) {
+          node.animate(
+            [
+              { opacity: 0, transform: 'scale(0.92) translateY(6px)' },
+              { opacity: 1, transform: 'scale(1) translateY(0)' },
+            ],
+            { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+          );
+        }
+      }
+    });
+  },
+  { flush: 'pre' },
 );
 watch(
   filter,
@@ -1536,7 +1665,7 @@ watch(
           <Icon name="x" :size="14" />
         </button>
       </div>
-      <nav v-if="folder || drag.dragging.value" class="library-path" :aria-label="tr('文件夹路径', 'Folder path')">
+      <nav v-if="folder" class="library-path" :aria-label="tr('文件夹路径', 'Folder path')">
         <button
           v-if="folder"
           type="button"
@@ -1592,16 +1721,16 @@ watch(
         :revision="linkedRevision"
         @open="openLinkedChild"
       />
-      <div
-        v-else
-        ref="gridViewport"
-        class="library-scroll"
-        :class="[{ selecting }, `library-view-${view}`]"
-        :data-drop-place="folder ?? '/'"
-        @scroll.passive="rememberGrid"
-        @dragover="!$event.defaultPrevented && drag.hover($event, folder)"
-        @drop="!$event.defaultPrevented && drag.drop($event, folder)"
-      >
+      <Menu v-else context :items="libraryActions" content-class="library-menu" @select="libraryAction">
+        <div
+          ref="gridViewport"
+          class="library-scroll"
+          :class="[{ selecting }, `library-view-${view}`]"
+          :data-drop-place="folder ?? '/'"
+          @scroll.passive="rememberGrid"
+          @dragover="!$event.defaultPrevented && drag.hover($event, folder)"
+          @drop="!$event.defaultPrevented && drag.drop($event, folder)"
+        >
         <div
           v-if="bookmarks.error.value && !folder && (filter === 'all' || filter === 'bookmarks')"
           class="library-empty"
@@ -1620,7 +1749,7 @@ watch(
         <p v-else-if="!catalogItems.length && !gridFolders.length" class="library-empty">
           {{ i18n.t(items.length || bookmarks.items.value.length ? 'library.noMatches' : 'library.empty') }}
         </p>
-        <div class="library-grid" :style="grid.style.value">
+        <div ref="gridRef" class="library-grid" :style="grid.style.value">
           <Menu
             v-for="item in visibleFolders"
             :key="item.id"
@@ -1631,22 +1760,30 @@ watch(
           >
             <div
               class="library-card library-folder"
-              :class="{ 'drop-target': drag.over.value === item.id }"
-              :data-drop-place="item.linked_path ? undefined : item.id"
+              :data-grid-key="`f:${item.id}`"
+              :class="{
+                'drop-target': drag.over.value === item.id,
+                'drop-rejected': drag.rejectedOver.value === item.id,
+                'is-dragging': isDragging(item.id),
+              }"
+              :data-drop-place="item.id"
               :data-drop-opens="item.linked_path ? undefined : ''"
-              @dragenter="!item.linked_path && drag.hover($event, item.id, true)"
-              @dragover="!item.linked_path && drag.hover($event, item.id)"
+              @dragenter="drag.hover($event, item.id, !item.linked_path)"
+              @dragover="drag.hover($event, item.id)"
               @dragleave="drag.leave($event, item.id)"
-              @drop="!item.linked_path && drag.drop($event, item.id)"
+              @drop="drag.drop($event, item.id)"
             >
+              <span v-if="drag.rejectedOver.value === item.id" class="library-drop-hint" aria-hidden="true">
+                {{ tr('链接目录只读', 'Read-only link') }}
+              </span>
               <button
                 type="button"
                 class="library-item"
                 :data-folder-id="item.id"
                 draggable="true"
                 @click="navigate(() => openFolder(item.id))"
-                @dragstart="drag.start($event, [item.id], folder)"
-                @touchstart.passive="!selecting && drag.press($event, [item.id], folder, item.name)"
+                @dragstart="dragFolder(item, $event)"
+                @touchstart.passive="!selecting && pressFolder(item, $event)"
               >
                 <LibraryFolderThumbnail v-if="view === 'icons'" />
                 <FileTypeIcon
@@ -1658,7 +1795,9 @@ watch(
                 />
                 <span class="library-filename">{{ item.name }}</span>
                 <span class="library-filesize"
-                  ><Icon v-if="item.linked_path" name="link" :size="12" />{{ tr('文件夹', 'Folder') }}</span
+                  ><Icon v-if="item.linked_path" name="link" :size="12" />{{
+                    item.linked_path ? tr('链接文件夹', 'Linked folder') : tr('文件夹', 'Folder')
+                  }}</span
                 >
               </button>
               <Menu :items="folderMenu(item)" @select="actFolder($event, item)">
@@ -1674,7 +1813,7 @@ watch(
             </div>
           </Menu>
           <template v-for="blob in visibleItems" :key="blob.id">
-            <div v-if="isUpload(blob)" class="library-card library-uploading" role="status">
+            <div v-if="isUpload(blob)" class="library-card library-uploading" :data-grid-key="`u:${blob.id}`" role="status">
               <div class="library-item">
                 <img v-if="blob.preview && view === 'icons'" :src="blob.preview" alt="" />
                 <Icon v-else name="loader-circle" class="library-file-icon spin" />
@@ -1689,7 +1828,7 @@ watch(
               :disabled="selecting || bookmarks.busy.value.has(blob.id) || bookmarks.pending(blob.id)"
               @select="bookmarks.action($event, blob)"
             >
-              <div class="library-card library-bookmark">
+              <div class="library-card library-bookmark" :data-grid-key="`b:${blob.id}`">
                 <button
                   type="button"
                   class="library-item bookmark-open"
@@ -1735,7 +1874,12 @@ watch(
             >
               <div
                 class="library-card"
-                :class="{ 'library-hidden': blob.visible === false, chosen: chosen.has(blob.id) }"
+                :data-grid-key="`i:${blob.id}`"
+                :class="{
+                  'library-hidden': blob.visible === false,
+                  chosen: chosen.has(blob.id),
+                  'is-dragging': isDragging(blob.id),
+                }"
               >
                 <div v-if="blob.pinned || blob.visible === false" class="library-badges">
                   <span v-if="blob.pinned" :title="tr('已置顶', 'Pinned')"><Icon name="pin" :size="13" /></span>
@@ -1811,7 +1955,8 @@ watch(
         >
           {{ i18n.t(loading ? 'common.loading' : 'library.more') }}
         </button>
-      </div>
+        </div>
+      </Menu>
     </template>
     <div v-if="selecting && !selected" class="library-selection-wrap">
         <div class="library-selection" role="toolbar" :aria-label="tr('已选文件操作', 'Selected file actions')">
@@ -1929,7 +2074,15 @@ watch(
       :style="{ transform: `translate(${drag.ghost.value.x}px, ${drag.ghost.value.y}px)` }"
       aria-hidden="true"
     >
-      <Icon name="folder" />{{ drag.ghost.value.label }}
+      <i
+        v-if="drag.ghost.value.glyph"
+        class="sl-drag-glyph"
+        :style="drag.ghost.value.color ? { color: drag.ghost.value.color } : undefined"
+        >{{ drag.ghost.value.glyph }}</i
+      >
+      <Icon v-else name="folder" />
+      <span class="sl-touch-ghost-label">{{ drag.ghost.value.label }}</span>
+      <span v-if="drag.ghost.value.count > 1" class="sl-drag-count">{{ drag.ghost.value.count }}</span>
     </div>
   </Teleport>
   <Modal
@@ -2148,12 +2301,6 @@ watch(
   color: var(--fg-muted);
   font-size: 12px;
 }
-.library-card {
-  width: 100%;
-  max-width: 180px;
-  position: relative;
-  min-width: 0;
-}
 .library-menu-trigger.active {
   background: var(--accent-soft);
   color: var(--accent);
@@ -2184,11 +2331,29 @@ watch(
   height: 28px;
 }
 .library-scroll {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
   padding: 0 14px 16px;
+}
+.library-card {
+  width: 100%;
+  max-width: 180px;
+  position: relative;
+  min-width: 0;
+  transition: opacity 150ms ease, transform 150ms var(--ease-out), background 140ms ease;
+}
+.library-card.is-dragging {
+  opacity: 0.36;
+  transform: scale(0.96);
+}
+.library-leaving-ghost {
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  margin: 0;
 }
 .library-path {
   display: flex;
@@ -2202,11 +2367,41 @@ watch(
   flex: none;
   white-space: nowrap;
 }
-.library-path .drop-target,
-.library-folder.drop-target {
+.library-path .drop-target {
   background: var(--accent-soft);
   color: var(--accent);
   border-radius: 10px;
+}
+.library-folder.drop-target {
+  background: color-mix(in srgb, var(--accent-soft) 80%, transparent);
+  color: var(--accent);
+  border-radius: 12px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  transform: scale(1.03);
+}
+.library-folder.drop-rejected {
+  opacity: 0.55;
+  border-radius: 12px;
+  outline: 1.5px dashed var(--line-strong);
+  outline-offset: 2px;
+}
+.library-drop-hint {
+  position: absolute;
+  inset: 8px 8px auto 8px;
+  z-index: 2;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-overlay) 92%, transparent);
+  border: 1px solid var(--line-strong);
+  color: var(--fg-muted);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }
 .library-file-icon {
   color: var(--fg-muted);

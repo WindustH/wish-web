@@ -2,8 +2,8 @@
 // dropped on it; held over a folder a moment, the drag opens it, so an entry can go deeper; the
 // path above takes it back up, and the open folder's own room takes it there.
 //
-// With a mouse it is the browser's own drag and drop. What is dragged is named in the drag's data,
-// so a stale drag or a file dragged in from elsewhere moves nothing.
+// With a mouse it is the browser's own drag and drop. What is dragged is owned by this list
+// instance, so external file drops or stale drags never trigger accidental moves.
 //
 // With a finger, a row drags as soon as the finger moves sideways, or any way once the press has
 // been held, as it opens the row's menu, which the drag closes; a label rides above the finger,
@@ -22,37 +22,81 @@ const SLOP = 10;
 /** Where a drop goes: a folder's id, or null for the root. */
 type Place = string | null;
 
+export interface DragPreview {
+  label: string;
+  glyph?: string;
+  color?: string;
+}
+
+export interface TouchGhost extends DragPreview {
+  x: number;
+  y: number;
+  count: number;
+}
+
+function buildDragCard(preview: DragPreview, count: number): HTMLElement {
+  const card = document.createElement('div');
+  card.className = 'sl-drag-card';
+  if (preview.glyph) {
+    const icon = document.createElement('i');
+    icon.className = 'sl-drag-glyph';
+    icon.textContent = preview.glyph;
+    if (preview.color) icon.style.color = preview.color;
+    card.append(icon);
+  }
+  const label = document.createElement('span');
+  label.className = 'sl-drag-label';
+  label.textContent = preview.label;
+  card.append(label);
+  if (count > 1) {
+    const badge = document.createElement('span');
+    badge.className = 'sl-drag-count';
+    badge.textContent = String(count);
+    card.append(badge);
+  }
+  return card;
+}
+
 export function useListDrag(
   move: (ids: string[], into: Place) => void,
   open: (folder: string) => void,
   accepts: (place: Place) => boolean = () => true,
+  onReject?: (place: Place) => void,
 ) {
   // What is dragged, and the folder it all comes from (undefined when it comes from several).
   const dragging = shallowRef<{ ids: string[]; from: Place | undefined } | null>(null);
   // The place a drop would go now; undefined for none.
   const over = shallowRef<Place | undefined>(undefined);
+  // A read-only or invalid folder currently hovered while dragging, for clear UI feedback.
+  const rejectedOver = shallowRef<Place | undefined>(undefined);
   // What a finger drags, where it is.
-  const ghost = shallowRef<{ x: number; y: number; label: string } | null>(null);
+  const ghost = shallowRef<TouchGhost | null>(null);
   let spring: ReturnType<typeof setTimeout> | undefined;
 
-  function start(event: DragEvent, ids: string[], from: Place | undefined, link?: string) {
+  function start(event: DragEvent, ids: string[], from: Place | undefined, link?: string, preview?: DragPreview) {
     const data = event.dataTransfer;
     if (!data) return;
     dragging.value = { ids, from };
     data.effectAllowed = 'move';
     data.setData(TYPE, ids.join('\n'));
+    data.setData('text/plain', preview?.label || ids.join('\n'));
     // Dropped on the browser's tabs, a session opens there.
     if (link) data.setData('text/uri-list', link);
-    if (ids.length > 1) {
+    if (preview) {
+      const card = buildDragCard(preview, ids.length);
+      document.body.append(card);
+      data.setDragImage(card, 18, 18);
+      setTimeout(() => card.remove(), 0);
+    } else if (ids.length > 1) {
       const badge = document.createElement('div');
       badge.className = 'sl-drag-badge';
       badge.textContent = String(ids.length);
       document.body.append(badge);
       data.setDragImage(badge, 14, 14);
-      setTimeout(() => badge.remove());
+      setTimeout(() => badge.remove(), 0);
     }
   }
-  const ours = (event: DragEvent) => !!dragging.value && !!event.dataTransfer?.types.includes(TYPE);
+  const ours = () => !!dragging.value;
   // Nothing goes into itself, and nothing moves to where it already is.
   const takes = (place: Place) =>
     accepts(place) &&
@@ -62,34 +106,50 @@ export function useListDrag(
 
   /** dragenter and dragover on a place; a folder held over (`opens`) is opened after a moment. */
   function hover(event: DragEvent, place: Place, opens = false) {
-    if (!ours(event)) return;
+    if (!ours()) return;
     if (!accepts(place)) {
-      over.value = undefined;
+      if (over.value === place) over.value = undefined;
+      rejectedOver.value = place;
       clearTimeout(spring);
-      event.dataTransfer!.dropEffect = 'none';
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
       return;
     }
+    if (rejectedOver.value === place) rejectedOver.value = undefined;
     if (takes(place)) {
       event.preventDefault();
-      event.dataTransfer!.dropEffect = 'move';
+      event.stopPropagation();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+      const entered = over.value !== place;
       over.value = place;
-    }
-    if (event.type === 'dragenter' && opens && place && !dragging.value!.ids.includes(place)) {
-      clearTimeout(spring);
-      spring = setTimeout(() => {
-        over.value = undefined;
-        open(place);
-      }, SPRING_MS);
+      if (entered && opens && place && !dragging.value!.ids.includes(place)) {
+        clearTimeout(spring);
+        spring = setTimeout(() => {
+          over.value = undefined;
+          open(place);
+        }, SPRING_MS);
+      }
     }
   }
   function leave(event: DragEvent, place: Place) {
     if ((event.currentTarget as Node).contains(event.relatedTarget as Node | null)) return;
     if (over.value === place) over.value = undefined;
+    if (rejectedOver.value === place) rejectedOver.value = undefined;
     clearTimeout(spring);
   }
   function drop(event: DragEvent, place: Place) {
-    if (!ours(event) || !takes(place)) return;
+    if (!ours()) return;
+    if (!accepts(place)) {
+      if (onReject) {
+        event.preventDefault();
+        event.stopPropagation();
+        end();
+        onReject(place);
+      }
+      return;
+    }
+    if (!takes(place)) return;
     event.preventDefault();
+    event.stopPropagation();
     const { ids } = dragging.value!;
     end();
     move(ids, place);
@@ -97,6 +157,7 @@ export function useListDrag(
   function end() {
     dragging.value = null;
     over.value = undefined;
+    rejectedOver.value = undefined;
     ghost.value = null;
     clearTimeout(spring);
   }
@@ -107,21 +168,27 @@ export function useListDrag(
     | {
         ids: string[];
         from: Place | undefined;
-        label: string;
+        preview: DragPreview;
         x: number;
         y: number;
         armed: boolean;
         timer: ReturnType<typeof setTimeout>;
       }
     | undefined;
-  function beginPress(event: TouchEvent, ids: string[], from: Place | undefined, label: string) {
+  function beginPress(
+    event: TouchEvent,
+    ids: string[],
+    from: Place | undefined,
+    label: string,
+    preview?: Omit<DragPreview, 'label'>,
+  ) {
     const touch = event.touches[0];
     if (event.touches.length !== 1 || !touch) return;
     release();
     press = {
       ids,
       from,
-      label,
+      preview: { label, ...preview },
       x: touch.clientX,
       y: touch.clientY,
       armed: false,
@@ -154,12 +221,19 @@ export function useListDrag(
     }
     // The page holds still while the finger drags.
     event.preventDefault();
-    ghost.value = { x: touch.clientX, y: touch.clientY, label: press.label };
+    ghost.value = { x: touch.clientX, y: touch.clientY, count: press.ids.length, ...press.preview };
     touchTarget(touch.clientX, touch.clientY);
   }
   function touchTarget(x: number, y: number) {
     const target = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop-place]');
     const place = target ? (target.dataset.dropPlace === '/' ? null : target.dataset.dropPlace!) : undefined;
+    if (place !== undefined && !accepts(place)) {
+      over.value = undefined;
+      rejectedOver.value = place;
+      clearTimeout(spring);
+      return;
+    }
+    rejectedOver.value = undefined;
     const next = place !== undefined && takes(place) ? place : undefined;
     if (next === over.value) return;
     over.value = next;
@@ -172,10 +246,12 @@ export function useListDrag(
   }
   function onTouchEnd() {
     const place = over.value,
+      rejected = rejectedOver.value,
       ids = dragging.value?.ids;
     const dragged = !!ghost.value;
     release();
-    if (dragged && ids && place !== undefined) move(ids, place);
+    if (dragged && rejected !== undefined && onReject) onReject(rejected);
+    else if (dragged && ids && place !== undefined) move(ids, place);
   }
   function release() {
     if (press) clearTimeout(press.timer);
@@ -194,6 +270,7 @@ export function useListDrag(
   return {
     dragging,
     over,
+    rejectedOver,
     ghost,
     start,
     hover,

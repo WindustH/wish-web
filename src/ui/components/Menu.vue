@@ -141,6 +141,8 @@ function pressed(event: Event): HTMLElement | null {
   return part && element.contains(part) ? part : null;
 }
 function onContextMenu(event: MouseEvent) {
+  const closestMenu = (event.target as Element | null)?.closest('[data-context-menu]');
+  if (closestMenu && closestMenu !== event.currentTarget) return;
   const held = performance.now() - pressedAt < HELD_MS;
   // A finger held on text selects it rather than open the menu.
   if (held && touchPress && !blankPress) return;
@@ -220,6 +222,8 @@ function followMouseSelection(event: PointerEvent) {
   window.addEventListener('pointercancel', cancelSelection, true);
 }
 function onPointerDown(event: PointerEvent) {
+  const closestMenu = (event.target as Element | null)?.closest('[data-context-menu]');
+  if (closestMenu && closestMenu !== event.currentTarget) return;
   // A new press after dismissal is a new gesture, even within the long-press click guard.
   // In particular, selecting Reply must not swallow the next click on referenced text.
   if (!open.value) openedAt = -Infinity;
