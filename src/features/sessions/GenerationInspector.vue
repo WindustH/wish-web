@@ -8,6 +8,7 @@ import { describeError } from '../../core/i18n/errorMessages.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Modal from '../../ui/components/Modal.vue';
 import Menu from '../../ui/components/Menu.vue';
+import type { MenuItem } from '../../ui/menuTypes.ts';
 import Markdown from '../../ui/components/Markdown.vue';
 import { highlightCode } from '../../ui/codeHighlight.ts';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
@@ -30,7 +31,6 @@ const props = withDefaults(defineProps<{ sessionId: string; workingDirectory?: s
   active: true,
 });
 const isMobile = useIsMobile();
-const filtersOpen = ref(false);
 const generations = shallowRef<api.StoredGeneration[]>([]);
 const page = shallowRef<api.GenerationStructure>();
 const selected = ref<number>();
@@ -188,6 +188,53 @@ const quickOptions = computed(() => [
   { value: 'dialogue', label: tr('对话', 'Dialogue') },
   { value: 'tools', label: tr('工具', 'Tools') },
 ]);
+const hasMenuFilter = computed(() => Boolean(kind.value || origin.value || (isMobile.value && quick.value !== 'all')));
+const filterMenuItems = computed<MenuItem[]>(() => {
+  const items: MenuItem[] = [];
+  if (isMobile.value) {
+    for (const opt of quickOptions.value) {
+      items.push({
+        key: `quick:${opt.value}`,
+        label: opt.label,
+        icon: opt.value === 'all' ? 'filter' : opt.value === 'dialogue' ? 'chat' : 'tool',
+        checked: !kind.value && quick.value === opt.value,
+      });
+    }
+  }
+  const activeKindLabel = kind.value ? roles.value[kind.value]?.label : '';
+  const activeOriginLabel = origin.value ? originOptions.value.find((o) => o.value === origin.value)?.label : '';
+  items.push({
+    key: 'kind-group',
+    label: activeKindLabel ? `${tr('消息类型', 'Message type')} · ${activeKindLabel}` : tr('消息类型', 'Message type'),
+    icon: 'chat',
+    separator: isMobile.value,
+    children: kindOptions.value.map((opt) => ({
+      key: `kind:${opt.value}`,
+      label: opt.label,
+      icon: opt.value === 'all' ? 'filter' : roles.value[opt.value]?.icon,
+      checked: (kind.value || 'all') === opt.value,
+    })),
+  });
+  items.push({
+    key: 'origin-group',
+    label: activeOriginLabel ? `${tr('来源', 'Origin')} · ${activeOriginLabel}` : tr('来源', 'Origin'),
+    icon: 'tag',
+    children: originOptions.value.map((opt) => ({
+      key: `origin:${opt.value}`,
+      label: opt.label,
+      checked: (origin.value || 'all') === opt.value,
+    })),
+  });
+  if (hasMenuFilter.value) {
+    items.push({
+      key: 'reset',
+      label: tr('清除筛选', 'Reset filters'),
+      icon: 'x',
+      separator: true,
+    });
+  }
+  return items;
+});
 
 const generationToolCount = (generation: api.StoredGeneration) => {
   if (typeof generation.tool_count === 'number') return generation.tool_count;
@@ -740,6 +787,19 @@ function selectOrigin(value: string) {
   page.value = undefined;
   void replace();
 }
+function onFilterMenuSelect(key: string) {
+  if (key.startsWith('quick:')) selectQuick(key.slice(6));
+  else if (key.startsWith('kind:')) selectKind(key.slice(5));
+  else if (key.startsWith('origin:')) selectOrigin(key.slice(7));
+  else if (key === 'reset') {
+    kind.value = '';
+    origin.value = '';
+    quick.value = 'all';
+    closeDetail();
+    page.value = undefined;
+    void replace();
+  }
+}
 function toggleOrder() {
   reversed.value = !reversed.value;
   closeDetail();
@@ -836,16 +896,26 @@ onBeforeUnmount(() => {
                   @update:model-value="selectQuick"
                 />
                 <div class="generation-actions">
-                  <button
-                    class="btn ghost icon-only generation-filter-toggle"
-                    :aria-label="tr('筛选', 'Filter')"
-                    :data-hint="tr('筛选', 'Filter')"
-                    :aria-expanded="filtersOpen"
-                    :data-filtered="!!(kind || origin || quick !== 'all')"
-                    @click="filtersOpen = !filtersOpen"
+                  <Menu
+                    :items="filterMenuItems"
+                    :label="tr('筛选', 'Filter')"
+                    :disabled="busy"
+                    align="end"
+                    @select="onFilterMenuSelect"
                   >
-                    <Icon name="filter" :size="15" />
-                  </button>
+                    <template #trigger>
+                      <button
+                        type="button"
+                        class="btn ghost icon-only generation-filter-toggle"
+                        :disabled="busy"
+                        :aria-label="tr('筛选', 'Filter')"
+                        :data-hint="tr('筛选', 'Filter')"
+                        :data-filtered="hasMenuFilter"
+                      >
+                        <Icon name="filter" :size="15" />
+                      </button>
+                    </template>
+                  </Menu>
                   <button
                     type="button"
                     class="btn ghost icon-only generation-order"
@@ -890,32 +960,6 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
               </div>
-            </div>
-            <div v-if="filtersOpen" class="generation-filter-fields">
-              <SelectField
-                v-if="page && isMobile"
-                class="generation-quick generation-quick-mobile"
-                segmented="always"
-                :model-value="kind ? '' : quick"
-                :options="quickOptions"
-                :aria-label="tr('快捷筛选', 'Quick filters')"
-                :disabled="busy"
-                @update:model-value="selectQuick"
-              />
-              <SelectField
-                :model-value="kind || 'all'"
-                :options="kindOptions"
-                :disabled="busy"
-                :aria-label="tr('消息类型', 'Message type')"
-                @update:model-value="selectKind"
-              />
-              <SelectField
-                :model-value="origin || 'all'"
-                :options="originOptions"
-                :disabled="busy"
-                :aria-label="tr('来源', 'Origin')"
-                @update:model-value="selectOrigin"
-              />
             </div>
           </div>
         </Teleport>
@@ -1176,15 +1220,6 @@ onBeforeUnmount(() => {
 .generation-filter-toggle[data-filtered='true'] {
   color: var(--accent);
   background: var(--accent-soft);
-}
-.generation-filter-fields {
-  margin-top: 8px;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.generation-quick-mobile {
-  grid-column: 1 / -1;
 }
 .generation-entry-head {
   display: flex;
