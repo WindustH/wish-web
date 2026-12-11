@@ -9,6 +9,7 @@ import LoadingPreview from './LoadingPreview.vue';
 import CodeHighlightPreview from './CodeHighlightPreview.vue';
 import QueuePreview from './QueuePreview.vue';
 import ComposerAttachmentPreview from './ComposerAttachmentPreview.vue';
+import SidebarTabsPreview, { type SidebarPreviewMode } from './SidebarTabsPreview.vue';
 import { tr } from '../../core/i18n/tr.ts';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import SelectField from '../../ui/components/SelectField.vue';
@@ -38,6 +39,7 @@ function selectDevice(value: string) {
 }
 const groups = computed(() => [
   { id: 'interface', label: tr('界面状态', 'Interface states') },
+  { id: 'sidebar', label: tr('侧栏标签页', 'Sidebar tabs') },
   { id: 'composer', label: tr('输入框附件', 'Composer attachments') },
   { id: 'files', label: tr('文件卡片', 'Files') },
   { id: 'messages', label: tr('消息与错误', 'Messages and errors') },
@@ -51,6 +53,14 @@ const entries = computed(() => [
   { id: 'loading-states', category: 'interface', title: tr('加载状态', 'Loading states') },
   { id: 'code-highlighting', category: 'interface', title: tr('代码高亮', 'Code highlighting') },
   { id: 'account-services', category: 'interface', title: tr('账户服务弹窗', 'Account services dialog') },
+  { id: 'sidebar-workspace', category: 'sidebar', title: tr('多标签工作台（全部面板）', 'Multi-tab workspace (all panels)') },
+  { id: 'sidebar-file-code', category: 'sidebar', title: tr('文件查看 · 代码与面包屑', 'File tab · Code & breadcrumbs') },
+  { id: 'sidebar-file-markdown', category: 'sidebar', title: tr('文件查看 · Markdown 文档', 'File tab · Markdown') },
+  { id: 'sidebar-file-pdf', category: 'sidebar', title: tr('文件查看 · PDF 文档', 'File tab · PDF') },
+  { id: 'sidebar-file-image', category: 'sidebar', title: tr('文件查看 · 图片', 'File tab · Image') },
+  { id: 'sidebar-file-media', category: 'sidebar', title: tr('文件查看 · 视频与音频', 'File tab · Video & audio') },
+  { id: 'sidebar-file-website', category: 'sidebar', title: tr('文件查看 · 网页预览', 'File tab · Website') },
+  { id: 'sidebar-file-binary', category: 'sidebar', title: tr('文件查看 · 托管二进制文件', 'File tab · Binary file') },
   { id: 'composer-single', category: 'composer', title: tr('单张图片', 'Single image') },
   { id: 'composer-mixed', category: 'composer', title: tr('图片与文件', 'Images and files') },
   { id: 'composer-stack', category: 'composer', title: tr('多附件堆叠', 'Attachment stack') },
@@ -58,7 +68,10 @@ const entries = computed(() => [
 ]);
 const selected = computed(() => entries.value.find((e) => e.id === selectedId.value));
 const widthControl = computed(
-  () => selected.value && !['notifications', 'account-services'].includes(selected.value.id),
+  () =>
+    selected.value &&
+    !['notifications', 'account-services'].includes(selected.value.id) &&
+    selected.value.category !== 'sidebar',
 );
 const sample = computed(() => samples.find((s) => s.id === selectedId.value));
 const chips = samples.filter((sample) => sample.kind === 'files').map((sample) => sample.item);
@@ -107,7 +120,7 @@ provide(openActivityKey, (value) => {
           <h2 aria-hidden="true">{{ selected?.title }}</h2>
           <div class="dialog-toolbar">
             <SelectField
-              v-if="selected?.id === 'notifications'"
+              v-if="selected?.id === 'notifications' || selected?.category === 'sidebar'"
               :model-value="device"
               :options="deviceOptions"
               :aria-label="tr('预览设备', 'Preview device')"
@@ -140,6 +153,11 @@ provide(openActivityKey, (value) => {
         <LoadingPreview v-else-if="selected.id === 'loading-states'" />
         <CodeHighlightPreview v-else-if="selected.id === 'code-highlighting'" />
         <AccountServicesPreview v-else-if="selected.id === 'account-services'" />
+        <SidebarTabsPreview
+          v-else-if="selected.category === 'sidebar'"
+          :mode="selected.id as SidebarPreviewMode"
+          :placement="device"
+        />
         <ComposerAttachmentPreview
           v-else-if="selected.category === 'composer'"
           :count="selected.id === 'composer-stack' ? 7 : selected.id === 'composer-mixed' ? 3 : 1"
