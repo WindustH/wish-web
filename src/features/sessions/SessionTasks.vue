@@ -799,6 +799,15 @@ const usesHostHeaderActions = computed(
               { value: 'finished', label: tr(`已结束 ${finishedTasks.length}`, `Done ${finishedTasks.length}`) },
             ]"
           />
+          <label v-if="tasks.length >= 6" class="task-search">
+            <Icon name="search" :size="14" />
+            <input
+              v-model="query"
+              type="search"
+              :placeholder="tr('筛选命令…', 'Filter commands…')"
+              :aria-label="tr('筛选命令', 'Filter commands')"
+            />
+          </label>
           <Hint v-if="finishedTasks.length" :text="tr('清理已结束任务', 'Clear finished tasks')"
             ><button
               type="button"
@@ -810,16 +819,6 @@ const usesHostHeaderActions = computed(
               <Icon name="eraser" :size="15" /></button
           ></Hint>
         </div>
-
-        <label v-if="tasks.length >= 6" class="task-search">
-          <Icon name="search" :size="14" />
-          <input
-            v-model="query"
-            type="search"
-            :placeholder="tr('筛选命令…', 'Filter commands…')"
-            :aria-label="tr('筛选命令', 'Filter commands')"
-          />
-        </label>
 
         <div v-if="!tasks.length && !error" class="task-empty">
           <span class="task-empty-icon"
@@ -844,8 +843,8 @@ const usesHostHeaderActions = computed(
           <p>{{ tr('没有匹配的后台任务', 'No matching background tasks') }}</p>
         </div>
 
-        <div v-else class="task-list-scroll">
-          <div class="task-list-frame" role="list">
+        <div v-else class="task-list-frame">
+          <div class="task-list-scroll" role="list">
             <template
               v-for="(group, groupIndex) in showGroups
                 ? [
@@ -1026,18 +1025,23 @@ const usesHostHeaderActions = computed(
 .task-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 6px;
   flex: none;
 }
 .task-toolbar :deep(.choice-capsule) {
+  flex: none;
   max-width: 100%;
+  padding: 2px;
+  border-radius: 10px;
   overflow-x: auto;
   scrollbar-width: none;
 }
 .task-toolbar :deep(.choice-capsule > button) {
-  min-height: 30px;
-  padding: 4px 9px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
   font-size: 12px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -1046,6 +1050,8 @@ const usesHostHeaderActions = computed(
   width: 32px;
   height: 32px;
   min-height: 32px;
+  margin-left: auto;
+  border-radius: 9px;
   color: var(--fg-subtle);
   flex: none;
 }
@@ -1053,13 +1059,20 @@ const usesHostHeaderActions = computed(
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 10px;
-  min-height: 34px;
+  flex: 1 1 120px;
+  min-width: 110px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 9px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--bg-raised);
   color: var(--fg-subtle);
-  flex: none;
+  box-sizing: border-box;
+  transition: border-color var(--dur-fast);
+}
+.task-search:focus-within {
+  border-color: var(--accent);
 }
 .task-search input {
   flex: 1;
@@ -1067,7 +1080,7 @@ const usesHostHeaderActions = computed(
   border: 0;
   background: transparent;
   color: var(--fg);
-  font-size: 13px;
+  font-size: 12.5px;
   outline: none;
 }
 .task-empty {
@@ -1095,17 +1108,35 @@ const usesHostHeaderActions = computed(
   font-size: 13px;
   color: var(--fg-muted);
 }
+.task-list-frame {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-raised);
+}
 .task-list-scroll {
   flex: 1;
   min-height: 0;
   overflow: hidden auto;
   overscroll-behavior: contain;
 }
-.task-list-frame {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--bg-raised);
-  overflow: hidden;
+.task-list-scroll::-webkit-scrollbar-track:vertical {
+  margin: 8px 0;
+}
+.task-list-scroll::-webkit-scrollbar-thumb {
+  border-color: transparent;
+  background-clip: padding-box;
+}
+@media (max-width: 899px) {
+  .task-list-frame {
+    background: var(--bg-group);
+    border: 0;
+    border-radius: 16px;
+  }
 }
 .task-group-head {
   display: flex;

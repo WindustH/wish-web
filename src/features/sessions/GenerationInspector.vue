@@ -156,12 +156,17 @@ function cacheGeneration(generation: api.StoredGeneration | undefined) {
 
 const status = (value: string) =>
   ({ Active: tr('当前', 'Current'), Standby: tr('备用', 'Standby'), Sealed: tr('历史', 'Historical') })[value] ?? value;
+const generationStatusMap = computed(
+  () => new Map(generations.value.map((generation) => [String(generation.id), generation.status])),
+);
 const generationOptions = computed(() =>
   generations.value.map((generation) => ({
     value: String(generation.id),
-    label:
-      `#${generation.id} · ${status(generation.status)}` +
-      (isMobile.value && page.value?.generation.id === generation.id ? ` (${page.value.count})` : ''),
+    label: `#${generation.id} · ${status(generation.status)}`,
+    annotation:
+      page.value?.generation.id === generation.id
+        ? tr(`${page.value.count} 条`, `${page.value.count}`)
+        : undefined,
   })),
 );
 const kindOptions = computed(() => [
@@ -790,93 +795,126 @@ onBeforeUnmount(() => {
       <div ref="scroll" class="generation-cards" :aria-busy="busy">
         <Teleport :to="desktopToolbar" :disabled="isMobile || !desktopToolbar">
           <div ref="toolbar" class="generation-toolbar">
-            <div class="generation-filters">
-              <SelectField
-                :model-value="String(selected ?? '')"
-                :options="generationOptions"
-                :disabled="busy"
-                aria-label="Generation"
-                :placeholder="tr('选择代次', 'Select generation')"
-                @update:model-value="selectGeneration"
-              />
-              <button
-                class="btn ghost icon-only generation-filter-toggle"
-                :aria-label="tr('筛选', 'Filter')"
-                :data-hint="tr('筛选', 'Filter')"
-                :aria-expanded="filtersOpen"
-                :data-filtered="!!(kind || origin || quick !== 'all')"
-                @click="filtersOpen = !filtersOpen"
-              >
-                <Icon name="filter" :size="16" />
-              </button>
-              <button
-                type="button"
-                class="btn ghost icon-only generation-order"
-                :disabled="selected == null"
-                :aria-pressed="reversed"
-                :aria-label="tr('倒序', 'Reverse order')"
-                :data-hint="reversed ? tr('当前从新到旧', 'Newest first') : tr('倒序显示', 'Show newest first')"
-                @click="toggleOrder"
-              >
-                <Icon name="arrow-down" :size="16" />
-              </button>
-              <Menu
-                v-if="isMobile"
-                :items="[
-                  { key: 'config', label: tr('查看配置', 'View configuration'), icon: 'tune', disabled: !page },
-                  { key: 'refresh', label: tr('刷新', 'Refresh'), icon: 'refresh-cw', disabled: busy },
-                ]"
-                :label="tr('更多操作', 'More actions')"
-                @select="(key) => (key === 'config' ? readConfig() : refresh())"
-              >
-                <Icon name="ellipsis-vertical" :size="16" />
-              </Menu>
-              <button
-                v-if="!isMobile"
-                class="btn ghost icon-only"
-                :disabled="!page"
-                :aria-label="tr('查看配置', 'View configuration')"
-                :data-hint="tr('查看配置', 'View configuration')"
-                @click="readConfig"
-              >
-                <Icon name="tune" :size="16" />
-              </button>
-              <button
-                v-if="!isMobile"
-                class="btn ghost icon-only generation-refresh"
-                :disabled="busy"
-                :aria-label="tr('刷新', 'Refresh')"
-                :data-hint="tr('刷新', 'Refresh')"
-                @click="refresh"
-              >
-                <Icon name="refresh-cw" :size="16" />
-              </button>
-              <div v-if="filtersOpen" class="generation-filter-fields">
+            <div class="generation-bar">
+              <div class="generation-bar-start">
                 <SelectField
-                  :model-value="kind || 'all'"
-                  :options="kindOptions"
+                  class="generation-picker"
+                  :model-value="String(selected ?? '')"
+                  :options="generationOptions"
                   :disabled="busy"
-                  :aria-label="tr('消息类型', 'Message type')"
-                  @update:model-value="selectKind"
-                />
+                  aria-label="Generation"
+                  :title="
+                    page
+                      ? `#${page.generation.id} · ${status(page.generation.status)} · ${tr(`${page.count} 条`, `${page.count} entries`)}`
+                      : undefined
+                  "
+                  :placeholder="tr('选择代次', 'Select generation')"
+                  @update:model-value="selectGeneration"
+                >
+                  <template #icon="{ option }">
+                    <span
+                      v-if="option"
+                      class="generation-dot"
+                      :data-status="generationStatusMap.get(option.value)"
+                      aria-hidden="true"
+                    />
+                  </template>
+                </SelectField>
+                <span v-if="page" class="generation-count">{{
+                  isMobile ? page.count : tr(`${page.count} 条`, `${page.count}`)
+                }}</span>
+              </div>
+              <div class="generation-bar-end">
                 <SelectField
-                  :model-value="origin || 'all'"
-                  :options="originOptions"
+                  v-if="page && !isMobile"
+                  class="generation-quick"
+                  segmented="always"
+                  :model-value="kind ? '' : quick"
+                  :options="quickOptions"
+                  :aria-label="tr('快捷筛选', 'Quick filters')"
                   :disabled="busy"
-                  :aria-label="tr('来源', 'Origin')"
-                  @update:model-value="selectOrigin"
+                  @update:model-value="selectQuick"
                 />
+                <div class="generation-actions">
+                  <button
+                    class="btn ghost icon-only generation-filter-toggle"
+                    :aria-label="tr('筛选', 'Filter')"
+                    :data-hint="tr('筛选', 'Filter')"
+                    :aria-expanded="filtersOpen"
+                    :data-filtered="!!(kind || origin || quick !== 'all')"
+                    @click="filtersOpen = !filtersOpen"
+                  >
+                    <Icon name="filter" :size="15" />
+                  </button>
+                  <button
+                    type="button"
+                    class="btn ghost icon-only generation-order"
+                    :disabled="selected == null"
+                    :aria-pressed="reversed"
+                    :aria-label="tr('倒序', 'Reverse order')"
+                    :data-hint="reversed ? tr('当前从新到旧', 'Newest first') : tr('倒序显示', 'Show newest first')"
+                    @click="toggleOrder"
+                  >
+                    <Icon name="arrow-down" :size="15" />
+                  </button>
+                  <Menu
+                    v-if="isMobile"
+                    :items="[
+                      { key: 'config', label: tr('查看配置', 'View configuration'), icon: 'tune', disabled: !page },
+                      { key: 'refresh', label: tr('刷新', 'Refresh'), icon: 'refresh-cw', disabled: busy },
+                    ]"
+                    :label="tr('更多操作', 'More actions')"
+                    @select="(key) => (key === 'config' ? readConfig() : refresh())"
+                  >
+                    <Icon name="ellipsis-vertical" :size="16" />
+                  </Menu>
+                  <button
+                    v-if="!isMobile"
+                    class="btn ghost icon-only"
+                    :disabled="!page"
+                    :aria-label="tr('查看配置', 'View configuration')"
+                    :data-hint="tr('查看配置', 'View configuration')"
+                    @click="readConfig"
+                  >
+                    <Icon name="tune" :size="15" />
+                  </button>
+                  <button
+                    v-if="!isMobile"
+                    class="btn ghost icon-only generation-refresh"
+                    :disabled="busy"
+                    :aria-label="tr('刷新', 'Refresh')"
+                    :data-hint="tr('刷新', 'Refresh')"
+                    @click="refresh"
+                  >
+                    <Icon name="refresh-cw" :size="15" />
+                  </button>
+                </div>
               </div>
             </div>
-            <div v-if="page && (!isMobile || filtersOpen)" class="generation-meta">
-              <span v-if="!isMobile">{{ tr(`${page.count} 条`, `${page.count} entries`) }}</span>
+            <div v-if="filtersOpen" class="generation-filter-fields">
               <SelectField
+                v-if="page && isMobile"
+                class="generation-quick generation-quick-mobile"
                 segmented="always"
                 :model-value="kind ? '' : quick"
                 :options="quickOptions"
                 :aria-label="tr('快捷筛选', 'Quick filters')"
                 :disabled="busy"
                 @update:model-value="selectQuick"
+              />
+              <SelectField
+                :model-value="kind || 'all'"
+                :options="kindOptions"
+                :disabled="busy"
+                :aria-label="tr('消息类型', 'Message type')"
+                @update:model-value="selectKind"
+              />
+              <SelectField
+                :model-value="origin || 'all'"
+                :options="originOptions"
+                :disabled="busy"
+                :aria-label="tr('来源', 'Origin')"
+                @update:model-value="selectOrigin"
               />
             </div>
           </div>
@@ -1023,11 +1061,116 @@ onBeforeUnmount(() => {
   min-width: 0;
   min-height: 0;
 }
-.generation-filters {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(4, auto);
+.generation-toolbar {
+  container-type: inline-size;
+  margin-bottom: 8px;
+}
+.generation-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.generation-bar-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.generation-bar-end {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
+  min-width: 0;
+}
+.generation-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.generation-actions :deep(.icon-only) {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+}
+.generation-bar :deep(.generation-picker.control-select) {
+  width: auto;
+  flex: none;
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 8px 0 10px;
+  gap: 6px;
+  border-radius: 10px;
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  font: 500 12.5px/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+.generation-bar :deep(.generation-picker.control-select:hover) {
+  background: var(--bg-hover);
+  border-color: var(--line-strong);
+}
+.generation-bar :deep(.generation-picker.control-select[data-state='open']) {
+  background: var(--bg-hover);
+  border-color: var(--accent);
+}
+.generation-bar :deep(.generation-picker .select-option-label) {
+  gap: 7px;
+}
+.generation-bar :deep(.generation-picker svg) {
+  width: 14px;
+  height: 14px;
+}
+.generation-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--fg-faint);
+}
+.generation-dot[data-status='Active'] {
+  background: var(--ok);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--ok) 22%, transparent);
+}
+.generation-dot[data-status='Standby'] {
+  background: var(--warn);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--warn) 22%, transparent);
+}
+.generation-count {
+  font-size: 12px;
+  color: var(--fg-subtle);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@container (max-width: 455px) {
+  .generation-count {
+    display: none;
+  }
+}
+.generation-toolbar :deep(.generation-quick.choice-capsule) {
+  flex: none;
+  padding: 2px;
+  border-radius: 10px;
+}
+.generation-toolbar :deep(.generation-quick.choice-capsule > button) {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.generation-order :deep(.icon) {
+  transition: transform var(--dur-fast);
+}
+.generation-order[aria-pressed='true'] :deep(.icon) {
+  transform: rotate(180deg);
 }
 .generation-order[aria-pressed='true'],
 .generation-filter-toggle[data-filtered='true'] {
@@ -1035,24 +1178,20 @@ onBeforeUnmount(() => {
   background: var(--accent-soft);
 }
 .generation-filter-fields {
-  grid-column: 1/-1;
+  margin-top: 8px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-.generation-meta,
+.generation-quick-mobile {
+  grid-column: 1 / -1;
+}
 .generation-entry-head {
   display: flex;
   align-items: center;
   gap: 8px;
   color: var(--fg-subtle);
   font-size: 12px;
-}
-.generation-meta {
-  justify-content: space-between;
-  min-height: 40px;
-  margin: 6px 0;
-  font-variant-numeric: tabular-nums;
 }
 .generation-card-frame {
   display: flex;
@@ -1091,31 +1230,23 @@ onBeforeUnmount(() => {
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
   .generation-toolbar {
-    padding: 6px 8px;
+    margin-bottom: 0;
+    padding: 8px 10px;
     border-bottom: 1px solid var(--line);
   }
-  .generation-filters {
-    grid-template-columns: minmax(0, 1fr) repeat(3, auto);
-    gap: 4px;
+  .generation-bar :deep(.generation-picker.control-select) {
+    height: 34px;
+    min-height: 34px;
+    font-size: 13px;
   }
-  .generation-filters :deep(.control-select) {
-    height: 36px;
-    min-height: 36px;
-    padding: 4px 8px;
-    line-height: 1.2;
+  .generation-actions :deep(.icon-only) {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    border-radius: 9px;
   }
-  .generation-filters :deep(.icon-only) {
-    width: 36px;
-    height: 36px;
-    min-height: 36px;
-  }
-  .generation-meta {
-    min-height: 0;
-    margin: 6px 0 0;
-  }
-  .generation-meta :deep(.choice-capsule > button) {
-    min-height: 30px;
-    padding-block: 4px;
+  .generation-count {
+    display: inline;
   }
 }
 .generation-space {
