@@ -12,7 +12,7 @@ import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
 import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
 import InfoPane from './InfoPane.vue';
-import SessionBrowser from './SessionBrowser.vue';
+import SessionBrowser, { type BrowserNavigationRequest } from './SessionBrowser.vue';
 import SessionTasks from './SessionTasks.vue';
 import SessionLibrary from './SessionLibrary.vue';
 import SessionLauncherTab from './SessionLauncherTab.vue';
@@ -303,6 +303,7 @@ async function openLauncherFromSwitcher(event?: MouseEvent) {
 }
 
 function closeAllFromSwitcher() {
+  browserNavigation.value = undefined;
   tabStore.closeAllTabs();
   void closeSwitcherTo();
 }
@@ -350,6 +351,15 @@ const taskCommandTab = computed<'background' | 'terminal' | 'subagents' | undefi
 );
 const activeTaskId = computed(() => (activeTab.value.kind === 'background' ? activeTab.value.taskId : undefined));
 const browserTab = computed(() => tabs.value.find((t) => t.kind === 'browser'));
+const browserNavigation = ref<BrowserNavigationRequest>();
+let browserNavSeq = 0;
+
+watch(
+  () => props.session,
+  () => {
+    browserNavigation.value = undefined;
+  },
+);
 
 // Keep open views mounted only while a matching tab exists in the tab bar
 const hasInfoTab = computed(() =>
@@ -369,6 +379,13 @@ function handleOpenPanel(panel: SessionPanel, options?: { taskId?: string; brows
   focusLauncherOnMount.value = false;
   resetMorph();
   switcherOpen.value = false;
+  if (panel === 'browser') {
+    if (options?.browserUrl) {
+      browserNavigation.value = { url: options.browserUrl, seq: ++browserNavSeq };
+    } else if (!hasBrowserTab.value) {
+      browserNavigation.value = undefined;
+    }
+  }
   tabStore.openPanel(panel, options);
 }
 
@@ -386,6 +403,7 @@ function handleOpenFile(file: SidebarFileData, nav?: FileTabNavigation, options?
 
 function handleCloseTab(tabId: string) {
   focusLauncherOnMount.value = false;
+  if (browserTab.value?.id === tabId) browserNavigation.value = undefined;
   const shouldClosePane = tabStore.closeTab(tabId);
   if (fileNavigations.value[tabId]) {
     const next = { ...fileNavigations.value };
@@ -458,9 +476,18 @@ function tabContextMenu(tab: SidebarTab): MenuItem[] {
 
 function onTabContextAction(key: string, tabId: string) {
   if (key === 'close') handleCloseTab(tabId);
-  else if (key === 'close-others') tabStore.closeOtherTabs(tabId);
-  else if (key === 'close-right') tabStore.closeTabsToRight(tabId);
-  else if (key === 'close-all') tabStore.closeAllTabs();
+  else if (key === 'close-others') {
+    if (browserTab.value && browserTab.value.id !== tabId) browserNavigation.value = undefined;
+    tabStore.closeOtherTabs(tabId);
+  } else if (key === 'close-right') {
+    const idx = tabs.value.findIndex((t) => t.id === tabId);
+    const browserIdx = browserTab.value ? tabs.value.findIndex((t) => t.id === browserTab.value!.id) : -1;
+    if (idx >= 0 && browserIdx > idx) browserNavigation.value = undefined;
+    tabStore.closeTabsToRight(tabId);
+  } else if (key === 'close-all') {
+    browserNavigation.value = undefined;
+    tabStore.closeAllTabs();
+  }
 }
 
 function onBrowserPageInfo(info: { title: string; url: string }) {
@@ -869,7 +896,7 @@ defineExpose({
             :session="session"
             :open="open && activeTab.kind === 'browser'"
             :occluded-by-host="switcherOpen || morphing !== null"
-            :initial-url="browserTab?.browserUrl"
+            :navigation="browserNavigation"
             :enabled="snapshot?.id === session && !!snapshot?.descriptor?.tools.browser"
             :mobile="mobile"
             @page-info="onBrowserPageInfo"

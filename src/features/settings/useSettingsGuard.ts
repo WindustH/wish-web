@@ -34,6 +34,7 @@ export function useSettingsGuard(options: SettingsGuardOptions) {
     keepAwake: prefs.keepAwake.value,
     originalImages: prefs.originalImages.value,
     textSize: prefs.textSize.value,
+    browserHomepage: prefs.browserHomepage.value,
     shortcuts: shortcuts.value.value,
   });
 
@@ -70,6 +71,7 @@ export function useSettingsGuard(options: SettingsGuardOptions) {
     prefs.setKeepAwake(value.keepAwake);
     prefs.setOriginalImages(value.originalImages);
     prefs.setTextSize(value.textSize);
+    if (typeof value.browserHomepage === 'string') prefs.setBrowserHomepage(value.browserHomepage);
     shortcuts.restore(value.shortcuts);
   }
 

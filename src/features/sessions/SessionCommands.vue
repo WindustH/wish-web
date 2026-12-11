@@ -13,6 +13,7 @@ import AskContext from '../../domain/chat/AskContext.vue';
 import { btwSession, clearBtw } from '../../domain/chat/btwSessions.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Modal from '../../ui/components/Modal.vue';
+import { hasDeviceBrowser } from './sidebarViews.ts';
 const props = defineProps<{ sessionId?: string; mobile: boolean; modelSelection?: ModelSelection }>();
 const emit = defineEmits<{
   focus: [];
@@ -20,7 +21,34 @@ const emit = defineEmits<{
   selectModel: [value: ModelSelection];
   queue: [];
   navigate: [command: PanelCommand];
+  openExternalLink: [url: string];
 }>();
+
+function onBtwLinkClick(event: MouseEvent) {
+  if (
+    !hasDeviceBrowser ||
+    !props.sessionId ||
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return;
+  const anchor = event.composedPath().find((node): node is HTMLAnchorElement => node instanceof HTMLAnchorElement);
+  if (
+    !anchor ||
+    anchor.hasAttribute('download') ||
+    anchor.hasAttribute('data-file-mention') ||
+    !anchor.getAttribute('href')
+  )
+    return;
+  if (!['http:', 'https:'].includes(anchor.protocol) || anchor.origin === location.origin) return;
+  event.preventDefault();
+  btwOpen.value = false;
+  emit('openExternalLink', anchor.href);
+}
 const active = usePageActivity();
 const opened = ref(false);
 const btwOpen = ref(false);
@@ -130,7 +158,7 @@ defineExpose({ open });
       >
         <Icon name="trash-2" /></button
     ></template>
-    <div class="btw-result-body" data-keyboard-boundary>
+    <div class="btw-result-body" data-keyboard-boundary @click="onBtwLinkClick">
       <AskContext :session-id="sessionId" />
       <p class="btw-result-note">
         {{

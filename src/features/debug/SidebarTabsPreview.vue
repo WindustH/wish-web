@@ -837,6 +837,15 @@ function isFileKind(kind: MockTab['kind']) {
             >
               <Icon name="refresh-cw" :size="13" :class="{ spin: browserLoading }" />
             </button>
+            <button
+              v-if="!isMobile"
+              type="button"
+              class="btn ghost icon-only sm"
+              :title="tr('主页', 'Home')"
+              @click="browserUrl = 'https://www.google.com/'"
+            >
+              <Icon name="house" :size="13" />
+            </button>
           </div>
           <div class="stp-bt-pill">
             <Icon name="info" :size="13" class="stp-muted" />
@@ -866,7 +875,7 @@ function isFileKind(kind: MockTab['kind']) {
             <button v-if="!isMobile" type="button" class="btn ghost icon-only sm" :title="tr('外部打开', 'External')">
               <Icon name="external-link" :size="14" />
             </button>
-            <button v-if="isMobile" type="button" class="btn ghost icon-only sm">
+            <button type="button" class="btn ghost icon-only sm">
               <Icon name="ellipsis-vertical" :size="14" />
             </button>
           </div>

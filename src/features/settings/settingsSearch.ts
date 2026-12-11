@@ -59,6 +59,7 @@ export const settingTerms: Record<string, string[]> = {
     '字体 Font',
     '通知 Notifications',
     '保持唤醒 Keep awake',
+    '侧栏浏览器 默认主页 主页 Sidebar browser homepage home page google',
     '本地数据 Local data',
   ],
   debug: [

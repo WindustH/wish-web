@@ -581,15 +581,44 @@ function openingChild(child: string) {
   });
   if (isMobile.value) sidebarOpen.value = false;
 }
-function openSidebar(kind: SessionPanel) {
+function openSidebar(kind: SessionPanel, options?: { taskId?: string; browserUrl?: string }) {
   visitingLibrary.value = undefined;
   if (kind === 'browser' && !hasDeviceBrowser) return;
   if (kind === 'library' && sidebarOpen.value && activeSidebarPanel.value === 'library') libraryRevision.value++;
   sidebarState.value.view = kind;
   sidebarOpen.value = true;
   void nextTick(() => {
-    sidePaneRef.value?.openPanel(kind);
+    sidePaneRef.value?.openPanel(kind, options);
   });
+}
+
+function openExternalLinkInBrowser(url: string) {
+  if (!hasDeviceBrowser) return;
+  openSidebar('browser', { browserUrl: url });
+}
+
+function onConversationLinkClick(event: MouseEvent) {
+  if (
+    !hasDeviceBrowser ||
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return;
+  const anchor = event.composedPath().find((node): node is HTMLAnchorElement => node instanceof HTMLAnchorElement);
+  if (
+    !anchor ||
+    anchor.hasAttribute('download') ||
+    anchor.hasAttribute('data-file-mention') ||
+    !anchor.getAttribute('href')
+  )
+    return;
+  if (!['http:', 'https:'].includes(anchor.protocol) || anchor.origin === location.origin) return;
+  event.preventDefault();
+  openExternalLinkInBrowser(anchor.href);
 }
 watch(id, () => {
   modelOpen.value = false;
@@ -736,7 +765,7 @@ watch(
             ><Icon name="ellipsis-vertical"
           /></Menu>
         </div>
-        <div class="chat-pane" ref="paneEl">
+        <div class="chat-pane" ref="paneEl" @click="onConversationLinkClick">
           <SessionCommands
             ref="commandsRef"
             :session-id="id"
@@ -744,6 +773,7 @@ watch(
             @focus="composerRef?.focus()"
             @queue="nextTick(() => composerRef?.focusSelection())"
             @navigate="navigateCommand"
+            @open-external-link="openExternalLinkInBrowser"
             @scroll="(direction, message) => logRef?.navigate(direction, message)"
           />
           <ChatLog ref="logRef" :session-id="id" />

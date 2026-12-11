@@ -2,6 +2,7 @@
 import { inject, onMounted } from 'vue';
 import { deviceProxyDraftKey } from './useDeviceProxyDraft.ts';
 import { tr } from '../../core/i18n/tr.ts';
+import Icon from '../../ui/components/Icon.vue';
 import SwitchRow from '../../domain/settings/SwitchRow.vue';
 const { saved, url, backend, busy, error, applied, dirty, damaged, save, load } = inject(deviceProxyDraftKey)!;
 onMounted(load);
@@ -41,15 +42,44 @@ onMounted(load);
         :disabled="!saved || busy || !url"
         :name="tr('连接 Wish 后端时也使用代理', 'Also proxy connections to the Wish server')"
       />
-      <div v-if="error || (applied && !dirty)" class="set-row">
-        <span v-if="error" role="alert">{{ error }}</span>
-        <span v-else-if="applied && !dirty" role="status">{{
-          tr('已保存，重启 Wish 后生效。', 'Saved. Restart Wish to apply.')
-        }}</span>
-        <button v-if="damaged && !dirty" class="btn" :disabled="busy" @click="save">
-          {{ tr('重置本机代理', 'Reset device proxy') }}
-        </button>
-      </div>
     </div>
+    <div v-if="error" class="proxy-feedback is-error" role="alert">
+      <span>{{ error }}</span>
+      <button v-if="damaged && !dirty" class="btn sm" :disabled="busy" @click="save">
+        {{ tr('重置本机代理', 'Reset device proxy') }}
+      </button>
+    </div>
+    <p v-else-if="applied && !dirty" class="proxy-feedback is-saved" role="status">
+      <Icon name="check" :size="14" />
+      <span>{{ tr('已保存，重启 Wish 后生效。', 'Saved. Restart Wish to apply.') }}</span>
+    </p>
   </section>
 </template>
+<style scoped>
+.proxy-feedback {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 2px 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.proxy-feedback.is-saved {
+  color: var(--fg-muted);
+}
+.proxy-feedback.is-saved :deep(.icon) {
+  flex: none;
+  color: var(--accent);
+}
+.proxy-feedback.is-error {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
+</style>

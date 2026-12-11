@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { isNativeApp } from '../../platform/native.ts';
+import { hasDeviceBrowser } from '../sessions/sidebarViews.ts';
 import Icon from '../../ui/components/Icon.vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { SwitchRoot, SwitchThumb } from 'reka-ui';
 import { theme } from '../../core/theme/index.ts';
 import { i18n } from '../../core/i18n/index.ts';
-import { prefs } from '../../core/state/prefsSlice.ts';
+import { DEFAULT_BROWSER_HOMEPAGE, normalizeBrowserHomepage, prefs } from '../../core/state/prefsSlice.ts';
 import { platform } from '../../platform/index.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import { toast } from '../../ui/toast.ts';
@@ -20,7 +21,26 @@ import Modal from '../../ui/components/Modal.vue';
 const keepAwakeSupported = platform('app').supportsWakeLock !== false;
 const { mode } = theme;
 const { choice: localeChoice } = i18n;
-const { notifyOnFailure, keepAwake, textSize, originalImages } = prefs;
+const { notifyOnFailure, keepAwake, textSize, originalImages, browserHomepage } = prefs;
+const homepageInput = ref(browserHomepage.value);
+const homepageError = ref('');
+watch(browserHomepage, (value) => {
+  homepageInput.value = value;
+  homepageError.value = '';
+});
+function commitHomepage() {
+  const normalized = normalizeBrowserHomepage(homepageInput.value);
+  if (!normalized) {
+    homepageError.value = tr('请输入有效的 http:// 或 https:// 网址', 'Enter a valid http:// or https:// URL');
+    return;
+  }
+  homepageError.value = '';
+  homepageInput.value = prefs.setBrowserHomepage(normalized);
+}
+function resetHomepage() {
+  homepageError.value = '';
+  homepageInput.value = prefs.setBrowserHomepage(DEFAULT_BROWSER_HOMEPAGE);
+}
 // Shares of this device's standard text size; a phone's standard is a step larger than a desktop's.
 const textSizes = computed(() => [
   { value: '0.9', label: tr('小', 'Small') },
@@ -247,6 +267,53 @@ async function clearPreferences() {
         </div>
       </div>
     </section>
+    <section
+      v-if="hasDeviceBrowser"
+      id="settings-ui-browser"
+      class="set-section"
+      aria-labelledby="settings-ui-browser-heading"
+    >
+      <header class="set-section-head">
+        <h3 id="settings-ui-browser-heading">{{ tr('侧栏浏览器', 'Sidebar browser') }}</h3>
+      </header>
+      <div class="set-card">
+        <div class="set-row">
+          <div class="set-label">
+            <span class="set-field-heading">
+              <label for="ui-browser-homepage">{{ tr('默认主页', 'Default homepage') }}</label>
+            </span>
+            <small>{{
+              tr('打开侧栏浏览器时自动加载，留空则恢复为 Google。', 'Loaded when opening the sidebar browser; leave blank for Google.')
+            }}</small>
+          </div>
+          <div class="homepage-field">
+            <input
+              id="ui-browser-homepage"
+              v-model="homepageInput"
+              class="input"
+              type="url"
+              :placeholder="DEFAULT_BROWSER_HOMEPAGE"
+              inputmode="url"
+              autocomplete="off"
+              autocapitalize="none"
+              :spellcheck="false"
+              @blur="commitHomepage"
+              @keydown.enter.prevent="commitHomepage"
+              @keydown="(e) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && commitHomepage()"
+            />
+            <button
+              v-if="browserHomepage !== DEFAULT_BROWSER_HOMEPAGE || homepageInput.trim() !== DEFAULT_BROWSER_HOMEPAGE"
+              type="button"
+              class="btn ghost sm"
+              @click="resetHomepage"
+            >
+              {{ tr('恢复默认', 'Reset') }}
+            </button>
+          </div>
+        </div>
+      </div>
+      <p v-if="homepageError" class="homepage-error" role="alert">{{ homepageError }}</p>
+    </section>
     <section id="settings-ui-local" class="set-section" aria-labelledby="settings-ui-local-heading">
       <header class="set-section-head">
         <h3 id="settings-ui-local-heading">{{ tr('应用与本地数据', 'App and local data') }}</h3>
@@ -322,6 +389,22 @@ async function clearPreferences() {
 </template>
 
 <style scoped>
+.homepage-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+.homepage-field .input {
+  flex: 1;
+  min-width: 0;
+}
+.homepage-error {
+  margin: 6px 2px 0;
+  font-size: 12.5px;
+  color: var(--danger);
+}
 @media (max-width: 599px) {
   .set-row:has(#ui-text-size) {
     grid-template-columns: minmax(0, 1fr);

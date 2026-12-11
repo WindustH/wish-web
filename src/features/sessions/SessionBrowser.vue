@@ -3,16 +3,24 @@ import type { SessionPanel } from './sidebarViews.ts';
 import { computed, onActivated, onDeactivated, ref, useTemplateRef, watch } from 'vue';
 import { createWebsite, sessionSetTools } from '../../core/api/endpoints.ts';
 import { chat } from '../../core/state/chatSlice.ts';
+import { DEFAULT_BROWSER_HOMEPAGE, normalizeBrowserHomepage, prefs } from '../../core/state/prefsSlice.ts';
+import { openExternalUrl } from '../../platform/native.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { toast } from '../../ui/toast.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
+import Modal from '../../ui/components/Modal.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
 import PageRegion from '../../domain/media/PageRegion.vue';
 import { useSessionBrowser } from './useSessionBrowser.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useSurfaceOcclusion } from '../../ui/composables/useSurfaceOcclusion.ts';
+
+export interface BrowserNavigationRequest {
+  url: string;
+  seq: number;
+}
 
 const props = withDefaults(
   defineProps<{
@@ -22,7 +30,7 @@ const props = withDefaults(
     open: boolean;
     embedded?: boolean;
     occludedByHost?: boolean;
-    initialUrl?: string;
+    navigation?: BrowserNavigationRequest;
   }>(),
   { embedded: false, occludedByHost: false },
 );
@@ -34,6 +42,9 @@ const emit = defineEmits<{
 }>();
 
 const menuOpen = ref(false);
+const homepageDialogOpen = ref(false);
+const homepageDraft = ref('');
+const homepageDraftError = ref('');
 const addressFocused = ref(false);
 const savingWebsite = ref(false);
 const pageActive = usePageActivity();
@@ -76,6 +87,7 @@ const {
     pageActive.value &&
     mountedPage.value &&
     !menuOpen.value &&
+    !homepageDialogOpen.value &&
     !props.occludedByHost &&
     !occluded.value &&
     !frozen.value,
@@ -85,13 +97,45 @@ watch([pageTitle, address], ([title, url]) => {
   emit('pageInfo', { title, url });
 });
 
+let handledNavSeq = 0;
+let autoEnableTriedSeq = 0;
+const autoLoadedHomepage = ref(false);
+
+const pendingExternalUrl = computed(() =>
+  props.navigation && props.navigation.seq > handledNavSeq ? props.navigation.url : '',
+);
+
 watch(
-  [() => props.initialUrl, status, () => props.open],
-  ([url, st, open]) => {
-    if (!url || !open || st !== 'ready') return;
-    if (address.value !== url) {
-      address.value = url;
-      void openAddress(url);
+  () => props.enabled,
+  (enabled) => {
+    if (!enabled) autoLoadedHomepage.value = false;
+  },
+);
+
+watch(
+  [() => props.navigation, () => props.enabled, status, () => props.open, navigating],
+  ([nav, enabled, st, open, busy]) => {
+    if (!open) return;
+    if (nav && nav.seq > handledNavSeq) {
+      if (!enabled) {
+        if (!enabling.value && autoEnableTriedSeq !== nav.seq) {
+          autoEnableTriedSeq = nav.seq;
+          void enableBrowser();
+        }
+        return;
+      }
+      if (st !== 'ready' || busy) return;
+      handledNavSeq = nav.seq;
+      autoLoadedHomepage.value = true;
+      address.value = nav.url;
+      void openAddress(nav.url);
+      return;
+    }
+    if (enabled && st === 'ready' && !busy && !pageCreated.value && !autoLoadedHomepage.value) {
+      autoLoadedHomepage.value = true;
+      const home = prefs.browserHomepage.value;
+      address.value = home;
+      void openAddress(home);
     }
   },
   { immediate: true },
@@ -105,16 +149,57 @@ async function enableBrowser() {
   try {
     chat.adoptSnapshot(id, await sessionSetTools(id, { browser: true }));
   } catch (e) {
-    error.value = String(e instanceof Error ? e.message : e);
+    error.value = describeError(e).message;
   } finally {
     enabling.value = false;
   }
 }
 
-function openExternal() {
-  const url = address.value.trim();
+function goHome() {
+  const home = prefs.browserHomepage.value;
+  address.value = home;
+  void openAddress(home);
+}
+
+function openExternal(target?: string) {
+  const url = (target ?? address.value).trim();
   if (!url) return;
-  window.open(url.includes('://') ? url : `https://${url}`, '_blank', 'noopener,noreferrer');
+  const normalized = url.includes('://') ? url : `https://${url}`;
+  void openExternalUrl(normalized).catch((err) => {
+    toast(describeError(err).message, { tone: 'error' });
+  });
+}
+
+function setCurrentAsHomepage() {
+  const normalized = normalizeBrowserHomepage(address.value);
+  if (!normalized) {
+    toast(tr('当前地址无法设为默认主页', 'Current URL cannot be set as homepage'), { tone: 'error' });
+    return;
+  }
+  prefs.setBrowserHomepage(normalized);
+  toast(tr('已设为默认主页', 'Default homepage updated'));
+}
+
+function openHomepageDialog() {
+  homepageDraft.value = prefs.browserHomepage.value;
+  homepageDraftError.value = '';
+  homepageDialogOpen.value = true;
+}
+
+function saveHomepageDialog() {
+  const normalized = normalizeBrowserHomepage(homepageDraft.value);
+  if (!normalized) {
+    homepageDraftError.value = tr('请输入有效的 http:// 或 https:// 网址', 'Enter a valid http:// or https:// URL');
+    return;
+  }
+  prefs.setBrowserHomepage(normalized);
+  homepageDialogOpen.value = false;
+  toast(tr('默认主页已更新', 'Default homepage updated'));
+}
+
+function resetHomepageDialog() {
+  homepageDraft.value = DEFAULT_BROWSER_HOMEPAGE;
+  homepageDraftError.value = '';
 }
 
 async function saveWebsite() {
@@ -132,28 +217,60 @@ async function saveWebsite() {
   }
 }
 
-const moreItems = computed<MenuItem[]>(() => [
-  ...(props.mobile
-    ? [{ key: 'forward', icon: 'chevron-right', label: tr('前进', 'Forward'), disabled: !pageCreated.value }]
-    : []),
-  {
-    key: 'save-website',
-    icon: 'bookmark',
-    label: tr('保存到文件库', 'Save to Library'),
-    disabled: !address.value.trim() || savingWebsite.value,
-  },
-  {
-    key: 'external',
-    icon: 'external-link',
-    label: tr('在外部浏览器打开', 'Open externally'),
-    disabled: !address.value.trim(),
-  },
-]);
+const moreItems = computed<MenuItem[]>(() => {
+  const hasAddress = !!address.value.trim();
+  if (props.mobile) {
+    return [
+      { key: 'forward', icon: 'chevron-right', label: tr('前进', 'Forward'), disabled: !pageCreated.value },
+      { key: 'home', icon: 'house', label: tr('主页', 'Home') },
+      {
+        key: 'save-website',
+        icon: 'bookmark',
+        label: tr('保存到文件库', 'Save to Library'),
+        disabled: !hasAddress || savingWebsite.value,
+      },
+      {
+        key: 'external',
+        icon: 'external-link',
+        label: tr('在外部浏览器打开', 'Open externally'),
+        disabled: !hasAddress,
+      },
+      {
+        key: 'set-homepage',
+        icon: 'house',
+        label: tr('将当前页设为默认主页', 'Set current page as homepage'),
+        disabled: !hasAddress,
+        separator: true,
+      },
+      {
+        key: 'edit-homepage',
+        icon: 'tune',
+        label: tr('更改默认主页…', 'Change default homepage…'),
+      },
+    ];
+  }
+  return [
+    {
+      key: 'set-homepage',
+      icon: 'house',
+      label: tr('将当前页设为默认主页', 'Set current page as homepage'),
+      disabled: !hasAddress,
+    },
+    {
+      key: 'edit-homepage',
+      icon: 'tune',
+      label: tr('更改默认主页…', 'Change default homepage…'),
+    },
+  ];
+});
 
 function onMoreSelect(key: string) {
   if (key === 'forward') void goForward();
+  else if (key === 'home') goHome();
   else if (key === 'save-website') void saveWebsite();
   else if (key === 'external') openExternal();
+  else if (key === 'set-homepage') setCurrentAsHomepage();
+  else if (key === 'edit-homepage') openHomepageDialog();
 }
 
 function onFocusAddress(event: FocusEvent) {
@@ -175,7 +292,16 @@ defineExpose({ goBack, pageCreated });
     <section class="browser-pane">
       <div v-if="!enabled" class="browser-empty">
         <button type="button" class="btn" :disabled="enabling" @click="enableBrowser">
-          {{ tr('为此会话启用浏览器', 'Enable browser for this session') }}
+          {{ enabling ? tr('正在启用浏览器…', 'Enabling browser…') : tr('为此会话启用浏览器', 'Enable browser for this session') }}
+        </button>
+        <button
+          v-if="pendingExternalUrl"
+          type="button"
+          class="btn ghost"
+          @click="openExternal(pendingExternalUrl)"
+        >
+          <Icon name="external-link" :size="15" />
+          {{ tr('改用外部浏览器打开', 'Open in external browser instead') }}
         </button>
       </div>
       <header
@@ -216,6 +342,17 @@ defineExpose({ goBack, pageCreated });
             @click="reload"
           >
             <Icon name="refresh-cw" :class="{ spin: navigating }" />
+          </button>
+          <button
+            v-if="!mobile"
+            type="button"
+            class="btn ghost icon-only"
+            :disabled="navigating"
+            :title="tr('主页', 'Home')"
+            :aria-label="tr('主页', 'Home')"
+            @click="goHome"
+          >
+            <Icon name="house" />
           </button>
         </div>
 
@@ -278,12 +415,11 @@ defineExpose({ goBack, pageCreated });
             :disabled="!address.trim()"
             :title="tr('在外部浏览器打开', 'Open externally')"
             :aria-label="tr('在外部浏览器打开', 'Open externally')"
-            @click="openExternal"
+            @click="openExternal()"
           >
             <Icon name="external-link" />
           </button>
           <Menu
-            v-if="mobile"
             :label="tr('浏览器操作', 'Browser actions')"
             :items="moreItems"
             align="end"
@@ -317,6 +453,52 @@ defineExpose({ goBack, pageCreated });
         />
       </div>
     </section>
+
+    <Modal
+      compact
+      :open="homepageDialogOpen"
+      :title="tr('默认主页', 'Default homepage')"
+      @close="homepageDialogOpen = false"
+    >
+      <form class="bt-home-form" @submit.prevent="saveHomepageDialog">
+        <p class="bt-home-hint">
+          {{
+            tr(
+              '打开侧栏浏览器或点击主页按钮时加载此网址。留空将恢复为 Google。',
+              'Loaded when opening the sidebar browser or clicking Home. Leave blank for Google.',
+            )
+          }}
+        </p>
+        <input
+          v-model="homepageDraft"
+          class="input"
+          type="url"
+          data-initial-focus
+          :placeholder="DEFAULT_BROWSER_HOMEPAGE"
+          inputmode="url"
+          autocomplete="off"
+          autocapitalize="none"
+          :spellcheck="false"
+        />
+        <p v-if="homepageDraftError" class="bt-home-err" role="alert">{{ homepageDraftError }}</p>
+      </form>
+      <template #footer>
+        <button
+          v-if="homepageDraft.trim() !== DEFAULT_BROWSER_HOMEPAGE"
+          type="button"
+          class="btn ghost"
+          @click="resetHomepageDialog"
+        >
+          {{ tr('恢复默认', 'Reset') }}
+        </button>
+        <button type="button" class="btn ghost" @click="homepageDialogOpen = false">
+          {{ tr('取消', 'Cancel') }}
+        </button>
+        <button type="button" class="btn primary" @click="saveHomepageDialog">
+          {{ tr('保存', 'Save') }}
+        </button>
+      </template>
+    </Modal>
   </div>
 </template>
 
@@ -339,7 +521,27 @@ defineExpose({ goBack, pageCreated });
 .browser-empty {
   margin: auto;
   padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
   color: var(--fg-muted);
+}
+.bt-home-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bt-home-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fg-muted);
+}
+.bt-home-err {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--danger);
 }
 .browser-toolbar {
   position: relative;

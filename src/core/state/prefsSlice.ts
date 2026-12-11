@@ -25,11 +25,39 @@ function toggle(key: string, fallback: boolean) {
 }
 
 export type TerminalEngine = 'xterm' | 'restty' | 'wraith';
+export const DEFAULT_BROWSER_HOMEPAGE = 'https://www.google.com/';
+
+export function normalizeBrowserHomepage(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return DEFAULT_BROWSER_HOMEPAGE;
+  const candidate = trimmed.includes('://')
+    ? trimmed
+    : /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(trimmed)
+      ? `http://${trimmed}`
+      : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
 export const prefs = (() => {
   const terminalEngine = shallowRef<TerminalEngine>('restty');
   function setTerminalEngine(engine: TerminalEngine) {
     terminalEngine.value = engine;
     platform('storage').set('pref.terminalEngine', engine);
+  }
+  const BROWSER_HOMEPAGE = 'pref.browserHomepage';
+  const browserHomepage = shallowRef(DEFAULT_BROWSER_HOMEPAGE);
+  function setBrowserHomepage(next: string) {
+    const normalized = normalizeBrowserHomepage(next) ?? DEFAULT_BROWSER_HOMEPAGE;
+    browserHomepage.value = normalized;
+    if (normalized === DEFAULT_BROWSER_HOMEPAGE) platform('storage').remove(BROWSER_HOMEPAGE);
+    else platform('storage').set(BROWSER_HOMEPAGE, normalized);
+    return normalized;
   }
   const originalImages = toggle('pref.originalImages', false);
   const sourceWrap = toggle('pref.sourceWrap', true);
@@ -129,6 +157,9 @@ export const prefs = (() => {
     gestures.load();
     const engine = platform('storage').get('pref.terminalEngine');
     terminalEngine.value = engine === 'xterm' || engine === 'wraith' ? engine : 'restty';
+    const savedHomepage = platform('storage').get(BROWSER_HOMEPAGE);
+    browserHomepage.value =
+      (savedHomepage != null ? normalizeBrowserHomepage(savedHomepage) : null) ?? DEFAULT_BROWSER_HOMEPAGE;
     const savedList = Number(platform('storage').get(LIST_WIDTH));
     defaultListWidth = validListWidth(savedList) ? clampListWidth(savedList) : cfg.design.sessionListWidth;
     const savedRight = Number(platform('storage').get(RIGHT_SIDEBAR_WIDTH));
@@ -144,6 +175,8 @@ export const prefs = (() => {
   return {
     terminalEngine,
     setTerminalEngine,
+    browserHomepage,
+    setBrowserHomepage,
     rightSidebarWidth,
     setRightSidebarWidth,
     rightSidebarExpanded,
