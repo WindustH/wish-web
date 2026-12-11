@@ -306,6 +306,12 @@ onBeforeUnmount(() => {
   min-height: 0;
   height: 100%;
   width: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 899px) {
+  .image-preview {
+    padding-inline: 10px;
+  }
 }
 .image-toolbar {
   display: flex;

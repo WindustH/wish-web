@@ -101,8 +101,9 @@ function zoomContent(ratio: number, from: { x: number; y: number }, to: { x: num
   const fraction = (anchor - layout.value.starts[index]!) / layout.value.heights[index]!;
   const next = Math.max(0.75, Math.min(2.5, zoom.value * ratio));
   const factor = next / zoom.value;
-  const margin = 8 + Math.max(0, (width.value - pageWidth.value) / 2);
-  const nextMargin = 8 + Math.max(0, (width.value - Math.max(100, width.value) * next) / 2);
+  const padLeft = parseFloat(getComputedStyle(box).paddingLeft) || 0;
+  const margin = padLeft + Math.max(0, (width.value - pageWidth.value) / 2);
+  const nextMargin = padLeft + Math.max(0, (width.value - Math.max(100, width.value) * next) / 2);
   const left = (box.scrollLeft + from.x - bounds.left - margin) * factor + nextMargin - (to.x - bounds.left);
   const anchorY = to.y - bounds.top;
   if (next === zoom.value) {
@@ -506,9 +507,15 @@ onBeforeUnmount(() => {
   overflow: auto;
   overflow-anchor: none;
   scrollbar-gutter: stable;
-  padding: 0 8px;
+  padding: 0;
   background: var(--bg-sunken);
-  border-radius: 6px;
+  border-radius: 0;
+}
+@media (max-width: 899px) {
+  .pdf-viewport {
+    padding: 0 8px;
+    scrollbar-gutter: auto;
+  }
 }
 .pdf-viewport.middle-panning,
 .pdf-viewport.middle-panning :deep(*) {

@@ -1740,21 +1740,28 @@ function isFileKind(kind: MockTab['kind']) {
 .stp-pdf-view {
   flex: 1;
   overflow: auto;
-  padding: 14px;
+  padding: 0;
   display: flex;
   justify-content: center;
   background: var(--bg-soft, rgba(0, 0, 0, 0.14));
 }
 .stp-pdf-sheet {
   width: 100%;
-  max-width: 340px;
+  max-width: none;
   padding: 20px;
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--bg-elevated, var(--bg));
-  border: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+.stp-frame.is-mobile .stp-pdf-view {
+  padding: 0 8px;
+}
+.stp-frame.is-mobile .stp-pdf-sheet {
+  border-radius: 6px;
+  border: 1px solid var(--line);
 }
 .stp-pdf-title {
   font-weight: 600;
@@ -1785,13 +1792,15 @@ function isFileKind(kind: MockTab['kind']) {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px;
+  padding: 0;
 }
 .stp-image-view img {
   max-width: 100%;
   max-height: 100%;
-  border-radius: 10px;
-  border: 1px solid var(--line);
+  border-radius: 0;
+}
+.stp-frame.is-mobile .stp-image-view {
+  padding: 0 10px;
 }
 .stp-video-view,
 .stp-audio-view,

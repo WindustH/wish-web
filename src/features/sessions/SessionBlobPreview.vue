@@ -369,13 +369,13 @@ async function handleLoadFailure(cause?: unknown) {
   min-height: 0;
   min-width: 0;
   overflow: auto;
-  padding: 12px;
+  padding: 0;
 }
-.blob-preview-pdf {
-  padding: 0 6px 6px;
-}
+.blob-preview-pdf,
 .blob-preview-website,
-.blob-preview-text {
+.blob-preview-text,
+.blob-preview-image,
+.blob-preview-video {
   overflow: hidden;
   padding: 0;
 }
@@ -384,17 +384,22 @@ async function handleLoadFailure(cause?: unknown) {
   align-items: center;
   justify-content: center;
 }
+.blob-preview-video :deep(.wish-video) {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
 .blob-preview > img,
 .blob-preview > video {
   display: block;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-  border-radius: 10px;
 }
 .audio-preview {
   width: 100%;
   margin: auto;
+  padding: 16px;
   display: grid;
   justify-items: center;
   gap: 32px;
@@ -415,5 +420,16 @@ audio {
 }
 .library-state p {
   margin: 0;
+}
+
+@media (max-width: 899px) {
+  .blob-preview-video {
+    padding: 0 10px;
+  }
+  .blob-preview-video :deep(.wish-video) {
+    height: auto;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
 }
 </style>
