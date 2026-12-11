@@ -8,7 +8,15 @@ export const hasDeviceBrowser =
   !/iPad|iPhone|iPod/.test(navigator.userAgent) &&
   !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export type SessionPanel =
-  'library' | 'overview' | 'context' | 'settings' | 'background' | 'terminal' | 'subagents' | 'browser';
+  | 'library'
+  | 'overview'
+  | 'context'
+  | 'settings'
+  | 'background'
+  | 'terminal'
+  | 'subagents'
+  | 'side-question'
+  | 'browser';
 export const sidebarViews = computed(() => [
   { key: 'library' as const, icon: 'library', label: i18n.t('library.title') },
   { key: 'overview' as const, icon: 'info', label: tr('概览', 'Overview') },
@@ -17,5 +25,6 @@ export const sidebarViews = computed(() => [
   { key: 'background' as const, icon: 'briefcase', label: tr('后台任务', 'Background tasks') },
   { key: 'terminal' as const, icon: 'terminal', label: tr('终端', 'Terminal') },
   { key: 'subagents' as const, icon: 'subagent', label: i18n.t('tasks.subagents') },
+  { key: 'side-question' as const, icon: 'side-question', label: 'Side Question' },
   ...(hasDeviceBrowser ? [{ key: 'browser' as const, icon: 'browser', label: tr('浏览器', 'Browser') }] : []),
 ]);

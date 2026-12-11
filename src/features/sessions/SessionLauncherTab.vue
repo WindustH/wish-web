@@ -12,6 +12,7 @@ import Icon from '../../ui/components/Icon.vue';
 import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
 import Modal from '../../ui/components/Modal.vue';
 import { hasDeviceBrowser, sidebarViews, type SessionPanel } from './sidebarViews.ts';
+import { btwSession } from '../../domain/chat/btwSessions.ts';
 import { recentFiles, shortLocalDir, type RecentFileRecord } from './libraryQuickSwitch.ts';
 import type { SidebarFileData } from './sidebarTabs.ts';
 
@@ -143,11 +144,13 @@ const mergedFiles = computed<SidebarFileData[]>(() => {
 
 const childCount = computed(() => props.snapshot?.children?.total ?? 0);
 const runningTasksCount = computed(() => tasks.value.filter((t) => t.process.status === 'running').length);
+const sideQuestionCount = computed(() => (props.session ? btwSession(props.session).turns.length : 0));
 
 interface QuickAction {
   key: string;
   icon: string;
   label: string;
+  search?: string;
   badge?: number;
   run: () => void;
 }
@@ -159,12 +162,15 @@ const quickActions = computed<QuickAction[]>(() => {
       key: `panel:${view.key}`,
       icon: view.icon,
       label: view.label,
+      search: view.key === 'side-question' ? 'btw side question 顺便问 临时提问' : undefined,
       badge:
         view.key === 'background' && runningTasksCount.value
           ? runningTasksCount.value
           : view.key === 'subagents' && childCount.value
             ? childCount.value
-            : undefined,
+            : view.key === 'side-question' && sideQuestionCount.value
+              ? sideQuestionCount.value
+              : undefined,
       run: () => emit('openPanel', view.key),
     });
     if (view.key === 'library') {
@@ -184,7 +190,12 @@ const normalizedQuery = computed(() => query.value.trim().toLowerCase());
 const filteredActions = computed(() => {
   const q = normalizedQuery.value;
   if (!q) return quickActions.value;
-  return quickActions.value.filter((item) => item.label.toLowerCase().includes(q) || item.key.includes(q));
+  return quickActions.value.filter(
+    (item) =>
+      item.label.toLowerCase().includes(q) ||
+      item.key.includes(q) ||
+      (item.search ? item.search.toLowerCase().includes(q) : false),
+  );
 });
 
 const filteredFiles = computed(() => {

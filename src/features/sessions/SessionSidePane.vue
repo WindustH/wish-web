@@ -13,6 +13,7 @@ import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
 import InfoPane from './InfoPane.vue';
 import SessionBrowser, { type BrowserNavigationRequest } from './SessionBrowser.vue';
+import SessionSideQuestion from './SessionSideQuestion.vue';
 import SessionTasks from './SessionTasks.vue';
 import SessionLibrary from './SessionLibrary.vue';
 import SessionLauncherTab from './SessionLauncherTab.vue';
@@ -369,6 +370,7 @@ const hasTasksTab = computed(() =>
   tabs.value.some((t) => t.kind === 'background' || t.kind === 'terminal' || t.kind === 'subagents'),
 );
 const hasLibraryTab = computed(() => tabs.value.some((t) => t.kind === 'library'));
+const hasSideQuestionTab = computed(() => tabs.value.some((t) => t.kind === 'side-question'));
 const hasBrowserTab = computed(() => hasDeviceBrowser && tabs.value.some((t) => t.kind === 'browser'));
 // Keep stable DOM order for mounted file panels so tab drag-reordering never reloads iframes/PDFs.
 const openFileTabs = computed(() =>
@@ -886,6 +888,16 @@ defineExpose({
             @navigate="handleOpenPanel"
             @count="emit('taskCount', $event)"
             @close="emit('close')"
+          />
+        </div>
+
+        <div v-if="hasSideQuestionTab" v-show="activeTab.kind === 'side-question'" class="sp-panel-slot">
+          <SessionSideQuestion
+            :key="`side-question:${session}`"
+            :session="session"
+            :mobile="mobile"
+            :active="open && activeTab.kind === 'side-question' && (!switcherOpen || morphing === 'from-switcher')"
+            @open-external-link="(url) => handleOpenPanel('browser', { browserUrl: url })"
           />
         </div>
 

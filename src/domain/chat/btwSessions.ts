@@ -50,9 +50,9 @@ export async function saveBtw(id: string, turn: BtwTurn) {
   turn.saving = true;
   turn.saveError = '';
   try {
-    const markdown = `# BTW\n\n${turn.created}\n\n## ${tr('问题', 'Question')}\n\n${turn.question}\n\n## ${tr('回答', 'Answer')}\n\n${turn.answer}\n`;
+    const markdown = `# Side Question\n\n${turn.created}\n\n## ${tr('问题', 'Question')}\n\n${turn.question}\n\n## ${tr('回答', 'Answer')}\n\n${turn.answer}\n`;
     await uploadSessionBlob(id, new Blob([markdown], { type: 'text/markdown' }), {
-      query: { name: `BTW-${turn.created.replace(/[:.]/g, '-')}.md` },
+      query: { name: `Side-Question-${turn.created.replace(/[:.]/g, '-')}.md` },
     });
     turn.saved = true;
     bus.emit('library.files.changed', { session: id });

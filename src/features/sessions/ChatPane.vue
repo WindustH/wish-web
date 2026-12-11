@@ -773,7 +773,7 @@ watch(
             @focus="composerRef?.focus()"
             @queue="nextTick(() => composerRef?.focusSelection())"
             @navigate="navigateCommand"
-            @open-external-link="openExternalLinkInBrowser"
+            @btw="openSidebar('side-question')"
             @scroll="(direction, message) => logRef?.navigate(direction, message)"
           />
           <ChatLog ref="logRef" :session-id="id" />

@@ -92,7 +92,7 @@ const commands = computed(() =>
         {
           value: 'btw ',
           label: 'btw',
-          hint: tr('临时提问；不带问题则打开上次回答', 'Ask aside; without a question, reopen the last answer'),
+          hint: tr('在侧栏打开 Side Question 临时提问', 'Open Side Question in the sidebar'),
         },
         { value: 'rename ', label: 'rename <name>', hint: tr('重命名当前会话', 'Rename this session') },
         { value: 'clear', label: 'clear', hint: tr('清空当前上下文，保留历史', 'Clear context, keep history') },
@@ -124,7 +124,7 @@ const commandIcons: Record<string, string> = {
   overview: 'info',
   context: 'context',
   queue: 'queue',
-  btw: 'question',
+  btw: 'side-question',
   rename: 'pencil',
   export: 'download',
   archive: 'archive',
@@ -209,7 +209,7 @@ const argumentHint = computed(() => {
     (
       {
         rename: tr('新名称 · 支持空格，按 Enter 保存', 'New name · Spaces allowed, Enter to save'),
-        btw: tr('输入临时问题；留空重新打开上次回答', 'Ask aside, or leave empty to reopen the last answer'),
+        btw: tr('输入 Side Question；留空直接打开侧栏面板', 'Ask a Side Question, or leave empty to open the sidebar tab'),
         model: tr(
           '模型 [思考强度] · 同名模型使用 provider/model',
           'model [effort] · Qualify duplicate names with provider/model',
@@ -381,7 +381,12 @@ async function execute() {
     }
     if (name === 'btw') {
       if (question && !askBtw(owner, question))
-        throw new Error(tr('BTW 正在回答，请先等待或停止回答。', 'BTW is answering. Wait or stop the response first.'));
+        throw new Error(
+          tr(
+            'Side Question 正在回答，请先等待或停止回答。',
+            'Side Question is answering. Wait or stop the response first.',
+          ),
+        );
       btwSession(owner);
       emit('btw');
       emit('close');

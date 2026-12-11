@@ -791,6 +791,9 @@ function isFileKind(kind: MockTab['kind']) {
           <button type="button" class="stp-lrow" @click="activate('browser')">
             <Icon name="browser" :size="15" /><span>{{ tr('浏览器', 'Browser') }}</span>
           </button>
+          <button type="button" class="stp-lrow" @click="activate('overview')">
+            <Icon name="side-question" :size="15" /><span>Side Question</span>
+          </button>
           <button type="button" class="stp-lrow" @click="activate('background')">
             <Icon name="briefcase" :size="15" /><span>{{ tr('后台任务', 'Background tasks') }}</span>
             <span class="stp-badge">2</span>

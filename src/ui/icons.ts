@@ -189,6 +189,8 @@ export const ICONS: Record<string, string> = {
   question: `<path d="${BUBBLE}" ${SOFT}/><path d="M9.7 10.1a2.4 2.4 0 0 1 4.6.9c0 1.6-2.3 2.1-2.3 2.1${dot(12, 15.7)}"/>`,
   // A conversation with one session.
   chat: `<path d="${BUBBLE}" ${SOFT}/><path d="${dot(8.5, 12)}${dot(12, 12)}${dot(15.5, 12)}"/>`,
+  // Side question: a speech box with lines and a plus in the lower-right corner.
+  'side-question': `${wash('M5.5 4h13A2.5 2.5 0 0 1 21 6.5V12h-7a2 2 0 0 0-2 2v3H6.5L3 19.5V6.5A2.5 2.5 0 0 1 5.5 4Z')}<path d="M12 17H6.5L3 19.5V6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v5M7.5 9h9M7.5 13h5M17.5 14v7M14 17.5h7"/>`,
   // A new conversation.
   'new-session': `<path d="${BUBBLE}" ${SOFT}/><path d="M12 8.7v6.6M8.7 12h6.6"/>`,
   // Messages waiting their turn (the count is a badge beside it).

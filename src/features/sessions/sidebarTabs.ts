@@ -104,6 +104,7 @@ function normalizeState(raw: PersistedTabState): PersistedTabState {
     'background',
     'terminal',
     'subagents',
+    'side-question',
     ...(hasDeviceBrowser ? ['browser'] : []),
   ]);
   const seen = new Set<string>();
