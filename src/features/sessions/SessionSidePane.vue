@@ -941,7 +941,7 @@ defineExpose({
   padding: 0 8px 0 13px;
   border-radius: 11px;
   color: var(--fg-muted);
-  font: 400 13.5px/1 var(--font);
+  font: 400 13.5px/1.35 var(--font);
   cursor: pointer;
   user-select: none;
   transition: background var(--dur-fast), color var(--dur-fast);

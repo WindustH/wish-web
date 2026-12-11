@@ -1153,7 +1153,7 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   background: var(--bg-raised);
   border: 1px solid var(--line);
-  font: 500 12.5px/1 var(--font);
+  font: 500 12.5px/1.35 var(--font);
   font-variant-numeric: tabular-nums;
   color: var(--fg);
 }

@@ -448,7 +448,7 @@ onBeforeUnmount(() => {
   border-radius: 6px;
   background: transparent;
   color: var(--fg-muted);
-  font: 400 13px/1 var(--font);
+  font: 400 13px/1.35 var(--font);
   cursor: pointer;
   white-space: nowrap;
   transition: background var(--dur-fast), color var(--dur-fast);

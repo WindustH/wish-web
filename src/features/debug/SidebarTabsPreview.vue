@@ -1169,7 +1169,7 @@ function isFileKind(kind: MockTab['kind']) {
   padding: 0 7px 0 11px;
   border-radius: 10px;
   color: var(--fg-muted);
-  font: 400 13px/1 var(--font);
+  font: 400 13px/1.35 var(--font);
   cursor: pointer;
   user-select: none;
   transition: background var(--dur-fast), color var(--dur-fast);
