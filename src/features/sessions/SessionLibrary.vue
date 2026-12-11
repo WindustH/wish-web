@@ -67,6 +67,7 @@ import { prefs } from '../../core/state/prefsSlice.ts';
 import { cfg } from '../../core/config.ts';
 import { toast } from '../../ui/toast.ts';
 import Icon from '../../ui/components/Icon.vue';
+import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
 import SessionBlobPreview from './SessionBlobPreview.vue';
 import { attachmentNames, blobKind, blobIcon, blobName, type BlobKind } from './libraryFiles.ts';
 import LibraryRenameDialog from './LibraryRenameDialog.vue';
@@ -1518,11 +1519,11 @@ watch(
     </template>
     <div v-else-if="localDirectory" class="library-scroll local-directory">
       <button v-for="name in localDirectory.directories" :key="name" @click="openLocalChild(name, true)">
-        <Icon name="folder" /><span>{{ name }}</span
+        <FileTypeIcon :name="name" folder :size="16" /><span>{{ name }}</span
         ><Icon name="chevron-right" :size="14" />
       </button>
       <button v-for="name in localDirectory.files" :key="name" @click="openLocalChild(name, false)">
-        <Icon name="instruction" /><span>{{ name }}</span>
+        <FileTypeIcon :name="name" :size="16" /><span>{{ name }}</span>
       </button>
       <p v-if="!localDirectory.directories.length && !localDirectory.files?.length" class="library-empty">
         {{ tr('文件夹为空', 'Folder is empty') }}
@@ -1648,7 +1649,13 @@ watch(
                 @touchstart.passive="!selecting && drag.press($event, [item.id], folder, item.name)"
               >
                 <LibraryFolderThumbnail v-if="view === 'icons'" />
-                <Icon v-else name="folder" class="library-file-icon" :size="view === 'compact' ? 22 : 32" />
+                <FileTypeIcon
+                  v-else
+                  :name="item.name"
+                  folder
+                  class="library-file-icon"
+                  :size="view === 'compact' ? 19 : 26"
+                />
                 <span class="library-filename">{{ item.name }}</span>
                 <span class="library-filesize"
                   ><Icon v-if="item.linked_path" name="link" :size="12" />{{ tr('文件夹', 'Folder') }}</span
@@ -1750,11 +1757,12 @@ watch(
                   @click="activateBlob(blob, $event)"
                 >
                   <LibraryThumbnail v-if="view === 'icons'" :session="session" :blob="blob" />
-                  <Icon
+                  <FileTypeIcon
                     v-else
                     class="library-file-icon"
-                    :name="blobIcon(blobKind(blob))"
-                    :size="view === 'compact' ? 22 : 32"
+                    :name="filename(blob)"
+                    :mime="blob.mime_type"
+                    :size="view === 'compact' ? 19 : 26"
                   />
                   <span v-if="selecting" class="library-check" aria-hidden="true"
                     ><Icon v-if="chosen.has(blob.id)" name="check" :size="14"
@@ -2204,6 +2212,7 @@ watch(
   color: var(--fg-muted);
   grid-column: 1;
   grid-row: 1 / 3;
+  place-self: center;
 }
 .library-file-details {
   font-size: 11px;

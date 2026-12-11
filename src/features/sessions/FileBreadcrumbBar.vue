@@ -5,8 +5,8 @@ import type { DirectoryListing } from '../../core/api/types.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import Icon from '../../ui/components/Icon.vue';
+import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
 import Modal from '../../ui/components/Modal.vue';
-import { fileBadgeColor, fileIconName } from './sidebarTabs.ts';
 
 interface BreadcrumbSegment {
   label: string;
@@ -116,9 +116,6 @@ const segments = computed<BreadcrumbSegment[]>(() => {
   });
   return out;
 });
-
-const fileIcon = computed(() => fileIconName(props.name, props.mime));
-const fileColor = computed(() => fileBadgeColor(props.name));
 
 // Auto-scroll breadcrumb strip to the right end so parent folder + filename stay visible
 watch(
@@ -275,13 +272,7 @@ onBeforeUnmount(() => {
           :title="seg.dirPath || seg.label"
           @click="openSegment(idx, $event)"
         >
-          <Icon
-            v-if="seg.isFile"
-            :name="fileIcon"
-            :size="15"
-            class="fb-file-icon"
-            :style="fileColor ? { color: fileColor } : undefined"
-          />
+          <FileTypeIcon v-if="seg.isFile" :name="seg.label" :mime="mime" :size="15" class="fb-file-icon" />
           <span>{{ seg.label }}</span>
         </button>
       </template>
@@ -328,7 +319,7 @@ onBeforeUnmount(() => {
               :class="{ active: dir === activeHighlight }"
               @click="enterSubdirectory(dir)"
             >
-              <Icon name="folder" :size="14" class="fb-dd-folder-icon" />
+              <FileTypeIcon :name="dir" folder :size="15" class="fb-dd-folder-icon" />
               <span class="fb-dd-name">{{ dir }}</span>
               <Icon name="chevron-right" :size="12" class="fb-dd-chevron" />
             </button>
@@ -340,12 +331,7 @@ onBeforeUnmount(() => {
               :class="{ active: file === activeHighlight }"
               @click="pickFile(file)"
             >
-              <Icon
-                :name="fileIconName(file)"
-                :size="14"
-                class="fb-dd-file-icon"
-                :style="fileBadgeColor(file) ? { color: fileBadgeColor(file) } : undefined"
-              />
+              <FileTypeIcon :name="file" :size="15" class="fb-dd-file-icon" />
               <span class="fb-dd-name">{{ file }}</span>
             </button>
             <p v-if="!filteredDirs.length && !filteredFiles.length" class="fb-dd-state">
@@ -394,7 +380,7 @@ onBeforeUnmount(() => {
               :class="{ active: dir === activeHighlight }"
               @click="enterSubdirectory(dir)"
             >
-              <Icon name="folder" :size="17" class="fb-dd-folder-icon" />
+              <FileTypeIcon :name="dir" folder :size="17" class="fb-dd-folder-icon" />
               <span class="fb-dd-name">{{ dir }}</span>
               <Icon name="chevron-right" :size="15" class="fb-dd-chevron" />
             </button>
@@ -406,12 +392,7 @@ onBeforeUnmount(() => {
               :class="{ active: file === activeHighlight }"
               @click="pickFile(file)"
             >
-              <Icon
-                :name="fileIconName(file)"
-                :size="17"
-                class="fb-dd-file-icon"
-                :style="fileBadgeColor(file) ? { color: fileBadgeColor(file) } : undefined"
-              />
+              <FileTypeIcon :name="file" :size="17" class="fb-dd-file-icon" />
               <span class="fb-dd-name">{{ file }}</span>
             </button>
             <p v-if="!filteredDirs.length && !filteredFiles.length" class="fb-dd-state">

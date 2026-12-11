@@ -7,6 +7,7 @@ import { directoriesList } from '../../core/api/endpoints.ts';
 import { errorText } from '../../core/errors.ts';
 import { usePageActivity } from '../composables/usePageActivity.ts';
 import Icon from './Icon.vue';
+import FileTypeIcon from './FileTypeIcon.vue';
 import BubbleSurface from './BubbleSurface.vue';
 import { tr } from '../../core/i18n/tr.ts';
 import { useDialogLayer } from '../composables/useDialogLayer.ts';
@@ -263,7 +264,12 @@ function select() {
                 :data-hint="item.path"
                 @click="browse(item.path)"
               >
-                <Icon name="folder" /><span>{{ item.name }}</span>
+                <FileTypeIcon
+                  :name="item.name"
+                  folder
+                  :open="item.path === listing?.path"
+                  :size="15"
+                /><span>{{ item.name }}</span>
               </button>
             </nav>
             <div class="directory-list" :aria-busy="pending">
@@ -296,7 +302,7 @@ function select() {
                     <Icon :name="selection.includes(childPath(listing!.path, name)) ? 'check-square' : 'square'" />
                   </button>
                   <button type="button" class="directory-row" @click="browse(childPath(listing!.path, name))">
-                    <Icon name="folder" class="directory-folder" /><span>{{ name }}</span
+                    <FileTypeIcon :name="name" folder :size="16" class="directory-file-icon" /><span>{{ name }}</span
                     ><Icon name="chevron-right" class="directory-enter" />
                   </button>
                 </div>
@@ -310,15 +316,11 @@ function select() {
                   @click="selectFile(name)"
                 >
                   <Icon
-                    :name="
-                      multiple
-                        ? selection.includes(childPath(listing!.path, name))
-                          ? 'check-square'
-                          : 'square'
-                        : 'paperclip'
-                    "
+                    v-if="multiple"
+                    :name="selection.includes(childPath(listing!.path, name)) ? 'check-square' : 'square'"
                     class="directory-folder"
-                  /><span>{{ name }}</span>
+                  />
+                  <FileTypeIcon :name="name" :size="16" class="directory-file-icon" /><span>{{ name }}</span>
                 </button>
                 <p v-if="!directories.length && !files.length" class="hint">
                   {{
@@ -546,6 +548,9 @@ function select() {
   width: 17px;
   height: 17px;
   color: var(--fg-subtle);
+}
+.directory-row .directory-file-icon {
+  flex: none;
 }
 .directory-row .directory-enter {
   flex: none;

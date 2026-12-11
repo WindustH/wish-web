@@ -7,6 +7,7 @@ import { describeError } from '../../core/i18n/errorMessages.ts';
 import { fmtBytes } from '../../core/util/fmt.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import Icon from '../../ui/components/Icon.vue';
+import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
 import Menu from '../../ui/components/Menu.vue';
 import LibraryRenameDialog from './LibraryRenameDialog.vue';
 import { linkedFileKind, type BlobKind } from './libraryFiles.ts';
@@ -110,7 +111,7 @@ const shown = computed(() =>
     <Menu v-for="item in shown" :key="item.path" context :items="actions()" @select="editing = item">
       <div class="linked-folder-row">
         <button class="linked-child" :data-linked-path="item.path" @click="open(item)">
-          <Icon :name="item.directory ? 'folder' : 'instruction'" /><span
+          <FileTypeIcon :name="item.name" :folder="item.directory" :size="17" /><span
             ><strong>{{ item.display_name || item.name }}</strong
             ><small v-if="item.display_name">{{ item.name }}</small></span
           ><small>{{ item.directory ? tr('文件夹', 'Folder') : fmtBytes(item.byte_count) }}</small

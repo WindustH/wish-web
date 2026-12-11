@@ -8,6 +8,7 @@ import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import IslandSidebar from '../../ui/components/IslandSidebar.vue';
 import Icon from '../../ui/components/Icon.vue';
+import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
 import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
 import InfoPane from './InfoPane.vue';
@@ -337,12 +338,14 @@ defineExpose({
               @click="tabStore.activate(tab.id)"
               @mousedown="onTabMouseDown($event, tab.id)"
             >
-              <Icon
-                :name="tabMeta(tab).icon"
+              <FileTypeIcon
+                v-if="tab.kind === 'file'"
+                :name="tabMeta(tab).label"
+                :mime="tab.file?.mime_type"
                 :size="15"
                 class="sp-tab-icon"
-                :style="tabMeta(tab).color ? { color: tabMeta(tab).color } : undefined"
               />
+              <Icon v-else :name="tabMeta(tab).icon" :size="15" class="sp-tab-icon" />
               <span class="sp-tab-label">{{ tabMeta(tab).label }}</span>
               <button
                 type="button"
@@ -381,12 +384,14 @@ defineExpose({
           class="sp-mobile-title-inner"
           :style="swipeOffset ? { transform: `translateX(${swipeOffset}px)` } : undefined"
         >
-          <Icon
-            :name="activeMeta.icon"
+          <FileTypeIcon
+            v-if="activeTab.kind === 'file'"
+            :name="activeMeta.label"
+            :mime="activeTab.file?.mime_type"
             :size="16"
             class="sp-tab-icon"
-            :style="activeMeta.color ? { color: activeMeta.color } : undefined"
           />
+          <Icon v-else :name="activeMeta.icon" :size="16" class="sp-tab-icon" />
           <span class="sp-mobile-label">{{ activeMeta.label }}</span>
         </div>
       </div>
@@ -450,12 +455,14 @@ defineExpose({
               switcherOpen = false;
             "
           >
-            <Icon
-              :name="tabMeta(tab).icon"
+            <FileTypeIcon
+              v-if="tab.kind === 'file'"
+              :name="tabMeta(tab).label"
+              :mime="tab.file?.mime_type"
               :size="18"
               class="sp-tab-icon"
-              :style="tabMeta(tab).color ? { color: tabMeta(tab).color } : undefined"
             />
+            <Icon v-else :name="tabMeta(tab).icon" :size="18" class="sp-tab-icon" />
             <div class="sp-switcher-text">
               <span class="sp-switcher-name">{{ tabMeta(tab).label }}</span>
               <small v-if="tab.file?.linked_path || tab.browserUrl" class="sp-switcher-sub">

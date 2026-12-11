@@ -2,8 +2,8 @@
 import { computed, ref, watch } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
 import Icon from '../../ui/components/Icon.vue';
+import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
 import Modal from '../../ui/components/Modal.vue';
-import { fileBadgeColor, fileIconName } from '../sessions/sidebarTabs.ts';
 
 export type SidebarPreviewMode =
   | 'sidebar-workspace'
@@ -37,7 +37,7 @@ interface MockTab {
     | 'file-binary';
   label: string;
   icon: string;
-  color?: string;
+  mime?: string;
   sub?: string;
 }
 
@@ -56,7 +56,6 @@ function initialTabsFor(mode: SidebarPreviewMode): { tabs: MockTab[]; active: st
       kind: 'file-code',
       label: 'AccountDialog.vue',
       icon: 'file',
-      color: fileBadgeColor('AccountDialog.vue'),
       sub: '/home/windy/repo/wish/wish-web/src/features/account/AccountDialog.vue',
     },
     {
@@ -81,7 +80,6 @@ function initialTabsFor(mode: SidebarPreviewMode): { tabs: MockTab[]; active: st
       kind: 'file-code',
       label: 'AccountDialog.vue',
       icon: 'file',
-      color: fileBadgeColor('AccountDialog.vue'),
       sub: '/home/windy/repo/wish/wish-web/src/features/account/AccountDialog.vue',
     },
     'sidebar-file-markdown': {
@@ -89,7 +87,6 @@ function initialTabsFor(mode: SidebarPreviewMode): { tabs: MockTab[]; active: st
       kind: 'file-markdown',
       label: 'architecture.md',
       icon: 'file',
-      color: fileBadgeColor('architecture.md'),
       sub: '/home/windy/repo/wish/docs/architecture.md',
     },
     'sidebar-file-pdf': {
@@ -97,7 +94,7 @@ function initialTabsFor(mode: SidebarPreviewMode): { tabs: MockTab[]; active: st
       kind: 'file-pdf',
       label: 'attention-summary.pdf',
       icon: 'file-pdf',
-      color: fileBadgeColor('attention-summary.pdf'),
+      mime: 'application/pdf',
       sub: '/home/windy/repo/wish/papers/attention-summary.pdf',
     },
     'sidebar-file-image': {
@@ -105,6 +102,7 @@ function initialTabsFor(mode: SidebarPreviewMode): { tabs: MockTab[]; active: st
       kind: 'file-image',
       label: 'architecture-diagram.png',
       icon: 'image',
+      mime: 'image/png',
       sub: '/home/windy/repo/wish/assets/architecture-diagram.png',
     },
     'sidebar-file-media': {
@@ -112,6 +110,7 @@ function initialTabsFor(mode: SidebarPreviewMode): { tabs: MockTab[]; active: st
       kind: 'file-video',
       label: 'demo-capture.mp4',
       icon: 'video',
+      mime: 'video/mp4',
       sub: '/home/windy/repo/wish/recordings/demo-capture.mp4',
     },
     'sidebar-file-website': {
@@ -119,6 +118,7 @@ function initialTabsFor(mode: SidebarPreviewMode): { tabs: MockTab[]; active: st
       kind: 'file-website',
       label: 'Vite Dev Preview',
       icon: 'globe',
+      mime: 'application/vnd.wish.website',
       sub: 'http://localhost:5173/demo',
     },
     'sidebar-file-binary': {
@@ -126,6 +126,7 @@ function initialTabsFor(mode: SidebarPreviewMode): { tabs: MockTab[]; active: st
       kind: 'file-binary',
       label: 'release-bundle.tar.gz',
       icon: 'file',
+      mime: 'application/gzip',
       sub: tr('文件库 / 归档 / release-bundle.tar.gz', 'Library / Archives / release-bundle.tar.gz'),
     },
   };
@@ -158,7 +159,6 @@ function initialTabsFor(mode: SidebarPreviewMode): { tabs: MockTab[]; active: st
         kind: 'file-code',
         label: 'projections.ts',
         icon: 'file',
-        color: fileBadgeColor('projections.ts'),
         sub: '/home/windy/repo/wish/wish-web/src/core/api/projections.ts',
       },
       primary,
@@ -316,12 +316,14 @@ function isFileKind(kind: MockTab['kind']) {
               :aria-selected="tab.id === activeId"
               @click="activate(tab.id)"
             >
-              <Icon
-                :name="tab.icon"
-                :size="14"
+              <FileTypeIcon
+                v-if="isFileKind(tab.kind)"
+                :name="tab.label"
+                :mime="tab.mime"
+                :size="15"
                 class="stp-icon"
-                :style="tab.color ? { color: tab.color } : undefined"
               />
+              <Icon v-else :name="tab.icon" :size="14" class="stp-icon" />
               <span class="stp-tab-label">{{ tab.label }}</span>
               <button
                 v-if="tabs.length > 1"
@@ -350,12 +352,14 @@ function isFileKind(kind: MockTab['kind']) {
 
       <template v-else>
         <button type="button" class="stp-mobile-title" @click="switcherOpen = !switcherOpen">
-          <Icon
-            :name="activeTab.icon"
+          <FileTypeIcon
+            v-if="isFileKind(activeTab.kind)"
+            :name="activeTab.label"
+            :mime="activeTab.mime"
             :size="16"
             class="stp-icon"
-            :style="activeTab.color ? { color: activeTab.color } : undefined"
           />
+          <Icon v-else :name="activeTab.icon" :size="16" class="stp-icon" />
           <span class="stp-mobile-label">{{ activeTab.label }}</span>
         </button>
         <button type="button" class="btn ghost icon-only sm" :aria-label="tr('新建标签页', 'New tab')" @click="openLauncher">
@@ -390,7 +394,13 @@ function isFileKind(kind: MockTab['kind']) {
           :class="{ active: tab.id === activeId }"
           @click="activate(tab.id)"
         >
-          <Icon :name="tab.icon" :size="17" :style="tab.color ? { color: tab.color } : undefined" />
+          <FileTypeIcon
+            v-if="isFileKind(tab.kind)"
+            :name="tab.label"
+            :mime="tab.mime"
+            :size="17"
+          />
+          <Icon v-else :name="tab.icon" :size="17" />
           <div class="stp-switcher-text">
             <span>{{ tab.label }}</span>
             <small v-if="tab.sub">{{ tab.sub }}</small>
@@ -459,7 +469,7 @@ function isFileKind(kind: MockTab['kind']) {
         <div class="stp-launcher-sec">
           <header>{{ tr('最近文件', 'Recent Files') }} <span class="stp-pill-count">4</span></header>
           <button type="button" class="stp-lrow" @click="activate('code')">
-            <Icon name="file" :size="14" :style="{ color: fileBadgeColor('AccountDialog.vue') }" />
+            <FileTypeIcon name="AccountDialog.vue" :size="15" />
             <span>AccountDialog.vue</span>
             <small class="stp-lsub">features / account</small>
           </button>
@@ -544,11 +554,11 @@ function isFileKind(kind: MockTab['kind']) {
                 }"
                 @click="toggleBreadcrumb(idx)"
               >
-                <Icon
+                <FileTypeIcon
                   v-if="idx === mockBreadcrumb.length - 1"
-                  :name="activeTab.icon"
-                  :size="13"
-                  :style="activeTab.color ? { color: activeTab.color } : undefined"
+                  :name="activeTab.label"
+                  :mime="activeTab.mime"
+                  :size="15"
                 />
                 <span>{{ seg }}</span>
               </button>
@@ -582,7 +592,7 @@ function isFileKind(kind: MockTab['kind']) {
             :class="{ active: dir === 'account' }"
             @click="breadcrumbMenuOpen = false"
           >
-            <Icon name="folder" :size="14" />
+            <FileTypeIcon :name="dir" folder :size="15" />
             <span>{{ dir }}</span>
             <Icon name="chevron-right" :size="12" class="stp-muted" />
           </button>
@@ -594,7 +604,7 @@ function isFileKind(kind: MockTab['kind']) {
             :class="{ active: f === activeTab.label }"
             @click="breadcrumbMenuOpen = false"
           >
-            <Icon :name="fileIconName(f)" :size="14" :style="fileBadgeColor(f) ? { color: fileBadgeColor(f) } : undefined" />
+            <FileTypeIcon :name="f" :size="15" />
             <span>{{ f }}</span>
           </button>
         </div>
@@ -615,7 +625,7 @@ function isFileKind(kind: MockTab['kind']) {
               class="stp-mobile-prow"
               @click="breadcrumbMenuOpen = false"
             >
-              <Icon name="folder" :size="16" /><span>{{ dir }}</span><Icon name="chevron-right" :size="14" class="stp-muted" />
+              <FileTypeIcon :name="dir" folder :size="16" /><span>{{ dir }}</span><Icon name="chevron-right" :size="14" class="stp-muted" />
             </button>
             <button
               v-for="f in mockDirEntries.files"
@@ -624,7 +634,7 @@ function isFileKind(kind: MockTab['kind']) {
               class="stp-mobile-prow"
               @click="breadcrumbMenuOpen = false"
             >
-              <Icon :name="fileIconName(f)" :size="16" :style="fileBadgeColor(f) ? { color: fileBadgeColor(f) } : undefined" />
+              <FileTypeIcon :name="f" :size="16" />
               <span>{{ f }}</span>
             </button>
           </div>
@@ -725,19 +735,19 @@ function isFileKind(kind: MockTab['kind']) {
         </header>
         <div class="stp-lib-grid">
           <div class="stp-lib-card" @click="activate('code')">
-            <Icon name="file" :size="22" :style="{ color: fileBadgeColor('AccountDialog.vue') }" />
+            <FileTypeIcon name="AccountDialog.vue" :size="24" />
             <span>AccountDialog.vue</span>
           </div>
           <div class="stp-lib-card">
-            <Icon name="file-pdf" :size="22" :style="{ color: fileBadgeColor('a.pdf') }" />
+            <FileTypeIcon name="summary.pdf" mime="application/pdf" :size="24" />
             <span>summary.pdf</span>
           </div>
           <div class="stp-lib-card">
-            <Icon name="image" :size="22" />
+            <FileTypeIcon name="diagram.png" mime="image/png" :size="24" />
             <span>diagram.png</span>
           </div>
           <div class="stp-lib-card">
-            <Icon name="folder" :size="22" />
+            <FileTypeIcon name="docs" folder :size="24" />
             <span>docs/</span>
           </div>
         </div>

@@ -5,7 +5,6 @@ import { pageActivityKey, usePageActivity } from '../../ui/composables/usePageAc
 import { blobUrl, linkSessionFile } from '../../core/api/endpoints.ts';
 import type { StoredAttachmentReference } from '../../core/attachments.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
-import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { copyText } from '../../ui/clipboard.ts';
 import { saveApiFile } from '../../ui/download.ts';
@@ -130,7 +129,7 @@ const moreItems = computed<MenuItem[]>(() => {
     items.push({ key: 'copy-path', icon: 'link', label: tr('复制文件路径', 'Copy file path') });
   }
   items.push({ key: 'mention', icon: 'at-sign', label: tr('引用到输入框', 'Reference in input') });
-  items.push({ key: 'download', icon: 'download', label: i18n.t('common.download') });
+  items.push({ key: 'download', icon: 'download', label: tr('下载', 'Download') });
   items.push({ key: 'library', icon: 'library', label: tr('在文件库中查看', 'Open Library') });
   return items;
 });
@@ -138,14 +137,14 @@ const moreItems = computed<MenuItem[]>(() => {
 async function onMoreSelect(key: string) {
   if (key === 'copy-content') {
     const ok = await previewRef.value?.copy();
-    toast(ok ? i18n.t('common.copied') : tr('无法复制内容', 'Could not copy content'), {
+    toast(ok ? tr('已复制', 'Copied') : tr('无法复制内容', 'Could not copy content'), {
       tone: ok ? undefined : 'error',
     });
     return;
   }
   if (key === 'copy-path' && effectivePath.value) {
     await copyText(effectivePath.value);
-    toast(i18n.t('common.copied'));
+    toast(tr('已复制', 'Copied'));
     return;
   }
   if (key === 'mention') {

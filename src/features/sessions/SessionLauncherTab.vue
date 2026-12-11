@@ -9,10 +9,11 @@ import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { toast } from '../../ui/toast.ts';
 import Icon from '../../ui/components/Icon.vue';
+import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
 import Modal from '../../ui/components/Modal.vue';
 import { hasDeviceBrowser, sidebarViews, type SessionPanel } from './sidebarViews.ts';
 import { recentFiles, shortLocalDir, type RecentFileRecord } from './libraryQuickSwitch.ts';
-import { fileBadgeColor, fileIconName, type SidebarFileData } from './sidebarTabs.ts';
+import type { SidebarFileData } from './sidebarTabs.ts';
 
 const props = defineProps<{
   session: string;
@@ -425,12 +426,7 @@ const filteredPickerFiles = computed(() => {
           :class="{ selected: normalizedQuery && flatResults[selectedIndex]?.key === `file:${file.id}` }"
           @click="emit('openFile', file)"
         >
-          <Icon
-            :name="fileIconName(file.name, file.mime_type)"
-            :size="15"
-            class="launcher-row-icon"
-            :style="fileBadgeColor(file.name) ? { color: fileBadgeColor(file.name) } : undefined"
-          />
+          <FileTypeIcon :name="file.name" :mime="file.mime_type" :size="15" class="launcher-row-icon" />
           <span class="launcher-row-title">{{ file.name }}</span>
           <span v-if="file.linked_path" class="launcher-row-sub">{{ shortLocalDir(file.linked_path) }}</span>
         </button>
@@ -487,7 +483,7 @@ const filteredPickerFiles = computed(() => {
               class="picker-row"
               @click="enterPickerDir(dir)"
             >
-              <Icon name="folder" :size="16" />
+              <FileTypeIcon :name="dir" folder :size="16" />
               <span class="picker-name">{{ dir }}</span>
               <Icon name="chevron-right" :size="14" class="picker-chevron" />
             </button>
@@ -498,11 +494,7 @@ const filteredPickerFiles = computed(() => {
               class="picker-row"
               @click="pickLocalFile(file)"
             >
-              <Icon
-                :name="fileIconName(file)"
-                :size="16"
-                :style="fileBadgeColor(file) ? { color: fileBadgeColor(file) } : undefined"
-              />
+              <FileTypeIcon :name="file" :size="16" />
               <span class="picker-name">{{ file }}</span>
             </button>
             <p v-if="!filteredPickerDirs.length && !filteredPickerFiles.length" class="picker-state">

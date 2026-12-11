@@ -4,6 +4,7 @@ import { useQuickSwitchList } from '../../ui/composables/useQuickSwitchList.ts';
 import { folderPathLabels } from '../../core/util/folderPaths.ts';
 import Modal from '../../ui/components/Modal.vue';
 import Icon from '../../ui/components/Icon.vue';
+import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
 import MatchText from '../../ui/components/MatchText.vue';
 import { sessionBlobs } from '../../core/api/endpoints.ts';
 import type { BlobPage, LibraryBlob, LibraryFolder } from '../../core/api/types.ts';
@@ -12,7 +13,7 @@ import { bus } from '../../core/bus.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { fmtBytes } from '../../core/util/fmt.ts';
 import { peekCached, writeCached } from '../../core/util/responseCache.ts';
-import { attachmentNames, blobIcon, blobKind, blobName } from './libraryFiles.ts';
+import { attachmentNames, blobKind, blobName } from './libraryFiles.ts';
 import { recentFiles, rememberFileVisit, shortLocalDir, type RecentFileRecord } from './libraryQuickSwitch.ts';
 
 export interface QuickFileSelection {
@@ -297,7 +298,7 @@ function choose(entry?: QuickFileEntry) {
         @click="choose(entry)"
       >
         <span class="quick-kind" :class="{ pinned: entry.blob.pinned }">
-          <Icon :name="blobIcon(blobKind(entry.blob))" />
+          <FileTypeIcon :name="entry.name" :mime="entry.blob.mime_type" :size="16" />
         </span>
         <strong><MatchText :text="entry.name" :query="query" /></strong>
         <Icon v-if="entry.blob.pinned" name="pin" :size="12" class="quick-pin" />

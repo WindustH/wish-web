@@ -58,61 +58,7 @@ export function fileTabId(owner: string, blobId: string): string {
   return `file:${owner}/${blobId}`;
 }
 
-export function fileBadgeColor(name: string): string | undefined {
-  const ext = name.split('.').pop()?.toLowerCase() ?? '';
-  switch (ext) {
-    case 'vue':
-      return '#41b883';
-    case 'ts':
-    case 'tsx':
-    case 'mts':
-      return '#3178c6';
-    case 'js':
-    case 'jsx':
-    case 'mjs':
-      return '#e5c07b';
-    case 'rs':
-      return '#de6b48';
-    case 'py':
-      return '#4b8bbe';
-    case 'css':
-    case 'scss':
-      return '#61afef';
-    case 'html':
-    case 'htm':
-      return '#e06c75';
-    case 'json':
-    case 'toml':
-    case 'yaml':
-    case 'yml':
-      return '#c678dd';
-    case 'md':
-    case 'markdown':
-      return '#56b6c2';
-    case 'pdf':
-      return '#e06c75';
-    case 'kt':
-    case 'kts':
-      return '#a97bff';
-    default:
-      return undefined;
-  }
-}
-
-export function fileIconName(name: string, mime?: string): string {
-  const m = (mime || '').toLowerCase();
-  if (m === 'application/vnd.wish.website') return 'globe';
-  if (m.startsWith('image/')) return 'image';
-  if (m.startsWith('video/')) return 'video';
-  if (m.startsWith('audio/')) return 'audio';
-  if (m === 'application/pdf' || name.toLowerCase().endsWith('.pdf')) return 'file-pdf';
-  if (/\.(png|jpe?g|gif|webp|avif|svg|bmp|ico)$/i.test(name)) return 'image';
-  if (/\.(mp4|webm|mov|mkv)$/i.test(name)) return 'video';
-  if (/\.(mp3|wav|ogg|flac|m4a|opus)$/i.test(name)) return 'audio';
-  return 'file';
-}
-
-export function tabMeta(tab: SidebarTab): { label: string; icon: string; color?: string } {
+export function tabMeta(tab: SidebarTab): { label: string; icon: string } {
   if (tab.kind === 'launcher') {
     return { label: tr('新标签页', 'New Tab'), icon: 'plus' };
   }
@@ -120,8 +66,7 @@ export function tabMeta(tab: SidebarTab): { label: string; icon: string; color?:
     const name = tab.file?.name || tab.title || tr('文件', 'File');
     return {
       label: name,
-      icon: tab.icon || fileIconName(name, tab.file?.mime_type),
-      color: fileBadgeColor(name),
+      icon: tab.icon || 'file',
     };
   }
   if (tab.kind === 'browser') {
