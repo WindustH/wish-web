@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { i18n } from '../../core/i18n/index.ts';
+import FadeText from '../../ui/components/FadeText.vue';
 import Hint from '../../ui/components/Hint.vue';
 
 defineProps<{
@@ -25,7 +26,7 @@ const emit = defineEmits<{ model: []; effort: [] }>();
         :disabled="disabled"
         @click="emit('model')"
       >
-        <span>{{ model }}</span>
+        <FadeText :text="model" />
       </button>
     </Hint>
     <span class="selection-dot" aria-hidden="true">·</span>
@@ -39,7 +40,7 @@ const emit = defineEmits<{ model: []; effort: [] }>();
         :disabled="disabled"
         @click="emit('effort')"
       >
-        <span>{{ effort.toUpperCase() }}</span>
+        <FadeText :text="effort.toUpperCase()" />
       </button>
     </Hint>
   </span>

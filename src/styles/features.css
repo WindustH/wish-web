@@ -503,8 +503,14 @@ button.sl-row {
   outline: none;
   border-color: var(--accent);
 }
-.model-chip span,
-.reasoning-chip span {
+.model-chip > .fade-text,
+.reasoning-chip > .fade-text {
+  --fade-text-size: 18px;
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+.model-chip > span:not(.fade-text),
+.reasoning-chip > span:not(.fade-text) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1757,13 +1763,14 @@ button.sl-row {
     max-width: 70%;
   }
   .reasoning-chip {
-    max-width: 72px;
+    max-width: 96px;
   }
   .model-chip,
   .reasoning-chip {
     min-height: 32px;
     padding: 3px;
     font-size: 10px;
+    line-height: 1.35;
   }
   .chatlog {
     padding: 20px 24px;

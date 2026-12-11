@@ -16,6 +16,7 @@ import { modelLabel as formatModelLabel } from '../../domain/providers/modelLabe
 import { resolvedEffort, effortLabel } from './reasoningLabels.ts';
 import { initialInput, initialSessionName, uploadAttachments, type AttachmentInput } from '../../core/attachments.ts';
 import Hint from '../../ui/components/Hint.vue';
+import FadeText from '../../ui/components/FadeText.vue';
 import { computed, nextTick, onActivated, onDeactivated, onScopeDispose, provide, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { sessions } from '../../core/state/sessionsSlice.ts';
@@ -466,7 +467,7 @@ onScopeDispose(() => {
           >
             <Hint :text="i18n.t('model.title')"
               ><button class="model-chip" :aria-expanded="modelOpen" :disabled="busy" @click="modelOpen = true">
-                {{ modelLabel || i18n.t('model.title') }}
+                <FadeText :text="modelLabel || i18n.t('model.title')" />
               </button></Hint
             >
             <span class="selection-dot" aria-hidden="true">·</span>
@@ -477,7 +478,7 @@ onScopeDispose(() => {
                 :disabled="!selection.model || busy"
                 @click="reasoningOpen = true"
               >
-                {{ effortLabel(effectiveEffort).toUpperCase() }}
+                <FadeText :text="effortLabel(effectiveEffort).toUpperCase()" />
               </button></Hint
             >
           </div>
@@ -608,7 +609,7 @@ onScopeDispose(() => {
 }
 .start-model-controls {
   display: inline-flex;
-  width: max-content;
+  width: auto;
   max-width: 100%;
   align-items: center;
   min-width: 0;
@@ -617,8 +618,6 @@ onScopeDispose(() => {
 .start-model-controls button {
   font-size: 12px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .start-model-controls .model-chip {
@@ -723,6 +722,15 @@ onScopeDispose(() => {
     flex: 1;
     min-width: 0;
     padding: 0;
+    display: flex;
+    align-items: center;
+  }
+  .start-model-controls .model-chip {
+    max-width: none;
+  }
+  .start-model-controls .reasoning-chip {
+    flex: 0 1 auto;
+    max-width: 96px;
   }
   .start-brand {
     gap: 14px;

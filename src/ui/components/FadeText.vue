@@ -1,20 +1,24 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from 'vue';
-defineProps<{ text: string }>();
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+const props = defineProps<{ text: string }>();
 const outer = ref<HTMLElement | null>(null);
 const inner = ref<HTMLElement | null>(null);
 const overflow = ref(false);
 let observer: ResizeObserver | undefined;
+const measure = () => {
+  overflow.value =
+    !!outer.value && !!inner.value && inner.value.getBoundingClientRect().width > outer.value.clientWidth + 0.5;
+};
 onMounted(() => {
-  const measure = () => {
-    overflow.value =
-      !!outer.value && !!inner.value && inner.value.getBoundingClientRect().width > outer.value.clientWidth + 0.5;
-  };
   observer = new ResizeObserver(measure);
   if (outer.value) observer.observe(outer.value);
   if (inner.value) observer.observe(inner.value);
   measure();
 });
+watch(
+  () => props.text,
+  () => void nextTick(measure),
+);
 onBeforeUnmount(() => observer?.disconnect());
 </script>
 <template>
@@ -34,7 +38,7 @@ onBeforeUnmount(() => observer?.disconnect());
   white-space: nowrap;
 }
 .fade-text-overflow {
-  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--fade-text-size, 28px)), transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--fade-text-size, 28px)), transparent);
 }
 </style>
