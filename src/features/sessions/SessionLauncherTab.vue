@@ -465,21 +465,21 @@ const filteredPickerFiles = computed(() => {
           <button
             v-if="pickerListing?.parent"
             type="button"
-            class="btn ghost icon-only"
+            class="btn ghost icon-only picker-nav-btn"
             :title="tr('上级目录', 'Parent folder')"
             :aria-label="tr('上级目录', 'Parent folder')"
             @click="fetchPickerDir(pickerListing.parent)"
           >
-            <Icon name="arrow-left" :size="15" />
+            <Icon name="arrow-left" :size="17" />
           </button>
           <button
             type="button"
-            class="btn ghost icon-only"
+            class="btn ghost icon-only picker-nav-btn"
             :title="tr('主目录', 'Home directory')"
             :aria-label="tr('主目录', 'Home directory')"
             @click="fetchPickerDir('~')"
           >
-            <Icon name="house" :size="15" />
+            <Icon name="house" :size="17" />
           </button>
           <input
             v-model="pickerFilter"
@@ -728,18 +728,49 @@ const filteredPickerFiles = computed(() => {
 .picker-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
-.picker-bar :deep(.btn.icon-only) {
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
+.picker-nav-btn {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
   padding: 0;
-  border-radius: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-control);
+  color: var(--fg-muted);
+}
+.picker-nav-btn:hover {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+.picker-nav-btn :deep(.icon) {
+  width: 17px;
+  height: 17px;
 }
 .picker-filter {
   flex: 1;
   min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  box-sizing: border-box;
+}
+@media (max-width: 899px) {
+  .picker-nav-btn {
+    width: 42px;
+    height: 42px;
+    min-height: 42px;
+  }
+  .picker-nav-btn :deep(.icon) {
+    width: 18px;
+    height: 18px;
+  }
+  .picker-filter {
+    height: 42px;
+  }
 }
 .picker-meta {
   display: flex;

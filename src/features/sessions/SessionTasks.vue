@@ -42,6 +42,8 @@ const props = withDefaults(
     active?: boolean;
     mobile: boolean;
     embedded?: boolean;
+    headerActions?: HTMLElement;
+    showHeaderActions?: boolean;
   }>(),
   {
     active: undefined,
@@ -541,12 +543,42 @@ watch(
   },
   { immediate: true },
 );
+const usesHostHeaderActions = computed(
+  () =>
+    !!props.headerActions &&
+    saved.value.tab === 'background' &&
+    !current.value &&
+    !childPreview.value &&
+    !(props.mobile && launchOpen.value),
+);
 </script>
 
 <template>
   <div class="tasks-embedded">
+    <Teleport v-if="usesHostHeaderActions && (showHeaderActions ?? open)" :to="headerActions!">
+      <button
+        type="button"
+        class="btn ghost icon-only"
+        :title="tr('运行后台命令', 'Run background command')"
+        :aria-label="tr('运行后台命令', 'Run background command')"
+        :aria-expanded="launchOpen"
+        @click="toggleLaunch"
+      >
+        <Icon name="plus" />
+      </button>
+      <button
+        type="button"
+        class="btn ghost icon-only"
+        :disabled="loading"
+        :title="tr('刷新', 'Refresh')"
+        :aria-label="tr('刷新', 'Refresh')"
+        @click="revision++"
+      >
+        <Icon name="refresh-cw" :class="{ spin: loading }" />
+      </button>
+    </Teleport>
     <div
-      v-if="childPreview || saved.tab === 'background'"
+      v-if="childPreview || (saved.tab === 'background' && !usesHostHeaderActions)"
       class="tasks-embedded-bar"
       data-sheet-drag-ignore
     >

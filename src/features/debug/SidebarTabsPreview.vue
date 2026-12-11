@@ -502,6 +502,14 @@ function isFileKind(kind: MockTab['kind']) {
             <Icon name="ellipsis-vertical" :size="15" />
           </button>
         </template>
+        <template v-else-if="activeTab.kind === 'background'">
+          <button type="button" class="btn ghost icon-only sm" :title="tr('运行后台命令', 'Run background command')">
+            <Icon name="plus" :size="15" />
+          </button>
+          <button type="button" class="btn ghost icon-only sm" :title="tr('刷新', 'Refresh')">
+            <Icon name="refresh-cw" :size="15" />
+          </button>
+        </template>
         <button type="button" class="btn ghost icon-only sm" :title="tr('收起侧栏', 'Collapse sidebar')">
           <Icon name="panel-right" :size="15" />
         </button>
@@ -530,6 +538,14 @@ function isFileKind(kind: MockTab['kind']) {
           </button>
           <button type="button" class="btn ghost icon-only sm" :aria-label="tr('文件库操作', 'Library actions')">
             <Icon name="ellipsis-vertical" :size="17" />
+          </button>
+        </template>
+        <template v-else-if="!switcherOpen && activeTab.kind === 'background'">
+          <button type="button" class="btn ghost icon-only sm" :aria-label="tr('运行后台命令', 'Run background command')">
+            <Icon name="plus" :size="17" />
+          </button>
+          <button type="button" class="btn ghost icon-only sm" :aria-label="tr('刷新', 'Refresh')">
+            <Icon name="refresh-cw" :size="17" />
           </button>
         </template>
         <button type="button" class="btn ghost icon-only sm" :aria-label="tr('新建标签页', 'New tab')" @click="openLauncher">
@@ -927,13 +943,6 @@ function isFileKind(kind: MockTab['kind']) {
       </div>
 
       <div v-else-if="activeTab.kind === 'background'" class="stp-panel-demo">
-        <header class="stp-subbar">
-          <span>{{ tr('后台任务', 'Background tasks') }}</span>
-          <div class="stp-subbar-actions">
-            <Icon name="plus" :size="14" />
-            <Icon name="refresh-cw" :size="13" />
-          </div>
-        </header>
         <div class="stp-task-list">
           <div class="stp-task-card">
             <Icon name="loader-circle" :size="14" class="spin stp-accent" />

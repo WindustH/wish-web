@@ -355,11 +355,11 @@ onBeforeUnmount(() => {
           <button
             v-if="browseHistory.length || listing?.parent"
             type="button"
-            class="btn ghost icon-only"
+            class="btn ghost icon-only fb-mobile-up"
             :aria-label="tr('上级目录', 'Parent folder')"
             @click="goUpDirectory"
           >
-            <Icon name="arrow-left" :size="16" />
+            <Icon name="arrow-left" :size="18" />
           </button>
           <input
             v-model="dropdownFilter"
@@ -602,11 +602,30 @@ onBeforeUnmount(() => {
 .fb-mobile-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+}
+.fb-mobile-up {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  min-height: 42px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-control);
+  color: var(--fg-muted);
+}
+.fb-mobile-up :deep(.icon) {
+  width: 18px;
+  height: 18px;
 }
 .fb-mobile-search {
   flex: 1;
   min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 10px;
+  box-sizing: border-box;
 }
 .fb-mobile-path {
   margin: 0;

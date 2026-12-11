@@ -766,6 +766,8 @@ defineExpose({
             ref="tasksRef"
             :key="`tasks:${session}`"
             embedded
+            :header-actions="panelHeaderActionsRef"
+            :show-header-actions="open && activeTab.kind === 'background' && !switcherOpen"
             :snapshot="snapshot?.id === session ? snapshot : null"
             :command-tab="taskCommandTab"
             :selected-task-id="activeTaskId"
