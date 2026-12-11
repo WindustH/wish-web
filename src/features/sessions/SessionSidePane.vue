@@ -2,7 +2,6 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import type { EntryView, SessionView } from '../../core/api/projections.ts';
 import type { StoredAttachmentReference } from '../../core/attachments.ts';
-import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { prefs } from '../../core/state/prefsSlice.ts';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
@@ -56,6 +55,7 @@ const { tabs, activeId, activeTab } = tabStore;
 
 const stripRef = ref<HTMLElement>();
 const switcherOpen = ref(false);
+const everOpened = ref(props.open);
 const fileNavigations = ref<Record<string, FileTabNavigation>>({});
 
 const libraryRef = ref<InstanceType<typeof SessionLibrary>>();
@@ -66,12 +66,15 @@ const pageActive = usePageActivity();
 watch(
   () => props.open,
   (open) => {
-    if (!open) switcherOpen.value = false;
+    if (open) everOpened.value = true;
+    else switcherOpen.value = false;
   },
+  { immediate: true },
 );
 watch(
   () => props.session,
   () => {
+    everOpened.value = props.open;
     switcherOpen.value = false;
     fileNavigations.value = {};
   },
@@ -297,7 +300,6 @@ defineExpose({
 
 <template>
   <IslandSidebar
-    class="sp-host"
     :open="open"
     :overlay="mobile"
     :title="activeMeta.label"
@@ -413,16 +415,6 @@ defineExpose({
           <span class="sp-count-box">{{ tabs.length > 99 ? '∞' : tabs.length }}</span>
         </button>
       </template>
-      <button
-        v-else
-        type="button"
-        class="btn ghost icon-only sm sp-desktop-close"
-        :title="i18n.t('library.collapseSidebar')"
-        :aria-label="i18n.t('library.collapseSidebar')"
-        @click="emit('close')"
-      >
-        <Icon name="x" :size="15" />
-      </button>
     </template>
 
     <div class="sp-stage" @keydown="onPaneKeydown">
@@ -488,118 +480,121 @@ defineExpose({
         </div>
       </section>
 
-      <!-- Active Tab Views (kept alive per tab kind so terminal/browser/files preserve state) -->
-      <SessionLauncherTab
-        v-if="activeTab.kind === 'launcher'"
-        v-show="!(mobile && switcherOpen)"
-        :session="session"
-        :snapshot="snapshot"
-        :mobile="mobile"
-        :active="open && activeTab.kind === 'launcher' && !switcherOpen"
-        @open-panel="handleOpenPanel"
-        @open-file="(file) => handleOpenFile(file)"
-      />
+      <!-- Active Tab Views wrapped in single-root .sp-panel-slot so v-show never leaks multi-root components -->
+      <template v-if="everOpened">
+        <div v-if="activeTab.kind === 'launcher'" v-show="!(mobile && switcherOpen)" class="sp-panel-slot">
+        <SessionLauncherTab
+          :session="session"
+          :snapshot="snapshot"
+          :mobile="mobile"
+          :active="open && activeTab.kind === 'launcher' && !switcherOpen"
+          @open-panel="handleOpenPanel"
+          @open-file="(file) => handleOpenFile(file)"
+        />
+      </div>
 
-      <SessionFileTab
+      <div
         v-for="tab in openFileTabs"
         :key="tab.id"
         v-show="activeTab.id === tab.id && !(mobile && switcherOpen)"
-        :session="session"
-        :file="tab.file!"
-        :working-directory="snapshot?.descriptor?.cwd"
-        :mobile="mobile"
-        :active="open && activeTab.id === tab.id && !switcherOpen"
-        :navigation="fileNavigations[tab.id]"
-        @update-file="(patch) => tabStore.updateTab(tab.id, { file: { ...tab.file!, ...patch }, title: patch.name ?? tab.title })"
-        @open-file="(file) => handleOpenFile(file)"
-        @open-library="handleOpenPanel('library')"
-        @mention="emit('mention', $event)"
-      />
+        class="sp-panel-slot"
+      >
+        <SessionFileTab
+          :session="session"
+          :file="tab.file!"
+          :working-directory="snapshot?.descriptor?.cwd"
+          :mobile="mobile"
+          :active="open && activeTab.id === tab.id && !switcherOpen"
+          :navigation="fileNavigations[tab.id]"
+          @update-file="(patch) => tabStore.updateTab(tab.id, { file: { ...tab.file!, ...patch }, title: patch.name ?? tab.title })"
+          @open-file="(file) => handleOpenFile(file)"
+          @open-library="handleOpenPanel('library')"
+          @mention="emit('mention', $event)"
+        />
+      </div>
 
-      <SessionLibrary
+      <div
         v-if="hasLibraryTab"
         v-show="activeTab.kind === 'library' && !(mobile && switcherOpen)"
-        ref="libraryRef"
-        :key="`library:${libraryOwner}`"
-        embedded
-        :session="libraryOwner"
-        :mobile="mobile"
-        :open="open && activeTab.kind === 'library' && !switcherOpen"
-        :entries="libraryOwner === session ? entries : []"
-        :library-revision="libraryRevision"
-        :pending-target="libraryTarget"
-        @target-handled="emit('targetHandled', $event)"
-        @open-file-tab="(file) => handleOpenFile(file)"
-        @navigate="handleOpenPanel"
-        @close="emit('close')"
-        @mention="emit('mention', $event)"
-      />
+        class="sp-panel-slot"
+      >
+        <SessionLibrary
+          ref="libraryRef"
+          :key="`library:${libraryOwner}`"
+          embedded
+          :session="libraryOwner"
+          :mobile="mobile"
+          :open="open && activeTab.kind === 'library' && !switcherOpen"
+          :entries="libraryOwner === session ? entries : []"
+          :library-revision="libraryRevision"
+          :pending-target="libraryTarget"
+          @target-handled="emit('targetHandled', $event)"
+          @open-file-tab="(file) => handleOpenFile(file)"
+          @navigate="handleOpenPanel"
+          @close="emit('close')"
+          @mention="emit('mention', $event)"
+        />
+      </div>
 
-      <InfoPane
-        v-if="hasInfoTab"
-        v-show="isInfoTab && !(mobile && switcherOpen)"
-        :key="`info:${session}`"
-        sidebar
-        embedded
-        :open="open && isInfoTab && !switcherOpen"
-        :initial-section="infoSection"
-        :selection-model="selectionModel"
-        :selection-effort="selectionEffort"
-        :selection-busy="selectionBusy"
-        @navigate="handleOpenPanel"
-        @close="emit('close')"
-      />
+      <div v-if="hasInfoTab" v-show="isInfoTab && !(mobile && switcherOpen)" class="sp-panel-slot">
+        <InfoPane
+          :key="`info:${session}`"
+          sidebar
+          embedded
+          :open="open && isInfoTab && !switcherOpen"
+          :initial-section="infoSection"
+          :selection-model="selectionModel"
+          :selection-effort="selectionEffort"
+          :selection-busy="selectionBusy"
+          @navigate="handleOpenPanel"
+          @close="emit('close')"
+        />
+      </div>
 
-      <SessionTasks
-        v-if="hasTasksTab"
-        v-show="isTaskTab && !(mobile && switcherOpen)"
-        ref="tasksRef"
-        :key="`tasks:${session}`"
-        embedded
-        :snapshot="snapshot?.id === session ? snapshot : null"
-        :command-tab="taskCommandTab"
-        :selected-task-id="activeTaskId"
-        :session="session"
-        :open="open && isTaskTab && !switcherOpen"
-        :active="open && isTaskTab && !switcherOpen"
-        :mobile="mobile"
-        @opening-child="emit('openingChild', $event)"
-        @navigate="handleOpenPanel"
-        @count="emit('taskCount', $event)"
-        @close="emit('close')"
-      />
+      <div v-if="hasTasksTab" v-show="isTaskTab && !(mobile && switcherOpen)" class="sp-panel-slot">
+        <SessionTasks
+          ref="tasksRef"
+          :key="`tasks:${session}`"
+          embedded
+          :snapshot="snapshot?.id === session ? snapshot : null"
+          :command-tab="taskCommandTab"
+          :selected-task-id="activeTaskId"
+          :session="session"
+          :open="open && isTaskTab && !switcherOpen"
+          :active="open && isTaskTab && !switcherOpen"
+          :mobile="mobile"
+          @opening-child="emit('openingChild', $event)"
+          @navigate="handleOpenPanel"
+          @count="emit('taskCount', $event)"
+          @close="emit('close')"
+        />
+      </div>
 
-      <SessionBrowser
+      <div
         v-if="hasBrowserTab"
         v-show="activeTab.kind === 'browser' && !(mobile && switcherOpen)"
-        :key="`browser:${session}`"
-        embedded
-        :session="session"
-        :open="open && activeTab.kind === 'browser'"
-        :occluded-by-host="switcherOpen"
-        :initial-url="browserTab?.browserUrl"
-        :enabled="snapshot?.id === session && !!snapshot?.descriptor?.tools.browser"
-        :mobile="mobile"
-        @page-info="onBrowserPageInfo"
-        @navigate="handleOpenPanel"
-        @close="emit('close')"
-      />
+        class="sp-panel-slot"
+      >
+        <SessionBrowser
+          :key="`browser:${session}`"
+          embedded
+          :session="session"
+          :open="open && activeTab.kind === 'browser'"
+          :occluded-by-host="switcherOpen"
+          :initial-url="browserTab?.browserUrl"
+          :enabled="snapshot?.id === session && !!snapshot?.descriptor?.tools.browser"
+          :mobile="mobile"
+          @page-info="onBrowserPageInfo"
+          @navigate="handleOpenPanel"
+          @close="emit('close')"
+        />
+      </div>
+      </template>
     </div>
   </IslandSidebar>
 </template>
 
 <style scoped>
-.sp-host :deep(.island-heading) {
-  padding: 4px 8px;
-  gap: 4px;
-  border-bottom: 1px solid var(--line);
-}
-.sp-host :deep(.island-title) {
-  overflow: visible;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
 .sp-desktop-bar {
   display: flex;
   align-items: center;
@@ -608,7 +603,7 @@ defineExpose({
   min-width: 0;
 }
 .sp-strip {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -621,8 +616,7 @@ defineExpose({
   display: none;
 }
 .sp-tab {
-  flex: 0 1 auto;
-  min-width: 64px;
+  flex: 0 0 auto;
   max-width: 176px;
   height: 30px;
   display: inline-flex;
@@ -680,8 +674,7 @@ defineExpose({
   background: color-mix(in srgb, var(--fg) 14%, transparent);
   color: var(--fg);
 }
-.sp-new-btn,
-.sp-desktop-close {
+.sp-new-btn {
   flex: none;
 }
 
@@ -744,6 +737,16 @@ defineExpose({
   min-width: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+}
+.sp-panel-slot {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 /* Mobile Tab Switcher Overlay */

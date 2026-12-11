@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, provide, ref, watch } from 'vue';
 import type { BlobMetadata, LibraryBlob } from '../../core/api/types.ts';
+import { pageActivityKey, usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { blobUrl, linkSessionFile } from '../../core/api/endpoints.ts';
 import type { StoredAttachmentReference } from '../../core/attachments.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
@@ -32,6 +33,10 @@ const emit = defineEmits<{
   openLibrary: [];
   mention: [files: StoredAttachmentReference[]];
 }>();
+
+const parentActive = usePageActivity();
+const tabActive = computed(() => parentActive.value && props.active);
+provide(pageActivityKey, tabActive);
 
 const previewRef = ref<InstanceType<typeof SessionBlobPreview>>();
 const mediaToolbar = ref<HTMLElement>();
@@ -224,6 +229,7 @@ async function onMoreSelect(key: string) {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 .file-tab-media-tools {
   display: inline-flex;
@@ -236,5 +242,6 @@ async function onMoreSelect(key: string) {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 </style>

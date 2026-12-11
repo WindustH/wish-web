@@ -134,6 +134,7 @@ async function stop(r: ChildRow) {
 </template>
 <style scoped>
 .subagent-panel {
+  flex: 1;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;

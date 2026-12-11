@@ -1316,7 +1316,7 @@ watch(
       if (disposed || props.session !== owner) return;
       restoringListing.value = false;
       saved.value.scroll = restored.scroll;
-      if (restored.selected) {
+      if (restored.selected && !props.embedded) {
         try {
           const blob = items.value.find((item) => item.id === restored.selected) ?? {
             ...(await blobMetadata(`${owner}/${restored.selected}`)),
@@ -1329,6 +1329,8 @@ watch(
             saved.value.selected = '';
           }
         }
+      } else if (props.embedded && saved.value.selected) {
+        saved.value.selected = '';
       }
       await nextTick();
       restoreGrid();
@@ -1998,6 +2000,7 @@ watch(
   min-width: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 .library-embedded-bar {
   flex: none;

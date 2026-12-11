@@ -99,7 +99,7 @@ watch(
 );
 
 onMounted(() => {
-  if (!props.mobile) inputRef.value?.focus();
+  if (!props.mobile && props.active) inputRef.value?.focus({ preventScroll: true });
 });
 
 const mergedFiles = computed<SidebarFileData[]>(() => {

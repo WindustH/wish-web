@@ -50,7 +50,11 @@ const ignoreOutside = (target: Element) => panelElements?.contains(target) ?? fa
 defineExpose({ close });
 </script>
 <template>
-  <div v-if="embedded" v-show="open" class="session-panel-embedded" :class="contentClass">
+  <div v-if="embedded && sidebar" v-show="open" class="session-sidebar-content" :class="contentClass">
+    <slot />
+    <div v-if="$slots.footer" class="session-sidebar-footer embedded-footer"><slot name="footer" /></div>
+  </div>
+  <div v-else-if="embedded" v-show="open" class="session-panel-embedded" :class="contentClass">
     <slot />
     <div v-if="$slots.footer" class="session-sidebar-footer embedded-footer"><slot name="footer" /></div>
   </div>

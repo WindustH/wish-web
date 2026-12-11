@@ -138,6 +138,7 @@ const shown = computed(() =>
 </template>
 <style scoped>
 .linked-folder-browser {
+  flex: 1;
   overflow: auto;
   min-height: 0;
   padding: 8px 16px 20px;

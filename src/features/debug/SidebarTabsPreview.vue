@@ -305,44 +305,46 @@ function isFileKind(kind: MockTab['kind']) {
     <!-- Top Tab Header -->
     <header class="stp-header">
       <template v-if="!isMobile">
-        <div class="stp-strip" role="tablist">
-          <div
-            v-for="tab in tabs"
-            :key="tab.id"
-            class="stp-tab"
-            :class="{ active: tab.id === activeId }"
-            role="tab"
-            :aria-selected="tab.id === activeId"
-            @click="activate(tab.id)"
-          >
-            <Icon
-              :name="tab.icon"
-              :size="14"
-              class="stp-icon"
-              :style="tab.color ? { color: tab.color } : undefined"
-            />
-            <span class="stp-tab-label">{{ tab.label }}</span>
-            <button
-              v-if="tabs.length > 1"
-              type="button"
-              class="stp-tab-close"
-              :aria-label="tr('关闭标签页', 'Close tab')"
-              @click.stop="closeTab(tab.id)"
+        <div class="stp-desktop-left">
+          <div class="stp-strip" role="tablist">
+            <div
+              v-for="tab in tabs"
+              :key="tab.id"
+              class="stp-tab"
+              :class="{ active: tab.id === activeId }"
+              role="tab"
+              :aria-selected="tab.id === activeId"
+              @click="activate(tab.id)"
             >
-              <Icon name="x" :size="11" />
-            </button>
+              <Icon
+                :name="tab.icon"
+                :size="14"
+                class="stp-icon"
+                :style="tab.color ? { color: tab.color } : undefined"
+              />
+              <span class="stp-tab-label">{{ tab.label }}</span>
+              <button
+                v-if="tabs.length > 1"
+                type="button"
+                class="stp-tab-close"
+                :aria-label="tr('关闭标签页', 'Close tab')"
+                @click.stop="closeTab(tab.id)"
+              >
+                <Icon name="x" :size="11" />
+              </button>
+            </div>
           </div>
+          <button
+            type="button"
+            class="btn ghost icon-only sm"
+            :title="tr('新建标签页', 'New tab')"
+            @click="openLauncher"
+          >
+            <Icon name="plus" :size="15" />
+          </button>
         </div>
-        <button
-          type="button"
-          class="btn ghost icon-only sm"
-          :title="tr('新建标签页', 'New tab')"
-          @click="openLauncher"
-        >
-          <Icon name="plus" :size="15" />
-        </button>
         <button type="button" class="btn ghost icon-only sm" :title="tr('收起侧栏', 'Collapse sidebar')">
-          <Icon name="x" :size="15" />
+          <Icon name="panel-right" :size="15" />
         </button>
       </template>
 
@@ -825,8 +827,15 @@ function isFileKind(kind: MockTab['kind']) {
   padding: 4px 8px;
   border-bottom: 1px solid var(--line);
 }
-.stp-strip {
+.stp-desktop-left {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.stp-strip {
+  flex: 0 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -838,8 +847,7 @@ function isFileKind(kind: MockTab['kind']) {
   display: none;
 }
 .stp-tab {
-  flex: 0 1 auto;
-  min-width: 60px;
+  flex: 0 0 auto;
   max-width: 164px;
   height: 29px;
   display: inline-flex;

@@ -88,7 +88,7 @@ watch(
   (tab) => {
     if (!tab) return;
     saved.value.tab = tab;
-    if (tab === 'background' && !props.selectedTaskId) {
+    if (tab === 'background' && !props.embedded && !props.selectedTaskId) {
       saved.value.selected = '';
       launchOpen.value = false;
     }
@@ -864,6 +864,7 @@ watch(
   min-width: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 .tasks-embedded-bar {
   flex: none;

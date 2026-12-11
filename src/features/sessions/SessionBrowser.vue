@@ -326,6 +326,7 @@ defineExpose({ goBack, pageCreated });
   min-width: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 .browser-pane {
   display: flex;
