@@ -278,7 +278,7 @@ onBeforeUnmount(() => {
           <Icon
             v-if="seg.isFile"
             :name="fileIcon"
-            :size="14"
+            :size="15"
             class="fb-file-icon"
             :style="fileColor ? { color: fileColor } : undefined"
           />
@@ -429,9 +429,9 @@ onBeforeUnmount(() => {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 2px 8px 2px 10px;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 10px 4px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
 }
@@ -456,15 +456,16 @@ onBeforeUnmount(() => {
 }
 .fb-seg {
   flex: none;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 6px;
+  padding: 0 6px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--fg-muted);
-  font: 400 12.5px/1.35 var(--font);
+  font: 400 13px/1 var(--font);
   cursor: pointer;
   white-space: nowrap;
   transition: background var(--dur-fast), color var(--dur-fast);
@@ -487,6 +488,44 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 2px;
 }
+.fb-actions :deep(.btn.icon-only) {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+}
+.fb-actions :deep(.btn.icon-only .icon) {
+  width: 16px;
+  height: 16px;
+}
+.fb-actions :deep(.source-toolbar),
+.fb-actions :deep(.pdf-toolbar),
+.fb-actions :deep(.image-toolbar),
+.fb-actions :deep(.page-inspect-actions) {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 2px;
+  min-height: 0;
+  padding: 0;
+}
+@media (max-width: 899px) {
+  .fb-bar {
+    min-height: 44px;
+    padding: 4px 8px 4px 10px;
+  }
+  .fb-actions :deep(.btn.icon-only) {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    border-radius: 9px;
+  }
+  .fb-actions :deep(.btn.icon-only .icon) {
+    width: 17px;
+    height: 17px;
+  }
+}
 .fb-dropdown {
   position: fixed;
   z-index: 120;
@@ -506,6 +545,13 @@ onBeforeUnmount(() => {
   gap: 4px;
   padding: 6px 8px;
   border-bottom: 1px solid var(--line);
+}
+.fb-dd-head :deep(.btn.icon-only) {
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 6px;
 }
 .fb-dd-search {
   flex: 1;

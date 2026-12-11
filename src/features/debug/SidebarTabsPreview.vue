@@ -834,6 +834,35 @@ function isFileKind(kind: MockTab['kind']) {
   align-items: center;
   gap: 4px;
 }
+.stp-header :deep(.btn.icon-only),
+.stp-bt-bar :deep(.btn.icon-only),
+.stp-fb-actions :deep(.btn.icon-only) {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+}
+.stp-header :deep(.btn.icon-only .icon),
+.stp-bt-bar :deep(.btn.icon-only .icon),
+.stp-fb-actions :deep(.btn.icon-only .icon) {
+  width: 16px;
+  height: 16px;
+}
+.stp-frame.is-mobile .stp-header :deep(.btn.icon-only),
+.stp-frame.is-mobile .stp-bt-bar :deep(.btn.icon-only),
+.stp-frame.is-mobile .stp-fb-actions :deep(.btn.icon-only) {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  border-radius: 9px;
+}
+.stp-frame.is-mobile .stp-header :deep(.btn.icon-only .icon),
+.stp-frame.is-mobile .stp-bt-bar :deep(.btn.icon-only .icon),
+.stp-frame.is-mobile .stp-fb-actions :deep(.btn.icon-only .icon) {
+  width: 17px;
+  height: 17px;
+}
 .stp-strip {
   flex: 0 1 auto;
   min-width: 0;

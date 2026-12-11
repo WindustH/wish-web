@@ -339,7 +339,7 @@ defineExpose({
             >
               <Icon
                 :name="tabMeta(tab).icon"
-                :size="14"
+                :size="15"
                 class="sp-tab-icon"
                 :style="tabMeta(tab).color ? { color: tabMeta(tab).color } : undefined"
               />
@@ -357,12 +357,12 @@ defineExpose({
         </div>
         <button
           type="button"
-          class="btn ghost icon-only sm sp-new-btn"
+          class="btn ghost icon-only sp-new-btn"
           :title="tr('新建标签页', 'New tab')"
           :aria-label="tr('新建标签页', 'New tab')"
           @click="handleOpenLauncher"
         >
-          <Icon name="plus" :size="15" />
+          <Icon name="plus" />
         </button>
       </div>
 
@@ -618,14 +618,14 @@ defineExpose({
 .sp-tab {
   flex: 0 0 auto;
   max-width: 176px;
-  height: 30px;
+  height: 32px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 6px 0 10px;
+  padding: 0 6px 0 11px;
   border-radius: 999px;
   color: var(--fg-muted);
-  font: 400 12.5px/1 var(--font);
+  font: 400 13px/1 var(--font);
   cursor: pointer;
   user-select: none;
   transition: background var(--dur-fast), color var(--dur-fast);
@@ -651,8 +651,8 @@ defineExpose({
 }
 .sp-tab-close {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 0;
   border-radius: 999px;
@@ -676,6 +676,14 @@ defineExpose({
 }
 .sp-new-btn {
   flex: none;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  border-radius: 999px;
+}
+.sp-new-btn :deep(.icon) {
+  width: 16px;
+  height: 16px;
 }
 
 /* Mobile Chrome-style header */
@@ -709,19 +717,24 @@ defineExpose({
   color: var(--fg);
 }
 .sp-mobile-btn {
-  min-width: 38px;
-  min-height: 38px;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+}
+.sp-mobile-btn :deep(.icon) {
+  width: 18px;
+  height: 18px;
 }
 .sp-count-box {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 21px;
-  height: 21px;
+  min-width: 20px;
+  height: 20px;
   padding: 0 4px;
   border: 1.7px solid currentColor;
-  border-radius: 6px;
-  font: 600 11.5px/1 var(--font);
+  border-radius: 5.5px;
+  font: 600 11px/1 var(--font);
   box-sizing: border-box;
 }
 .sp-count-btn.active .sp-count-box {

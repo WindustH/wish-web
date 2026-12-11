@@ -546,6 +546,13 @@ const filteredPickerFiles = computed(() => {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
 }
+.launcher-omnibox :deep(.btn.icon-only) {
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 999px;
+}
 .launcher-search-icon {
   flex: none;
   color: var(--fg-muted);

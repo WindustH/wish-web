@@ -182,28 +182,28 @@ async function onMoreSelect(key: string) {
         <div ref="mediaToolbar" class="file-tab-media-tools" />
         <button
           type="button"
-          class="btn ghost icon-only sm"
+          class="btn ghost icon-only"
           :disabled="previewRef?.loading"
           :title="tr('刷新', 'Refresh')"
           :aria-label="tr('刷新', 'Refresh')"
           @click="previewRef?.refresh()"
         >
-          <Icon name="refresh-cw" :size="14" :class="{ spin: previewRef?.loading }" />
+          <Icon name="refresh-cw" :class="{ spin: previewRef?.loading }" />
         </button>
         <button
           v-if="!mobile"
           type="button"
-          class="btn ghost icon-only sm"
+          class="btn ghost icon-only"
           :title="tr('引用到输入框', 'Reference in input')"
           :aria-label="tr('引用到输入框', 'Reference in input')"
           @click="mentionCurrent"
         >
-          <Icon name="at-sign" :size="14" />
+          <Icon name="at-sign" />
         </button>
         <Menu :label="tr('文件操作', 'File actions')" :items="moreItems" align="end" @select="onMoreSelect">
           <template #trigger>
-            <button type="button" class="btn ghost icon-only sm" :aria-label="tr('更多操作', 'More actions')">
-              <Icon name="ellipsis-vertical" :size="14" />
+            <button type="button" class="btn ghost icon-only" :aria-label="tr('更多操作', 'More actions')">
+              <Icon name="ellipsis-vertical" />
             </button>
           </template>
         </Menu>
@@ -235,6 +235,13 @@ async function onMoreSelect(key: string) {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+}
+.file-tab-media-tools:not(:empty)::after {
+  content: '';
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--line);
 }
 .file-tab-body {
   flex: 1;

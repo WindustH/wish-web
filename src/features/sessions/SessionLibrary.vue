@@ -1405,18 +1405,26 @@ watch(
           (mobile && (visit.canBack.value || selecting || folder || filter === 'bookmarks'))
         "
         type="button"
-        class="btn ghost icon-only sm"
+        class="btn ghost icon-only"
         :aria-label="i18n.t('library.back')"
         @click="back"
       >
-        <Icon name="arrow-left" :size="15" />
+        <Icon name="arrow-left" />
       </button>
       <span v-if="inlineImage" class="library-file-title">{{ title }}</span>
       <span v-else-if="!selected && localDirectory" class="library-file-title" :title="localDirectory.path"
         ><span>{{ localDirectory.path }}</span></span
       >
       <span v-else-if="!selected" class="library-bar-label">
-        {{ filter === 'bookmarks' ? tr('书签', 'Bookmarks') : i18n.t('library.title') }}
+        {{
+          filter === 'bookmarks'
+            ? tr('书签', 'Bookmarks')
+            : trail.length
+              ? trail.at(-1)?.name
+              : total
+                ? tr(`${total} 项`, `${total} items`)
+                : i18n.t('library.title')
+        }}
       </span>
       <span
         v-else
@@ -1433,7 +1441,7 @@ watch(
         <button
           v-if="!selected && !inlineImage && !localDirectory"
           type="button"
-          class="btn ghost icon-only sm library-quick-switch-trigger"
+          class="btn ghost icon-only library-quick-switch-trigger"
           :aria-label="tr('快速切换文件', 'Quick switch files')"
           :title="
             quickFilesHint.label.value
@@ -1443,7 +1451,7 @@ watch(
           :aria-keyshortcuts="quickFilesHint.aria.value"
           @click="bus.emit('library.quick-switch', { session })"
         >
-          <Icon name="search" :size="15" />
+          <Icon name="search" />
         </button>
         <Menu
           v-if="!selected && !inlineImage && !localDirectory"
@@ -1454,13 +1462,13 @@ watch(
           <template #trigger>
             <button
               type="button"
-              class="btn ghost icon-only sm library-menu-trigger"
+              class="btn ghost icon-only library-menu-trigger"
               :class="{ active: selecting || filterSummary }"
               :aria-label="tr('文件库操作', 'Library actions')"
               :title="tr('文件库操作', 'Library actions')"
               :aria-busy="uploading"
             >
-              <Icon :name="uploading ? 'loader-circle' : 'ellipsis-vertical'" :size="15" :class="{ spin: uploading }" />
+              <Icon :name="uploading ? 'loader-circle' : 'ellipsis-vertical'" :class="{ spin: uploading }" />
             </button>
           </template>
         </Menu>
@@ -1474,12 +1482,12 @@ watch(
           <template #trigger>
             <button
               type="button"
-              class="btn ghost icon-only sm library-preview-menu-trigger"
+              class="btn ghost icon-only library-preview-menu-trigger"
               :aria-label="tr('文件操作', 'File actions')"
               :title="tr('文件操作', 'File actions')"
               :aria-busy="previewBusy"
             >
-              <Icon :name="previewBusy ? 'loader-circle' : 'ellipsis-vertical'" :size="15" :class="{ spin: previewBusy }" />
+              <Icon :name="previewBusy ? 'loader-circle' : 'ellipsis-vertical'" :class="{ spin: previewBusy }" />
             </button>
           </template>
         </Menu>
@@ -2023,10 +2031,37 @@ watch(
   flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 2px 10px 2px 14px;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 10px 4px 14px;
   border-bottom: 1px solid var(--line);
+}
+.library-embedded-bar :deep(.btn.icon-only) {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+}
+.library-embedded-bar :deep(.btn.icon-only .icon) {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 899px) {
+  .library-embedded-bar {
+    min-height: 44px;
+    padding: 4px 8px 4px 14px;
+  }
+  .library-embedded-bar :deep(.btn.icon-only) {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    border-radius: 9px;
+  }
+  .library-embedded-bar :deep(.btn.icon-only .icon) {
+    width: 17px;
+    height: 17px;
+  }
 }
 .library-bar-label {
   flex: 1;

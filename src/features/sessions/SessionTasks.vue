@@ -553,11 +553,11 @@ watch(
       <button
         v-if="childPreview || (saved.tab === 'background' && (saved.selected || (mobile && launchOpen)))"
         type="button"
-        class="btn ghost icon-only sm"
+        class="btn ghost icon-only"
         :aria-label="tr('返回', 'Back')"
         @click="back"
       >
-        <Icon name="arrow-left" :size="15" />
+        <Icon name="arrow-left" />
       </button>
       <span class="tasks-embedded-title">
         {{
@@ -565,32 +565,36 @@ watch(
             ? sessionTitle(childPreview)
             : current
               ? current.command
-              : tr('后台任务', 'Background tasks')
+              : runningCount
+                ? tr(`${runningCount} 个运行中 · 共 ${tasks.length} 项`, `${runningCount} running · ${tasks.length} total`)
+                : tasks.length
+                  ? tr(`共 ${tasks.length} 项`, `${tasks.length} tasks`)
+                  : tr('暂无后台任务', 'No background tasks')
         }}
       </span>
-      <template v-if="saved.tab === 'background'">
+      <div v-if="saved.tab === 'background'" class="tasks-embedded-actions">
         <button
           v-if="!current"
           type="button"
-          class="btn ghost icon-only sm"
+          class="btn ghost icon-only"
           :title="tr('运行后台命令', 'Run background command')"
           :aria-label="tr('运行后台命令', 'Run background command')"
           :aria-expanded="launchOpen"
           @click="toggleLaunch"
         >
-          <Icon name="plus" :size="15" />
+          <Icon name="plus" />
         </button>
         <button
           type="button"
-          class="btn ghost icon-only sm"
+          class="btn ghost icon-only"
           :disabled="loading"
           :title="tr('刷新', 'Refresh')"
           :aria-label="tr('刷新', 'Refresh')"
           @click="revision++"
         >
-          <Icon name="refresh-cw" :size="14" :class="{ spin: loading }" />
+          <Icon name="refresh-cw" :class="{ spin: loading }" />
         </button>
-      </template>
+      </div>
     </div>
     <SessionSubagents
       v-if="showingChildren"
@@ -874,10 +878,43 @@ watch(
   flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 2px 8px;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 10px 4px 14px;
   border-bottom: 1px solid var(--line);
+}
+.tasks-embedded-bar :deep(.btn.icon-only) {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+}
+.tasks-embedded-bar :deep(.btn.icon-only .icon) {
+  width: 16px;
+  height: 16px;
+}
+.tasks-embedded-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+@media (max-width: 899px) {
+  .tasks-embedded-bar {
+    min-height: 44px;
+    padding: 4px 8px 4px 14px;
+  }
+  .tasks-embedded-bar :deep(.btn.icon-only) {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    border-radius: 9px;
+  }
+  .tasks-embedded-bar :deep(.btn.icon-only .icon) {
+    width: 17px;
+    height: 17px;
+  }
 }
 .tasks-embedded-title {
   flex: 1;

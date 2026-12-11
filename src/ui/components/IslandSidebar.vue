@@ -352,6 +352,19 @@ onBeforeUnmount(() => {
   padding: 0 8px;
   gap: 4px;
 }
+.island-sheet .island-actions {
+  gap: 2px;
+}
+.island-sheet .island-actions .btn.icon-only {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+}
+.island-sheet .island-actions .btn.icon-only .icon {
+  width: 18px;
+  height: 18px;
+}
 html.keyboard-open .island-sheet {
   padding-bottom: 0;
 }

@@ -187,40 +187,40 @@ defineExpose({ goBack, pageCreated });
         <div v-if="!(mobile && addressFocused)" class="bt-nav">
           <button
             type="button"
-            class="btn ghost icon-only sm"
+            class="btn ghost icon-only"
             :disabled="!pageCreated"
             :title="tr('后退', 'Back')"
             :aria-label="tr('后退', 'Back')"
             @click="goBack"
           >
-            <Icon name="arrow-left" :size="15" />
+            <Icon name="arrow-left" />
           </button>
           <button
             v-if="!mobile"
             type="button"
-            class="btn ghost icon-only sm"
+            class="btn ghost icon-only"
             :disabled="!pageCreated"
             :title="tr('前进', 'Forward')"
             :aria-label="tr('前进', 'Forward')"
             @click="goForward"
           >
-            <Icon name="chevron-right" :size="15" />
+            <Icon name="chevron-right" />
           </button>
           <button
             v-if="!mobile"
             type="button"
-            class="btn ghost icon-only sm"
+            class="btn ghost icon-only"
             :disabled="!pageCreated || navigating"
             :title="tr('刷新', 'Reload')"
             :aria-label="tr('刷新', 'Reload')"
             @click="reload"
           >
-            <Icon name="refresh-cw" :size="14" :class="{ spin: navigating }" />
+            <Icon name="refresh-cw" :class="{ spin: navigating }" />
           </button>
         </div>
 
         <form class="bt-pill" @submit.prevent="onSubmitAddress">
-          <Icon :name="address ? 'info' : 'globe'" :size="14" class="bt-pill-leading" />
+          <Icon :name="address ? 'info' : 'globe'" :size="15" class="bt-pill-leading" />
           <input
             v-model="address"
             class="bt-input"
@@ -235,7 +235,7 @@ defineExpose({ goBack, pageCreated });
             @focus="onFocusAddress"
             @blur="addressFocused = false"
           />
-          <Icon v-if="navigating" name="loader-circle" :size="14" class="bt-pill-trailing spin" />
+          <Icon v-if="navigating" name="loader-circle" :size="15" class="bt-pill-trailing spin" />
           <button
             v-else-if="mobile && pageCreated && !addressFocused"
             type="button"
@@ -243,7 +243,7 @@ defineExpose({ goBack, pageCreated });
             :aria-label="tr('刷新', 'Reload')"
             @click="reload"
           >
-            <Icon name="refresh-cw" :size="13" />
+            <Icon name="refresh-cw" :size="14" />
           </button>
           <button
             v-else-if="mobile && addressFocused && address"
@@ -253,7 +253,7 @@ defineExpose({ goBack, pageCreated });
             @mousedown.prevent
             @click="address = ''"
           >
-            <Icon name="x" :size="13" />
+            <Icon name="x" :size="14" />
           </button>
         </form>
 
@@ -262,24 +262,24 @@ defineExpose({ goBack, pageCreated });
           <button
             v-if="!mobile"
             type="button"
-            class="btn ghost icon-only sm"
+            class="btn ghost icon-only"
             :disabled="!address.trim() || savingWebsite"
             :title="tr('保存到文件库', 'Save to Library')"
             :aria-label="tr('保存到文件库', 'Save to Library')"
             @click="saveWebsite"
           >
-            <Icon name="bookmark" :size="14" />
+            <Icon name="bookmark" />
           </button>
           <button
             v-if="!mobile"
             type="button"
-            class="btn ghost icon-only sm"
+            class="btn ghost icon-only"
             :disabled="!address.trim()"
             :title="tr('在外部浏览器打开', 'Open externally')"
             :aria-label="tr('在外部浏览器打开', 'Open externally')"
             @click="openExternal"
           >
-            <Icon name="external-link" :size="14" />
+            <Icon name="external-link" />
           </button>
           <Menu
             v-if="mobile"
@@ -290,8 +290,8 @@ defineExpose({ goBack, pageCreated });
             @select="onMoreSelect"
           >
             <template #trigger>
-              <button type="button" class="btn ghost icon-only sm" :aria-label="tr('更多', 'More')">
-                <Icon name="ellipsis-vertical" :size="15" />
+              <button type="button" class="btn ghost icon-only" :aria-label="tr('更多', 'More')">
+                <Icon name="ellipsis-vertical" />
               </button>
             </template>
           </Menu>
@@ -346,9 +346,21 @@ defineExpose({ goBack, pageCreated });
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 8px;
+  min-height: 42px;
+  padding: 5px 10px;
   border-bottom: 1px solid var(--line);
   background: var(--bg);
+}
+.browser-toolbar :deep(.btn.icon-only) {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+}
+.browser-toolbar :deep(.btn.icon-only .icon) {
+  width: 16px;
+  height: 16px;
 }
 .bt-nav,
 .bt-actions {
@@ -373,6 +385,25 @@ defineExpose({ goBack, pageCreated });
   border: 1px solid var(--line);
   background: var(--bg-soft, var(--bg-elevated, var(--bg)));
   transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+@media (max-width: 899px) {
+  .browser-toolbar {
+    min-height: 46px;
+    padding: 5px 8px;
+  }
+  .browser-toolbar :deep(.btn.icon-only) {
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
+    border-radius: 9px;
+  }
+  .browser-toolbar :deep(.btn.icon-only .icon) {
+    width: 17px;
+    height: 17px;
+  }
+  .bt-pill {
+    height: 36px;
+  }
 }
 .bt-pill:focus-within {
   border-color: var(--accent);
