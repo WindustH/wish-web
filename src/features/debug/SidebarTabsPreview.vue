@@ -1,9 +1,18 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
 import Icon from '../../ui/components/Icon.vue';
 import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
 import Modal from '../../ui/components/Modal.vue';
+import {
+  captureSwitcherListSnapshot,
+  captureTabStripSnapshot,
+  playSwitcherListDiff,
+  playTabStripDiff,
+  prefersReducedMotion,
+  runCardToPageMorph,
+  runPageToCardMorph,
+} from '../sessions/sidebarTabAnimations.ts';
 
 export type SidebarPreviewMode =
   | 'sidebar-workspace'
@@ -171,6 +180,7 @@ function initialTabsFor(mode: SidebarPreviewMode): { tabs: MockTab[]; active: st
 const tabs = ref<MockTab[]>([]);
 const activeId = ref('');
 const switcherOpen = ref(false);
+const morphing = ref<'to-switcher' | 'from-switcher' | null>(null);
 const browserLoading = ref(true);
 const browserUrl = ref('https://www.google.com/');
 const browserFocused = ref(false);
@@ -179,9 +189,30 @@ const breadcrumbMenuOpen = ref(false);
 const activeBreadcrumbIndex = ref(-1);
 const launcherQuery = ref('');
 
+const desktopLeftRef = ref<HTMLElement>();
+const stripRef = ref<HTMLElement>();
+const newBtnRef = ref<HTMLElement>();
+const stageRef = ref<HTMLElement>();
+const switcherRef = ref<HTMLElement>();
+const switcherListRef = ref<HTMLElement>();
+const bodyRef = ref<HTMLElement>();
+const countBoxRef = ref<HTMLElement>();
+
+let morphSeq = 0;
+let activeMorphAnims: Animation[] = [];
+function resetMorph() {
+  morphSeq++;
+  for (const anim of activeMorphAnims) anim.cancel();
+  activeMorphAnims = [];
+  if (bodyRef.value) bodyRef.value.style.transformOrigin = '';
+  morphing.value = null;
+}
+onBeforeUnmount(resetMorph);
+
 watch(
   () => props.mode,
   (mode) => {
+    resetMorph();
     const init = initialTabsFor(mode);
     tabs.value = init.tabs;
     activeId.value = init.active;
@@ -194,15 +225,126 @@ watch(
 );
 
 watch(isMobile, () => {
+  resetMorph();
   switcherOpen.value = false;
   breadcrumbMenuOpen.value = false;
 });
 
+const tabIds = computed(() => tabs.value.map((t) => t.id));
+let lastMode = props.mode;
+watch(
+  tabIds,
+  (nextIds, prevIds) => {
+    const sameMode = lastMode === props.mode;
+    lastMode = props.mode;
+    if (!sameMode || !prevIds) return;
+    if (nextIds.length === prevIds.length && nextIds.every((id, i) => id === prevIds[i])) return;
+    if (!isMobile.value) {
+      const snap = captureTabStripSnapshot(desktopLeftRef.value, stripRef.value, prevIds, nextIds, newBtnRef.value);
+      void nextTick(() => playTabStripDiff(desktopLeftRef.value, stripRef.value, snap, newBtnRef.value));
+    } else {
+      if (countBoxRef.value && !prefersReducedMotion()) {
+        countBoxRef.value.animate(
+          [{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(1)' }],
+          { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        );
+      }
+      if (switcherOpen.value) {
+        const snap = captureSwitcherListSnapshot(switcherListRef.value, prevIds, nextIds);
+        void nextTick(() => playSwitcherListDiff(switcherListRef.value, snap));
+      }
+    }
+  },
+  { flush: 'pre' },
+);
+
 const activeTab = computed(() => tabs.value.find((t) => t.id === activeId.value) ?? tabs.value[0]);
 
-function activate(id: string) {
-  activeId.value = id;
+function findSwitcherCard(tabId: string): HTMLElement | null {
+  if (!switcherListRef.value) return null;
+  for (const el of switcherListRef.value.querySelectorAll<HTMLElement>('[data-tab-id]')) {
+    if (el.dataset.tabId === tabId) return el;
+  }
+  return null;
+}
+
+async function openSwitcher() {
+  if (!isMobile.value) return;
+  if (switcherOpen.value && morphing.value !== 'from-switcher') return;
+  resetMorph();
+  if (prefersReducedMotion() || !stageRef.value || !bodyRef.value) {
+    switcherOpen.value = true;
+    return;
+  }
+  const seq = ++morphSeq;
+  const targetId = activeTab.value.id;
+  switcherOpen.value = true;
+  morphing.value = 'to-switcher';
+  await nextTick();
+  if (seq !== morphSeq || !stageRef.value || !bodyRef.value) return;
+
+  const card = findSwitcherCard(targetId);
+  card?.scrollIntoView({ block: 'nearest' });
+  const stageRect = stageRef.value.getBoundingClientRect();
+  const cardRect = card ? card.getBoundingClientRect() : null;
+  const anims = runPageToCardMorph(bodyRef.value, switcherRef.value, stageRect, cardRect);
+  activeMorphAnims = anims;
+  await Promise.allSettled(anims.map((a) => a.finished));
+  if (seq !== morphSeq) return;
+  morphing.value = null;
+  await nextTick();
+  if (seq !== morphSeq) return;
+  for (const a of anims) a.cancel();
+  if (activeMorphAnims === anims) activeMorphAnims = [];
+  if (bodyRef.value) bodyRef.value.style.transformOrigin = '';
+}
+
+async function closeSwitcherTo(id?: string, fromEl?: HTMLElement | null) {
+  if (!switcherOpen.value) {
+    if (id) activeId.value = id;
+    breadcrumbMenuOpen.value = false;
+    return;
+  }
+  const targetId = id ?? activeTab.value.id;
+  const cardEl = fromEl ?? findSwitcherCard(targetId);
+  const cardRect = cardEl ? cardEl.getBoundingClientRect() : null;
+  const stageRect = stageRef.value?.getBoundingClientRect() ?? null;
+
+  resetMorph();
+  if (id) activeId.value = id;
+  breadcrumbMenuOpen.value = false;
+
+  if (!isMobile.value || prefersReducedMotion() || !stageRect || !bodyRef.value) {
+    switcherOpen.value = false;
+    return;
+  }
+  const seq = ++morphSeq;
+  morphing.value = 'from-switcher';
+  await nextTick();
+  if (seq !== morphSeq || !bodyRef.value) return;
+  const anims = runCardToPageMorph(bodyRef.value, switcherRef.value, stageRect, cardRect);
+  activeMorphAnims = anims;
+  await Promise.allSettled(anims.map((a) => a.finished));
+  if (seq !== morphSeq) return;
   switcherOpen.value = false;
+  morphing.value = null;
+  for (const a of anims) a.cancel();
+  if (activeMorphAnims === anims) activeMorphAnims = [];
+  if (bodyRef.value) bodyRef.value.style.transformOrigin = '';
+}
+
+function toggleSwitcher() {
+  if (!isMobile.value) return;
+  if (switcherOpen.value && morphing.value !== 'from-switcher') void closeSwitcherTo();
+  else void openSwitcher();
+}
+
+function activate(id: string) {
+  if (switcherOpen.value) {
+    void closeSwitcherTo(id);
+    return;
+  }
+  activeId.value = id;
   breadcrumbMenuOpen.value = false;
 }
 
@@ -216,15 +358,20 @@ function closeTab(id: string) {
   }
 }
 
-function openLauncher() {
+function openLauncher(event?: MouseEvent) {
+  const triggerEl = (event?.currentTarget as HTMLElement | null) ?? null;
   const existing = tabs.value.find((t) => t.kind === 'launcher');
-  if (existing) {
-    activate(existing.id);
-    return;
-  }
-  const tab: MockTab = { id: `launcher-${Date.now()}`, kind: 'launcher', label: tr('新标签页', 'New Tab'), icon: 'plus' };
-  tabs.value = [...tabs.value, tab];
-  activate(tab.id);
+  const target =
+    existing ??
+    ({
+      id: `launcher-${Date.now()}`,
+      kind: 'launcher',
+      label: tr('新标签页', 'New Tab'),
+      icon: 'plus',
+    } as MockTab);
+  if (!existing) tabs.value = [...tabs.value, target];
+  if (switcherOpen.value) void closeSwitcherTo(target.id, triggerEl);
+  else activate(target.id);
 }
 
 const mockBreadcrumb = computed(() => {
@@ -305,11 +452,12 @@ function isFileKind(kind: MockTab['kind']) {
     <!-- Top Tab Header -->
     <header class="stp-header">
       <template v-if="!isMobile">
-        <div class="stp-desktop-left">
-          <div class="stp-strip" role="tablist">
+        <div ref="desktopLeftRef" class="stp-desktop-left">
+          <div ref="stripRef" class="stp-strip" role="tablist">
             <div
               v-for="tab in tabs"
               :key="tab.id"
+              :data-tab-id="tab.id"
               class="stp-tab"
               :class="{ active: tab.id === activeId }"
               role="tab"
@@ -337,6 +485,7 @@ function isFileKind(kind: MockTab['kind']) {
             </div>
           </div>
           <button
+            ref="newBtnRef"
             type="button"
             class="btn ghost icon-only sm"
             :title="tr('新建标签页', 'New tab')"
@@ -351,7 +500,7 @@ function isFileKind(kind: MockTab['kind']) {
       </template>
 
       <template v-else>
-        <button type="button" class="stp-mobile-title" @click="switcherOpen = !switcherOpen">
+        <button type="button" class="stp-mobile-title" @click="toggleSwitcher">
           <FileTypeIcon
             v-if="isFileKind(activeTab.kind)"
             :name="activeTab.label"
@@ -370,9 +519,9 @@ function isFileKind(kind: MockTab['kind']) {
           class="btn ghost icon-only sm stp-count-btn"
           :class="{ active: switcherOpen }"
           :aria-label="tr('所有标签页', 'All tabs')"
-          @click="switcherOpen = !switcherOpen"
+          @click="toggleSwitcher"
         >
-          <span class="stp-count-box">{{ tabs.length }}</span>
+          <span ref="countBoxRef" class="stp-count-box">{{ tabs.length }}</span>
         </button>
         <button type="button" class="btn ghost icon-only sm" :aria-label="tr('关闭', 'Close')">
           <Icon name="x" :size="17" />
@@ -380,50 +529,57 @@ function isFileKind(kind: MockTab['kind']) {
       </template>
     </header>
 
-    <!-- Mobile Tab Switcher Overlay -->
-    <section v-if="isMobile && switcherOpen" class="stp-switcher">
-      <div class="stp-switcher-head">
-        <strong>{{ tr(`标签页（${tabs.length}）`, `Tabs (${tabs.length})`) }}</strong>
-        <button type="button" class="btn ghost sm" @click="switcherOpen = false">{{ tr('完成', 'Done') }}</button>
-      </div>
-      <div class="stp-switcher-list">
-        <div
-          v-for="tab in tabs"
-          :key="tab.id"
-          class="stp-switcher-card"
-          :class="{ active: tab.id === activeId }"
-          @click="activate(tab.id)"
-        >
-          <FileTypeIcon
-            v-if="isFileKind(tab.kind)"
-            :name="tab.label"
-            :mime="tab.mime"
-            :size="17"
-          />
-          <Icon v-else :name="tab.icon" :size="17" />
-          <div class="stp-switcher-text">
-            <span>{{ tab.label }}</span>
-            <small v-if="tab.sub">{{ tab.sub }}</small>
-          </div>
-          <button
-            v-if="tabs.length > 1"
-            type="button"
-            class="btn ghost icon-only sm"
-            @click.stop="closeTab(tab.id)"
+    <div ref="stageRef" class="stp-stage">
+      <!-- Mobile Tab Switcher Overlay -->
+      <section v-if="isMobile && switcherOpen" ref="switcherRef" class="stp-switcher">
+        <div class="stp-switcher-head">
+          <strong>{{ tr(`标签页（${tabs.length}）`, `Tabs (${tabs.length})`) }}</strong>
+          <button type="button" class="btn ghost sm" @click="closeSwitcherTo()">{{ tr('完成', 'Done') }}</button>
+        </div>
+        <div ref="switcherListRef" class="stp-switcher-list">
+          <div
+            v-for="tab in tabs"
+            :key="tab.id"
+            :data-tab-id="tab.id"
+            class="stp-switcher-card"
+            :class="{ active: tab.id === activeId }"
+            @click="closeSwitcherTo(tab.id, $event.currentTarget as HTMLElement)"
           >
-            <Icon name="x" :size="15" />
+            <FileTypeIcon
+              v-if="isFileKind(tab.kind)"
+              :name="tab.label"
+              :mime="tab.mime"
+              :size="17"
+            />
+            <Icon v-else :name="tab.icon" :size="17" />
+            <div class="stp-switcher-text">
+              <span>{{ tab.label }}</span>
+              <small v-if="tab.sub">{{ tab.sub }}</small>
+            </div>
+            <button
+              v-if="tabs.length > 1"
+              type="button"
+              class="btn ghost icon-only sm"
+              @click.stop="closeTab(tab.id)"
+            >
+              <Icon name="x" :size="15" />
+            </button>
+          </div>
+        </div>
+        <div class="stp-switcher-foot">
+          <button type="button" class="btn stp-switcher-new" @click="openLauncher($event)">
+            <Icon name="plus" :size="15" />{{ tr('新建标签页', 'New Tab') }}
           </button>
         </div>
-      </div>
-      <div class="stp-switcher-foot">
-        <button type="button" class="btn stp-switcher-new" @click="openLauncher">
-          <Icon name="plus" :size="15" />{{ tr('新建标签页', 'New Tab') }}
-        </button>
-      </div>
-    </section>
+      </section>
 
-    <!-- Main Tab Body -->
-    <div v-else class="stp-body">
+      <!-- Main Tab Body -->
+      <div
+        ref="bodyRef"
+        v-show="!(isMobile && switcherOpen) || morphing !== null"
+        class="stp-body"
+        :class="{ 'is-morphing': morphing !== null }"
+      >
       <!-- 1. Launcher -->
       <div v-if="activeTab.kind === 'launcher'" class="stp-launcher">
         <div class="stp-omnibox">
@@ -796,6 +952,7 @@ function isFileKind(kind: MockTab['kind']) {
           )
         }}</small>
       </div>
+      </div>
     </div>
   </div>
 </template>
@@ -838,6 +995,7 @@ function isFileKind(kind: MockTab['kind']) {
   border-bottom: 1px solid var(--line);
 }
 .stp-desktop-left {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -973,18 +1131,39 @@ function isFileKind(kind: MockTab['kind']) {
   color: var(--bg);
 }
 
+.stp-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 .stp-body {
   position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  background: var(--bg);
+  overflow: hidden;
+}
+.stp-body.is-morphing {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  will-change: transform, opacity, clip-path;
 }
 .stp-switcher {
-  flex: 1;
-  min-height: 0;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
   display: flex;
   flex-direction: column;
+  background: var(--bg);
+  will-change: transform, opacity;
 }
 .stp-switcher-head {
   display: flex;
@@ -995,6 +1174,7 @@ function isFileKind(kind: MockTab['kind']) {
   font-size: 13px;
 }
 .stp-switcher-list {
+  position: relative;
   flex: 1;
   overflow-y: auto;
   padding: 10px;

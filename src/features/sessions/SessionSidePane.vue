@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { EntryView, SessionView } from '../../core/api/projections.ts';
 import type { StoredAttachmentReference } from '../../core/attachments.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -25,6 +25,15 @@ import {
   type SidebarFileData,
   type SidebarTab,
 } from './sidebarTabs.ts';
+import {
+  captureSwitcherListSnapshot,
+  captureTabStripSnapshot,
+  playSwitcherListDiff,
+  playTabStripDiff,
+  prefersReducedMotion,
+  runCardToPageMorph,
+  runPageToCardMorph,
+} from './sidebarTabAnimations.ts';
 import type { LibraryTarget } from './libraryTarget.ts';
 
 const props = defineProps<{
@@ -54,8 +63,17 @@ const sessionRef = computed(() => props.session);
 const tabStore = useSidebarTabs(sessionRef);
 const { tabs, activeId, activeTab } = tabStore;
 
+const desktopBarRef = ref<HTMLElement>();
 const stripRef = ref<HTMLElement>();
+const newBtnRef = ref<HTMLElement>();
+const stageRef = ref<HTMLElement>();
+const switcherRef = ref<HTMLElement>();
+const switcherListRef = ref<HTMLElement>();
+const activeLayerRef = ref<HTMLElement>();
+const countBoxRef = ref<HTMLElement>();
+
 const switcherOpen = ref(false);
+const morphing = ref<'to-switcher' | 'from-switcher' | null>(null);
 const everOpened = ref(props.open);
 const fileNavigations = ref<Record<string, FileTabNavigation>>({});
 
@@ -64,22 +82,199 @@ const tasksRef = ref<InstanceType<typeof SessionTasks>>();
 
 const pageActive = usePageActivity();
 
+let morphSeq = 0;
+let activeMorphAnims: Animation[] = [];
+
+function resetMorph() {
+  morphSeq++;
+  for (const anim of activeMorphAnims) anim.cancel();
+  activeMorphAnims = [];
+  if (activeLayerRef.value) activeLayerRef.value.style.transformOrigin = '';
+  morphing.value = null;
+}
+
+onBeforeUnmount(resetMorph);
+
 watch(
   () => props.open,
   (open) => {
     if (open) everOpened.value = true;
-    else switcherOpen.value = false;
+    else {
+      resetMorph();
+      switcherOpen.value = false;
+    }
   },
   { immediate: true },
 );
 watch(
   () => props.session,
   () => {
+    resetMorph();
     everOpened.value = props.open;
     switcherOpen.value = false;
     fileNavigations.value = {};
   },
 );
+watch(
+  () => props.mobile,
+  () => {
+    resetMorph();
+    switcherOpen.value = false;
+  },
+);
+
+// Animate desktop tab strip & mobile switcher list whenever tabs are added or removed
+const tabIds = computed(() => tabs.value.map((t) => t.id));
+let tabAnimSession = '';
+watch(
+  tabIds,
+  (nextIds, prevIds) => {
+    const sameSession = tabAnimSession === props.session;
+    tabAnimSession = props.session;
+    if (!sameSession || !prevIds || !props.open) return;
+    if (nextIds.length === prevIds.length && nextIds.every((id, i) => id === prevIds[i])) return;
+
+    if (!props.mobile) {
+      const snap = captureTabStripSnapshot(
+        desktopBarRef.value,
+        stripRef.value,
+        prevIds,
+        nextIds,
+        newBtnRef.value,
+      );
+      void nextTick(() => playTabStripDiff(desktopBarRef.value, stripRef.value, snap, newBtnRef.value));
+    } else {
+      if (countBoxRef.value && !prefersReducedMotion()) {
+        countBoxRef.value.animate(
+          [{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(1)' }],
+          { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        );
+      }
+      if (switcherOpen.value) {
+        const snap = captureSwitcherListSnapshot(switcherListRef.value, prevIds, nextIds);
+        void nextTick(() => playSwitcherListDiff(switcherListRef.value, snap));
+      }
+    }
+  },
+  { flush: 'pre' },
+);
+
+function findSwitcherCard(tabId: string): HTMLElement | null {
+  if (!switcherListRef.value) return null;
+  for (const el of switcherListRef.value.querySelectorAll<HTMLElement>('[data-tab-id]')) {
+    if (el.dataset.tabId === tabId) return el;
+  }
+  return null;
+}
+
+async function openSwitcher() {
+  if (!props.mobile) return;
+  if (switcherOpen.value && morphing.value !== 'from-switcher') return;
+  resetMorph();
+  if (prefersReducedMotion() || !stageRef.value || !activeLayerRef.value) {
+    switcherOpen.value = true;
+    return;
+  }
+  const seq = ++morphSeq;
+  const targetId = activeTab.value.id;
+  switcherOpen.value = true;
+  morphing.value = 'to-switcher';
+  await nextTick();
+  if (seq !== morphSeq || !stageRef.value || !activeLayerRef.value) return;
+
+  const card = findSwitcherCard(targetId);
+  card?.scrollIntoView({ block: 'nearest' });
+  const stageRect = stageRef.value.getBoundingClientRect();
+  const cardRect = card ? card.getBoundingClientRect() : null;
+
+  const anims = runPageToCardMorph(activeLayerRef.value, switcherRef.value, stageRect, cardRect);
+  activeMorphAnims = anims;
+  await Promise.allSettled(anims.map((a) => a.finished));
+  if (seq !== morphSeq) return;
+  morphing.value = null;
+  await nextTick();
+  if (seq !== morphSeq) return;
+  for (const a of anims) a.cancel();
+  if (activeMorphAnims === anims) activeMorphAnims = [];
+  if (activeLayerRef.value) activeLayerRef.value.style.transformOrigin = '';
+}
+
+async function closeSwitcherTo(tabId?: string, fromEl?: HTMLElement | null) {
+  if (!switcherOpen.value) {
+    if (tabId) tabStore.activate(tabId);
+    return;
+  }
+  const targetId = tabId ?? activeTab.value.id;
+  const cardEl = fromEl ?? findSwitcherCard(targetId);
+  const cardRect = cardEl ? cardEl.getBoundingClientRect() : null;
+  const stageRect = stageRef.value?.getBoundingClientRect() ?? null;
+
+  resetMorph();
+  if (tabId) tabStore.activate(tabId);
+
+  if (!props.mobile || prefersReducedMotion() || !stageRect || !activeLayerRef.value) {
+    switcherOpen.value = false;
+    return;
+  }
+
+  const seq = ++morphSeq;
+  morphing.value = 'from-switcher';
+  await nextTick();
+  if (seq !== morphSeq || !activeLayerRef.value) return;
+
+  const anims = runCardToPageMorph(activeLayerRef.value, switcherRef.value, stageRect, cardRect);
+  activeMorphAnims = anims;
+  await Promise.allSettled(anims.map((a) => a.finished));
+  if (seq !== morphSeq) return;
+  switcherOpen.value = false;
+  morphing.value = null;
+  for (const a of anims) a.cancel();
+  if (activeMorphAnims === anims) activeMorphAnims = [];
+  if (activeLayerRef.value) activeLayerRef.value.style.transformOrigin = '';
+}
+
+function toggleSwitcher() {
+  if (!props.mobile) return;
+  if (switcherOpen.value && morphing.value !== 'from-switcher') {
+    void closeSwitcherTo();
+  } else {
+    void openSwitcher();
+  }
+}
+
+async function openLauncherFromSwitcher(event?: MouseEvent) {
+  const triggerEl = (event?.currentTarget as HTMLElement | null) ?? null;
+  const cardRect = triggerEl?.getBoundingClientRect() ?? null;
+  const stageRect = stageRef.value?.getBoundingClientRect() ?? null;
+  const wasOpen = switcherOpen.value;
+
+  resetMorph();
+  tabStore.openLauncher(true);
+
+  if (!wasOpen || !props.mobile || prefersReducedMotion() || !stageRect || !activeLayerRef.value) {
+    switcherOpen.value = false;
+    return;
+  }
+  const seq = ++morphSeq;
+  morphing.value = 'from-switcher';
+  await nextTick();
+  if (seq !== morphSeq || !activeLayerRef.value) return;
+
+  const anims = runCardToPageMorph(activeLayerRef.value, switcherRef.value, stageRect, cardRect);
+  activeMorphAnims = anims;
+  await Promise.allSettled(anims.map((a) => a.finished));
+  if (seq !== morphSeq) return;
+  switcherOpen.value = false;
+  morphing.value = null;
+  for (const a of anims) a.cancel();
+  if (activeMorphAnims === anims) activeMorphAnims = [];
+  if (activeLayerRef.value) activeLayerRef.value.style.transformOrigin = '';
+}
+
+function closeAllFromSwitcher() {
+  tabStore.closeAllTabs();
+  void closeSwitcherTo();
+}
 
 watch(
   () => activeTab.value?.kind,
@@ -136,11 +331,13 @@ const hasBrowserTab = computed(() => hasDeviceBrowser && tabs.value.some((t) => 
 const openFileTabs = computed(() => tabs.value.filter((t) => t.kind === 'file' && t.file));
 
 function handleOpenPanel(panel: SessionPanel, options?: { taskId?: string; browserUrl?: string }) {
+  resetMorph();
   switcherOpen.value = false;
   tabStore.openPanel(panel, options);
 }
 
 function handleOpenFile(file: SidebarFileData, nav?: FileTabNavigation) {
+  resetMorph();
   switcherOpen.value = false;
   const tab = tabStore.openFile(file);
   if (nav) {
@@ -156,12 +353,18 @@ function handleCloseTab(tabId: string) {
     fileNavigations.value = next;
   }
   if (shouldClosePane) {
+    resetMorph();
     switcherOpen.value = false;
     emit('close');
   }
 }
 
-function handleOpenLauncher() {
+function handleOpenLauncher(event?: MouseEvent) {
+  if (props.mobile && switcherOpen.value) {
+    void openLauncherFromSwitcher(event);
+    return;
+  }
+  resetMorph();
   switcherOpen.value = false;
   tabStore.openLauncher(true);
 }
@@ -264,7 +467,7 @@ function onTitlePointerCancel() {
 
 function handleBack() {
   if (switcherOpen.value) {
-    switcherOpen.value = false;
+    void closeSwitcherTo();
     return;
   }
   if (activeTab.value.kind === 'library' && libraryRef.value?.goBack()) return;
@@ -313,7 +516,7 @@ defineExpose({
   >
     <template #title>
       <!-- Desktop / Tablet: Antigravity-style horizontal tab strip -->
-      <div v-if="!mobile" class="sp-desktop-bar" data-sheet-drag-ignore @keydown="onPaneKeydown">
+      <div v-if="!mobile" ref="desktopBarRef" class="sp-desktop-bar" data-sheet-drag-ignore @keydown="onPaneKeydown">
         <div
           ref="stripRef"
           class="sp-strip"
@@ -330,6 +533,7 @@ defineExpose({
           >
             <div
               class="sp-tab"
+              :data-tab-id="tab.id"
               :class="{ active: tab.id === activeId }"
               role="tab"
               :aria-selected="tab.id === activeId"
@@ -359,6 +563,7 @@ defineExpose({
           </Menu>
         </div>
         <button
+          ref="newBtnRef"
           type="button"
           class="btn ghost icon-only sp-new-btn"
           :title="tr('新建标签页', 'New tab')"
@@ -378,7 +583,7 @@ defineExpose({
         @pointermove="onTitlePointerMove"
         @pointerup="onTitlePointerEnd"
         @pointercancel="onTitlePointerCancel"
-        @click="switcherOpen = !switcherOpen"
+        @click="toggleSwitcher"
       >
         <div
           class="sp-mobile-title-inner"
@@ -415,16 +620,21 @@ defineExpose({
           data-sheet-drag-ignore
           :aria-label="tr(`所有标签页（${tabs.length}）`, `All tabs (${tabs.length})`)"
           :aria-pressed="switcherOpen"
-          @click="switcherOpen = !switcherOpen"
+          @click="toggleSwitcher"
         >
-          <span class="sp-count-box">{{ tabs.length > 99 ? '∞' : tabs.length }}</span>
+          <span ref="countBoxRef" class="sp-count-box">{{ tabs.length > 99 ? '∞' : tabs.length }}</span>
         </button>
       </template>
     </template>
 
-    <div class="sp-stage" @keydown="onPaneKeydown">
+    <div ref="stageRef" class="sp-stage" @keydown="onPaneKeydown">
       <!-- Mobile Tab Switcher Overlay (Chrome mobile style) -->
-      <section v-if="mobile && switcherOpen" class="sp-switcher" :aria-label="tr('已打开的标签页', 'Open tabs')">
+      <section
+        v-if="mobile && switcherOpen"
+        ref="switcherRef"
+        class="sp-switcher"
+        :aria-label="tr('已打开的标签页', 'Open tabs')"
+      >
         <header class="sp-switcher-head">
           <strong>{{ tr(`标签页（${tabs.length}）`, `Tabs (${tabs.length})`) }}</strong>
           <div class="sp-switcher-head-actions">
@@ -432,28 +642,23 @@ defineExpose({
               v-if="tabs.length > 1 || activeTab.kind !== 'launcher'"
               type="button"
               class="btn ghost sm"
-              @click="
-                tabStore.closeAllTabs();
-                switcherOpen = false;
-              "
+              @click="closeAllFromSwitcher"
             >
               {{ tr('全部关闭', 'Close all') }}
             </button>
-            <button type="button" class="btn ghost sm" @click="switcherOpen = false">
+            <button type="button" class="btn ghost sm" @click="closeSwitcherTo()">
               {{ tr('完成', 'Done') }}
             </button>
           </div>
         </header>
-        <div class="sp-switcher-list">
+        <div ref="switcherListRef" class="sp-switcher-list">
           <div
             v-for="tab in tabs"
             :key="tab.id"
+            :data-tab-id="tab.id"
             class="sp-switcher-card"
             :class="{ active: tab.id === activeId }"
-            @click="
-              tabStore.activate(tab.id);
-              switcherOpen = false;
-            "
+            @click="closeSwitcherTo(tab.id, $event.currentTarget as HTMLElement)"
           >
             <FileTypeIcon
               v-if="tab.kind === 'file'"
@@ -480,129 +685,123 @@ defineExpose({
           </div>
         </div>
         <div class="sp-switcher-foot">
-          <button type="button" class="btn sp-switcher-new" @click="handleOpenLauncher">
+          <button type="button" class="btn sp-switcher-new" @click="openLauncherFromSwitcher($event)">
             <Icon name="plus" :size="16" />
             <span>{{ tr('新建标签页', 'New Tab') }}</span>
           </button>
         </div>
       </section>
 
-      <!-- Active Tab Views wrapped in single-root .sp-panel-slot so v-show never leaks multi-root components -->
-      <template v-if="everOpened">
-        <div v-if="activeTab.kind === 'launcher'" v-show="!(mobile && switcherOpen)" class="sp-panel-slot">
-        <SessionLauncherTab
-          :session="session"
-          :snapshot="snapshot"
-          :mobile="mobile"
-          :active="open && activeTab.kind === 'launcher' && !switcherOpen"
-          @open-panel="handleOpenPanel"
-          @open-file="(file) => handleOpenFile(file)"
-        />
-      </div>
-
+      <!-- Active Tab Views wrapped in single-root .sp-active-layer for shared-element morphs -->
       <div
-        v-for="tab in openFileTabs"
-        :key="tab.id"
-        v-show="activeTab.id === tab.id && !(mobile && switcherOpen)"
-        class="sp-panel-slot"
+        v-if="everOpened"
+        ref="activeLayerRef"
+        v-show="!(mobile && switcherOpen) || morphing !== null"
+        class="sp-active-layer"
+        :class="{ 'is-morphing': morphing !== null }"
       >
-        <SessionFileTab
-          :session="session"
-          :file="tab.file!"
-          :working-directory="snapshot?.descriptor?.cwd"
-          :mobile="mobile"
-          :active="open && activeTab.id === tab.id && !switcherOpen"
-          :navigation="fileNavigations[tab.id]"
-          @update-file="(patch) => tabStore.updateTab(tab.id, { file: { ...tab.file!, ...patch }, title: patch.name ?? tab.title })"
-          @open-file="(file) => handleOpenFile(file)"
-          @open-library="handleOpenPanel('library')"
-          @mention="emit('mention', $event)"
-        />
-      </div>
+        <div v-if="activeTab.kind === 'launcher'" class="sp-panel-slot">
+          <SessionLauncherTab
+            :session="session"
+            :snapshot="snapshot"
+            :mobile="mobile"
+            :active="open && activeTab.kind === 'launcher' && (!switcherOpen || morphing === 'from-switcher')"
+            @open-panel="handleOpenPanel"
+            @open-file="(file) => handleOpenFile(file)"
+          />
+        </div>
 
-      <div
-        v-if="hasLibraryTab"
-        v-show="activeTab.kind === 'library' && !(mobile && switcherOpen)"
-        class="sp-panel-slot"
-      >
-        <SessionLibrary
-          ref="libraryRef"
-          :key="`library:${libraryOwner}`"
-          embedded
-          :session="libraryOwner"
-          :mobile="mobile"
-          :open="open && activeTab.kind === 'library' && !switcherOpen"
-          :entries="libraryOwner === session ? entries : []"
-          :library-revision="libraryRevision"
-          :pending-target="libraryTarget"
-          @target-handled="emit('targetHandled', $event)"
-          @open-file-tab="(file) => handleOpenFile(file)"
-          @navigate="handleOpenPanel"
-          @close="emit('close')"
-          @mention="emit('mention', $event)"
-        />
-      </div>
+        <div v-for="tab in openFileTabs" :key="tab.id" v-show="activeTab.id === tab.id" class="sp-panel-slot">
+          <SessionFileTab
+            :session="session"
+            :file="tab.file!"
+            :working-directory="snapshot?.descriptor?.cwd"
+            :mobile="mobile"
+            :active="open && activeTab.id === tab.id && (!switcherOpen || morphing === 'from-switcher')"
+            :navigation="fileNavigations[tab.id]"
+            @update-file="(patch) => tabStore.updateTab(tab.id, { file: { ...tab.file!, ...patch }, title: patch.name ?? tab.title })"
+            @open-file="(file) => handleOpenFile(file)"
+            @open-library="handleOpenPanel('library')"
+            @mention="emit('mention', $event)"
+          />
+        </div>
 
-      <div v-if="hasInfoTab" v-show="isInfoTab && !(mobile && switcherOpen)" class="sp-panel-slot">
-        <InfoPane
-          :key="`info:${session}`"
-          sidebar
-          embedded
-          :open="open && isInfoTab && !switcherOpen"
-          :initial-section="infoSection"
-          :selection-model="selectionModel"
-          :selection-effort="selectionEffort"
-          :selection-busy="selectionBusy"
-          @navigate="handleOpenPanel"
-          @close="emit('close')"
-        />
-      </div>
+        <div v-if="hasLibraryTab" v-show="activeTab.kind === 'library'" class="sp-panel-slot">
+          <SessionLibrary
+            ref="libraryRef"
+            :key="`library:${libraryOwner}`"
+            embedded
+            :session="libraryOwner"
+            :mobile="mobile"
+            :open="open && activeTab.kind === 'library' && (!switcherOpen || morphing === 'from-switcher')"
+            :entries="libraryOwner === session ? entries : []"
+            :library-revision="libraryRevision"
+            :pending-target="libraryTarget"
+            @target-handled="emit('targetHandled', $event)"
+            @open-file-tab="(file) => handleOpenFile(file)"
+            @navigate="handleOpenPanel"
+            @close="emit('close')"
+            @mention="emit('mention', $event)"
+          />
+        </div>
 
-      <div v-if="hasTasksTab" v-show="isTaskTab && !(mobile && switcherOpen)" class="sp-panel-slot">
-        <SessionTasks
-          ref="tasksRef"
-          :key="`tasks:${session}`"
-          embedded
-          :snapshot="snapshot?.id === session ? snapshot : null"
-          :command-tab="taskCommandTab"
-          :selected-task-id="activeTaskId"
-          :session="session"
-          :open="open && isTaskTab && !switcherOpen"
-          :active="open && isTaskTab && !switcherOpen"
-          :mobile="mobile"
-          @opening-child="emit('openingChild', $event)"
-          @navigate="handleOpenPanel"
-          @count="emit('taskCount', $event)"
-          @close="emit('close')"
-        />
-      </div>
+        <div v-if="hasInfoTab" v-show="isInfoTab" class="sp-panel-slot">
+          <InfoPane
+            :key="`info:${session}`"
+            sidebar
+            embedded
+            :open="open && isInfoTab && (!switcherOpen || morphing === 'from-switcher')"
+            :initial-section="infoSection"
+            :selection-model="selectionModel"
+            :selection-effort="selectionEffort"
+            :selection-busy="selectionBusy"
+            @navigate="handleOpenPanel"
+            @close="emit('close')"
+          />
+        </div>
 
-      <div
-        v-if="hasBrowserTab"
-        v-show="activeTab.kind === 'browser' && !(mobile && switcherOpen)"
-        class="sp-panel-slot"
-      >
-        <SessionBrowser
-          :key="`browser:${session}`"
-          embedded
-          :session="session"
-          :open="open && activeTab.kind === 'browser'"
-          :occluded-by-host="switcherOpen"
-          :initial-url="browserTab?.browserUrl"
-          :enabled="snapshot?.id === session && !!snapshot?.descriptor?.tools.browser"
-          :mobile="mobile"
-          @page-info="onBrowserPageInfo"
-          @navigate="handleOpenPanel"
-          @close="emit('close')"
-        />
+        <div v-if="hasTasksTab" v-show="isTaskTab" class="sp-panel-slot">
+          <SessionTasks
+            ref="tasksRef"
+            :key="`tasks:${session}`"
+            embedded
+            :snapshot="snapshot?.id === session ? snapshot : null"
+            :command-tab="taskCommandTab"
+            :selected-task-id="activeTaskId"
+            :session="session"
+            :open="open && isTaskTab && (!switcherOpen || morphing === 'from-switcher')"
+            :active="open && isTaskTab && (!switcherOpen || morphing === 'from-switcher')"
+            :mobile="mobile"
+            @opening-child="emit('openingChild', $event)"
+            @navigate="handleOpenPanel"
+            @count="emit('taskCount', $event)"
+            @close="emit('close')"
+          />
+        </div>
+
+        <div v-if="hasBrowserTab" v-show="activeTab.kind === 'browser'" class="sp-panel-slot">
+          <SessionBrowser
+            :key="`browser:${session}`"
+            embedded
+            :session="session"
+            :open="open && activeTab.kind === 'browser'"
+            :occluded-by-host="switcherOpen || morphing !== null"
+            :initial-url="browserTab?.browserUrl"
+            :enabled="snapshot?.id === session && !!snapshot?.descriptor?.tools.browser"
+            :mobile="mobile"
+            @page-info="onBrowserPageInfo"
+            @navigate="handleOpenPanel"
+            @close="emit('close')"
+          />
+        </div>
       </div>
-      </template>
     </div>
   </IslandSidebar>
 </template>
 
 <style scoped>
 .sp-desktop-bar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -760,6 +959,22 @@ defineExpose({
   overflow: hidden;
   border-top: 1px solid var(--line);
 }
+.sp-active-layer {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+.sp-active-layer.is-morphing {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  will-change: transform, opacity, clip-path;
+}
 .sp-panel-slot {
   flex: 1;
   min-height: 0;
@@ -771,11 +986,13 @@ defineExpose({
 
 /* Mobile Tab Switcher Overlay */
 .sp-switcher {
-  flex: 1;
-  min-height: 0;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
   display: flex;
   flex-direction: column;
   background: var(--bg);
+  will-change: transform, opacity;
 }
 .sp-switcher-head {
   flex: none;
@@ -792,6 +1009,7 @@ defineExpose({
   gap: 4px;
 }
 .sp-switcher-list {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
