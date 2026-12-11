@@ -446,6 +446,91 @@ const mockBreadcrumb = computed(() => {
   return [];
 });
 
+const previewFbNavRef = ref<HTMLElement>();
+const fbFadeLeft = ref(false);
+const fbFadeRight = ref(false);
+let fbPinnedRight = true;
+let fbResizeObserver: ResizeObserver | undefined;
+
+function updateFbOverflow() {
+  const el = previewFbNavRef.value;
+  if (!el) {
+    fbFadeLeft.value = false;
+    fbFadeRight.value = false;
+    return;
+  }
+  const maxScroll = el.scrollWidth - el.clientWidth;
+  if (maxScroll <= 1) {
+    fbFadeLeft.value = false;
+    fbFadeRight.value = false;
+    return;
+  }
+  fbFadeLeft.value = el.scrollLeft > 1;
+  fbFadeRight.value = el.scrollLeft < maxScroll - 1;
+}
+
+function scrollFbToRight() {
+  const el = previewFbNavRef.value;
+  if (!el) return;
+  el.scrollLeft = Math.max(0, el.scrollWidth - el.clientWidth);
+  updateFbOverflow();
+}
+
+function onPreviewFbScroll() {
+  const el = previewFbNavRef.value;
+  if (!el) return;
+  const maxScroll = el.scrollWidth - el.clientWidth;
+  fbPinnedRight = maxScroll <= 1 || el.scrollLeft >= maxScroll - 2;
+  updateFbOverflow();
+}
+
+function onPreviewFbWheel(event: WheelEvent) {
+  const el = previewFbNavRef.value;
+  if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+  if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+    event.preventDefault();
+    el.scrollLeft += event.deltaY;
+    onPreviewFbScroll();
+  }
+}
+
+watch(
+  previewFbNavRef,
+  (el) => {
+    fbResizeObserver?.disconnect();
+    fbResizeObserver = undefined;
+    if (!el) {
+      fbFadeLeft.value = false;
+      fbFadeRight.value = false;
+      return;
+    }
+    fbResizeObserver = new ResizeObserver(() => {
+      if (fbPinnedRight) scrollFbToRight();
+      else updateFbOverflow();
+    });
+    fbResizeObserver.observe(el);
+    void nextTick(() => {
+      if (fbPinnedRight) scrollFbToRight();
+      else updateFbOverflow();
+    });
+  },
+  { immediate: true, flush: 'post' },
+);
+
+watch(
+  [mockBreadcrumb, isMobile],
+  async () => {
+    fbPinnedRight = true;
+    await nextTick();
+    scrollFbToRight();
+  },
+  { immediate: true, flush: 'post' },
+);
+
+onBeforeUnmount(() => {
+  fbResizeObserver?.disconnect();
+});
+
 const mockDirEntries = {
   dirs: ['account', 'connection', 'data', 'debug'],
   files: ['AccountDialog.vue', 'AccountStatus.vue', 'AccountView.vue', 'accountState.ts', 'useAccountStates.ts'],
@@ -801,7 +886,13 @@ function isFileKind(kind: MockTab['kind']) {
       <!-- 3. File Tabs (with interactive Breadcrumb Bar) -->
       <div v-else-if="isFileKind(activeTab.kind)" class="stp-file-wrap">
         <div class="stp-fb-bar">
-          <nav class="stp-fb-nav">
+          <nav
+            ref="previewFbNavRef"
+            class="stp-fb-nav"
+            :class="{ 'fade-left': fbFadeLeft, 'fade-right': fbFadeRight }"
+            @wheel="onPreviewFbWheel"
+            @scroll.passive="onPreviewFbScroll"
+          >
             <template v-for="(seg, idx) in mockBreadcrumb" :key="`${idx}:${seg}`">
               <Icon v-if="idx > 0" name="chevron-right" :size="12" class="stp-fb-sep" />
               <button
@@ -1588,6 +1679,30 @@ function isFileKind(kind: MockTab['kind']) {
 }
 .stp-fb-nav::-webkit-scrollbar {
   display: none;
+}
+.stp-fb-nav.fade-left {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 100%);
+}
+.stp-fb-nav.fade-right {
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
+}
+.stp-fb-nav.fade-left.fade-right {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 24px,
+    #000 calc(100% - 24px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 24px,
+    #000 calc(100% - 24px),
+    transparent 100%
+  );
 }
 .stp-fb-sep {
   flex: none;

@@ -33,6 +33,10 @@ const emit = defineEmits<{
 }>();
 
 const navRef = ref<HTMLElement>();
+const fadeLeft = ref(false);
+const fadeRight = ref(false);
+let pinnedRight = true;
+let navResizeObserver: ResizeObserver | undefined;
 const dropdownOpen = ref(false);
 const dropdownIndex = ref(-1);
 const dropdownStyle = ref<Record<string, string>>({});
@@ -117,16 +121,84 @@ const segments = computed<BreadcrumbSegment[]>(() => {
   return out;
 });
 
-// Auto-scroll breadcrumb strip to the right end so parent folder + filename stay visible
-watch(
-  [() => props.linkedPath, () => props.name, () => props.mobile],
-  async () => {
-    await nextTick();
-    if (navRef.value) {
-      navRef.value.scrollLeft = navRef.value.scrollWidth;
+function updateOverflow() {
+  const el = navRef.value;
+  if (!el) {
+    fadeLeft.value = false;
+    fadeRight.value = false;
+    return;
+  }
+  const maxScroll = el.scrollWidth - el.clientWidth;
+  if (maxScroll <= 1) {
+    fadeLeft.value = false;
+    fadeRight.value = false;
+    return;
+  }
+  fadeLeft.value = el.scrollLeft > 1;
+  fadeRight.value = el.scrollLeft < maxScroll - 1;
+}
+
+function scrollToRightEdge() {
+  const el = navRef.value;
+  if (!el) return;
+  el.scrollLeft = Math.max(0, el.scrollWidth - el.clientWidth);
+  updateOverflow();
+}
+
+function onNavScroll() {
+  const el = navRef.value;
+  if (!el) return;
+  const maxScroll = el.scrollWidth - el.clientWidth;
+  pinnedRight = maxScroll <= 1 || el.scrollLeft >= maxScroll - 2;
+  updateOverflow();
+}
+
+function onNavWheel(event: WheelEvent) {
+  const el = navRef.value;
+  if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+  if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+    event.preventDefault();
+    const before = el.scrollLeft;
+    el.scrollLeft += event.deltaY;
+    if (el.scrollLeft !== before) {
+      if (dropdownOpen.value) closeDropdown();
+      onNavScroll();
     }
+  }
+}
+
+// Keep the rightmost filename revealed when the path changes, actions teleport in, or the sidebar resizes.
+watch(
+  navRef,
+  (el) => {
+    navResizeObserver?.disconnect();
+    navResizeObserver = undefined;
+    if (!el) {
+      fadeLeft.value = false;
+      fadeRight.value = false;
+      return;
+    }
+    navResizeObserver = new ResizeObserver(() => {
+      if (pinnedRight) scrollToRightEdge();
+      else updateOverflow();
+    });
+    navResizeObserver.observe(el);
+    void nextTick(() => {
+      if (pinnedRight) scrollToRightEdge();
+      else updateOverflow();
+    });
   },
-  { immediate: true },
+  { immediate: true, flush: 'post' },
+);
+
+watch(
+  [segments, () => props.mobile],
+  async () => {
+    pinnedRight = true;
+    await nextTick();
+    scrollToRightEdge();
+  },
+  { immediate: true, flush: 'post' },
 );
 
 async function fetchDirectory(path: string) {
@@ -255,6 +327,7 @@ watch(dropdownOpen, (open) => {
 });
 
 onBeforeUnmount(() => {
+  navResizeObserver?.disconnect();
   window.removeEventListener('keydown', onWindowKeydown, true);
   window.removeEventListener('pointerdown', onWindowPointerDown, true);
 });
@@ -262,7 +335,15 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="fb-bar" data-sheet-drag-ignore>
-    <nav ref="navRef" class="fb-nav" :aria-label="tr('文件路径导航', 'File path navigation')">
+    <nav
+      ref="navRef"
+      class="fb-nav"
+      :class="{ 'fade-left': fadeLeft, 'fade-right': fadeRight }"
+      data-gesture-ignore
+      :aria-label="tr('文件路径导航', 'File path navigation')"
+      @wheel="onNavWheel"
+      @scroll.passive="onNavScroll"
+    >
       <template v-for="(seg, idx) in segments" :key="`${idx}:${seg.label}`">
         <Icon v-if="idx > 0" name="chevron-right" :size="12" class="fb-sep" />
         <button
@@ -431,6 +512,30 @@ onBeforeUnmount(() => {
 }
 .fb-nav::-webkit-scrollbar {
   display: none;
+}
+.fb-nav.fade-left {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 100%);
+}
+.fb-nav.fade-right {
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
+}
+.fb-nav.fade-left.fade-right {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 24px,
+    #000 calc(100% - 24px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 24px,
+    #000 calc(100% - 24px),
+    transparent 100%
+  );
 }
 .fb-sep {
   flex: none;
