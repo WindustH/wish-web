@@ -215,6 +215,7 @@ export function animateTabFrame(
     !card ||
     !target?.width ||
     !target.height ||
+    !stage.width ||
     !stage.height ||
     target.bottom <= stage.top ||
     target.top >= stage.bottom
@@ -237,51 +238,50 @@ export function animateTabFrame(
   const surface = css.backgroundColor;
   const radius = css.borderTopLeftRadius;
   const base = getComputedStyle(frame).backgroundColor;
-  const scale = 0.93;
-  const inset = (v: number) => `${(v * (1 - scale)) / 2}px`;
-  const small = {
-    top: inset(stage.height),
-    bottom: inset(stage.height),
-    left: inset(stage.width),
-    right: inset(stage.width),
-    borderRadius: '16px',
-  };
-  const row = {
-    top: `${target.top - stage.top}px`,
-    bottom: `${stage.bottom - target.bottom}px`,
+  // Start both axes immediately. The sides pull in sooner, while the height
+  // and centre move on one uninterrupted curve all the way to the row.
+  const sweep = 'cubic-bezier(.36,.12,.29,1)';
+  const settle = 'cubic-bezier(.24,.72,.32,1)';
+  const landed = 0.78;
+  const sides = {
     left: `${target.left - stage.left}px`,
     right: `${stage.right - target.right}px`,
     borderRadius: radius,
   };
-  const full = { top: '0px', bottom: '0px', left: '0px', right: '0px', borderRadius: '0px' };
-  const curve = 'cubic-bezier(.4,0,.16,1)';
+  const ends = {
+    top: `${target.top - stage.top}px`,
+    bottom: `${stage.bottom - target.bottom}px`,
+  };
   const size = { width: `${stage.width}px`, height: `${stage.height}px` };
   const zoom = (s: number) => `translate(-50%,-50%) scale(${s})`;
+  const shrunk = { ...size, transform: zoom(target.width / stage.width), opacity: 0 };
   return [
     play(frame, [
-      { ...full, offset: 0, easing: EASE_STD },
-      { ...small, offset: 0.25 },
-      { ...small, offset: 0.31, easing: curve },
-      { ...row, offset: 0.78 },
-      { ...row, offset: 1 },
+      { top: '0px', bottom: '0px', offset: 0, easing: sweep },
+      { ...ends, offset: landed },
+      { ...ends, offset: 1 },
+    ]),
+    play(frame, [
+      { left: '0px', right: '0px', borderRadius: '0px', offset: 0, easing: settle },
+      { ...sides, offset: landed },
+      { ...sides, offset: 1 },
     ]),
     play(frame, [
       { offset: 0, outlineColor: 'transparent', backgroundColor: base, opacity: 1 },
-      { offset: 0.14, outlineColor: 'transparent' },
-      { offset: 0.32, outlineColor: color, backgroundColor: base },
-      { offset: 0.78, outlineColor: color, backgroundColor: surface, opacity: 1 },
+      { offset: 0.24, outlineColor: color, backgroundColor: base },
+      { offset: landed, outlineColor: color, backgroundColor: surface, opacity: 1 },
       { offset: 1, outlineColor: color, backgroundColor: surface, opacity: 0 },
     ]),
     play(page, [
-      { ...size, transform: zoom(1), opacity: 1, offset: 0, easing: EASE_STD },
-      { transform: zoom(scale), opacity: 1, offset: 0.25 },
-      { opacity: 1, offset: 0.31, easing: 'ease-in-out' },
-      { opacity: 0, offset: 0.66 },
-      { ...size, transform: zoom(scale), opacity: 0, offset: 1 },
+      { ...size, transform: zoom(1), opacity: 1, offset: 0, easing: settle },
+      { opacity: 1, offset: 0.2, easing: 'ease-in-out' },
+      { opacity: 0, offset: 0.6 },
+      { ...shrunk, offset: landed },
+      { ...shrunk, offset: 1 },
     ]),
     play(list, [
       { opacity: 0, offset: 0 },
-      { opacity: 0, offset: 0.35, easing: 'ease-out' },
+      { opacity: 0, offset: 0.16, easing: 'ease-out' },
       { opacity: 1, offset: 0.74 },
       { opacity: 1, offset: 1 },
     ]),
