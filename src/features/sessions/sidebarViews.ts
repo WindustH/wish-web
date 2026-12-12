@@ -9,6 +9,7 @@ export const hasDeviceBrowser =
   !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export type SessionPanel =
   | 'library'
+  | 'explorer'
   | 'overview'
   | 'context'
   | 'settings'
@@ -19,6 +20,7 @@ export type SessionPanel =
   | 'browser';
 export const sidebarViews = computed(() => [
   { key: 'library' as const, icon: 'library', label: i18n.t('library.title') },
+  { key: 'explorer' as const, icon: 'folder', label: tr('本地文件', 'File Explorer') },
   { key: 'overview' as const, icon: 'info', label: tr('概览', 'Overview') },
   { key: 'context' as const, icon: 'context', label: tr('上下文', 'Context') },
   { key: 'settings' as const, icon: 'tune', label: tr('会话设置', 'Session settings') },

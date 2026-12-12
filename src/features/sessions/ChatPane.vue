@@ -214,6 +214,7 @@ const composerRef = ref<{
   fill: InstanceType<typeof Composer>['fill'];
   reference: (reference: ReplyReference, image?: Blob) => Promise<void>;
   mention: (reference: StoredAttachmentReference) => Promise<void>;
+  mentionDirectory: (path: string) => void;
 } | null>(null);
 // The composer floats over the log's foot, so the pane tells its styles how tall that island is:
 // the log keeps its last line clear of it, the fade above it and the jump button stand on its top.
@@ -222,6 +223,12 @@ useComposerHeight(paneEl, isMobile);
 onBeforeUnmount(() => {
   if (chat.sessionId.value === openedSession) chat.close();
 });
+async function mentionDirectory(path: string) {
+  const owner = id.value;
+  if (isMobile.value) sidebarOpen.value = false;
+  await nextTick();
+  if (owner === id.value) composerRef.value?.mentionDirectory(path);
+}
 async function mentionBlobs(files: StoredAttachmentReference[]) {
   const owner = id.value;
   if (isMobile.value) sidebarOpen.value = false;
@@ -794,6 +801,7 @@ watch(
         @task-list-active="taskPanelOpen = $event"
         @task-count="backgroundTaskCount = $event"
         @mention="mentionBlobs"
+        @mention-directory="mentionDirectory"
         @active-panel-change="activeSidebarPanel = $event"
         @target-handled="
           (request) => {

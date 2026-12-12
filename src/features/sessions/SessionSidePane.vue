@@ -61,6 +61,7 @@ const emit = defineEmits<{
   taskCount: [count: number];
   taskListActive: [active: boolean];
   mention: [files: StoredAttachmentReference[]];
+  mentionDirectory: [path: string];
   targetHandled: [request: number];
   activePanelChange: [panel: string];
 }>();
@@ -70,6 +71,7 @@ const tabStore = useSidebarTabs(sessionRef);
 const { tabs, activeId, activeTab } = tabStore;
 provide(detailTabKey, tabStore.openDetail);
 const infoRef = ref<InstanceType<typeof InfoPane>>();
+const FileExplorer = defineAsyncComponent(() => import('./FileExplorer.vue'));
 const GenerationDetail = defineAsyncComponent(() => import('./GenerationDetail.vue'));
 const ReadOnlyTranscript = defineAsyncComponent(() => import('./ReadOnlyTranscript.vue'));
 const target = computed(() => (activeTab.value.kind === 'detail' ? activeTab.value.detail : undefined));
@@ -884,6 +886,18 @@ defineExpose({
             :selected-task-id="target.taskId"
             @navigate="handleOpenPanel"
             @close="leaveDetail"
+          />
+        </div>
+
+        <div v-if="tabStore.hasKind('explorer')" v-show="activeTab.kind === 'explorer'" class="sp-panel-slot">
+          <FileExplorer
+            :key="session"
+            :session="session"
+            :working-directory="snapshot?.descriptor?.cwd"
+            :active="open && activeTab.kind === 'explorer' && !switcherOpen && pageActive"
+            @open-file="(file, options) => handleOpenFile(file, undefined, options)"
+            @mention="emit('mention', $event)"
+            @mention-directory="emit('mentionDirectory', $event)"
           />
         </div>
 

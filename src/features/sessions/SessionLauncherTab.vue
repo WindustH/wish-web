@@ -1,17 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { directoriesList, linkSessionFile, sessionBlobs } from '../../core/api/endpoints.ts';
+import { sessionBlobs } from '../../core/api/endpoints.ts';
 import { backgroundPage, type BackgroundTask } from '../../core/api/tasks.ts';
-import type { DirectoryListing, LibraryBlob } from '../../core/api/types.ts';
+import type { LibraryBlob } from '../../core/api/types.ts';
 import type { SessionView } from '../../core/api/projections.ts';
-import { describeError } from '../../core/i18n/errorMessages.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
-import { toast } from '../../ui/toast.ts';
 import Hint from '../../ui/components/Hint.vue';
 import Icon from '../../ui/components/Icon.vue';
 import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
-import Modal from '../../ui/components/Modal.vue';
 import { hasDeviceBrowser, sidebarViews, type SessionPanel } from './sidebarViews.ts';
 import { btwSession } from '../../domain/chat/btwSessions.ts';
 import { recentFiles, shortLocalDir, type RecentFileRecord } from './libraryQuickSwitch.ts';
@@ -38,15 +35,6 @@ const tasks = ref<BackgroundTask[]>([]);
 const blobs = ref<LibraryBlob[]>([]);
 const visits = ref<RecentFileRecord[]>([]);
 const selectedIndex = ref(0);
-
-// Local file picker modal triggered by "Open File"
-const filePickerOpen = ref(false);
-const pickerListing = ref<DirectoryListing | null>(null);
-const pickerLoading = ref(false);
-const pickerError = ref('');
-const pickerFilter = ref('');
-const pickerShowHidden = ref(false);
-let pickerSeq = 0;
 
 function looksLikeUrl(raw: string): string | null {
   const value = raw.trim();
@@ -167,7 +155,9 @@ const quickActions = computed<QuickAction[]>(() => {
       panel: view.key,
       icon: view.icon,
       label: view.label,
-      search: view.key === 'side-question' ? 'btw side question 顺便问 临时提问 临时对话' : undefined,
+      search: view.key === 'explorer'
+        ? '打开本地文件 文件浏览器 目录 open local file explorer folder'
+        : view.key === 'side-question' ? 'btw side question 顺便问 临时提问 临时对话' : undefined,
       badge:
         view.key === 'background' && runningTasksCount.value
           ? runningTasksCount.value
@@ -178,14 +168,6 @@ const quickActions = computed<QuickAction[]>(() => {
               : undefined,
       run: () => emit('openPanel', view.key),
     });
-    if (view.key === 'library') {
-      list.push({
-        key: 'open-local-file',
-        icon: 'file',
-        label: tr('打开本地文件', 'Open File'),
-        run: () => void openLocalFilePicker(),
-      });
-    }
   }
   return list;
 });
@@ -268,75 +250,6 @@ function onKeydown(event: KeyboardEvent) {
     selectedIndex.value = (selectedIndex.value - 1 + flatResults.value.length) % flatResults.value.length;
   }
 }
-
-async function fetchPickerDir(path: string) {
-  const seq = ++pickerSeq;
-  pickerLoading.value = true;
-  pickerError.value = '';
-  try {
-    const res = await directoriesList(path, true);
-    if (seq === pickerSeq) pickerListing.value = res;
-  } catch (err) {
-    if (seq === pickerSeq) {
-      pickerListing.value = null;
-      pickerError.value = describeError(err).message;
-    }
-  } finally {
-    if (seq === pickerSeq) pickerLoading.value = false;
-  }
-}
-
-async function openLocalFilePicker() {
-  filePickerOpen.value = true;
-  pickerFilter.value = '';
-  const start = props.snapshot?.descriptor?.cwd || '~';
-  await fetchPickerDir(start);
-}
-
-function enterPickerDir(name: string) {
-  if (!pickerListing.value) return;
-  const base = pickerListing.value.path;
-  const sep = base.includes('\\') && !base.includes('/') ? '\\' : '/';
-  pickerFilter.value = '';
-  void fetchPickerDir(base.endsWith(sep) ? base + name : base + sep + name);
-}
-
-async function pickLocalFile(name: string) {
-  if (!pickerListing.value) return;
-  const base = pickerListing.value.path;
-  const sep = base.includes('\\') && !base.includes('/') ? '\\' : '/';
-  const full = base.endsWith(sep) ? base + name : base + sep + name;
-  filePickerOpen.value = false;
-  try {
-    const linked = await linkSessionFile(props.session, full, true);
-    emit('openFile', {
-      owner: props.session,
-      id: linked.id,
-      name,
-      mime_type: linked.mime_type,
-      byte_count: linked.byte_count,
-      linked: true,
-      linked_path: full,
-      localPath: full,
-    });
-  } catch (err) {
-    toast(describeError(err).message, { tone: 'error' });
-  }
-}
-
-const filteredPickerDirs = computed(() => {
-  const q = pickerFilter.value.trim().toLowerCase();
-  const showDot = pickerShowHidden.value || q.startsWith('.');
-  const dirs = (pickerListing.value?.directories ?? []).filter((d) => showDot || !d.startsWith('.'));
-  return q ? dirs.filter((d) => d.toLowerCase().includes(q)) : dirs;
-});
-
-const filteredPickerFiles = computed(() => {
-  const q = pickerFilter.value.trim().toLowerCase();
-  const showDot = pickerShowHidden.value || q.startsWith('.');
-  const files = (pickerListing.value?.files ?? []).filter((f) => showDot || !f.startsWith('.'));
-  return q ? files.filter((f) => f.toLowerCase().includes(q)) : files;
-});
 </script>
 
 <template>
@@ -490,83 +403,6 @@ const filteredPickerFiles = computed(() => {
         {{ tr('没有找到匹配项', 'No matches found') }}
       </p>
     </div>
-
-    <Modal
-      :open="filePickerOpen"
-      :title="tr('打开本地文件', 'Open File')"
-      :sheet="mobile"
-      wide
-      body-scroll="content"
-      content-class="file-picker-modal"
-      @close="filePickerOpen = false"
-    >
-      <div class="picker-wrap modal-scroll-region" :class="{ 'is-desktop': !mobile }">
-        <div class="picker-bar">
-          <button
-            v-if="pickerListing?.parent"
-            type="button"
-            class="btn ghost icon-only picker-nav-btn"
-            :title="tr('上级目录', 'Parent folder')"
-            :aria-label="tr('上级目录', 'Parent folder')"
-            @click="fetchPickerDir(pickerListing.parent)"
-          >
-            <Icon name="arrow-left" :size="17" />
-          </button>
-          <button
-            type="button"
-            class="btn ghost icon-only picker-nav-btn"
-            :title="tr('主目录', 'Home directory')"
-            :aria-label="tr('主目录', 'Home directory')"
-            @click="fetchPickerDir('~')"
-          >
-            <Icon name="house" :size="17" />
-          </button>
-          <input
-            v-model="pickerFilter"
-            class="input picker-filter"
-            data-initial-focus
-            :placeholder="tr('筛选当前目录…', 'Filter current folder…')"
-          />
-        </div>
-        <div class="picker-meta">
-          <p v-if="pickerListing?.path" class="picker-path" :title="pickerListing.path">{{ pickerListing.path }}</p>
-          <label class="picker-hidden-toggle">
-            <input v-model="pickerShowHidden" type="checkbox" />
-            <span>{{ tr('隐藏文件', 'Hidden') }}</span>
-          </label>
-        </div>
-        <div class="picker-list">
-          <p v-if="pickerLoading" class="picker-state">{{ i18n.t('common.loading') }}</p>
-          <p v-else-if="pickerError" class="picker-state err">{{ pickerError }}</p>
-          <template v-else>
-            <button
-              v-for="dir in filteredPickerDirs"
-              :key="`pd:${dir}`"
-              type="button"
-              class="picker-row"
-              @click="enterPickerDir(dir)"
-            >
-              <FileTypeIcon :name="dir" folder :size="16" />
-              <span class="picker-name">{{ dir }}</span>
-              <Icon name="chevron-right" :size="14" class="picker-chevron" />
-            </button>
-            <button
-              v-for="file in filteredPickerFiles"
-              :key="`pf:${file}`"
-              type="button"
-              class="picker-row"
-              @click="pickLocalFile(file)"
-            >
-              <FileTypeIcon :name="file" :size="16" />
-              <span class="picker-name">{{ file }}</span>
-            </button>
-            <p v-if="!filteredPickerDirs.length && !filteredPickerFiles.length" class="picker-state">
-              {{ tr('文件夹为空', 'Folder is empty') }}
-            </p>
-          </template>
-        </div>
-      </div>
-    </Modal>
   </section>
 </template>
 
@@ -786,153 +622,5 @@ const filteredPickerFiles = computed(() => {
   text-align: center;
   color: var(--fg-muted);
   font-size: 13px;
-}
-.picker-wrap {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 68dvh;
-}
-.picker-wrap.is-desktop {
-  height: min(460px, 60dvh);
-}
-.picker-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.picker-nav-btn {
-  flex: none;
-  width: 38px;
-  height: 38px;
-  min-height: 38px;
-  padding: 0;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--bg-control);
-  color: var(--fg-muted);
-}
-.picker-nav-btn:hover {
-  background: var(--bg-hover);
-  color: var(--fg);
-}
-.picker-nav-btn :deep(.icon) {
-  width: 17px;
-  height: 17px;
-}
-.picker-filter {
-  flex: 1;
-  min-width: 0;
-  height: 38px;
-  padding: 0 12px;
-  border-radius: 10px;
-  font-size: 13.5px;
-  box-sizing: border-box;
-}
-@media (max-width: 899px) {
-  .picker-nav-btn {
-    width: 42px;
-    height: 42px;
-    min-height: 42px;
-  }
-  .picker-nav-btn :deep(.icon) {
-    width: 18px;
-    height: 18px;
-  }
-  .picker-filter {
-    height: 42px;
-  }
-}
-.picker-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 0 2px;
-}
-.picker-path {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--fg-subtle);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  direction: rtl;
-  text-align: left;
-}
-.picker-hidden-toggle {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  color: var(--fg-subtle);
-  cursor: pointer;
-  user-select: none;
-}
-.picker-hidden-toggle input {
-  margin: 0;
-  width: 12px;
-  height: 12px;
-  accent-color: var(--accent);
-}
-.picker-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg-sunken, var(--bg));
-}
-.picker-row {
-  width: 100%;
-  min-height: 36px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 10px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--fg);
-  font: 400 13.5px/1.35 var(--font);
-  text-align: left;
-  cursor: pointer;
-}
-@media (max-width: 899px) {
-  .picker-row {
-    min-height: 44px;
-  }
-}
-.picker-row:hover {
-  background: var(--bg-hover);
-}
-.picker-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.picker-chevron {
-  flex: none;
-  color: var(--fg-subtle);
-}
-.picker-state {
-  margin: 0;
-  padding: 18px 8px;
-  text-align: center;
-  color: var(--fg-muted);
-  font-size: 13px;
-}
-.picker-state.err {
-  color: var(--danger);
 }
 </style>

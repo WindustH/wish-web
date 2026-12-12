@@ -107,6 +107,7 @@ function normalizeState(raw: PersistedTabState): PersistedTabState {
     'file',
     'detail',
     'library',
+    'explorer',
     'overview',
     'context',
     'settings',

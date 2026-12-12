@@ -131,6 +131,16 @@ function fill(v: string, attachmentsToFill?: QueuedAttachment[], mode: InputMode
   void refillAttachments(attachmentsToFill ?? []);
 }
 
+// A directory is a path reference, not an attachment: never enumerate or upload
+// its contents just to mention it. Preserve the current selection and draft.
+function mentionDirectory(path: string) {
+  const editor = ta.value;
+  if (!editor) return;
+  const insertion = editor.createInsertion();
+  insertion.insert(`@${/[\s"\\]/.test(path) ? JSON.stringify(path) : path} `);
+  insertion.dispose();
+  editor.focusSelection();
+}
 async function mention(reference: StoredAttachmentReference) {
   if (reference.owner !== props.owner) return;
   await nextTick();
@@ -208,6 +218,7 @@ defineExpose({
   focusSelection: () => ta.value?.focusSelection(),
   fill,
   mention,
+  mentionDirectory,
   reference,
   restoreDraft,
 });
