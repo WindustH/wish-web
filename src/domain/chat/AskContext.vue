@@ -173,7 +173,7 @@ defineExpose({ focus });
           :disabled="!state.draft.trim()"
           :aria-label="tr('发送问题', 'Send question')"
         >
-          <Icon name="send" />
+          <Icon name="arrow-up" class="send-arrow" />
         </button>
       </div>
     </form>

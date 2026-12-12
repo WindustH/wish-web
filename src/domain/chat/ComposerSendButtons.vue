@@ -22,7 +22,11 @@ const emit = defineEmits<{ send: []; stop: []; create: [] }>();
 <template>
   <Hint v-if="queueable" :text="i18n.t('chat.queueSend')"
     ><button class="send-btn" :disabled="sending" :aria-label="i18n.t('chat.queueSend')" @click="emit('send')">
-      <Icon v-if="sending" name="loader-circle" class="spin" /><Icon v-else name="send" /></button
+      <Icon v-if="sending" name="loader-circle" class="spin" /><Icon
+        v-else
+        name="arrow-up"
+        class="send-arrow"
+      /></button
   ></Hint>
   <Hint
     v-else
@@ -42,6 +46,8 @@ const emit = defineEmits<{ send: []; stop: []; create: [] }>();
       @click="running ? emit('stop') : canCreate ? emit('create') : emit('send')"
     >
       <Icon v-if="sending" name="loader-circle" class="spin" />
-      <Icon v-else :name="running ? 'square' : canCreate ? 'plus' : 'send'" /></button
+      <Icon v-else-if="running" name="square" />
+      <Icon v-else-if="canCreate" name="plus" />
+      <Icon v-else name="arrow-up" class="send-arrow" /></button
   ></Hint>
 </template>

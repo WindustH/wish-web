@@ -1507,6 +1507,11 @@ button.sl-row {
   width: 18px;
   height: 18px;
 }
+.send-btn .icon.send-arrow {
+  width: 21px;
+  height: 21px;
+  stroke-width: 2.5;
+}
 .send-btn.stop .icon rect {
   fill-opacity: 1;
 }

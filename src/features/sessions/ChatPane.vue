@@ -145,6 +145,7 @@ function navigateBack(event: MouseEvent) {
 
 const changingSelection = computed(() => sessionSelectionChange(id.value));
 const shownSelection = computed(() => changingSelection.value ?? snapshot.value);
+const currentModelLabel = computed(() => modelLabel(shownSelection.value?.model || ''));
 const renameTarget = ref<ActionTarget | null>(null);
 const desktopCommandAction = computed(() =>
   isMobile.value ? [] : [{ key: 'commands', icon: 'command-palette', label: tr('快捷面板', 'Quick palette') }],
@@ -698,7 +699,7 @@ watch(
               <span v-if="!snapshot" class="chat-skeleton model-skeleton" aria-hidden="true" />
               <ModelEffortChip
                 v-else
-                :model="modelLabel(shownSelection?.model || '') || '—'"
+                :model="currentModelLabel || '—'"
                 :effort="effortLabel(effort)"
                 :effort-hint="effortError ? describeError(effortError).message : undefined"
                 :disabled="!!changingSelection"
@@ -745,6 +746,20 @@ watch(
           <ChatLog ref="logRef" :session-id="id" />
           <Composer ref="composerRef" :owner="id" :mobile="isMobile" :disabled="!!changingSelection">
             <template #tools>
+              <button
+                v-if="isMobile && snapshot?.id === id"
+                type="button"
+                class="model-chip composer-model"
+                aria-haspopup="dialog"
+                :aria-expanded="modelOpen"
+                :aria-label="`${i18n.t('model.title')}: ${currentModelLabel}`"
+                :disabled="!!changingSelection"
+                @mousedown.prevent
+                @click="modelOpen = true"
+              >
+                <span>{{ currentModelLabel || i18n.t('model.title') }}</span>
+                <Icon name="chevron-down" :size="15" />
+              </button>
               <Transition name="queue-dock" appear>
                 <div v-if="queued.length || pendingQueue.length" class="queue-dock-slot">
                   <QueueDock :items="queued" :pending="pendingQueue" :refill="onQueueEdit" />
@@ -771,7 +786,7 @@ watch(
         :entries="chat.entries.value"
         :library-revision="libraryRevision"
         :library-target="libraryTarget"
-        :selection-model="modelLabel(shownSelection?.model || '')"
+        :selection-model="currentModelLabel"
         :selection-effort="effortLabel(effort)"
         :selection-busy="!!changingSelection || !shownSelection"
         @close="dismissSidebar"
