@@ -1,0 +1,24 @@
+.tab-page-content {
+  display: contents;
+}
+.tab-page-frame.is-morphing {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  overflow: hidden;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  contain: layout paint;
+}
+.tab-page-frame.is-morphing > .tab-page-content {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}

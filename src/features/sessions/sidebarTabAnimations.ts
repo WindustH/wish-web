@@ -197,168 +197,93 @@ export function playSwitcherListDiff(listEl: HTMLElement | undefined, snap: Swit
   }
 }
 
-export interface HeroMorphGeometry {
-  origin: string;
-  cardClip: string;
-  cardScale: number;
-}
-
-/**
- * Computes an undistorted uniform-scale + rounded-inset clipPath geometry
- * that maps `stageRect` pixel-for-pixel onto `cardRect`.
- */
-export function computeCardMorphGeometry(stageRect: DOMRect, cardRect: DOMRect, radius = 12): HeroMorphGeometry {
-  const W = Math.max(1, stageRect.width);
-  const H = Math.max(1, stageRect.height);
-  const cardL = Math.max(0, Math.min(W - 8, cardRect.left - stageRect.left));
-  const cardT = Math.max(0, Math.min(H - 8, cardRect.top - stageRect.top));
-  const cardR = Math.max(cardL + 8, Math.min(W, cardRect.right - stageRect.left));
-  const cardB = Math.max(cardT + 8, Math.min(H, cardRect.bottom - stageRect.top));
-  const cardW = cardR - cardL;
-  const cardH = cardB - cardT;
-  const cx = cardL + cardW / 2;
-  const cy = cardT + cardH / 2;
-
-  // Keep uniform scale <= cardW/W so the pre-scale clipped width never exceeds W.
-  const cardScale = Math.max(0.2, Math.min(0.94, cardW / W));
-  const hw = cardW / 2 / cardScale;
-  const hh = cardH / 2 / cardScale;
-
-  const inTop = Math.max(0, cy - hh);
-  const inLeft = Math.max(0, cx - hw);
-  const inRight = Math.max(0, W - (cx + hw));
-  const inBottom = Math.max(0, H - (cy + hh));
-  const inRadius = Math.round(radius / cardScale);
-
-  return {
-    origin: `${cx.toFixed(1)}px ${cy.toFixed(1)}px`,
-    cardClip: `inset(${inTop.toFixed(1)}px ${inRight.toFixed(1)}px ${inBottom.toFixed(1)}px ${inLeft.toFixed(1)}px round ${inRadius}px)`,
-    cardScale,
+// The real page keeps its layout size. Only the rounded frame changes shape;
+// fading that opaque frame last reveals the actual row underneath, in place.
+export function animateTabFrame(
+  frame: HTMLElement,
+  list: HTMLElement,
+  card: HTMLElement | undefined,
+  opening: boolean,
+) {
+  const page = frame.firstElementChild as HTMLElement;
+  const stage = frame.getBoundingClientRect();
+  const target = card?.getBoundingClientRect();
+  const direction = opening ? 'normal' : 'reverse';
+  const play = (el: HTMLElement, keys: Keyframe[], duration = 460) =>
+    el.animate(keys, { duration, direction, fill: 'both' });
+  if (
+    !card ||
+    !target?.width ||
+    !target.height ||
+    !stage.height ||
+    target.bottom <= stage.top ||
+    target.top >= stage.bottom
+  ) {
+    // New tabs and close-all have no existing entry to expand from.
+    return [
+      play(
+        frame,
+        [
+          { opacity: 1, transform: 'scale(1)' },
+          { opacity: 0, transform: 'scale(.96)' },
+        ],
+        180,
+      ),
+      play(list, [{ opacity: 0 }, { opacity: 1 }], 180),
+    ];
+  }
+  const css = getComputedStyle(card);
+  const color = css.borderTopColor;
+  const surface = css.backgroundColor;
+  const radius = css.borderTopLeftRadius;
+  const base = getComputedStyle(frame).backgroundColor;
+  const scale = 0.93;
+  const inset = (v: number) => `${(v * (1 - scale)) / 2}px`;
+  const small = {
+    top: inset(stage.height),
+    bottom: inset(stage.height),
+    left: inset(stage.width),
+    right: inset(stage.width),
+    borderRadius: '16px',
   };
-}
-
-export function runPageToCardMorph(
-  pageEl: HTMLElement,
-  switcherEl: HTMLElement | undefined,
-  stageRect: DOMRect,
-  cardRect: DOMRect | null,
-): Animation[] {
-  const anims: Animation[] = [];
-
-  if (switcherEl) {
-    anims.push(
-      switcherEl.animate(
-        [
-          { opacity: 0.3, transform: 'scale(1.04)' },
-          { opacity: 1, transform: 'scale(1)' },
-        ],
-        { duration: 260, easing: EASE_HERO },
-      ),
-    );
-  }
-
-  if (cardRect && cardRect.width > 0 && cardRect.height > 0) {
-    const geom = computeCardMorphGeometry(stageRect, cardRect, 12);
-    pageEl.style.transformOrigin = geom.origin;
-    anims.push(
-      pageEl.animate(
-        [
-          {
-            clipPath: 'inset(0px 0px 0px 0px round 0px)',
-            transform: 'scale(1)',
-            opacity: 1,
-            offset: 0,
-          },
-          {
-            clipPath: geom.cardClip,
-            transform: `scale(${geom.cardScale.toFixed(4)})`,
-            opacity: 0.9,
-            offset: 0.72,
-          },
-          {
-            clipPath: geom.cardClip,
-            transform: `scale(${geom.cardScale.toFixed(4)})`,
-            opacity: 0,
-            offset: 1,
-          },
-        ],
-        { duration: 280, easing: EASE_HERO, fill: 'forwards' },
-      ),
-    );
-  } else {
-    pageEl.style.transformOrigin = '50% 40%';
-    anims.push(
-      pageEl.animate(
-        [
-          { opacity: 1, transform: 'scale(1)' },
-          { opacity: 0, transform: 'scale(0.92)' },
-        ],
-        { duration: 210, easing: EASE_STD, fill: 'forwards' },
-      ),
-    );
-  }
-
-  return anims;
-}
-
-export function runCardToPageMorph(
-  pageEl: HTMLElement,
-  switcherEl: HTMLElement | undefined,
-  stageRect: DOMRect,
-  cardRect: DOMRect | null,
-): Animation[] {
-  const anims: Animation[] = [];
-
-  if (switcherEl) {
-    anims.push(
-      switcherEl.animate(
-        [
-          { opacity: 1, transform: 'scale(1)' },
-          { opacity: 0.3, transform: 'scale(0.96)' },
-        ],
-        { duration: 240, easing: EASE_HERO, fill: 'forwards' },
-      ),
-    );
-  }
-
-  if (cardRect && cardRect.width > 0 && cardRect.height > 0) {
-    const geom = computeCardMorphGeometry(stageRect, cardRect, 12);
-    pageEl.style.transformOrigin = geom.origin;
-    anims.push(
-      pageEl.animate(
-        [
-          {
-            clipPath: geom.cardClip,
-            transform: `scale(${geom.cardScale.toFixed(4)})`,
-            opacity: 0.2,
-            offset: 0,
-          },
-          {
-            opacity: 1,
-            offset: 0.25,
-          },
-          {
-            clipPath: 'inset(0px 0px 0px 0px round 0px)',
-            transform: 'scale(1)',
-            opacity: 1,
-            offset: 1,
-          },
-        ],
-        { duration: 290, easing: EASE_HERO },
-      ),
-    );
-  } else {
-    pageEl.style.transformOrigin = '50% 50%';
-    anims.push(
-      pageEl.animate(
-        [
-          { opacity: 0, transform: 'scale(0.94)' },
-          { opacity: 1, transform: 'scale(1)' },
-        ],
-        { duration: 220, easing: EASE_HERO },
-      ),
-    );
-  }
-
-  return anims;
+  const row = {
+    top: `${target.top - stage.top}px`,
+    bottom: `${stage.bottom - target.bottom}px`,
+    left: `${target.left - stage.left}px`,
+    right: `${stage.right - target.right}px`,
+    borderRadius: radius,
+  };
+  const full = { top: '0px', bottom: '0px', left: '0px', right: '0px', borderRadius: '0px' };
+  const curve = 'cubic-bezier(.4,0,.16,1)';
+  const size = { width: `${stage.width}px`, height: `${stage.height}px` };
+  const zoom = (s: number) => `translate(-50%,-50%) scale(${s})`;
+  return [
+    play(frame, [
+      { ...full, offset: 0, easing: EASE_STD },
+      { ...small, offset: 0.25 },
+      { ...small, offset: 0.31, easing: curve },
+      { ...row, offset: 0.78 },
+      { ...row, offset: 1 },
+    ]),
+    play(frame, [
+      { offset: 0, outlineColor: 'transparent', backgroundColor: base, opacity: 1 },
+      { offset: 0.14, outlineColor: 'transparent' },
+      { offset: 0.32, outlineColor: color, backgroundColor: base },
+      { offset: 0.78, outlineColor: color, backgroundColor: surface, opacity: 1 },
+      { offset: 1, outlineColor: color, backgroundColor: surface, opacity: 0 },
+    ]),
+    play(page, [
+      { ...size, transform: zoom(1), opacity: 1, offset: 0, easing: EASE_STD },
+      { transform: zoom(scale), opacity: 1, offset: 0.25 },
+      { opacity: 1, offset: 0.31, easing: 'ease-in-out' },
+      { opacity: 0, offset: 0.66 },
+      { ...size, transform: zoom(scale), opacity: 0, offset: 1 },
+    ]),
+    play(list, [
+      { opacity: 0, offset: 0 },
+      { opacity: 0, offset: 0.35, easing: 'ease-out' },
+      { opacity: 1, offset: 0.74 },
+      { opacity: 1, offset: 1 },
+    ]),
+  ];
 }

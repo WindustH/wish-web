@@ -10,9 +10,8 @@ import {
   playSwitcherListDiff,
   playTabStripDiff,
   prefersReducedMotion,
-  runCardToPageMorph,
-  runPageToCardMorph,
 } from '../sessions/sidebarTabAnimations.ts';
+import { useTabSwitcher } from '../sessions/useTabSwitcher.ts';
 import { useSwitcherReorder, useTabStrip } from '../sessions/useTabStrip.ts';
 
 export type SidebarPreviewMode =
@@ -180,8 +179,6 @@ function initialTabsFor(mode: SidebarPreviewMode): { tabs: MockTab[]; active: st
 
 const tabs = ref<MockTab[]>([]);
 const activeId = ref('');
-const switcherOpen = ref(false);
-const morphing = ref<'to-switcher' | 'from-switcher' | null>(null);
 const browserLoading = ref(true);
 const browserUrl = ref('https://www.google.com/');
 const browserFocused = ref(false);
@@ -193,22 +190,26 @@ const launcherQuery = ref('');
 const desktopLeftRef = ref<HTMLElement>();
 const stripRef = ref<HTMLElement>();
 const newBtnRef = ref<HTMLElement>();
-const stageRef = ref<HTMLElement>();
-const switcherRef = ref<HTMLElement>();
-const switcherListRef = ref<HTMLElement>();
-const bodyRef = ref<HTMLElement>();
 const countBoxRef = ref<HTMLElement>();
 
-let morphSeq = 0;
-let activeMorphAnims: Animation[] = [];
-function resetMorph() {
-  morphSeq++;
-  for (const anim of activeMorphAnims) anim.cancel();
-  activeMorphAnims = [];
-  if (bodyRef.value) bodyRef.value.style.transformOrigin = '';
-  morphing.value = null;
-}
-onBeforeUnmount(resetMorph);
+const {
+  frameRef,
+  switcherRef,
+  switcherListRef,
+  switcherOpen,
+  switcherActive,
+  morphing,
+  resetMorph,
+  toggleSwitcher,
+  closeSwitcherTo,
+} = useTabSwitcher(
+  () => isMobile.value,
+  activeId,
+  (id) => {
+    activeId.value = id;
+    breadcrumbMenuOpen.value = false;
+  },
+);
 
 watch(
   () => props.mode,
@@ -274,9 +275,9 @@ function onPreviewTabClick(tabId: string) {
   activate(tabId);
 }
 
-function onPreviewCardClick(tabId: string, el: HTMLElement | null) {
+function onPreviewCardClick(tabId: string) {
   if (switcherReorder.shouldIgnoreClick()) return;
-  void closeSwitcherTo(tabId, el);
+  void closeSwitcherTo(tabId);
 }
 
 const tabIds = computed(() => tabs.value.map((t) => t.id));
@@ -308,7 +309,7 @@ watch(
           { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
         );
       }
-      if (switcherOpen.value) {
+      if (switcherOpen.value && !morphing.value) {
         const snap = captureSwitcherListSnapshot(switcherListRef.value, prevIds, nextIds);
         void nextTick(() => playSwitcherListDiff(switcherListRef.value, snap));
       }
@@ -318,85 +319,6 @@ watch(
 );
 
 const activeTab = computed(() => tabs.value.find((t) => t.id === activeId.value) ?? tabs.value[0]);
-
-function findSwitcherCard(tabId: string): HTMLElement | null {
-  if (!switcherListRef.value) return null;
-  for (const el of switcherListRef.value.querySelectorAll<HTMLElement>('[data-tab-id]')) {
-    if (el.dataset.tabId === tabId) return el;
-  }
-  return null;
-}
-
-async function openSwitcher() {
-  if (!isMobile.value) return;
-  if (switcherOpen.value && morphing.value !== 'from-switcher') return;
-  resetMorph();
-  if (prefersReducedMotion() || !stageRef.value || !bodyRef.value) {
-    switcherOpen.value = true;
-    return;
-  }
-  const seq = ++morphSeq;
-  const targetId = activeTab.value.id;
-  switcherOpen.value = true;
-  morphing.value = 'to-switcher';
-  await nextTick();
-  if (seq !== morphSeq || !stageRef.value || !bodyRef.value) return;
-
-  const card = findSwitcherCard(targetId);
-  card?.scrollIntoView({ block: 'nearest' });
-  const stageRect = stageRef.value.getBoundingClientRect();
-  const cardRect = card ? card.getBoundingClientRect() : null;
-  const anims = runPageToCardMorph(bodyRef.value, switcherRef.value, stageRect, cardRect);
-  activeMorphAnims = anims;
-  await Promise.allSettled(anims.map((a) => a.finished));
-  if (seq !== morphSeq) return;
-  morphing.value = null;
-  await nextTick();
-  if (seq !== morphSeq) return;
-  for (const a of anims) a.cancel();
-  if (activeMorphAnims === anims) activeMorphAnims = [];
-  if (bodyRef.value) bodyRef.value.style.transformOrigin = '';
-}
-
-async function closeSwitcherTo(id?: string, fromEl?: HTMLElement | null) {
-  if (!switcherOpen.value) {
-    if (id) activeId.value = id;
-    breadcrumbMenuOpen.value = false;
-    return;
-  }
-  const targetId = id ?? activeTab.value.id;
-  const cardEl = fromEl ?? findSwitcherCard(targetId);
-  const cardRect = cardEl ? cardEl.getBoundingClientRect() : null;
-  const stageRect = stageRef.value?.getBoundingClientRect() ?? null;
-
-  resetMorph();
-  if (id) activeId.value = id;
-  breadcrumbMenuOpen.value = false;
-
-  if (!isMobile.value || prefersReducedMotion() || !stageRect || !bodyRef.value) {
-    switcherOpen.value = false;
-    return;
-  }
-  const seq = ++morphSeq;
-  morphing.value = 'from-switcher';
-  await nextTick();
-  if (seq !== morphSeq || !bodyRef.value) return;
-  const anims = runCardToPageMorph(bodyRef.value, switcherRef.value, stageRect, cardRect);
-  activeMorphAnims = anims;
-  await Promise.allSettled(anims.map((a) => a.finished));
-  if (seq !== morphSeq) return;
-  switcherOpen.value = false;
-  morphing.value = null;
-  for (const a of anims) a.cancel();
-  if (activeMorphAnims === anims) activeMorphAnims = [];
-  if (bodyRef.value) bodyRef.value.style.transformOrigin = '';
-}
-
-function toggleSwitcher() {
-  if (!isMobile.value) return;
-  if (switcherOpen.value && morphing.value !== 'from-switcher') void closeSwitcherTo();
-  else void openSwitcher();
-}
 
 function activate(id: string) {
   if (switcherOpen.value) {
@@ -417,8 +339,13 @@ function closeTab(id: string) {
   }
 }
 
-function openLauncher(event?: MouseEvent) {
-  const triggerEl = (event?.currentTarget as HTMLElement | null) ?? null;
+function closeAllFromSwitcher() {
+  tabs.value = [{ id: 'launcher', kind: 'launcher', label: tr('新标签页', 'New Tab'), icon: 'plus' }];
+  activeId.value = 'launcher';
+  launcherQuery.value = '';
+  void closeSwitcherTo(undefined, true);
+}
+function openLauncher() {
   const existing = tabs.value.find((t) => t.kind === 'launcher');
   const target =
     existing ??
@@ -429,7 +356,7 @@ function openLauncher(event?: MouseEvent) {
       icon: 'plus',
     } as MockTab);
   if (!existing) tabs.value = [...tabs.value, target];
-  if (switcherOpen.value) void closeSwitcherTo(target.id, triggerEl);
+  if (switcherOpen.value) void closeSwitcherTo(target.id, !existing);
   else activate(target.id);
 }
 
@@ -671,6 +598,7 @@ function isFileKind(kind: MockTab['kind']) {
       <template v-else>
         <button type="button" class="stp-mobile-title" @click="toggleSwitcher">
           <template v-if="switcherOpen">
+            <Icon name="chevron-left" :size="16" />
             <span class="stp-mobile-label">{{ tr(`标签页（${tabs.length}）`, `Tabs (${tabs.length})`) }}</span>
           </template>
           <template v-else>
@@ -694,20 +622,40 @@ function isFileKind(kind: MockTab['kind']) {
           </button>
         </template>
         <template v-else-if="!switcherOpen && activeTab.kind === 'background'">
-          <button type="button" class="btn ghost icon-only sm" :aria-label="tr('运行后台命令', 'Run background command')">
+          <button
+            type="button"
+            class="btn ghost icon-only sm"
+            :aria-label="tr('运行后台命令', 'Run background command')"
+          >
             <Icon name="plus" :size="17" />
           </button>
           <button type="button" class="btn ghost icon-only sm" :aria-label="tr('刷新', 'Refresh')">
             <Icon name="refresh-cw" :size="17" />
           </button>
         </template>
-        <button type="button" class="btn ghost icon-only sm" :aria-label="tr('新建标签页', 'New tab')" @click="openLauncher">
+        <button
+          type="button"
+          class="btn ghost icon-only sm"
+          :aria-label="tr('新建标签页', 'New tab')"
+          @click="openLauncher"
+        >
           <Icon name="plus" :size="17" />
         </button>
         <button
+          v-if="switcherOpen"
+          type="button"
+          class="btn ghost icon-only sm stp-switcher-clear"
+          data-sheet-drag-ignore
+          :disabled="!!morphing || (tabs.length === 1 && activeTab.kind === 'launcher')"
+          :aria-label="tr('关闭全部标签页', 'Close all tabs')"
+          @click="closeAllFromSwitcher"
+        >
+          <Icon name="trash-2" :size="18" />
+        </button>
+        <button
+          v-else
           type="button"
           class="btn ghost icon-only sm stp-count-btn"
-          :class="{ active: switcherOpen }"
           :aria-label="tr('所有标签页', 'All tabs')"
           @click="toggleSwitcher"
         >
@@ -719,431 +667,459 @@ function isFileKind(kind: MockTab['kind']) {
       </template>
     </header>
 
-    <div ref="stageRef" class="stp-stage">
+    <div class="stp-stage">
       <!-- Mobile Tab Switcher Overlay -->
-      <section v-if="isMobile && switcherOpen" ref="switcherRef" class="stp-switcher">
+      <section :inert="!!morphing" v-if="isMobile && switcherOpen" ref="switcherRef" class="stp-switcher">
         <div ref="switcherListRef" class="stp-switcher-list">
           <div
             v-for="tab in tabs"
             :key="tab.id"
             :data-tab-id="tab.id"
             class="stp-switcher-card"
-            :class="{ active: tab.id === activeId, 'is-dragging': switcherReorder.draggingId.value === tab.id }"
+            :class="{ active: tab.id === switcherActive, 'is-dragging': switcherReorder.draggingId.value === tab.id }"
             :style="switcherReorder.cardStyle(tab.id)"
             @pointerdown="switcherReorder.onCardPointerDown($event, tab.id)"
-            @click="onPreviewCardClick(tab.id, $event.currentTarget as HTMLElement)"
+            @click="onPreviewCardClick(tab.id)"
           >
-            <FileTypeIcon
-              v-if="isFileKind(tab.kind)"
-              :name="tab.label"
-              :mime="tab.mime"
-              :size="17"
-            />
+            <FileTypeIcon v-if="isFileKind(tab.kind)" :name="tab.label" :mime="tab.mime" :size="17" />
             <Icon v-else :name="tab.icon" :size="17" />
             <div class="stp-switcher-text">
               <span>{{ tab.label }}</span>
               <small v-if="tab.sub">{{ tab.sub }}</small>
             </div>
-            <button
-              v-if="tabs.length > 1"
-              type="button"
-              class="btn ghost icon-only sm"
-              @click.stop="closeTab(tab.id)"
-            >
+            <button v-if="tabs.length > 1" type="button" class="btn ghost icon-only sm" @click.stop="closeTab(tab.id)">
               <Icon name="x" :size="15" />
             </button>
           </div>
-        </div>
-        <div class="stp-switcher-foot">
-          <button type="button" class="btn stp-switcher-new" @click="openLauncher($event)">
-            <Icon name="plus" :size="15" />{{ tr('新建标签页', 'New Tab') }}
-          </button>
         </div>
       </section>
 
       <!-- Main Tab Body -->
       <div
-        ref="bodyRef"
+        ref="frameRef"
         v-show="!(isMobile && switcherOpen) || morphing !== null"
-        class="stp-body"
+        class="stp-body tab-page-frame"
         :class="{ 'is-morphing': morphing !== null }"
       >
-      <!-- 1. Launcher -->
-      <div v-if="activeTab.kind === 'launcher'" class="stp-launcher">
-        <div class="stp-omnibox">
-          <Icon name="search" :size="15" class="stp-muted" />
-          <input
-            v-model="launcherQuery"
-            class="stp-omni-input"
-            :placeholder="tr('搜索文件、面板或输入网址…', 'Search or enter a URL')"
-          />
-        </div>
-        <div class="stp-launcher-list">
-          <button type="button" class="stp-lrow" @click="activate('library')">
-            <Icon name="library" :size="15" /><span>{{ tr('文件库', 'Library') }}</span>
-          </button>
-          <button type="button" class="stp-lrow" @click="activate('code')">
-            <Icon name="file" :size="15" /><span>{{ tr('打开本地文件', 'Open File') }}</span>
-          </button>
-          <button type="button" class="stp-lrow" @click="activate('terminal')">
-            <Icon name="terminal" :size="15" /><span>{{ tr('终端', 'Terminal') }}</span>
-          </button>
-          <button type="button" class="stp-lrow" @click="activate('browser')">
-            <Icon name="browser" :size="15" /><span>{{ tr('浏览器', 'Browser') }}</span>
-          </button>
-          <button type="button" class="stp-lrow" @click="activate('overview')">
-            <Icon name="side-question" :size="15" /><span>{{ tr('临时对话', 'Side Question') }}</span>
-          </button>
-          <button type="button" class="stp-lrow" @click="activate('background')">
-            <Icon name="briefcase" :size="15" /><span>{{ tr('后台任务', 'Background tasks') }}</span>
-            <span class="stp-badge">2</span>
-          </button>
-          <button type="button" class="stp-lrow" @click="activate('context')">
-            <Icon name="context" :size="15" /><span>{{ tr('上下文', 'Context') }}</span>
-          </button>
-        </div>
-        <div class="stp-launcher-sec">
-          <header>{{ tr('后台任务', 'Background Tasks') }} <span class="stp-pill-count">3</span></header>
-          <button type="button" class="stp-lrow" @click="activate('background')">
-            <Icon name="loader-circle" :size="14" class="spin stp-accent" />
-            <span class="mono">cargo build --release --offline</span>
-          </button>
-          <button type="button" class="stp-lrow" @click="activate('background')">
-            <Icon name="terminal" :size="14" class="stp-muted" />
-            <span class="mono">pnpm --dir wish-web build</span>
-          </button>
-        </div>
-        <div class="stp-launcher-sec">
-          <header>{{ tr('最近文件', 'Recent Files') }} <span class="stp-pill-count">4</span></header>
-          <button type="button" class="stp-lrow" @click="activate('code')">
-            <FileTypeIcon name="AccountDialog.vue" :size="15" />
-            <span>AccountDialog.vue</span>
-            <small class="stp-lsub">features / account</small>
-          </button>
-        </div>
-      </div>
-
-      <!-- 2. Browser Tab -->
-      <div v-else-if="activeTab.kind === 'browser'" class="stp-browser">
-        <header class="stp-bt-bar" :class="{ 'is-loading': browserLoading }">
-          <div v-if="!(isMobile && browserFocused)" class="stp-bt-nav">
-            <button type="button" class="btn ghost icon-only sm"><Icon name="arrow-left" :size="14" /></button>
-            <button v-if="!isMobile" type="button" class="btn ghost icon-only sm">
-              <Icon name="chevron-right" :size="14" />
-            </button>
-            <button
-              v-if="!isMobile"
-              type="button"
-              class="btn ghost icon-only sm"
-              :title="tr('切换加载态预览', 'Toggle loading preview')"
-              @click="browserLoading = !browserLoading"
-            >
-              <Icon name="refresh-cw" :size="13" :class="{ spin: browserLoading }" />
-            </button>
-            <button
-              v-if="!isMobile"
-              type="button"
-              class="btn ghost icon-only sm"
-              :title="tr('主页', 'Home')"
-              @click="browserUrl = 'https://www.google.com/'"
-            >
-              <Icon name="house" :size="13" />
-            </button>
-          </div>
-          <div class="stp-bt-pill">
-            <Icon name="info" :size="13" class="stp-muted" />
-            <input
-              v-model="browserUrl"
-              class="stp-bt-input"
-              @focus="browserFocused = true"
-              @blur="browserFocused = false"
-            />
-            <Icon v-if="browserLoading" name="loader-circle" :size="13" class="spin stp-muted" />
-            <button
-              v-else-if="isMobile"
-              type="button"
-              class="btn ghost icon-only sm"
-              @click="browserLoading = !browserLoading"
-            >
-              <Icon name="refresh-cw" :size="12" />
-            </button>
-          </div>
-          <div v-if="!(isMobile && browserFocused)" class="stp-bt-actions">
-            <button type="button" class="btn ghost icon-only sm" :title="tr('框选引用', 'Quote region')">
-              <Icon name="quote" :size="14" />
-            </button>
-            <button v-if="!isMobile" type="button" class="btn ghost icon-only sm" :title="tr('保存到文件库', 'Save')">
-              <Icon name="bookmark" :size="14" />
-            </button>
-            <button v-if="!isMobile" type="button" class="btn ghost icon-only sm" :title="tr('外部打开', 'External')">
-              <Icon name="external-link" :size="14" />
-            </button>
-            <button type="button" class="btn ghost icon-only sm">
-              <Icon name="ellipsis-vertical" :size="14" />
-            </button>
-          </div>
-          <span v-if="browserLoading" class="stp-bt-progress" />
-        </header>
-        <div class="stp-browser-canvas">
-          <div class="stp-mock-web">
-            <div class="stp-mock-logo">Google</div>
-            <div class="stp-mock-search">{{ tr('点击工具栏刷新图标可切换加载进度条状态', 'Click reload to toggle loading progress bar') }}</div>
-            <button type="button" class="btn sm ghost" @click="browserLoading = !browserLoading">
-              {{ browserLoading ? tr('停止加载演示', 'Stop loading demo') : tr('演示加载中状态', 'Show loading state') }}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 3. File Tabs (with interactive Breadcrumb Bar) -->
-      <div v-else-if="isFileKind(activeTab.kind)" class="stp-file-wrap">
-        <div class="stp-fb-bar">
-          <nav
-            ref="previewFbNavRef"
-            class="stp-fb-nav"
-            :class="{ 'fade-left': fbFadeLeft, 'fade-right': fbFadeRight }"
-            @wheel="onPreviewFbWheel"
-            @scroll.passive="onPreviewFbScroll"
-          >
-            <template v-for="(seg, idx) in mockBreadcrumb" :key="`${idx}:${seg}`">
-              <Icon v-if="idx > 0" name="chevron-right" :size="12" class="stp-fb-sep" />
-              <button
-                type="button"
-                class="stp-fb-seg"
-                :class="{
-                  'is-file': idx === mockBreadcrumb.length - 1,
-                  'is-open': breadcrumbMenuOpen && activeBreadcrumbIndex === idx,
-                }"
-                @click="toggleBreadcrumb(idx)"
-              >
-                <FileTypeIcon
-                  v-if="idx === mockBreadcrumb.length - 1"
-                  :name="activeTab.label"
-                  :mime="activeTab.mime"
-                  :size="15"
-                />
-                <span>{{ seg }}</span>
+        <div class="tab-page-content">
+          <!-- 1. Launcher -->
+          <div v-if="activeTab.kind === 'launcher'" class="stp-launcher">
+            <div class="stp-omnibox">
+              <Icon name="search" :size="15" class="stp-muted" />
+              <input
+                v-model="launcherQuery"
+                class="stp-omni-input"
+                :placeholder="tr('搜索文件、面板或输入网址…', 'Search or enter a URL')"
+              />
+            </div>
+            <div class="stp-launcher-list">
+              <button type="button" class="stp-lrow" @click="activate('library')">
+                <Icon name="library" :size="15" /><span>{{ tr('文件库', 'Library') }}</span>
               </button>
-            </template>
-          </nav>
-          <div class="stp-fb-actions">
-            <button
-              v-if="activeTab.kind === 'file-markdown'"
-              type="button"
-              class="btn ghost sm stp-mode-chip"
-              @click="mdMode = mdMode === 'rendered' ? 'source' : 'rendered'"
-            >
-              {{ mdMode === 'rendered' ? tr('源码', 'Source') : tr('渲染', 'Preview') }}
-            </button>
-            <span v-else-if="activeTab.kind === 'file-pdf'" class="stp-pdf-counter">3 / 18</span>
-            <button type="button" class="btn ghost icon-only sm"><Icon name="refresh-cw" :size="13" /></button>
-            <button v-if="!isMobile" type="button" class="btn ghost icon-only sm" :title="tr('提及到输入框', 'Mention in input')">
-              <Icon name="at-sign" :size="13" />
-            </button>
-            <button type="button" class="btn ghost icon-only sm"><Icon name="ellipsis-vertical" :size="13" /></button>
+              <button type="button" class="stp-lrow" @click="activate('code')">
+                <Icon name="file" :size="15" /><span>{{ tr('打开本地文件', 'Open File') }}</span>
+              </button>
+              <button type="button" class="stp-lrow" @click="activate('terminal')">
+                <Icon name="terminal" :size="15" /><span>{{ tr('终端', 'Terminal') }}</span>
+              </button>
+              <button type="button" class="stp-lrow" @click="activate('browser')">
+                <Icon name="browser" :size="15" /><span>{{ tr('浏览器', 'Browser') }}</span>
+              </button>
+              <button type="button" class="stp-lrow" @click="activate('overview')">
+                <Icon name="side-question" :size="15" /><span>{{ tr('临时对话', 'Side Question') }}</span>
+              </button>
+              <button type="button" class="stp-lrow" @click="activate('background')">
+                <Icon name="briefcase" :size="15" /><span>{{ tr('后台任务', 'Background tasks') }}</span>
+                <span class="stp-badge">2</span>
+              </button>
+              <button type="button" class="stp-lrow" @click="activate('context')">
+                <Icon name="context" :size="15" /><span>{{ tr('上下文', 'Context') }}</span>
+              </button>
+            </div>
+            <div class="stp-launcher-sec">
+              <header>{{ tr('后台任务', 'Background Tasks') }} <span class="stp-pill-count">3</span></header>
+              <button type="button" class="stp-lrow" @click="activate('background')">
+                <Icon name="loader-circle" :size="14" class="spin stp-accent" />
+                <span class="mono">cargo build --release --offline</span>
+              </button>
+              <button type="button" class="stp-lrow" @click="activate('background')">
+                <Icon name="terminal" :size="14" class="stp-muted" />
+                <span class="mono">pnpm --dir wish-web build</span>
+              </button>
+            </div>
+            <div class="stp-launcher-sec">
+              <header>{{ tr('最近文件', 'Recent Files') }} <span class="stp-pill-count">4</span></header>
+              <button type="button" class="stp-lrow" @click="activate('code')">
+                <FileTypeIcon name="AccountDialog.vue" :size="15" />
+                <span>AccountDialog.vue</span>
+                <small class="stp-lsub">features / account</small>
+              </button>
+            </div>
           </div>
-        </div>
 
-        <!-- Desktop inline breadcrumb dropdown preview -->
-        <div v-if="breadcrumbMenuOpen && !isMobile" class="stp-fb-popover">
-          <button
-            v-for="dir in mockDirEntries.dirs"
-            :key="dir"
-            type="button"
-            class="stp-fb-dd-item"
-            :class="{ active: dir === 'account' }"
-            @click="breadcrumbMenuOpen = false"
-          >
-            <FileTypeIcon :name="dir" folder :size="15" />
-            <span>{{ dir }}</span>
-            <Icon name="chevron-right" :size="12" class="stp-muted" />
-          </button>
-          <button
-            v-for="f in mockDirEntries.files"
-            :key="f"
-            type="button"
-            class="stp-fb-dd-item"
-            :class="{ active: f === activeTab.label }"
-            @click="breadcrumbMenuOpen = false"
-          >
-            <FileTypeIcon :name="f" :size="15" />
-            <span>{{ f }}</span>
-          </button>
-        </div>
-
-        <!-- Mobile breadcrumb bottom picker -->
-        <Modal
-          v-if="isMobile"
-          :open="breadcrumbMenuOpen"
-          :title="mockBreadcrumb[activeBreadcrumbIndex] || tr('浏览目录', 'Browse folder')"
-          sheet
-          @close="breadcrumbMenuOpen = false"
-        >
-          <div class="stp-mobile-picker">
-            <button
-              v-for="dir in mockDirEntries.dirs"
-              :key="dir"
-              type="button"
-              class="stp-mobile-prow"
-              @click="breadcrumbMenuOpen = false"
-            >
-              <FileTypeIcon :name="dir" folder :size="16" /><span>{{ dir }}</span><Icon name="chevron-right" :size="14" class="stp-muted" />
-            </button>
-            <button
-              v-for="f in mockDirEntries.files"
-              :key="f"
-              type="button"
-              class="stp-mobile-prow"
-              @click="breadcrumbMenuOpen = false"
-            >
-              <FileTypeIcon :name="f" :size="16" />
-              <span>{{ f }}</span>
-            </button>
+          <!-- 2. Browser Tab -->
+          <div v-else-if="activeTab.kind === 'browser'" class="stp-browser">
+            <header class="stp-bt-bar" :class="{ 'is-loading': browserLoading }">
+              <div v-if="!(isMobile && browserFocused)" class="stp-bt-nav">
+                <button type="button" class="btn ghost icon-only sm"><Icon name="arrow-left" :size="14" /></button>
+                <button v-if="!isMobile" type="button" class="btn ghost icon-only sm">
+                  <Icon name="chevron-right" :size="14" />
+                </button>
+                <button
+                  v-if="!isMobile"
+                  type="button"
+                  class="btn ghost icon-only sm"
+                  :title="tr('切换加载态预览', 'Toggle loading preview')"
+                  @click="browserLoading = !browserLoading"
+                >
+                  <Icon name="refresh-cw" :size="13" :class="{ spin: browserLoading }" />
+                </button>
+                <button
+                  v-if="!isMobile"
+                  type="button"
+                  class="btn ghost icon-only sm"
+                  :title="tr('主页', 'Home')"
+                  @click="browserUrl = 'https://www.google.com/'"
+                >
+                  <Icon name="house" :size="13" />
+                </button>
+              </div>
+              <div class="stp-bt-pill">
+                <Icon name="info" :size="13" class="stp-muted" />
+                <input
+                  v-model="browserUrl"
+                  class="stp-bt-input"
+                  @focus="browserFocused = true"
+                  @blur="browserFocused = false"
+                />
+                <Icon v-if="browserLoading" name="loader-circle" :size="13" class="spin stp-muted" />
+                <button
+                  v-else-if="isMobile"
+                  type="button"
+                  class="btn ghost icon-only sm"
+                  @click="browserLoading = !browserLoading"
+                >
+                  <Icon name="refresh-cw" :size="12" />
+                </button>
+              </div>
+              <div v-if="!(isMobile && browserFocused)" class="stp-bt-actions">
+                <button type="button" class="btn ghost icon-only sm" :title="tr('框选引用', 'Quote region')">
+                  <Icon name="quote" :size="14" />
+                </button>
+                <button
+                  v-if="!isMobile"
+                  type="button"
+                  class="btn ghost icon-only sm"
+                  :title="tr('保存到文件库', 'Save')"
+                >
+                  <Icon name="bookmark" :size="14" />
+                </button>
+                <button
+                  v-if="!isMobile"
+                  type="button"
+                  class="btn ghost icon-only sm"
+                  :title="tr('外部打开', 'External')"
+                >
+                  <Icon name="external-link" :size="14" />
+                </button>
+                <button type="button" class="btn ghost icon-only sm">
+                  <Icon name="ellipsis-vertical" :size="14" />
+                </button>
+              </div>
+              <span v-if="browserLoading" class="stp-bt-progress" />
+            </header>
+            <div class="stp-browser-canvas">
+              <div class="stp-mock-web">
+                <div class="stp-mock-logo">Google</div>
+                <div class="stp-mock-search">
+                  {{ tr('点击工具栏刷新图标可切换加载进度条状态', 'Click reload to toggle loading progress bar') }}
+                </div>
+                <button type="button" class="btn sm ghost" @click="browserLoading = !browserLoading">
+                  {{
+                    browserLoading
+                      ? tr('停止加载演示', 'Stop loading demo')
+                      : tr('演示加载中状态', 'Show loading state')
+                  }}
+                </button>
+              </div>
+            </div>
           </div>
-        </Modal>
 
-        <!-- File Content by Type -->
-        <div v-if="activeTab.kind === 'file-code'" class="stp-code-view">
-          <div v-for="(line, i) in codeLines" :key="i" class="stp-code-line" :class="{ highlight: i === 8 }">
-            <span class="stp-ln">{{ i + 1 }}</span>
-            <code class="stp-lc">{{ line || ' ' }}</code>
-          </div>
-        </div>
+          <!-- 3. File Tabs (with interactive Breadcrumb Bar) -->
+          <div v-else-if="isFileKind(activeTab.kind)" class="stp-file-wrap">
+            <div class="stp-fb-bar">
+              <nav
+                ref="previewFbNavRef"
+                class="stp-fb-nav"
+                :class="{ 'fade-left': fbFadeLeft, 'fade-right': fbFadeRight }"
+                @wheel="onPreviewFbWheel"
+                @scroll.passive="onPreviewFbScroll"
+              >
+                <template v-for="(seg, idx) in mockBreadcrumb" :key="`${idx}:${seg}`">
+                  <Icon v-if="idx > 0" name="chevron-right" :size="12" class="stp-fb-sep" />
+                  <button
+                    type="button"
+                    class="stp-fb-seg"
+                    :class="{
+                      'is-file': idx === mockBreadcrumb.length - 1,
+                      'is-open': breadcrumbMenuOpen && activeBreadcrumbIndex === idx,
+                    }"
+                    @click="toggleBreadcrumb(idx)"
+                  >
+                    <FileTypeIcon
+                      v-if="idx === mockBreadcrumb.length - 1"
+                      :name="activeTab.label"
+                      :mime="activeTab.mime"
+                      :size="15"
+                    />
+                    <span>{{ seg }}</span>
+                  </button>
+                </template>
+              </nav>
+              <div class="stp-fb-actions">
+                <button
+                  v-if="activeTab.kind === 'file-markdown'"
+                  type="button"
+                  class="btn ghost sm stp-mode-chip"
+                  @click="mdMode = mdMode === 'rendered' ? 'source' : 'rendered'"
+                >
+                  {{ mdMode === 'rendered' ? tr('源码', 'Source') : tr('渲染', 'Preview') }}
+                </button>
+                <span v-else-if="activeTab.kind === 'file-pdf'" class="stp-pdf-counter">3 / 18</span>
+                <button type="button" class="btn ghost icon-only sm"><Icon name="refresh-cw" :size="13" /></button>
+                <button
+                  v-if="!isMobile"
+                  type="button"
+                  class="btn ghost icon-only sm"
+                  :title="tr('提及到输入框', 'Mention in input')"
+                >
+                  <Icon name="at-sign" :size="13" />
+                </button>
+                <button type="button" class="btn ghost icon-only sm">
+                  <Icon name="ellipsis-vertical" :size="13" />
+                </button>
+              </div>
+            </div>
 
-        <div v-else-if="activeTab.kind === 'file-markdown'" class="stp-md-view">
-          <template v-if="mdMode === 'rendered'">
-            <h4>Wish Sidebar Architecture</h4>
-            <p>
-              {{
-                tr(
-                  '右侧栏采用统一多标签容器，桌面端提供横向标签条与交互式路径面包屑，移动端提供 Chrome 风格滑切与 [N] 标签切换器。',
-                  'Unified multi-tab sidebar with desktop tab strip + breadcrumbs and mobile Chrome-style swipe + [N] switcher.',
-                )
-              }}
-            </p>
-            <ul>
-              <li><code>SessionSidePane.vue</code> — {{ tr('统一壳与多端顶栏', 'Unified shell & responsive header') }}</li>
-              <li><code>FileBreadcrumbBar.vue</code> — {{ tr('路径导航与同级目录树', 'Path navigation & sibling tree') }}</li>
-            </ul>
-          </template>
-          <pre v-else class="stp-md-source"># Wish Sidebar Architecture
+            <!-- Desktop inline breadcrumb dropdown preview -->
+            <div v-if="breadcrumbMenuOpen && !isMobile" class="stp-fb-popover">
+              <button
+                v-for="dir in mockDirEntries.dirs"
+                :key="dir"
+                type="button"
+                class="stp-fb-dd-item"
+                :class="{ active: dir === 'account' }"
+                @click="breadcrumbMenuOpen = false"
+              >
+                <FileTypeIcon :name="dir" folder :size="15" />
+                <span>{{ dir }}</span>
+                <Icon name="chevron-right" :size="12" class="stp-muted" />
+              </button>
+              <button
+                v-for="f in mockDirEntries.files"
+                :key="f"
+                type="button"
+                class="stp-fb-dd-item"
+                :class="{ active: f === activeTab.label }"
+                @click="breadcrumbMenuOpen = false"
+              >
+                <FileTypeIcon :name="f" :size="15" />
+                <span>{{ f }}</span>
+              </button>
+            </div>
+
+            <!-- Mobile breadcrumb bottom picker -->
+            <Modal
+              v-if="isMobile"
+              :open="breadcrumbMenuOpen"
+              :title="mockBreadcrumb[activeBreadcrumbIndex] || tr('浏览目录', 'Browse folder')"
+              sheet
+              @close="breadcrumbMenuOpen = false"
+            >
+              <div class="stp-mobile-picker">
+                <button
+                  v-for="dir in mockDirEntries.dirs"
+                  :key="dir"
+                  type="button"
+                  class="stp-mobile-prow"
+                  @click="breadcrumbMenuOpen = false"
+                >
+                  <FileTypeIcon :name="dir" folder :size="16" /><span>{{ dir }}</span
+                  ><Icon name="chevron-right" :size="14" class="stp-muted" />
+                </button>
+                <button
+                  v-for="f in mockDirEntries.files"
+                  :key="f"
+                  type="button"
+                  class="stp-mobile-prow"
+                  @click="breadcrumbMenuOpen = false"
+                >
+                  <FileTypeIcon :name="f" :size="16" />
+                  <span>{{ f }}</span>
+                </button>
+              </div>
+            </Modal>
+
+            <!-- File Content by Type -->
+            <div v-if="activeTab.kind === 'file-code'" class="stp-code-view">
+              <div v-for="(line, i) in codeLines" :key="i" class="stp-code-line" :class="{ highlight: i === 8 }">
+                <span class="stp-ln">{{ i + 1 }}</span>
+                <code class="stp-lc">{{ line || ' ' }}</code>
+              </div>
+            </div>
+
+            <div v-else-if="activeTab.kind === 'file-markdown'" class="stp-md-view">
+              <template v-if="mdMode === 'rendered'">
+                <h4>Wish Sidebar Architecture</h4>
+                <p>
+                  {{
+                    tr(
+                      '右侧栏采用统一多标签容器，桌面端提供横向标签条与交互式路径面包屑，移动端提供 Chrome 风格滑切与 [N] 标签切换器。',
+                      'Unified multi-tab sidebar with desktop tab strip + breadcrumbs and mobile Chrome-style swipe + [N] switcher.',
+                    )
+                  }}
+                </p>
+                <ul>
+                  <li>
+                    <code>SessionSidePane.vue</code> — {{ tr('统一壳与多端顶栏', 'Unified shell & responsive header') }}
+                  </li>
+                  <li>
+                    <code>FileBreadcrumbBar.vue</code> —
+                    {{ tr('路径导航与同级目录树', 'Path navigation & sibling tree') }}
+                  </li>
+                </ul>
+              </template>
+              <pre v-else class="stp-md-source">
+# Wish Sidebar Architecture
 
 - `SessionSidePane.vue`: Unified tabbed host
 - `FileBreadcrumbBar.vue`: Click any folder segment</pre>
-        </div>
+            </div>
 
-        <div v-else-if="activeTab.kind === 'file-pdf'" class="stp-pdf-view">
-          <div class="stp-pdf-sheet">
-            <div class="stp-pdf-title">Attention Mechanisms &amp; Context Compaction</div>
-            <div class="stp-pdf-line long" />
-            <div class="stp-pdf-line" />
-            <div class="stp-pdf-line med" />
-            <div class="stp-pdf-box">{{ tr('第 3 页 · 支持页码锚点 #page=3 与局部框选引用', 'Page 3 · Supports #page=3 & region quotes') }}</div>
-            <div class="stp-pdf-line long" />
-            <div class="stp-pdf-line med" />
-          </div>
-        </div>
+            <div v-else-if="activeTab.kind === 'file-pdf'" class="stp-pdf-view">
+              <div class="stp-pdf-sheet">
+                <div class="stp-pdf-title">Attention Mechanisms &amp; Context Compaction</div>
+                <div class="stp-pdf-line long" />
+                <div class="stp-pdf-line" />
+                <div class="stp-pdf-line med" />
+                <div class="stp-pdf-box">
+                  {{ tr('第 3 页 · 支持页码锚点 #page=3 与局部框选引用', 'Page 3 · Supports #page=3 & region quotes') }}
+                </div>
+                <div class="stp-pdf-line long" />
+                <div class="stp-pdf-line med" />
+              </div>
+            </div>
 
-        <div v-else-if="activeTab.kind === 'file-image'" class="stp-image-view">
-          <img :src="previewSvgDataUrl" alt="Architecture diagram preview" />
-        </div>
+            <div v-else-if="activeTab.kind === 'file-image'" class="stp-image-view">
+              <img :src="previewSvgDataUrl" alt="Architecture diagram preview" />
+            </div>
 
-        <div v-else-if="activeTab.kind === 'file-video'" class="stp-video-view">
-          <div class="stp-video-stage">
-            <Icon name="video" :size="36" />
-            <span>demo-capture.mp4 · 1920×1080</span>
-            <div class="stp-player-bar">
-              <Icon name="play" :size="14" />
-              <div class="stp-player-track"><span style="width: 38%" /></div>
-              <small>00:12 / 00:31</small>
+            <div v-else-if="activeTab.kind === 'file-video'" class="stp-video-view">
+              <div class="stp-video-stage">
+                <Icon name="video" :size="36" />
+                <span>demo-capture.mp4 · 1920×1080</span>
+                <div class="stp-player-bar">
+                  <Icon name="play" :size="14" />
+                  <div class="stp-player-track"><span style="width: 38%" /></div>
+                  <small>00:12 / 00:31</small>
+                </div>
+              </div>
+            </div>
+
+            <div v-else-if="activeTab.kind === 'file-audio'" class="stp-audio-view">
+              <Icon name="audio" :size="48" />
+              <strong>voice-note.m4a</strong>
+              <div class="stp-player-bar">
+                <Icon name="play" :size="14" />
+                <div class="stp-player-track"><span style="width: 62%" /></div>
+                <small>01:24 / 02:15</small>
+              </div>
+            </div>
+
+            <div v-else-if="activeTab.kind === 'file-website'" class="stp-website-view">
+              <div class="stp-website-card">
+                <Icon name="globe" :size="28" class="stp-accent" />
+                <strong>http://localhost:5173/demo</strong>
+                <small>{{
+                  tr(
+                    '托管网页预览 · 支持框选引用与独立刷新',
+                    'Hosted website preview · Supports region quotes & reload',
+                  )
+                }}</small>
+              </div>
+            </div>
+
+            <div v-else-if="activeTab.kind === 'file-binary'" class="stp-binary-view">
+              <Icon name="paperclip" :size="34" class="stp-muted" />
+              <strong>release-bundle.tar.gz</strong>
+              <small>application/gzip · 14.8 MiB</small>
+              <button type="button" class="btn sm">
+                <Icon name="download" :size="14" />{{ tr('下载文件', 'Download') }}
+              </button>
             </div>
           </div>
-        </div>
 
-        <div v-else-if="activeTab.kind === 'file-audio'" class="stp-audio-view">
-          <Icon name="audio" :size="48" />
-          <strong>voice-note.m4a</strong>
-          <div class="stp-player-bar">
-            <Icon name="play" :size="14" />
-            <div class="stp-player-track"><span style="width: 62%" /></div>
-            <small>01:24 / 02:15</small>
-          </div>
-        </div>
-
-        <div v-else-if="activeTab.kind === 'file-website'" class="stp-website-view">
-          <div class="stp-website-card">
-            <Icon name="globe" :size="28" class="stp-accent" />
-            <strong>http://localhost:5173/demo</strong>
-            <small>{{ tr('托管网页预览 · 支持框选引用与独立刷新', 'Hosted website preview · Supports region quotes & reload') }}</small>
-          </div>
-        </div>
-
-        <div v-else-if="activeTab.kind === 'file-binary'" class="stp-binary-view">
-          <Icon name="paperclip" :size="34" class="stp-muted" />
-          <strong>release-bundle.tar.gz</strong>
-          <small>application/gzip · 14.8 MiB</small>
-          <button type="button" class="btn sm"><Icon name="download" :size="14" />{{ tr('下载文件', 'Download') }}</button>
-        </div>
-      </div>
-
-      <!-- 4. Other Panel Tabs -->
-      <div v-else-if="activeTab.kind === 'library'" class="stp-panel-demo">
-        <div class="stp-lib-grid">
-          <div class="stp-lib-card" @click="activate('code')">
-            <FileTypeIcon name="AccountDialog.vue" :size="24" />
-            <span>AccountDialog.vue</span>
-          </div>
-          <div class="stp-lib-card">
-            <FileTypeIcon name="summary.pdf" mime="application/pdf" :size="24" />
-            <span>summary.pdf</span>
-          </div>
-          <div class="stp-lib-card">
-            <FileTypeIcon name="diagram.png" mime="image/png" :size="24" />
-            <span>diagram.png</span>
-          </div>
-          <div class="stp-lib-card">
-            <FileTypeIcon name="docs" folder :size="24" />
-            <span>docs/</span>
-          </div>
-        </div>
-      </div>
-
-      <div v-else-if="activeTab.kind === 'terminal'" class="stp-term-view">
-        <div class="stp-term-line"><span class="stp-term-prompt">~/repo/wish $</span> git status -s</div>
-        <div class="stp-term-line">M wish-web/src/features/sessions/ChatPane.vue</div>
-        <div class="stp-term-line">A wish-web/src/features/sessions/SessionSidePane.vue</div>
-        <div class="stp-term-line"><span class="stp-term-prompt">~/repo/wish $</span> <span class="stp-cursor" /></div>
-      </div>
-
-      <div v-else-if="activeTab.kind === 'background'" class="stp-panel-demo">
-        <div class="stp-task-list">
-          <div class="stp-task-card">
-            <Icon name="loader-circle" :size="14" class="spin stp-accent" />
-            <div>
-              <code class="mono">cargo build --release --offline</code>
-              <small>{{ tr('运行中 · 18s', 'Running · 18s') }}</small>
+          <!-- 4. Other Panel Tabs -->
+          <div v-else-if="activeTab.kind === 'library'" class="stp-panel-demo">
+            <div class="stp-lib-grid">
+              <div class="stp-lib-card" @click="activate('code')">
+                <FileTypeIcon name="AccountDialog.vue" :size="24" />
+                <span>AccountDialog.vue</span>
+              </div>
+              <div class="stp-lib-card">
+                <FileTypeIcon name="summary.pdf" mime="application/pdf" :size="24" />
+                <span>summary.pdf</span>
+              </div>
+              <div class="stp-lib-card">
+                <FileTypeIcon name="diagram.png" mime="image/png" :size="24" />
+                <span>diagram.png</span>
+              </div>
+              <div class="stp-lib-card">
+                <FileTypeIcon name="docs" folder :size="24" />
+                <span>docs/</span>
+              </div>
             </div>
           </div>
-          <div class="stp-task-card">
-            <Icon name="check" :size="14" />
-            <div>
-              <code class="mono">pnpm --dir wish-web build</code>
-              <small>{{ tr('已退出 · 0', 'Exited · 0') }}</small>
+
+          <div v-else-if="activeTab.kind === 'terminal'" class="stp-term-view">
+            <div class="stp-term-line"><span class="stp-term-prompt">~/repo/wish $</span> git status -s</div>
+            <div class="stp-term-line">M wish-web/src/features/sessions/ChatPane.vue</div>
+            <div class="stp-term-line">A wish-web/src/features/sessions/SessionSidePane.vue</div>
+            <div class="stp-term-line">
+              <span class="stp-term-prompt">~/repo/wish $</span> <span class="stp-cursor" />
             </div>
           </div>
-        </div>
-      </div>
 
-      <div v-else class="stp-generic-panel">
-        <Icon :name="activeTab.icon" :size="28" class="stp-muted" />
-        <strong>{{ activeTab.label }}</strong>
-        <small>{{
-          tr(
-            '内嵌面板直接复用现有组件内容，无需重复顶栏与下拉菜单。',
-            'Embedded panel reuses the existing view directly without duplicate headers or dropdown menus.',
-          )
-        }}</small>
-      </div>
+          <div v-else-if="activeTab.kind === 'background'" class="stp-panel-demo">
+            <div class="stp-task-list">
+              <div class="stp-task-card">
+                <Icon name="loader-circle" :size="14" class="spin stp-accent" />
+                <div>
+                  <code class="mono">cargo build --release --offline</code>
+                  <small>{{ tr('运行中 · 18s', 'Running · 18s') }}</small>
+                </div>
+              </div>
+              <div class="stp-task-card">
+                <Icon name="check" :size="14" />
+                <div>
+                  <code class="mono">pnpm --dir wish-web build</code>
+                  <small>{{ tr('已退出 · 0', 'Exited · 0') }}</small>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-else class="stp-generic-panel">
+            <Icon :name="activeTab.icon" :size="28" class="stp-muted" />
+            <strong>{{ activeTab.label }}</strong>
+            <small>{{
+              tr(
+                '内嵌面板直接复用现有组件内容，无需重复顶栏与下拉菜单。',
+                'Embedded panel reuses the existing view directly without duplicate headers or dropdown menus.',
+              )
+            }}</small>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -1243,20 +1219,8 @@ function isFileKind(kind: MockTab['kind']) {
   mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
 }
 .stp-strip.fade-left.fade-right {
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    #000 24px,
-    #000 calc(100% - 24px),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    #000 24px,
-    #000 calc(100% - 24px),
-    transparent 100%
-  );
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
 }
 .stp-strip::-webkit-scrollbar {
   display: none;
@@ -1275,7 +1239,9 @@ function isFileKind(kind: MockTab['kind']) {
   font: 400 13px/1.35 var(--font);
   cursor: pointer;
   user-select: none;
-  transition: background var(--dur-fast), color var(--dur-fast);
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
 }
 .stp-strip > .stp-tab + .stp-tab::before,
 .stp-strip > .stp-tab:last-of-type::after {
@@ -1387,11 +1353,6 @@ function isFileKind(kind: MockTab['kind']) {
   border-radius: 6px;
   font: 600 11px/1 var(--font);
 }
-.stp-count-btn.active .stp-count-box {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--bg);
-}
 
 .stp-stage {
   position: relative;
@@ -1411,13 +1372,6 @@ function isFileKind(kind: MockTab['kind']) {
   background: var(--bg);
   overflow: hidden;
 }
-.stp-body.is-morphing {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  pointer-events: none;
-  will-change: transform, opacity, clip-path;
-}
 .stp-switcher {
   position: absolute;
   inset: 0;
@@ -1425,7 +1379,6 @@ function isFileKind(kind: MockTab['kind']) {
   display: flex;
   flex-direction: column;
   background: var(--bg);
-  will-change: transform, opacity;
 }
 .stp-switcher-head {
   display: flex;
@@ -1445,6 +1398,8 @@ function isFileKind(kind: MockTab['kind']) {
   gap: 8px;
 }
 .stp-switcher-card {
+  background: var(--bg);
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1479,16 +1434,6 @@ function isFileKind(kind: MockTab['kind']) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.stp-switcher-foot {
-  padding: 10px;
-  border-top: 1px solid var(--line);
-}
-.stp-switcher-new {
-  width: 100%;
-  justify-content: center;
-  gap: 6px;
-}
-
 /* Launcher */
 .stp-launcher {
   flex: 1;
@@ -1701,20 +1646,8 @@ function isFileKind(kind: MockTab['kind']) {
   mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
 }
 .stp-fb-nav.fade-left.fade-right {
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    #000 24px,
-    #000 calc(100% - 24px),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    #000 24px,
-    #000 calc(100% - 24px),
-    transparent 100%
-  );
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
 }
 .stp-fb-sep {
   flex: none;
