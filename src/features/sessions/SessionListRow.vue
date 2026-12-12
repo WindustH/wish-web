@@ -67,18 +67,24 @@ const actions = computed<MenuItem[]>(() => [
       ]
     : []),
   { key: 'rename', icon: 'pencil', label: i18n.t('manage.rename') },
-  { key: 'generate-name', icon: 'sparkles', label: tr('自动重命名', 'Auto rename') },
   { key: 'tags', icon: 'tag', label: i18n.t('sessions.editTags') },
-  { key: 'export', icon: 'download', label: tr('导出会话', 'Export session'), separator: true },
-  { key: 'prune', icon: 'eraser', label: tr('清理历史', 'Clear history') },
   ...(props.selectable ? [{ key: 'select', icon: 'check-square', label: tr('多选', 'Select several') }] : []),
   {
-    key: 'archive',
-    icon: 'archive',
-    label: props.row.children?.total ? tr('归档整组…', 'Archive group…') : tr('归档会话…', 'Archive session…'),
-    separator: true,
+    key: 'more',
+    icon: 'ellipsis',
+    label: tr('更多操作', 'More actions'),
+    children: [
+      { key: 'generate-name', icon: 'sparkles', label: tr('自动重命名', 'Auto rename') },
+      { key: 'export', icon: 'download', label: tr('导出会话', 'Export session') },
+      {
+        key: 'archive',
+        icon: 'archive',
+        label: props.row.children?.total ? tr('归档整组…', 'Archive group…') : tr('归档会话…', 'Archive session…'),
+      },
+      { key: 'prune', icon: 'eraser', label: tr('清理历史', 'Clear history'), separator: true },
+    ],
   },
-  { key: 'delete', icon: 'trash-2', label: i18n.t('sessions.delete'), danger: true },
+  { key: 'delete', icon: 'trash-2', label: i18n.t('sessions.delete'), danger: true, separator: true },
 ]);
 function activate(event: MouseEvent) {
   if (props.selectable && event.target instanceof Element && event.target.closest('.sl-row')) emit('activate', event);

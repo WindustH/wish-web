@@ -60,6 +60,7 @@ export const ICONS: Record<string, string> = {
   check: '<path d="m4.5 12.5 5 5 10-11"/>',
   minus: '<path d="M6 12h12"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h10"/>',
+  ellipsis: `<path d="${dot(5.5, 12)}${dot(12, 12)}${dot(18.5, 12)}" stroke-width="3"/>`,
   'ellipsis-vertical': `<path d="${dot(12, 5.5)}${dot(12, 12)}${dot(12, 18.5)}" stroke-width="3"/>`,
   link: '<path d="M10 13a5 5 0 0 0 7 .1l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.1l-3 3a5 5 0 0 0 7 7l2-2"/>',
   'arrow-up-right': '<path d="M6 18 18 6M7 6h11v11"/>',
