@@ -13,7 +13,8 @@ import { createAbortScope } from '../util/abortScope.ts';
 // One function per server endpoint, grouped by what they act on. Most are thin; the few that
 // combine requests say so. The shapes they take and return are in types.ts.
 import { get, post, patch, put, del, api, absUrl, apiFetch, isApiUrl, isApiError } from './client.ts';
-import { sessionView, entryView, type EntryView, type UnseenCompletion } from './projections.ts';
+import type { ModelInfo, ProviderInfo } from '../provider-catalog.ts';
+import { sessionView, entryView, type SessionView, type EntryView, type UnseenCompletion } from './projections.ts';
 import { completeHistoryContext } from './historyContext.ts';
 import type { ShellSettings, ToolSwitches } from '../sessionExecutionTypes.ts';
 import { cfg } from '../config.ts';
@@ -279,15 +280,22 @@ export async function sessionUpdateModel(
   id: string,
   body: ModelChange,
   revision?: number | null,
-  opts?: EndpointOptions,
+  options?: EndpointOptions & { snapshot?: SessionView; choice?: { provider: ProviderInfo; model: ModelInfo } },
 ) {
-  const [current, providers] = await Promise.all([sessionGet(id, opts), get('/providers', opts)]);
-  const provider = providers.items.find((p: { id: string }) => p.id === (body.provider ?? current.provider));
-  const changed =
-    (body.model ?? current.model) !== current.model || (body.provider ?? current.provider) !== current.provider;
-  const model = changed
-    ? await requireAvailableModel(provider, body.model ?? current.model)
-    : provider?.models?.[body.model ?? current.model];
+  const { snapshot, choice, ...opts } = options ?? {};
+  // Only reuse the config belonging to the exact session revision being PATCHed.
+  const current = snapshot?.id === id && snapshot.revision === revision ? snapshot : await sessionGet(id, opts);
+  const providerId = body.provider ?? current.provider;
+  const modelId = body.model ?? current.model;
+  if (modelId === current.model && providerId === current.provider && body.reasoning_effort) {
+    // An effort change must not reset the current model's output limit or wait for its catalog.
+    const config = { ...current.config, reasoning: { ...current.config.reasoning, effort: body.reasoning_effort } };
+    return sessionView(await patch(path(id), { provider: providerId, config }, revisionOptions(revision, opts)));
+  }
+  const hit = choice?.provider.id === providerId && choice.model.id === modelId ? choice : undefined;
+  const provider = hit?.provider ?? (await get('/providers', opts)).items.find((p: { id: string }) => p.id === providerId);
+  const changed = modelId !== current.model || providerId !== current.provider;
+  const model = hit?.model ?? (changed ? await requireAvailableModel(provider, modelId) : provider?.models?.[modelId]);
   // A target with no known levels resolves to `max`, the same default the reasoning picker
   // shows for it (see reasoningLabels); known levels keep the model's own default (null).
   const knownLevels = Object.keys(model?.reasoning_efforts ?? provider?.reasoning_efforts ?? {}).filter(
@@ -299,12 +307,12 @@ export async function sessionUpdateModel(
     (model?.supports_reasoning === false || knownLevels.length ? null : 'max');
   const config = {
     ...current.config,
-    model: body.model ?? current.model,
+    model: modelId,
     max_output_tokens: model?.max_output_tokens ?? provider?.max_output_tokens ?? null,
     reasoning: effort ? { ...current.config.reasoning, effort } : null,
   };
   return sessionView(
-    await patch(path(id), { provider: body.provider ?? current.provider, config }, revisionOptions(revision, opts)),
+    await patch(path(id), { provider: providerId, config }, revisionOptions(revision, opts)),
   );
 }
 // Replaces the whole session config; the server refuses non-model changes while it runs.

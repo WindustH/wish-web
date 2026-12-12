@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref, shallowReactive, shallowRef, watch, watchEffect, type Ref } from 'vue';
 import { isApiError } from '../../core/api/client.ts';
 import * as api from '../../core/api/endpoints.ts';
+import { verifiedChoice } from '../../domain/providers/useModelCatalog.ts';
 import { chat } from '../../core/state/chatSlice.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { toast } from '../../ui/toast.ts';
@@ -44,17 +45,16 @@ export function useSessionSelection(
       return;
     }
     if (!id) throw new Error('Selection requires a session or a draft');
-    loading.value = true;
-    error.value = undefined;
     snapshot.value = chat.snapshot.value?.id === id ? chat.snapshot.value : undefined;
+    loading.value = !snapshot.value;
     try {
       const next = await api.sessionGet(id, { signal: controller.signal });
-      if (owns(gen, id)) snapshot.value = next;
-    } catch (cause) {
-      if (owns(gen, id)) {
-        snapshot.value = undefined;
-        error.value = cause;
+      if (owns(gen, id) && !controller.signal.aborted && (!snapshot.value || next.revision > snapshot.value.revision)) {
+        snapshot.value = next;
+        chat.adoptSnapshot(id, next);
       }
+    } catch (cause) {
+      if (owns(gen, id) && !controller.signal.aborted && !snapshot.value) error.value = cause;
     } finally {
       if (owns(gen, id)) loading.value = false;
     }
@@ -71,6 +71,7 @@ export function useSessionSelection(
     }
     const id = sessionId.value;
     if (!id || id !== chat.sessionId.value) return false;
+    controller.abort(); // A late opening read cannot undo the optimistic selection.
     const gen = generation;
     const previous = snapshot.value;
     const { provider, model, reasoning_effort, revision } = previous;
@@ -94,11 +95,14 @@ export function useSessionSelection(
     previous: SelectionSnapshot,
   ) {
     try {
-      const next = await api.sessionUpdateModel(id, body, revision);
+      const next = await api.sessionUpdateModel(id, body, revision, {
+        snapshot: chat.snapshot.value ?? undefined,
+        choice: body.model ? verifiedChoice(body.provider ?? previous.provider, body.model) : undefined,
+      });
       if (owns(gen, id)) snapshot.value = next;
       if (chat.sessionId.value === id) {
         chat.adoptSnapshot(id, next);
-        await chat.reloadCapabilities();
+        if (body.model) await chat.reloadCapabilities();
       }
     } catch (cause) {
       toast(describeError(cause).message, { tone: 'error' });
@@ -122,10 +126,12 @@ export function useSessionSelection(
   watch(() => [sessionId.value, local?.value], reload, { immediate: true });
   // Reconcile when a read or save settles, even if the live update arrived while busy.
   watchEffect(() => {
-    if (local?.value || saving.value || loading.value || !snapshot.value) return;
+    if (local?.value || saving.value) return;
     const next = chat.snapshot.value;
-    if (next && next.id === sessionId.value && next.revision > snapshot.value.revision) {
+    if (next && next.id === sessionId.value && (!snapshot.value || next.revision > snapshot.value.revision)) {
       snapshot.value = next;
+      loading.value = false;
+      error.value = undefined;
     }
   });
   onScopeDispose(() => {

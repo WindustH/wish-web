@@ -136,7 +136,6 @@ async function readDefaultModel() {
 }
 const stopConfiguration = bus.on('configuration.changed', () => {
   void readDefaultModel();
-  void catalog.reload();
 });
 onScopeDispose(stopConfiguration);
 function selectModel(value: ModelSelection) {

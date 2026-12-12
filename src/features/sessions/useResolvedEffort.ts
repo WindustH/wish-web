@@ -1,34 +1,38 @@
-import { computed, onScopeDispose, ref, watch, type Ref } from 'vue';
+import { computed, watch, type Ref } from 'vue';
 import { WebError } from '../../core/errors.ts';
-import { readModels, readProviders } from '../../core/provider-catalog.ts';
+import { useModelCatalog } from '../../domain/providers/useModelCatalog.ts';
 import type { ModelSelection } from './useSessionSelection.ts';
 import { resolvedEffort } from './reasoningLabels.ts';
-export function useResolvedEffort(selection: Readonly<Ref<ModelSelection | null | undefined>>) {
-  const fallback = ref<string>();
-  const error = ref<unknown>();
-  let controller: AbortController | undefined;
-  // Snapshot polling replaces the object; resolve only when selection fields change.
+
+// Warm the selectors from the active conversation. Both effort surfaces use the
+// same metadata, even when an explicit effort is already shown on the chip.
+export function useModelMetadata(selection: Readonly<Ref<ModelSelection | null | undefined>>, revalidate = false) {
+  const catalog = useModelCatalog(false);
   watch(
-    [() => selection.value?.provider, () => selection.value?.model, () => selection.value?.reasoning_effort],
-    async () => {
-      controller?.abort();
-      controller = new AbortController();
-      const signal = controller.signal,
-        current = selection.value;
-      fallback.value = undefined;
-      error.value = undefined;
-      if (!current?.model || current.reasoning_effort) return;
-      try {
-        const provider = (await readProviders(signal)).find((item) => item.id === current.provider);
-        if (!provider) throw new WebError('web.model_provider_required', 'Provider is unavailable');
-        const model = (await readModels(provider, signal)).find((item) => item.id === current.model);
-        if (!signal.aborted) fallback.value = resolvedEffort(undefined, model, provider.reasoning_efforts);
-      } catch (cause) {
-        if (!signal.aborted) error.value = cause;
-      }
+    [() => selection.value?.provider, () => selection.value?.model],
+    ([provider, model]) => {
+      if (provider && model) void (revalidate ? catalog.reload() : catalog.ensure());
     },
     { immediate: true },
   );
-  onScopeDispose(() => controller?.abort());
-  return { effort: computed(() => selection.value?.reasoning_effort || fallback.value), error };
+  const group = computed(() => catalog.groups.value.find((item) => item.provider.id === selection.value?.provider));
+  const metadata = computed(() => group.value?.models.find((item) => item.id === selection.value?.model));
+  const providerEfforts = computed(() => group.value?.provider.reasoning_efforts ?? {});
+  const busy = computed(() => !!selection.value && (group.value ? group.value.loading : catalog.pending.value));
+  const error = computed(() => {
+    if (!selection.value?.model || busy.value) return;
+    if (group.value) return group.value.error;
+    return catalog.error.value ?? new WebError('web.model_provider_required', 'Provider is unavailable');
+  });
+  return { metadata, providerEfforts, busy, error, reload: catalog.reload };
+}
+
+export function useResolvedEffort(selection: Readonly<Ref<ModelSelection | null | undefined>>) {
+  const { metadata, providerEfforts, busy, error } = useModelMetadata(selection);
+  const effort = computed(() => {
+    if (selection.value?.reasoning_effort) return selection.value.reasoning_effort;
+    if (!selection.value?.model || busy.value || (error.value && !metadata.value)) return;
+    return resolvedEffort(undefined, metadata.value, providerEfforts.value);
+  });
+  return { effort, error };
 }

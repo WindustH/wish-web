@@ -5,8 +5,7 @@ import Hint from '../../ui/components/Hint.vue';
 import CommandPanel from '../../ui/components/CommandPanel.vue';
 import ProviderIcon from '../../domain/providers/ProviderIcon.vue';
 import { modelLabel } from '../../domain/providers/modelLabel.ts';
-import { presetBrand } from '../../domain/providers/providerPresentation.ts';
-import { providerTitlesRead, useProviderTitles } from '../../domain/providers/useProviderTitles.ts';
+import { presetBrand, providerTitles } from '../../domain/providers/providerPresentation.ts';
 import { useModelCatalog } from '../../domain/providers/useModelCatalog.ts';
 import type { ModelInfo } from '../../core/provider-catalog.ts';
 import { i18n } from '../../core/i18n/index.ts';
@@ -30,8 +29,9 @@ const { snapshot, loading, saving, error, conflict, reload, save } = useSessionS
   toRef(props, 'selection'),
   (value) => emit('select', value),
 );
-const catalog = useModelCatalog();
-const providerTitle = useProviderTitles();
+const catalog = useModelCatalog(false);
+void catalog.reload();
+const titles = computed(() => providerTitles(catalog.groups.value.map((group) => group.provider)));
 
 const query = ref('');
 const highlightedIndex = ref(0);
@@ -74,7 +74,7 @@ const choices = computed<ModelChoice[]>(() =>
   catalog.groups.value.flatMap((group) => {
     const { provider } = group;
     const brand = presetBrand(provider.preset);
-    const title = providerTitle(provider.id);
+    const title = titles.value.get(provider.id) ?? provider.id;
     const models = [...group.models];
     if (snapshot.value?.provider === provider.id && !models.some((model) => model.id === snapshot.value!.model)) {
       models.unshift({ id: snapshot.value.model, source: 'current' });
@@ -337,26 +337,24 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-// Highlight current model when catalog finishes loading and keep index valid when filtering
-let initializedHighlight = false;
+// Keep the user's navigation by model identity when a background read adds
+// or removes rows. Follow the current model only until they start exploring.
 watch(
-  [filtered, currentModelKey, loading],
-  ([list, cur, reading]) => {
-    closeFlyout();
-    if (!list.length) {
-      highlightedIndex.value = 0;
-      return;
+  [filtered, currentModelKey],
+  ([list, cur], [previous, oldCurrent]) => {
+    const prior = previous?.[highlightedIndex.value]?.key;
+    const follow = !query.value && (!prior || prior === oldCurrent || !previous?.some((item) => item.key === oldCurrent));
+    const key = follow ? cur : prior;
+    const index = list.findIndex((item) => item.key === key);
+    highlightedIndex.value = Math.max(0, index);
+    if (follow && index >= 0 && (cur !== oldCurrent || index !== previous?.findIndex((item) => item.key === key))) {
+      scrollHighlightedIntoView();
     }
-    if (!initializedHighlight && !reading && cur && !query.value) {
-      const idx = list.findIndex((item) => item.key === cur);
-      if (idx >= 0) {
-        highlightedIndex.value = idx;
-        initializedHighlight = true;
-        scrollHighlightedIntoView();
-        return;
-      }
+    if (flyoutKey.value) {
+      const row = list.find((item) => item.key === flyoutKey.value);
+      if (!row || !hasEfforts(row)) closeFlyout();
+      else if (flyoutEffortIndex.value >= row.efforts.options.length) flyoutEffortIndex.value = 0;
     }
-    if (highlightedIndex.value >= list.length) highlightedIndex.value = 0;
   },
   { immediate: true, flush: 'post' },
 );
@@ -371,7 +369,7 @@ onBeforeUnmount(clearFlyoutTimer);
 
 <template>
   <CommandPanel ref="panel" :title="i18n.t('model.title')" @close="emit('close')">
-    <div class="mp-root" :class="{ unread: !providerTitlesRead }">
+    <div class="mp-root">
       <div class="mp-search">
         <Icon name="search" :size="15" aria-hidden="true" />
         <input
@@ -397,7 +395,7 @@ onBeforeUnmount(clearFlyoutTimer);
         :conflict="conflict"
         :loading="loading"
         :saving="saving && !closing"
-        :busy="loading || (saving && !closing) || catalog.pending.value"
+        :busy="loading || (saving && !closing) || (!choices.length && catalog.pending.value)"
         :loading-text="i18n.t('model.loading')"
         @retry="reload"
       >
@@ -501,7 +499,7 @@ onBeforeUnmount(clearFlyoutTimer);
         <template v-for="group in catalog.groups.value" :key="group.provider.id">
           <div v-if="group.error" class="load-error" role="alert">
             {{ group.provider.id }}: {{ errorText(group.error)
-            }}<button class="btn ghost sm" :disabled="group.loading" @click="catalog.loadGroup(group.provider.id)">
+            }}<button class="btn ghost sm" :disabled="group.loading" @click="catalog.reload">
               {{ i18n.t('common.retry') }}
             </button>
           </div>

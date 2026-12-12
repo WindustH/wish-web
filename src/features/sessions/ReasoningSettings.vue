@@ -1,14 +1,9 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, shallowRef, toRef, watch } from 'vue';
+import { computed, ref, toRef, watch } from 'vue';
 import { i18n } from '../../core/i18n/index.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
-import {
-  FALLBACK_EFFORT_LEVELS,
-  STANDARD_EFFORTS,
-  readModels,
-  readProviders,
-  type ModelInfo,
-} from '../../core/provider-catalog.ts';
+import { FALLBACK_EFFORT_LEVELS, STANDARD_EFFORTS } from '../../core/provider-catalog.ts';
+import { useModelMetadata } from './useResolvedEffort.ts';
 import { useSessionSelection, type ModelSelection } from './useSessionSelection.ts';
 import { effortLabel, resolvedEffort } from './reasoningLabels.ts';
 import CommandPanel from '../../ui/components/CommandPanel.vue';
@@ -24,15 +19,12 @@ const { snapshot, loading, saving, error, conflict, reload, save } = useSessionS
   toRef(props, 'selection'),
   (value) => emit('select', value),
 );
-const metadata = shallowRef<Omit<ModelInfo, 'id'>>();
-const metadataError = shallowRef<unknown>();
-const metadataBusy = ref(false);
+const { metadata, providerEfforts, error: metadataError, busy: metadataBusy, reload: loadMetadata } =
+  useModelMetadata(snapshot, true);
 const selected = ref('default'),
   query = ref(''),
   closing = ref(false);
 const key = (effort?: string) => (effort ? `effort:${effort}` : 'default');
-let controller = new AbortController();
-const providerEfforts = shallowRef<Record<string, string | number>>({});
 const standardLevels = STANDARD_EFFORTS;
 const levelList = computed(() => {
   const levels = Object.keys(metadata.value?.reasoning_efforts ?? providerEfforts.value).filter(
@@ -52,50 +44,11 @@ const levelList = computed(() => {
 });
 const levels = computed(() => levelList.value.levels);
 const usingStandardLevels = computed(() => levelList.value.standard && !metadataBusy.value);
-function resetChoice() {
-  selected.value = key(resolvedEffort(snapshot.value?.reasoning_effort, metadata.value, providerEfforts.value));
-}
-async function loadMetadata() {
-  controller.abort();
-  controller = new AbortController();
-  const signal = controller.signal;
-  metadata.value = undefined;
-  providerEfforts.value = {};
-  metadataError.value = undefined;
-  metadataBusy.value = false;
-  if (!snapshot.value) return;
-  const { provider, model } = snapshot.value;
-  metadataBusy.value = true;
-  try {
-    const providers = await readProviders(signal);
-    const selected = providers.find((item) => item.id === provider);
-    if (!selected) throw new Error(i18n.t('model.providerUnavailable'));
-    if (!signal.aborted) {
-      metadata.value = selected.models[model];
-      providerEfforts.value = selected.reasoning_efforts;
-      resetChoice();
-    }
-    const info = (await readModels(selected, signal)).find((item) => item.id === model);
-    if (!signal.aborted) {
-      metadata.value = info;
-      resetChoice();
-    }
-  } catch (cause) {
-    if (!signal.aborted) metadataError.value = cause;
-  } finally {
-    if (!signal.aborted) metadataBusy.value = false;
-  }
-}
-watch(() => snapshot.value?.reasoning_effort, resetChoice);
 watch(
-  [() => snapshot.value?.provider, () => snapshot.value?.model],
-  () => {
-    resetChoice();
-    void loadMetadata();
-  },
+  () => resolvedEffort(snapshot.value?.reasoning_effort, metadata.value, providerEfforts.value),
+  (effort) => { selected.value = key(effort); },
   { immediate: true },
 );
-onScopeDispose(() => controller.abort());
 const unsupported = computed(() => metadata.value?.supports_reasoning === false);
 interface EffortItem extends PickerItem {
   effort: string;

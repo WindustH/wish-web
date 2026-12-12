@@ -15,6 +15,7 @@ export interface ModelInfo {
   /** Configured window, preferred over the upstream catalog's `context_window`. */
   context_window_tokens?: number | null;
   context_window?: number | null;
+  max_output_tokens?: number | null;
 }
 export interface ProviderInfo {
   display_name?: string | null;
@@ -25,6 +26,7 @@ export interface ProviderInfo {
   account_state?: string | null;
   model_list?: string | null;
   model_catalog_available: boolean;
+  max_output_tokens?: number | null;
   reasoning_efforts: Record<string, string | number>;
   models: Record<string, Omit<ModelInfo, 'id' | 'source'>>;
 }

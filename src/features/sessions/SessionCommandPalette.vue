@@ -8,7 +8,7 @@ import MatchText from '../../ui/components/MatchText.vue';
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue';
 import Modal from '../../ui/components/Modal.vue';
 import Icon from '../../ui/components/Icon.vue';
-import { useModelCatalog } from '../../domain/providers/useModelCatalog.ts';
+import { useModelCatalog, verifiedChoice } from '../../domain/providers/useModelCatalog.ts';
 import { askBtw, btwSession } from '../../domain/chat/btwSessions.ts';
 import { sessions } from '../../core/state/sessionsSlice.ts';
 import { chat } from '../../core/state/chatSlice.ts';
@@ -148,7 +148,7 @@ watch(
   (name) => {
     if (canConfigureModel.value && !loadedCatalog && ['model', 'effort'].includes(name)) {
       loadedCatalog = true;
-      void catalog.reload();
+      void catalog.ensure();
     }
   },
 );
@@ -331,13 +331,15 @@ async function execute() {
           ),
         );
       if (owner) {
+        const snapshot = current as Awaited<ReturnType<typeof api.sessionGet>>;
         const next = await api.sessionUpdateModel(
           owner,
           {
             ...(name === 'model' ? { provider: choice.provider.id, model: choice.model.id } : {}),
             ...(effort ? { reasoning_effort: effort } : {}),
           },
-          (current as Awaited<ReturnType<typeof api.sessionGet>>).revision,
+          snapshot.revision,
+          { snapshot, choice: verifiedChoice(choice.provider.id, choice.model.id) },
         );
         if (chat.sessionId.value === owner) {
           chat.adoptSnapshot(owner, next);
