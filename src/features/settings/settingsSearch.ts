@@ -13,7 +13,12 @@ const fields: Record<string, Field[]> = {
     ['execution', '工具执行方式', 'Tool execution', '并行 串行 parallel serial'],
     ['background', '有新消息时将工具转入后台', 'Background tools for new messages'],
     ['shell', 'Shell', 'Shell', '脚本 执行引擎 JavaScript'],
-    ['script', '脚本权限', 'Script permissions', '白名单 读取 搜索 删除 workspace blobs 目录 JavaScript Boa allowlist'],
+    [
+      'script',
+      '脚本权限',
+      'Script permissions',
+      '白名单 读取 搜索 删除 workspace blobs memory WISH_MEMORY 共享记忆 目录 JavaScript Boa allowlist',
+    ],
     [
       'builtin',
       '内置工具',

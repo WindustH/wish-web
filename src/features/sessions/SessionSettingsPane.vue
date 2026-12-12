@@ -125,6 +125,7 @@ watch(
 // What the global settings would give: the reset target and the shell label.
 const defaults = ref<Compaction | null>(null);
 const catalog = ref<ShellCatalog | null>(null);
+const dataDir = ref<string>();
 const globalShell = ref<Shell | null>(null);
 const savedLater = () => tr('运行结束后才能保存这项修改', 'Can be saved once the current run ends');
 // Whether any search provider could answer a search now; unknown until read.
@@ -144,7 +145,10 @@ onMounted(async () => {
   if (base.status === 'fulfilled') defaults.value = base.value.session_config?.compaction ?? null;
   if (search.status === 'fulfilled') searchAvailable.value = search.value.available;
   if (shells.status === 'fulfilled') catalog.value = shells.value;
-  if (config.status === 'fulfilled') globalShell.value = config.value.config.shell ?? null;
+  if (config.status === 'fulfilled') {
+    globalShell.value = config.value.config.shell ?? null;
+    dataDir.value = config.value.config.data_dir;
+  }
 });
 const shellName = (value: Shell | null) => {
   const program = value?.program || catalog.value?.default.program;
@@ -407,6 +411,7 @@ async function act(kind: 'compact' | 'clear') {
       />
     </section>
     <BuiltinToolSettings
+      :data-dir="dataDir"
       :extension-rows="extensionSwitchRows"
       v-model="tools"
       v-model:execution="execution"
