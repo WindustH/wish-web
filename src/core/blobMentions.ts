@@ -33,7 +33,7 @@ export function parseFileMention(href: string): FileMention | undefined {
     const aliases = href.replace(/\$%7B(WISH_[A-Z0-9_]+)%7D/gi, '${$1}');
     if (
       /^(?:wish:\/\/blob\/|\$\{?WISH_)/.test(aliases) &&
-      /\$\{?WISH_(?:BLOB_ROOT|TMPDIR|BLOB_ID_[0-9A-Z]+|SESSION_ID_[0-9A-Z]+)\}?/.test(aliases)
+      /\$\{?WISH_(?:BLOB_ROOT|TMPDIR|WORKSPACE|BLOB_ID_[0-9A-Z]+|SESSION_ID_[0-9A-Z]+)\}?/.test(aliases)
     ) {
       return { kind: 'environment', href: aliases };
     }
@@ -111,14 +111,14 @@ export function resolveEnvironmentMention(
   const expanded = href.replace(/\$\{([A-Z][A-Z0-9_]*)\}|\$([A-Z][A-Z0-9_]*)/g, (_, braced, plain) => {
     const key = braced ?? plain;
     if (
-      !/^WISH_(?:BLOB_ROOT|TMPDIR|BLOB_ID_[0-9A-Z]+|SESSION_ID_[0-9A-Z]+)$/.test(key) ||
+      !/^WISH_(?:BLOB_ROOT|TMPDIR|WORKSPACE|BLOB_ID_[0-9A-Z]+|SESSION_ID_[0-9A-Z]+)$/.test(key) ||
       typeof environment[key] !== 'string'
     ) {
       missing = true;
       return '';
     }
     const value = environment[key];
-    return key === 'WISH_BLOB_ROOT' || key === 'WISH_TMPDIR'
+    return key === 'WISH_BLOB_ROOT' || key === 'WISH_TMPDIR' || key === 'WISH_WORKSPACE'
       ? encodeURI(value).replace(/[?#]/g, (c) => (c === '#' ? '%23' : '%3F'))
       : value;
   });
