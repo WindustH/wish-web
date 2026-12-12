@@ -14,7 +14,7 @@ import { REDUCED_FADE_MS, REDUCED_MOTION_QUERY } from '../../ui/motion/reducedMo
 // recent rows opens it, a pull down at the top of the list closes it; a touch while it moves takes
 // hold of it where it is. A pull down on the recent rows only stretches them. Taps, links and the
 // back button move it along the same path. Motion stops at the end it heads for, never past it.
-// A touch that only takes hold, without moving, is still a tap: the sheet settles and the tap acts.
+// A tap can catch the spring without changing its destination. Only the clear incoming view accepts it.
 const FLING = 350; // px/s of release that decides the way on its own
 const SLOP = 6; // px a finger moves before it drags rather than taps
 const MAX_STRETCH = 96; // px the recent rows stretch at most
@@ -107,7 +107,16 @@ export function useRecentsSheet(split: Ref<HTMLElement | null>) {
         fade?.cancel();
         fade = (rest ? pane : page).animate([{ opacity: 0 }, { opacity: 1 }], REDUCED_FADE_MS);
       }
-    } else paintRecentsTransition(pane, page, progress.get(), moving());
+    } else {
+      const inFlight = moving();
+      paintRecentsTransition(
+        pane,
+        page,
+        progress.get(),
+        inFlight,
+        inFlight && drag?.mode !== 'sheet' ? target : undefined,
+      );
+    }
     lastRest = rest;
   }
   progress.on('change', paint);
@@ -176,6 +185,9 @@ export function useRecentsSheet(split: Ref<HTMLElement | null>) {
     if (!kind) return;
     // Taking hold stops it where it is.
     if (kind === 'hold') {
+      // An inert surface hits the split itself. Do not let a delayed compatibility
+      // click land on a row that becomes interactive after the finger lifts.
+      if (at === split.value) quietUntil = performance.now() + 400;
       settling?.stop();
       settling = undefined;
     }
@@ -252,7 +264,11 @@ export function useRecentsSheet(split: Ref<HTMLElement | null>) {
       });
       return;
     }
-    if (ended.mode !== 'sheet' && ended.kind !== 'hold') return;
+    if (ended.mode !== 'sheet') {
+      // A tap during the first half of Back must not reopen the departing list.
+      if (ended.kind === 'hold') settle(target, true);
+      return;
+    }
     const value = progress.get();
     const speed = -progress.getVelocity() * shift; // px/s, down
     let to: 0 | 1;
