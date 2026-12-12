@@ -384,7 +384,12 @@ const choices = computed(() =>
             ><SwitchThumb class="cfg-switch-thumb"
           /></SwitchRoot>
         </div>
-        <small class="muted">{{ tr('仅开启当前模型和接口均支持的格式。文件默认只发送引用，可在附件上选择随消息感知。', 'Enable only formats supported by both the model and endpoint. Files are references until you choose native input.') }}</small>
+        <small class="muted">{{
+          tr(
+            '仅开启当前模型和接口均支持的格式。文件默认只发送引用，可在附件上选择随消息感知。',
+            'Enable only formats supported by both the model and endpoint. Files are references until you choose native input.',
+          )
+        }}</small>
         <details
           @toggle="
             ($event.target as HTMLDetailsElement).open &&
@@ -407,7 +412,6 @@ const choices = computed(() =>
     </SettingsPage>
     <SettingsPage
       ref="catalogModal"
-      compact
       :sheet="isMobile"
       body-scroll="content"
       content-class="catalog-picker"
@@ -416,32 +420,19 @@ const choices = computed(() =>
       :title="tr('上游模型目录', 'Upstream model catalog')"
       @close="closeCatalog"
     >
-      <template #compact-heading>
-        <div class="dialog-topline">
-          <h2>{{ tr('上游模型目录', 'Upstream model catalog') }}</h2>
-          <div class="dialog-toolbar catalog-toolbar">
-            <button class="btn ghost catalog-custom" @click="openCustom">
-              {{ tr('自定义', 'Custom') }}<Icon name="arrow-up-right" :size="14" />
-            </button>
-            <button
-              class="btn ghost icon-only"
-              :disabled="catalogBusy"
-              :aria-label="tr('重新读取', 'Reload')"
-              :data-hint="tr('重新读取', 'Reload')"
-              @click="readCatalog"
-            >
-              <Icon name="refresh-cw" :class="{ spin: catalogBusy }" />
-            </button>
-            <button
-              class="btn ghost icon-only"
-              :aria-label="tr('关闭', 'Close')"
-              :data-hint="tr('关闭', 'Close')"
-              @click="catalogOpen = false"
-            >
-              <Icon name="x" />
-            </button>
-          </div>
-        </div>
+      <template #actions>
+        <button class="btn ghost catalog-custom" @click="openCustom">
+          {{ tr('自定义', 'Custom') }}<Icon name="arrow-up-right" :size="14" />
+        </button>
+        <button
+          class="btn ghost icon-only"
+          :disabled="catalogBusy"
+          :aria-label="tr('重新读取', 'Reload')"
+          :data-hint="tr('重新读取', 'Reload')"
+          @click="readCatalog"
+        >
+          <Icon name="refresh-cw" :class="{ spin: catalogBusy }" />
+        </button>
       </template>
       <PickerList
         class="modal-scroll-region"
@@ -468,10 +459,6 @@ const choices = computed(() =>
   </div>
 </template>
 <style scoped>
-:global(.catalog-picker .dialog-topline) {
-  margin-bottom: 12px;
-}
-
 .models-editor,
 .model-form {
   display: grid;
@@ -624,7 +611,7 @@ const choices = computed(() =>
   width: 13px;
   height: 13px;
 }
-.catalog-toolbar .catalog-custom {
+.catalog-custom {
   height: 32px;
   min-height: 32px;
   padding: 0 9px;
@@ -637,9 +624,6 @@ const choices = computed(() =>
 :global(.modal-card.catalog-picker:not(.modal-page):not(.modal-sheet)) {
   width: min(520px, calc(100vw - 24px));
   max-height: min(75dvh, 560px);
-}
-:global(.modal-card.catalog-picker.compact .modal-body) {
-  padding: 14px 16px 16px;
 }
 :global(.catalog-picker .picker-search) {
   margin-bottom: 8px;

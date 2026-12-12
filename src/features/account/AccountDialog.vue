@@ -3,7 +3,6 @@
 import { watch } from 'vue';
 import Modal from '../../ui/components/Modal.vue';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
-import Icon from '../../ui/components/Icon.vue';
 import { tr } from '../../core/i18n/tr.ts';
 import RefreshStamp from '../../ui/components/RefreshStamp.vue';
 import AccountStatus from './AccountStatus.vue';
@@ -26,30 +25,13 @@ watch(
 
 <template>
   <Modal
-    compact
     :open="open"
     :sheet="isMobile"
     :content-class="rows.length >= 3 ? 'account-window account-many' : 'account-window'"
     :title="tr('账户状态', 'Account status')"
     @close="$emit('close')"
   >
-    <template #compact-heading>
-      <div class="dialog-topline">
-        <h2>{{ tr('账户状态', 'Account status') }}</h2>
-        <div class="dialog-toolbar">
-          <RefreshStamp :at="checkedAt" :loading="loading" @refresh="refresh" />
-          <button
-            type="button"
-            class="btn ghost icon-only"
-            :aria-label="tr('关闭', 'Close')"
-            :data-hint="tr('关闭', 'Close')"
-            @click="$emit('close')"
-          >
-            <Icon name="x" />
-          </button>
-        </div>
-      </div>
-    </template>
+    <template #actions><RefreshStamp :at="checkedAt" :loading="loading" @refresh="refresh" /></template>
     <AccountStatus :rows="rows" :loading="loading" :error="error" @retry="retry" @settings="$emit('close')" />
   </Modal>
 </template>
@@ -60,8 +42,5 @@ watch(
 }
 .modal-card.account-window.account-many:not(.modal-page):not(.modal-sheet) {
   width: min(92vw, 44rem);
-}
-.modal-card.account-window.compact .modal-body {
-  padding-bottom: 16px;
 }
 </style>

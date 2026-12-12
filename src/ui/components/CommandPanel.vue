@@ -74,7 +74,7 @@ defineExpose({ close, layer });
       <DialogContent
         :disable-outside-pointer-events="false"
         @animationend="finished"
-        class="command-panel"
+        class="command-panel window-surface"
         :style="{ zIndex: layer + 1 }"
         :aria-describedby="undefined"
         :aria-busy="busy"
@@ -116,18 +116,8 @@ defineExpose({ close, layer });
   position: fixed;
   z-index: 61;
   left: 50%;
-  top: min(12dvh, 96px);
-  transform: translateX(-50%);
-  width: min(92vw, 36rem);
-  max-height: calc(100dvh - min(12dvh, 96px) - 24px);
   display: flex;
-  overflow: hidden;
-  background: var(--bg);
-  color: var(--fg);
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  box-shadow: var(--shadow-pop);
-  animation: command-in var(--dur-fast) var(--ease-out);
+  animation: palette-in var(--dur-fast) var(--ease-out);
 }
 
 .command-close {
@@ -184,17 +174,6 @@ defineExpose({ close, layer });
 .command-panel[data-state='closed'] {
   animation: popup-fade-out 120ms ease-in;
 }
-@keyframes command-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -6px);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .command-panel[data-state='open'] {
     animation: fade-in var(--dur-reduced) var(--ease-out);

@@ -14,21 +14,13 @@ defineEmits<{ close: [] }>();
   <Modal
     :open="true"
     :sheet="isMobile"
-    compact
     content-class="question-detail-window"
     :title="tr('提问与回答', 'Questions and answers')"
     @close="$emit('close')"
   >
-    <template #compact-heading
-      ><div class="dialog-topline">
-        <h2>{{ tr('提问与回答', 'Questions and answers') }}</h2>
-        <small>{{ detail.status }}</small>
-        <div class="dialog-toolbar">
-          <button class="btn ghost icon-only" :aria-label="tr('关闭', 'Close')" @click="$emit('close')">
-            <Icon name="x" />
-          </button>
-        </div></div
-    ></template>
+    <template #actions
+      ><small class="question-status">{{ detail.status }}</small></template
+    >
     <section v-for="(question, index) in detail.questions" :key="index" class="recorded-question">
       <small v-if="question.header">{{ question.header }}</small>
       <Markdown class="recorded-question-text" :text="question.question" />
@@ -64,10 +56,8 @@ defineEmits<{ close: [] }>();
 :global(.modal-card.question-detail-window:not(.modal-page):not(.modal-sheet)) {
   width: min(680px, calc(100vw - 32px));
 }
-:global(.question-detail-window.compact .modal-body) {
-  padding: 14px 16px 16px;
-}
-.dialog-topline > small {
+.question-status {
+  font-size: 12px;
   color: var(--fg-subtle);
 }
 .recorded-question {

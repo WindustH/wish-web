@@ -204,6 +204,16 @@ select.input {
   z-index: 60;
   animation: fade-in var(--dur) ease;
 }
+/* A single, uninterrupted surface. Small prompts have no toolbar; long content can
+   scroll without moving the controls. Full navigation pages keep their own bar. */
+.window-surface {
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--window-radius);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
 .modal-card {
   position: fixed;
   z-index: 61;
@@ -212,14 +222,8 @@ select.input {
   transform: translate(-50%, -50%);
   width: min(92vw, 32rem);
   max-height: min(calc(var(--viewport-height, 100dvh) * 0.84), 44rem);
-  background: var(--bg);
-  color: var(--fg);
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  box-shadow: var(--shadow-pop);
   animation: modal-show var(--dur) var(--ease-out);
 }
 .modal-overlay.gesture-driven,
@@ -239,19 +243,26 @@ select.input {
 .modal-card.wide {
   width: min(94vw, 58rem);
 }
-.modal-head {
+.modal-page > .modal-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
   flex: none;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
 }
-.modal-head h2,
-.modal-title {
-  font: 600 16px/1.5 var(--font);
+.modal-page .modal-title {
+  flex: 1;
+  min-width: 0;
   margin: 0;
+  font: var(--page-heading);
+}
+.modal-head-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
 }
 .modal-body {
   padding: 20px;
@@ -285,18 +296,19 @@ select.input {
 .modal-body .field:last-child {
   margin-bottom: 0;
 }
-.modal-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 12px 20px;
-  border-top: 1px solid var(--line);
+.content-window > .dialog-topline {
   flex: none;
+  padding: 8px calc(var(--window-inset) - 8px) 6px var(--window-inset);
+  margin: 0;
 }
-/* Compact cards (confirmations, small forms): title joins the content flow
-   and the actions follow it — no head/footer bands. */
-.modal-card.compact .modal-body {
-  padding: 14px 16px 0;
+.content-window > .modal-body {
+  padding: 0 var(--window-inset) 14px;
+}
+.content-window.has-footer > .modal-body {
+  padding-bottom: 0;
+}
+.modal-card.compact > .modal-body {
+  padding: 14px var(--window-inset) 0;
 }
 .modal-flow-title {
   font: var(--dialog-heading);
@@ -306,7 +318,7 @@ select.input {
 .dialog-topline {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   margin-bottom: 10px;
 }
 .dialog-topline > h2 {
@@ -325,30 +337,49 @@ select.input {
   gap: 2px;
   flex: none;
 }
-.dialog-toolbar .btn.icon-only {
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
+.dialog-toolbar .btn.icon-only,
+.process-detail-heading .btn.icon-only,
+.native-settings.window-surface .settings-detail-heading .btn.icon-only {
+  flex: none;
+  width: var(--window-action);
+  height: var(--window-action);
+  min-height: var(--window-action);
 }
 .dialog-toolbar .btn.icon-only:focus-visible {
   outline: none;
   border-color: var(--focus-ring);
 }
-.dialog-toolbar .icon {
+.dialog-toolbar .icon,
+.process-detail-heading .btn.icon-only .icon,
+.native-settings.window-surface .settings-detail-heading .btn.icon-only .icon {
   width: 16px;
   height: 16px;
+}
+.content-window .dialog-toolbar {
+  max-width: 75%;
+}
+.content-window .dialog-toolbar > :not(button) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .dialog-toolbar .refresh-stamp {
   margin-right: 4px;
 }
+.modal-foot,
 .modal-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
-  padding: 10px 16px 12px;
+  gap: 8px;
+  padding: 10px var(--window-inset) 12px;
   flex: none;
+}
+.modal-page > .modal-foot {
+  border-top: 1px solid var(--line);
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
 .detail-pre {
   font: calc(1em * var(--mono-scale))/1.85 var(--mono);
@@ -733,39 +764,21 @@ select.input {
   animation: menu-in var(--dur) ease-out;
 }
 @media (max-width: 899px) {
+  .window-surface {
+    --window-action: 36px;
+  }
   .btn.icon-only {
     width: 40px;
     height: 40px;
   }
-  .modal-head {
-    padding: 12px 16px;
-  }
-  .modal-body {
-    padding: 20px;
-  }
-  .modal-foot {
-    padding: 12px 20px;
-  }
-  .modal-card.compact .modal-body {
-    padding: 14px 16px 0;
-  }
+  .modal-foot,
   .modal-actions {
-    padding: 12px 16px 14px;
-  }
-  .modal-head h2 {
-    font-size: 16px;
+    padding: 12px var(--window-inset) 14px;
   }
   .menu-item {
     padding: 8px 12px;
     font-size: 14px;
   }
-}
-
-.modal-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
 }
 
 .modal-body > .detail-pre {
@@ -1085,7 +1098,7 @@ select.input {
   padding-bottom: env(safe-area-inset-bottom);
   border: 0;
   border-top: 1px solid var(--line);
-  border-radius: 18px 18px 0 0;
+  border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
   animation: sheet-in var(--dur-slow) var(--ease-out);
 }
 html.keyboard-open .modal-card.modal-sheet {
@@ -1101,12 +1114,8 @@ html.keyboard-open .modal-card.modal-sheet {
   border-radius: 2px;
   background: var(--line-strong);
 }
-.modal-card.modal-sheet > .modal-head {
-  padding: 6px 10px 6px 18px;
-  border-bottom: 0;
-}
-.modal-card.modal-sheet > .modal-body {
-  padding: 4px 18px 18px;
+.modal-sheet.content-window > .dialog-topline {
+  padding-block: 4px 6px;
 }
 .modal-card.modal-sheet[data-state='closed'] {
   animation: sheet-out 180ms ease-in;
@@ -1144,11 +1153,27 @@ html.keyboard-open .modal-card.modal-sheet {
   }
 }
 
-/* Shared by session switching and command completion. */
-.modal-card.launcher:not(.modal-page):not(.modal-sheet) {
-  width: min(36rem, calc(100vw - 24px));
-  border-radius: 10px;
-  max-height: min(520px, calc(var(--viewport-height, 100dvh) - 40px));
+/* The search field stays put while results change, whether the palette
+   selects a model, a command, a conversation or a file. */
+.command-panel,
+.modal-card.launcher {
+  width: var(--palette-width);
+  border-radius: var(--palette-radius);
+  top: calc(var(--viewport-top, 0px) + var(--palette-top));
+  transform: translateX(-50%);
+  max-height: calc(var(--viewport-height, 100dvh) - var(--palette-top) - 16px);
+}
+.modal-card.launcher {
+  max-height: min(520px, calc(var(--viewport-height, 100dvh) - var(--palette-top) - 16px));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .modal-card.launcher:not(.gesture-opened):not([data-state='closed']) {
+    animation: palette-in var(--dur-fast) var(--ease-out);
+  }
+}
+@keyframes palette-in {
+  from { opacity: 0; transform: translate(-50%, -6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
 }
 .modal-card.launcher.compact > .modal-body {
   padding: 0;

@@ -612,7 +612,7 @@ onDeactivated(resetSearch);
   overflow-y: auto;
   padding: 4px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--popover-radius);
   background: var(--bg-overlay);
   box-shadow: var(--shadow-menu);
   animation: menu-in var(--dur-fast) var(--ease-out);

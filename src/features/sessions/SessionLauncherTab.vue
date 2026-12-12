@@ -500,7 +500,7 @@ const filteredPickerFiles = computed(() => {
       content-class="file-picker-modal"
       @close="filePickerOpen = false"
     >
-      <div class="picker-wrap" :class="{ 'is-desktop': !mobile }">
+      <div class="picker-wrap modal-scroll-region" :class="{ 'is-desktop': !mobile }">
         <div class="picker-bar">
           <button
             v-if="pickerListing?.parent"
@@ -788,6 +788,7 @@ const filteredPickerFiles = computed(() => {
   font-size: 13px;
 }
 .picker-wrap {
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;

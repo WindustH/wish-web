@@ -463,7 +463,7 @@ function select() {
   flex-direction: column;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 14px;
+  border-radius: var(--popover-radius);
   background: transparent;
   color: var(--fg);
   isolation: isolate;

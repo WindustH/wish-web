@@ -6,7 +6,6 @@ import { tr } from '../../core/i18n/tr.ts';
 import { searchProviders } from '../../core/api/endpoints.ts';
 import { extensionSwitchRows } from '../../extensions/settings.ts';
 import Modal from '../../ui/components/Modal.vue';
-import Icon from '../../ui/components/Icon.vue';
 import ToolSettingsEntry from '../../domain/settings/ToolSettingsEntry.vue';
 import ToolSettingsDialog from '../../domain/settings/ToolSettingsDialog.vue';
 import BuiltinToolSettings from '../../domain/settings/BuiltinToolSettings.vue';
@@ -116,20 +115,11 @@ function apply() {
   <Modal
     ref="modal"
     open
-    compact
     :sheet="mobile"
     :title="title"
     content-class="start-session-settings settings-editor"
     @close="emit('close')"
   >
-    <template #compact-heading>
-      <div class="dialog-topline start-settings-heading">
-        <h2 aria-hidden="true">{{ title }}</h2>
-        <button type="button" class="btn ghost icon-only" :aria-label="tr('关闭', 'Close')" @click="modal?.close()">
-          <Icon name="x" />
-        </button>
-      </div>
-    </template>
     <p class="start-settings-note" tabindex="-1" data-initial-focus>
       {{
         tr('仅对此新会话生效，不会更改全局设置。', 'Applies only to this new session. Global settings stay unchanged.')
@@ -276,15 +266,6 @@ function apply() {
 :global(.modal-card.start-session-settings:not(.modal-sheet)) {
   width: min(94vw, 37rem);
   max-height: min(84dvh, 46rem);
-  border: 0;
-  border-radius: 20px;
-  background: var(--bg);
-}
-.start-settings-heading {
-  margin-bottom: 4px;
-}
-.start-settings-heading .btn {
-  flex: none;
 }
 .start-settings-reset {
   margin-right: auto;

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { i18n } from '../../../core/i18n/index.ts';
 import Modal from '../../../ui/components/Modal.vue';
 import CopyButton from '../../../ui/components/CopyButton.vue';
 import ProcessDetail from './ProcessDetail.vue';
@@ -31,7 +30,6 @@ watch(
   { immediate: true },
 );
 const isMobile = useIsMobile();
-const detailModal = ref<InstanceType<typeof Modal> | null>(null);
 // The notice's faces live in railMeta.ts, shared with the rail that gathers it, so the two can
 // never disagree on what a notice is called or how it is drawn.
 const background = computed(() => !!props.item.entry.payload?.background);
@@ -91,28 +89,8 @@ const text = computed(() => noticeText(props.item.entry));
       @close="open = false"
     />
     <!-- On a phone it slides up as a run's card does, with the same head; elsewhere a small window. -->
-    <Modal
-      v-else
-      ref="detailModal"
-      :open="open"
-      :sheet="isMobile"
-      :title="label"
-      :compact="!isMobile"
-      content-class="system-detail"
-      @close="open = false"
-    >
-      <template v-if="isMobile" #actions><CopyButton :text="text" /></template>
-      <div v-if="!isMobile" class="system-detail-actions">
-        <CopyButton :text="text" />
-        <button
-          type="button"
-          class="btn ghost icon-only"
-          :aria-label="i18n.t('common.close')"
-          @click="detailModal?.close()"
-        >
-          <Icon name="x" />
-        </button>
-      </div>
+    <Modal v-else :open="open" :sheet="isMobile" :title="label" content-class="system-detail" @close="open = false">
+      <template #actions><CopyButton :text="text" /></template>
       <pre class="detail-pre">{{ text }}</pre>
     </Modal>
   </span>
@@ -123,37 +101,7 @@ const text = computed(() => noticeText(props.item.entry));
   width: max-content;
   max-width: min(94vw, 42.5rem);
 }
-:global(.system-detail.compact .modal-body) {
-  position: relative;
-  padding: 14px 16px 16px;
+:global(.system-detail > .modal-body) {
   min-width: min(270px, calc(100vw - 48px));
-}
-:global(.system-detail .modal-body) {
-  overflow: hidden;
-}
-:global(.system-detail .modal-flow-title) {
-  padding-right: 70px;
-  margin-bottom: 10px;
-}
-:global(.system-detail .system-detail-actions) {
-  position: absolute;
-  right: 12px;
-  top: 8px;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-:global(.system-detail .system-detail-actions .btn) {
-  min-width: 28px;
-  width: 28px;
-  min-height: 28px;
-  height: 28px;
-  padding: 0;
-}
-:global(.system-detail .modal-body > .detail-pre) {
-  margin: 0;
-  max-height: calc(84dvh - 140px);
-  overflow: auto;
-  white-space: pre-wrap;
 }
 </style>

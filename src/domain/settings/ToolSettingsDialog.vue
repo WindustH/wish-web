@@ -24,29 +24,15 @@ const modal = ref<InstanceType<typeof Modal>>();
 
 <style>
 .modal-card.tool-settings-dialog {
-  --tool-settings-gutter: clamp(12px, 4vw, 22px);
   width: min(calc(100% - 24px), 34rem);
   max-height: min(calc(var(--viewport-height, 100dvh) - 32px), 43rem);
-  border-color: var(--line);
-  border-radius: 18px;
-}
-.tool-settings-dialog > .modal-head {
-  padding: 10px var(--tool-settings-gutter) 8px;
-  border-bottom: 0;
-}
-.tool-settings-dialog > .modal-body {
-  padding: 0 var(--tool-settings-gutter) 12px;
-}
-.tool-settings-dialog > .modal-foot {
-  align-items: center;
-  padding: 0 var(--tool-settings-gutter) 14px;
-  border-top: 0;
 }
 .tool-settings-dialog .set-row {
   grid-template-columns: minmax(0, 1fr) minmax(0, 8rem);
   column-gap: 12px;
 }
 .tool-settings-note {
+  flex: 1 1 10rem;
   min-width: 0;
   margin-inline-end: auto;
   color: var(--fg-subtle);

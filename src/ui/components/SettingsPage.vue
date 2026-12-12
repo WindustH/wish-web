@@ -136,9 +136,8 @@ defineExpose({ close });
   flex: none;
   align-items: center;
   gap: 8px;
-  padding: 14px 20px;
+  padding: 10px 24px 14px;
   justify-content: flex-end;
-  border-top: 1px solid var(--line);
 }
 .settings-subpage-heading h2 {
   flex: 1;
@@ -153,7 +152,7 @@ defineExpose({ close });
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 22px 28px 28px;
+  padding: 8px 24px 24px;
 }
 .settings-subpage-content:has(> .picker) {
   display: flex;

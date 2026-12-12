@@ -389,7 +389,7 @@ onBeforeUnmount(() => {
   background: var(--bg-overlay);
   color: var(--fg);
   border: 1px solid var(--line-strong);
-  border-radius: 12px;
+  border-radius: var(--popover-radius);
   box-shadow: var(--shadow-menu);
   overflow: hidden;
 }

@@ -182,7 +182,7 @@ function arrow(event: KeyboardEvent) {
   width: 216px;
   padding: 10px;
   border: 1px solid var(--line-strong);
-  border-radius: 9px;
+  border-radius: var(--popover-radius);
   background: var(--bg-overlay);
   color: var(--fg);
   box-shadow: var(--shadow-menu);

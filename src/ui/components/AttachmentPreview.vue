@@ -210,7 +210,7 @@ onBeforeUnmount(() => {
   padding: 14px 16px;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 14px;
+  border-radius: var(--popover-radius);
   isolation: isolate;
   transform-origin: var(--preview-origin);
 }

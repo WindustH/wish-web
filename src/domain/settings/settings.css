@@ -75,27 +75,16 @@
    separated add control following the configured fields. */
 
 @media (min-width: 900px) {
-  .settings-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    background: var(--scrim);
-    -webkit-backdrop-filter: blur(3px);
-    backdrop-filter: blur(3px);
-    animation: fade-in 180ms ease-out;
-  }
   .native-settings .settings-detail-heading {
     display: flex;
     align-items: center;
     gap: 8px;
     flex: none;
-    min-height: 56px;
-    padding: 0 20px 0 28px;
-    border-bottom: 1px solid var(--line);
+    padding: 12px 12px 4px 24px;
   }
   .native-settings .settings-detail-heading h2 {
     margin: 0;
-    font: 600 16px/1.4 var(--font);
+    font: var(--dialog-heading);
   }
 }
 @keyframes settings-enter {
@@ -317,15 +306,8 @@
     padding-top: 0;
   }
 }
-.settings-editor.compact .modal-body {
-  padding: 16px 18px 0;
-}
 .settings-editor.compact .modal-flow-title {
-  margin-bottom: 16px;
-}
-.settings-editor.compact .modal-actions {
-  padding: 12px 18px 14px;
-  align-items: center;
+  margin-bottom: 12px;
 }
 
 .provider-json {

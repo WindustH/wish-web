@@ -118,9 +118,12 @@ const fullText = computed(() => {
   color: var(--fg-subtle);
 }
 .process-detail-title {
-  font-size: 14px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: var(--dialog-heading);
   color: var(--fg);
-  line-height: 1.5;
 }
 .process-detail-heading > .icon {
   width: 16px;
@@ -299,9 +302,6 @@ const fullText = computed(() => {
   .tool-fields > div {
     grid-template-columns: 1fr;
     gap: 3px;
-  }
-  .process-detail .modal-body {
-    padding: 16px;
   }
   .terminal-output {
     font-size: 12px;

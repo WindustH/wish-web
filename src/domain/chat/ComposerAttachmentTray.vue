@@ -112,7 +112,7 @@ function outside(event: Event) {
   flex-direction: column;
   padding: 12px;
   border: 1px solid var(--line-strong);
-  border-radius: 14px;
+  border-radius: var(--popover-radius);
   background: var(--bg-overlay);
   color: var(--fg);
   box-shadow: var(--shadow-menu);

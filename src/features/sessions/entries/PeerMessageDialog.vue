@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import type { PeerMessageDetail } from '../activityDialogs.ts';
 import BlobImage from '../../../domain/media/BlobImage.vue';
@@ -13,31 +13,13 @@ import { fmtDateTime } from '../../../core/util/fmt.ts';
 const isMobile = useIsMobile();
 const props = defineProps<PeerMessageDetail>();
 const emit = defineEmits<{ close: [] }>();
-const dialog = ref<InstanceType<typeof Modal> | null>(null);
 const title = computed(() =>
   `${props.author ? `${props.author.name} · ` : ''}${props.verb} ${props.group?.name ?? ''}`.trim(),
 );
 </script>
 <template>
-  <Modal
-    ref="dialog"
-    :open="true"
-    :sheet="isMobile"
-    :title="title"
-    compact
-    content-class="peer-message-window"
-    @close="emit('close')"
-  >
-    <div class="peer-card-actions">
-      <CopyButton :text="text" /><button
-        type="button"
-        class="btn ghost icon-only"
-        :aria-label="i18n.t('common.close')"
-        @click="dialog?.close()"
-      >
-        <Icon name="x" />
-      </button>
-    </div>
+  <Modal :open="true" :sheet="isMobile" :title="title" content-class="peer-message-window" @close="emit('close')">
+    <template #actions><CopyButton :text="text" /></template>
     <div class="peer-card-detail">
       <p class="peer-card-detail-meta">
         <RouterLink v-if="author?.to && !preview" :to="author.to">{{ author.name }}</RouterLink>
@@ -63,22 +45,6 @@ const title = computed(() =>
 <style scoped>
 :global(.modal-card.peer-message-window:not(.modal-page):not(.modal-sheet)) {
   width: min(94vw, 42.5rem);
-}
-:global(.peer-message-window.compact .modal-body) {
-  position: relative;
-  padding: 14px 16px 16px;
-}
-:global(.peer-message-window .modal-flow-title) {
-  padding-right: 76px;
-  margin-bottom: 6px;
-}
-.peer-card-actions {
-  position: absolute;
-  right: 12px;
-  top: 8px;
-  display: flex;
-  align-items: center;
-  gap: 2px;
 }
 .peer-card-detail {
   display: grid;

@@ -341,7 +341,7 @@ onBeforeUnmount(() => {
   padding-bottom: env(safe-area-inset-bottom);
   box-sizing: border-box;
   border-top: 1px solid var(--line);
-  border-radius: 18px 18px 0 0;
+  border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
 }
 .island-sheet-expanded {
   height: var(--sheet-max-height);

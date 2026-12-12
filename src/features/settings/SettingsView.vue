@@ -270,7 +270,12 @@ onActivated(() => {
           }
         "
       >
-        <div class="page native-settings settings-input-surface" data-navigation-page @keydown="saveShortcut">
+        <div
+          class="page native-settings settings-input-surface"
+          :class="{ 'window-surface': !isMobile }"
+          data-navigation-page
+          @keydown="saveShortcut"
+        >
           <aside v-show="!isMobile || !mobileSection" class="settings-sidebar">
             <header class="settings-heading settings-home-heading page-bar">
               <button
@@ -800,6 +805,7 @@ onActivated(() => {
   background: var(--scrim);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
+  animation: fade-in 180ms ease-out;
 }
 
 @media (min-width: 900px) {
@@ -817,10 +823,6 @@ onActivated(() => {
     max-width: none;
     margin: 0;
     padding: 0;
-    background: var(--bg);
-    border: 1px solid var(--line-strong);
-    border-radius: 16px;
-    box-shadow: var(--shadow-pop);
     animation: settings-enter 180ms var(--ease-out);
   }
   .native-settings[data-state='closed'] {
@@ -842,8 +844,7 @@ onActivated(() => {
   }
   .settings-title {
     margin: 0;
-    font-size: 16px;
-    font-weight: 600;
+    font: var(--dialog-heading);
   }
 
   .settings-sidebar-body {
@@ -865,11 +866,12 @@ onActivated(() => {
   }
 
   .settings-content {
-    padding: 22px 28px 28px;
+    padding: 8px 24px 24px;
   }
   .settings-footer {
     grid-column: 2;
-    padding: 12px 20px 12px 28px;
+    padding: 10px 24px 14px;
+    border-top: 0;
     background: var(--bg);
   }
 }

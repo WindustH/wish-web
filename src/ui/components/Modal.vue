@@ -97,8 +97,8 @@ useBackLayer(
 // Anchored presentation is explicitly selected by the caller.
 const bubble = computed(() => !props.page && !!props.anchor);
 const bottomSheet = computed(() => !props.page && !bubble.value && props.sheet);
-// Compact cards drop the head and footer bands: the title joins the content
-// flow and the actions follow it. Page sheets keep their head (back button).
+// Short decisions have a text-only heading. Content windows keep the same
+// rhythm, with a small action row that remains reachable while scrolling.
 const compactCard = computed(() => props.compact && !props.page);
 // Counts the card's showings: it is put on the page a moment after `open`, and again when its page
 // comes back, and what holds it - the sheet's drag - looks for it then.
@@ -258,7 +258,7 @@ defineExpose({ close: requestClose });
         @animationend="onCloseAnimationEnd"
         @open-auto-focus="opened"
         @close-auto-focus="(e: Event) => (restoreFocus ? focus.closed(e) : e.preventDefault())"
-        class="modal-card"
+        class="modal-card window-surface"
         :class="[
           {
             wide,
@@ -267,6 +267,8 @@ defineExpose({ close: requestClose });
             'anchored-modal': bubble,
             'popup-palette': bubble,
             compact: compactCard,
+            'content-window': !compactCard && !page && !bubble,
+            'has-footer': !!$slots.footer,
             'gesture-driven': !!reveal,
             'gesture-opened': openedByGesture,
             'gesture-inactive': Boolean(reveal && (reveal.dragging || reveal.settling === 'cancel')),
@@ -290,7 +292,7 @@ defineExpose({ close: requestClose });
       >
         <BubbleSurface v-if="bubble" class="anchored-modal-surface" side="top" :tail-x="24" align-end />
         <DialogTitle v-if="bubble" class="visually-hidden">{{ title }}</DialogTitle>
-        <div v-else-if="!compactCard" class="modal-head">
+        <div v-else-if="!compactCard" class="modal-head" :class="{ 'dialog-topline': !page }">
           <button
             v-if="page || back"
             type="button"
@@ -305,8 +307,8 @@ defineExpose({ close: requestClose });
           >
             <Icon name="arrow-left" />
           </button>
-          <DialogTitle class="modal-title">{{ title }}</DialogTitle>
-          <div class="modal-head-actions">
+          <DialogTitle class="modal-title" :title="title">{{ title }}</DialogTitle>
+          <div class="modal-head-actions" :class="{ 'dialog-toolbar': !page }">
             <slot name="actions" />
             <button
               v-if="!page"
@@ -314,6 +316,7 @@ defineExpose({ close: requestClose });
               class="btn ghost icon-only"
               :disabled="dismissable === false"
               :aria-label="i18n.t('common.close')"
+              :data-hint="i18n.t('common.close')"
               @click="requestClose"
             >
               <Icon name="x" />

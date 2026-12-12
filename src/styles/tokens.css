@@ -48,7 +48,16 @@
   --radius: 8px;
   --prose: var(--font);
   --font: 'Montserrat Variable', 'Sarasa Gothic SC', system-ui, sans-serif;
+  /* Surface families share frame geometry. Feature styles only own content and width. */
   --dialog-heading: 600 15px/1.4 var(--font);
+  --window-radius: 16px;
+  --window-inset: 16px;
+  --window-action: 32px;
+  --palette-radius: 12px;
+  --palette-width: min(36rem, calc(100vw - 24px));
+  --palette-top: min(12dvh, 96px);
+  --sheet-radius: 18px;
+  --popover-radius: 14px;
   /* Text-first directory and name lists. Allow supporting text to grow the row. */
   --text-list-size: 0.9375rem;
   --text-list-leading: 1.5;

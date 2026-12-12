@@ -43,6 +43,7 @@ const close = inject(closeOverlayKey)!;
       >
         <div
           class="overlay-window"
+          :class="{ 'window-surface': !isMobile }"
           data-navigation-page
           v-bind="$attrs"
           :style="{
@@ -109,10 +110,6 @@ const close = inject(closeOverlayKey)!;
     transform: translate(-50%, -50%);
     width: min(var(--overlay-width, 1120px), 94vw);
     height: min(820px, 90dvh);
-    border: 1px solid var(--line-strong);
-    border-radius: 16px;
-    box-shadow: var(--shadow-pop);
-    overflow: hidden;
     animation: overlay-window-enter 180ms var(--ease-out);
   }
   .overlay-window[data-state='closed'] {
@@ -136,9 +133,9 @@ const close = inject(closeOverlayKey)!;
     font: var(--dialog-heading);
   }
   .overlay-window-heading .btn.icon-only {
-    width: 32px;
-    height: 32px;
-    min-height: 32px;
+    width: var(--window-action);
+    height: var(--window-action);
+    min-height: var(--window-action);
   }
   .overlay-window-heading .icon {
     width: 16px;

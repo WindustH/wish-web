@@ -507,7 +507,7 @@ async function edit(item: QueuedDelivery) {
   display: flex;
   flex-direction: column;
   border: 1px solid transparent;
-  border-radius: 14px;
+  border-radius: var(--popover-radius);
   background: transparent;
   color: var(--fg);
   isolation: isolate;
