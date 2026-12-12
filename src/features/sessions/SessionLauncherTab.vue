@@ -578,11 +578,10 @@ const filteredPickerFiles = computed(() => {
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--bg-soft, var(--bg-elevated, var(--bg)));
-  transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
+  transition: border-color var(--dur-fast);
 }
 .launcher-omnibox:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 .launcher-omnibox :deep(.btn.icon-only) {
   width: 26px;
