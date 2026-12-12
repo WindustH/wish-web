@@ -29,8 +29,7 @@ const emit = defineEmits<{
   openFile: [file: SidebarFileData, options?: { background?: boolean }];
 }>();
 
-const query = ref('');
-defineExpose({ query });
+const query = defineModel<string>('query', { default: '' });
 const inputRef = ref<HTMLInputElement>();
 const tasks = ref<BackgroundTask[]>([]);
 const blobs = ref<LibraryBlob[]>([]);

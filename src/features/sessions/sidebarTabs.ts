@@ -185,10 +185,6 @@ export function useSidebarTabs(sessionId: Readonly<Ref<string>>) {
         return existing;
       }
     }
-    // If current active tab is already an empty launcher, focus it rather than duplicating.
-    if (activeTab.value?.kind === 'launcher') {
-      return activeTab.value;
-    }
     const tab = makeLauncherTab();
     list.push(tab);
     commit(list, tab.id);

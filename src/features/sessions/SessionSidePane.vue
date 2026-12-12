@@ -91,6 +91,8 @@ const countBoxRef = ref<HTMLElement>();
 
 const everOpened = ref(props.open);
 const focusLauncherOnMount = ref(false);
+// Keep each launcher's search in memory without keeping hidden launchers mounted.
+const launcherQueries = ref<Record<string, string>>({});
 const fileNavigations = ref<Record<string, FileTabNavigation>>({});
 
 const libraryRef = ref<InstanceType<typeof SessionLibrary>>();
@@ -118,6 +120,7 @@ watch(
     resetMorph();
     everOpened.value = props.open;
     switcherOpen.value = false;
+    launcherQueries.value = {};
     fileNavigations.value = {};
   },
 );
@@ -141,7 +144,6 @@ const tabStrip = useTabStrip({
 });
 
 // Vertical mobile tab switcher drag-to-reorder
-const launcherRef = useTemplateRef<InstanceType<typeof SessionLauncherTab>>('launcherRef');
 const closeNotice = useTemplateRef<InstanceType<typeof TabCloseNotice>>('closeNotice');
 const switcherReorder = useSwitcherReorder({
   onDismiss: closeEntry,
@@ -156,6 +158,9 @@ watch(
   (ids) => {
     // File IDs are reused. A bulk close followed by a reopen must not replay a jump.
     const open = new Set(ids);
+    for (const id of Object.keys(launcherQueries.value)) {
+      if (!open.has(id)) delete launcherQueries.value[id];
+    }
     for (const id of Object.keys(fileNavigations.value)) {
       if (!open.has(id)) delete fileNavigations.value[id];
     }
@@ -314,7 +319,7 @@ function closeEntry(id: string) {
   if (!tab) return false;
   const last = tabs.value.length === 1;
   const selected = activeId.value === id;
-  const query = selected && tab.kind === 'launcher' ? launcherRef.value?.query : undefined;
+  const query = launcherQueries.value[id];
   const nav = fileNavigations.value[id];
   const session = props.session;
   handleCloseTab(id);
@@ -323,10 +328,7 @@ function closeEntry(id: string) {
     if (props.session !== session || tabs.value.some((t) => t.id === id)) return;
     tabStore.restoreClosed(tab, index, selected, fallback);
     if (nav) fileNavigations.value[id] = nav;
-    if (query)
-      void nextTick(() => {
-        if (activeId.value === id && launcherRef.value) launcherRef.value.query = query;
-      });
+    if (query) launcherQueries.value[id] = query;
   });
   return true;
 }
@@ -741,7 +743,7 @@ defineExpose({
         <div class="tab-page-content">
           <div v-if="activeTab.kind === 'launcher'" :key="activeTab.id" class="sp-panel-slot">
             <SessionLauncherTab
-              ref="launcherRef"
+              v-model:query="launcherQueries[activeTab.id]"
               :session="session"
               :snapshot="snapshot"
               :mobile="mobile"

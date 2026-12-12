@@ -187,7 +187,7 @@ const browserFocused = ref(false);
 const mdMode = ref<'rendered' | 'source'>('rendered');
 const breadcrumbMenuOpen = ref(false);
 const activeBreadcrumbIndex = ref(-1);
-const launcherQuery = ref('');
+const launcherQueries = ref<Record<string, string>>({});
 
 const desktopLeftRef = ref<HTMLElement>();
 const stripRef = ref<HTMLElement>();
@@ -214,7 +214,7 @@ watch(
     switcherOpen.value = false;
     breadcrumbMenuOpen.value = false;
     activeBreadcrumbIndex.value = -1;
-    launcherQuery.value = '';
+    launcherQueries.value = {};
   },
   { immediate: true },
 );
@@ -330,29 +330,36 @@ function closeEntry(id: string) {
   if (!tab || morphing.value || confirmCloseAll.value) return false;
   const selected = id === activeId.value;
   const last = tabs.value.length === 1;
-  const query = launcherQuery.value;
+  const query = launcherQueries.value[id];
   closeTab(id);
   const fallback = last ? activeId.value : undefined;
   closeNotice.value?.show(tab.label, () => {
     if (tabs.value.some((t) => t.id === id)) return;
-    if (fallback) tabs.value = tabs.value.filter((t) => t.id !== fallback);
-    if (tab.kind === 'launcher') launcherQuery.value = query;
+    if (fallback) {
+      tabs.value = tabs.value.filter((t) => t.id !== fallback);
+      delete launcherQueries.value[fallback];
+    }
+    if (query) launcherQueries.value[id] = query;
     tabs.value.splice(index, 0, tab);
     if (selected) activeId.value = id;
   });
   return true;
 }
 let nextLauncher = 0;
+function makeLauncher(): MockTab {
+  return { id: `new-${++nextLauncher}`, kind: 'launcher', label: tr('新标签页', 'New Tab'), icon: 'plus' };
+}
 function resetLauncher() {
-  const id = `new-${++nextLauncher}`;
-  tabs.value = [{ id, kind: 'launcher', label: tr('新标签页', 'New Tab'), icon: 'plus' }];
-  activeId.value = id;
-  launcherQuery.value = '';
+  const item = makeLauncher();
+  tabs.value = [item];
+  activeId.value = item.id;
+  launcherQueries.value = {};
 }
 function closeTab(id: string) {
   const idx = tabs.value.findIndex((t) => t.id === id);
   if (idx < 0) return;
   if (tabs.value.length === 1) return resetLauncher();
+  delete launcherQueries.value[id];
   tabs.value = tabs.value.filter((t) => t.id !== id);
   if (activeId.value === id) {
     activeId.value = tabs.value[Math.min(idx, tabs.value.length - 1)].id;
@@ -370,17 +377,9 @@ function closeAllFromSwitcher() {
   void closeSwitcherTo(undefined, true);
 }
 function openLauncher() {
-  const existing = tabs.value.find((t) => t.kind === 'launcher');
-  const target =
-    existing ??
-    ({
-      id: `launcher-${Date.now()}`,
-      kind: 'launcher',
-      label: tr('新标签页', 'New Tab'),
-      icon: 'plus',
-    } as MockTab);
-  if (!existing) tabs.value = [...tabs.value, target];
-  if (switcherOpen.value) void closeSwitcherTo(target.id, !existing);
+  const target = makeLauncher();
+  tabs.value = [...tabs.value, target];
+  if (switcherOpen.value) void closeSwitcherTo(target.id, true);
   else activate(target.id);
 }
 
@@ -737,7 +736,7 @@ function isFileKind(kind: MockTab['kind']) {
             <div class="stp-omnibox">
               <Icon name="search" :size="15" class="stp-muted" />
               <input
-                v-model="launcherQuery"
+                v-model="launcherQueries[activeTab.id]"
                 class="stp-omni-input"
                 :placeholder="tr('搜索文件、面板或输入网址…', 'Search or enter a URL')"
               />
