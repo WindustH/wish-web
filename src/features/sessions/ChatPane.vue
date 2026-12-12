@@ -150,7 +150,6 @@ const desktopCommandAction = computed(() =>
 );
 const titleActions = computed(() => [
   ...desktopCommandAction.value,
-  ...pinActions.value,
   { key: 'rename', icon: 'pencil', label: i18n.t('manage.rename') },
   { key: 'generate-name', icon: 'sparkles', label: tr('自动重命名', 'Auto rename') },
   { key: 'export', icon: 'download', label: tr('导出会话', 'Export session'), separator: true },
@@ -165,7 +164,6 @@ function titleAction(key: string) {
   if (!session || session.id !== id.value) return;
   if (key === 'archive' || key === 'export') sessionPackageActions[key]([session]);
   else if (key === 'commands') commandsRef.value?.open();
-  else if (key.startsWith('pin:')) togglePin(key.slice(4));
   else if (key === 'generate-name') void sessionNaming.generate(session.id);
   else if (key === 'rename') renameTarget.value = { id: session.id, name: session.name, kind: 'session' };
 }
@@ -197,12 +195,6 @@ const visiblePins = computed(() => {
   return pinnedKeys.value.flatMap((key) => sidebarViews.value.filter((v) => v.key === key)).slice(0, capacity);
 });
 const compactModel = computed(() => isMobile.value || toolbarWidth.value < 420);
-const pinActions = computed(() => isMobile.value ? [] : [{
-  key: 'pins', icon: 'pin', label: tr('固定到标题栏', 'Pin to header'),
-  children: sidebarViews.value.map((v) => ({
-    ...v, key: 'pin:' + v.key, role: 'menuitemcheckbox' as const, checked: pinnedKeys.value.includes(v.key),
-  })),
-}]);
 function togglePin(id: string) {
   if (!sidebarViews.value.some((v) => v.key === id)) return;
   pins.value.keys = (pinnedKeys.value.includes(id) ? pinnedKeys.value.filter((k) => k !== id) : [...pinnedKeys.value, id]).join(',');
@@ -760,6 +752,8 @@ watch(
         :key="`sidepane:${id}`"
         :session="id"
         :library-owner="libraryOwner"
+        :pinned-keys="pinnedKeys"
+        @toggle-pin="togglePin"
         :open="sidebarOpen"
         :mobile="isMobile"
         :snapshot="snapshot?.id === id ? snapshot : null"

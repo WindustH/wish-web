@@ -8,6 +8,7 @@ import { describeError } from '../../core/i18n/errorMessages.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { toast } from '../../ui/toast.ts';
+import Hint from '../../ui/components/Hint.vue';
 import Icon from '../../ui/components/Icon.vue';
 import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
 import Modal from '../../ui/components/Modal.vue';
@@ -20,11 +21,13 @@ const props = defineProps<{
   session: string;
   snapshot?: SessionView | null;
   mobile: boolean;
+  pinnedKeys?: string[];
   active: boolean;
   autoFocus?: boolean;
 }>();
 
 const emit = defineEmits<{
+  togglePin: [panel: SessionPanel];
   openPanel: [panel: SessionPanel, options?: { taskId?: string; browserUrl?: string }];
   openFile: [file: SidebarFileData, options?: { background?: boolean }];
 }>();
@@ -148,6 +151,7 @@ const sideQuestionCount = computed(() => (props.session ? btwSession(props.sessi
 
 interface QuickAction {
   key: string;
+  panel?: SessionPanel;
   icon: string;
   label: string;
   search?: string;
@@ -155,11 +159,18 @@ interface QuickAction {
   run: () => void;
 }
 
+function pinLabel(panel: SessionPanel) {
+  return props.pinnedKeys?.includes(panel)
+    ? tr('从标题栏取消固定', 'Unpin from header')
+    : tr('固定到标题栏', 'Pin to header');
+}
+
 const quickActions = computed<QuickAction[]>(() => {
   const list: QuickAction[] = [];
   for (const view of sidebarViews.value) {
     list.push({
       key: `panel:${view.key}`,
+      panel: view.key,
       icon: view.icon,
       label: view.label,
       search: view.key === 'side-question' ? 'btw side question 顺便问 临时提问 临时对话' : undefined,
@@ -387,19 +398,31 @@ const filteredPickerFiles = computed(() => {
       </div>
 
       <div v-if="filteredActions.length" class="launcher-group">
-        <button
-          v-for="item in filteredActions"
-          :key="item.key"
-          type="button"
-          class="launcher-row"
-          data-workspace-item
-          :class="{ selected: normalizedQuery && flatResults[selectedIndex]?.key === item.key }"
-          @click="item.run()"
-        >
-          <Icon :name="item.icon" :size="16" class="launcher-row-icon" />
-          <span class="launcher-row-title">{{ item.label }}</span>
-          <span v-if="item.badge" class="launcher-badge">{{ item.badge }}</span>
-        </button>
+        <div v-for="item in filteredActions" :key="item.key" class="launcher-action">
+          <button
+            type="button"
+            class="launcher-row"
+            data-workspace-item
+            :class="{ selected: normalizedQuery && flatResults[selectedIndex]?.key === item.key }"
+            @click="item.run()"
+          >
+            <Icon :name="item.icon" :size="16" class="launcher-row-icon" />
+            <span class="launcher-row-title">{{ item.label }}</span>
+            <span v-if="item.badge" class="launcher-badge">{{ item.badge }}</span>
+          </button>
+          <Hint v-if="item.panel && !mobile && pinnedKeys" :text="pinLabel(item.panel)">
+            <button
+              type="button"
+              class="launcher-pin"
+              :data-pin-panel="item.panel"
+              :aria-label="`${pinLabel(item.panel)}: ${item.label}`"
+              :aria-pressed="pinnedKeys.includes(item.panel)"
+              @click="emit('togglePin', item.panel)"
+            >
+              <Icon name="pin" :size="15" />
+            </button>
+          </Hint>
+        </div>
       </div>
 
       <div v-if="filteredTasks.length" class="launcher-group">
@@ -643,6 +666,34 @@ const filteredPickerFiles = computed(() => {
   background: var(--bg-hover);
   color: var(--fg-muted);
   font-size: 11px;
+}
+.launcher-action {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.launcher-action .launcher-row {
+  flex: 1;
+  min-width: 0;
+}
+.launcher-pin {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-subtle);
+  cursor: pointer;
+}
+.launcher-pin:hover,
+.launcher-pin:focus-visible {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+.launcher-pin[aria-pressed='true'] {
+  color: var(--accent);
 }
 .launcher-row {
   width: 100%;

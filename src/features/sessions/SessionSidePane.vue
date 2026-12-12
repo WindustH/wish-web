@@ -43,6 +43,7 @@ const props = defineProps<{
   libraryOwner: string;
   open: boolean;
   mobile: boolean;
+  pinnedKeys?: string[];
   snapshot?: SessionView | null;
   entries: EntryView[];
   libraryRevision: number;
@@ -53,6 +54,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  togglePin: [panel: SessionPanel];
   close: [];
   openingChild: [id: string];
   taskCount: [count: number];
@@ -821,6 +823,8 @@ defineExpose({
             :mobile="mobile"
             :active="open && activeTab.kind === 'launcher' && (!switcherOpen || morphing === 'from-switcher')"
             :auto-focus="focusLauncherOnMount"
+            :pinned-keys="pinnedKeys"
+            @toggle-pin="emit('togglePin', $event)"
             @open-panel="handleOpenPanel"
             @open-file="(file, options) => handleOpenFile(file, undefined, options)"
           />
