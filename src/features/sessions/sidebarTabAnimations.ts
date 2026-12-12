@@ -228,7 +228,7 @@ export function animateTabFrame(
     target.bottom <= stage.top ||
     target.top >= stage.bottom
   ) {
-    // New tabs and close-all have no existing entry to expand from.
+    // Close-all and an offscreen add row have no visible origin.
     return [
       play(
         frame,

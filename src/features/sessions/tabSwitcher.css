@@ -33,13 +33,18 @@
   user-select: none;
   -webkit-touch-callout: none;
 }
+/* The new tab takes the exact slot of the dashed action, including when
+   scrolled to the end of a long list. No extra row appears on the way out. */
+.tab-switcher-add,
+.tab-switcher-created {
+  height: 58px;
+}
 .tab-switcher-add {
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 58px;
   border: 1px dashed var(--line-strong);
   border-radius: 12px;
   background: transparent;
@@ -55,6 +60,6 @@
   color: var(--accent);
 }
 /* Keep the last action reachable behind the transient Undo notice. */
-:is(.sp-switcher-list, .stp-switcher-list):has(+ .tab-close-notice) .tab-switcher-add {
+:is(.sp-switcher-list, .stp-switcher-list):has(+ .tab-close-notice) :is(.tab-switcher-add, .tab-switcher-created) {
   margin-bottom: 68px;
 }

@@ -2,6 +2,8 @@ import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, type Ref } fr
 import { animateTabFrame, prefersReducedMotion } from './sidebarTabAnimations.ts';
 import './tabSwitcher.css';
 
+type Origin = 'tab' | 'add-row' | 'reset';
+
 export function useTabSwitcher(mobile: () => boolean, activeId: Readonly<Ref<string>>, activate: (id: string) => void) {
   const switcherOpen = ref(false);
   const morphing = ref<'to-switcher' | 'from-switcher' | null>(null);
@@ -10,6 +12,7 @@ export function useTabSwitcher(mobile: () => boolean, activeId: Readonly<Ref<str
   const switcherListRef = ref<HTMLElement>();
   // Keep the old highlight while the tapped row expands, even for an inactive tab.
   const previous = ref('');
+  const creating = ref(false);
   const switcherActive = computed(() => (morphing.value === 'from-switcher' ? previous.value : activeId.value));
   let seq = 0;
   let animations: Animation[] = [];
@@ -18,11 +21,12 @@ export function useTabSwitcher(mobile: () => boolean, activeId: Readonly<Ref<str
     for (const a of animations) a.cancel();
     animations = [];
     morphing.value = null;
+    creating.value = false;
   }
   onBeforeUnmount(resetMorph);
 
-  async function transition(opening: boolean, id?: string, fresh = false) {
-    if (morphing.value && animations.length && !fresh && (!id || id === activeId.value)) {
+  async function transition(opening: boolean, id?: string, origin: Origin = 'tab') {
+    if (morphing.value && animations.length && origin === 'tab' && (!id || id === activeId.value)) {
       const next = opening ? 'to-switcher' : 'from-switcher';
       if (morphing.value !== next) {
         morphing.value = next;
@@ -32,23 +36,27 @@ export function useTabSwitcher(mobile: () => boolean, activeId: Readonly<Ref<str
     }
     resetMorph();
     const version = seq;
-    previous.value = activeId.value;
+    previous.value = origin === 'add-row' && id ? id : activeId.value;
     if (id && id !== activeId.value) activate(id);
     if (!mobile() || prefersReducedMotion() || !frameRef.value || (!opening && !switcherOpen.value)) {
       switcherOpen.value = opening;
       if (!opening) return;
     } else {
+      // Replace the dashed action with the real new row in the same render.
+      // Keep that slot occupied through the entire expansion, including reversals.
+      creating.value = origin === 'add-row';
       switcherOpen.value = true;
       morphing.value = opening ? 'to-switcher' : 'from-switcher';
     }
     await nextTick();
     if (version !== seq) return;
     const list = switcherListRef.value;
-    const card = fresh
-      ? undefined
-      : Array.from(list?.querySelectorAll<HTMLElement>('[data-tab-id]') ?? []).find(
-          (el) => el.dataset.tabId === activeId.value,
-        );
+    const card =
+      origin === 'reset'
+        ? undefined
+        : Array.from(list?.querySelectorAll<HTMLElement>('[data-tab-id]') ?? []).find(
+            (el) => el.dataset.tabId === activeId.value,
+          );
     // Only scroll the switcher, never the surrounding sheet or preview dialog.
     if (opening && list && card) {
       const top = card.offsetTop,
@@ -68,13 +76,14 @@ export function useTabSwitcher(mobile: () => boolean, activeId: Readonly<Ref<str
   function toggleSwitcher() {
     if (mobile()) void transition(!switcherOpen.value || morphing.value === 'from-switcher');
   }
-  function closeSwitcherTo(id?: string, fresh = false) {
-    return transition(false, id, fresh);
+  function closeSwitcherTo(id?: string, origin: Origin = 'tab') {
+    return transition(false, id, origin);
   }
   return {
     switcherListRef,
     switcherOpen,
     switcherActive,
+    creating,
     morphing,
     resetMorph,
     toggleSwitcher,

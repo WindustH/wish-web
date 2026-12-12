@@ -194,15 +194,23 @@ const stripRef = ref<HTMLElement>();
 const newBtnRef = ref<HTMLElement>();
 const countBoxRef = ref<HTMLElement>();
 
-const { switcherListRef, switcherOpen, switcherActive, morphing, resetMorph, toggleSwitcher, closeSwitcherTo } =
-  useTabSwitcher(
-    () => isMobile.value,
-    activeId,
-    (id) => {
-      activeId.value = id;
-      breadcrumbMenuOpen.value = false;
-    },
-  );
+const {
+  switcherListRef,
+  switcherOpen,
+  switcherActive,
+  creating,
+  morphing,
+  resetMorph,
+  toggleSwitcher,
+  closeSwitcherTo,
+} = useTabSwitcher(
+  () => isMobile.value,
+  activeId,
+  (id) => {
+    activeId.value = id;
+    breadcrumbMenuOpen.value = false;
+  },
+);
 
 watch(
   () => props.mode,
@@ -374,12 +382,12 @@ function closeAllFromSwitcher() {
   if (!confirmCloseAll.value) return;
   confirmCloseAll.value = false;
   resetLauncher();
-  void closeSwitcherTo(undefined, true);
+  void closeSwitcherTo(undefined, 'reset');
 }
 function openLauncher() {
   const target = makeLauncher();
   tabs.value = [...tabs.value, target];
-  if (switcherOpen.value) void closeSwitcherTo(target.id, true);
+  if (switcherOpen.value) void closeSwitcherTo(target.id, 'add-row');
   else activate(target.id);
 }
 
@@ -704,7 +712,11 @@ function isFileKind(kind: MockTab['kind']) {
             :key="tab.id"
             :data-tab-id="tab.id"
             class="stp-switcher-card"
-            :class="{ active: tab.id === switcherActive, 'is-dragging': switcherReorder.draggingId.value === tab.id }"
+            :class="{
+              active: tab.id === switcherActive,
+              'tab-switcher-created': creating && tab.id === switcherActive,
+              'is-dragging': switcherReorder.draggingId.value === tab.id,
+            }"
             :style="switcherReorder.cardStyle(tab.id)"
             @pointerdown="switcherReorder.onCardPointerDown($event, tab.id)"
             @click="onPreviewCardClick(tab.id)"
@@ -719,7 +731,7 @@ function isFileKind(kind: MockTab['kind']) {
               <Icon name="x" :size="15" />
             </button>
           </div>
-          <button type="button" class="tab-switcher-add" @click="openLauncher">
+          <button v-if="!creating" type="button" class="tab-switcher-add" @click="openLauncher">
             <Icon name="plus" :size="18" />
             <span>{{ tr('新标签页', 'New tab') }}</span>
           </button>

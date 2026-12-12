@@ -100,8 +100,16 @@ const tasksRef = ref<InstanceType<typeof SessionTasks>>();
 
 const pageActive = usePageActivity();
 
-const { switcherListRef, switcherOpen, switcherActive, morphing, resetMorph, toggleSwitcher, closeSwitcherTo } =
-  useTabSwitcher(() => props.mobile, activeId, tabStore.activate);
+const {
+  switcherListRef,
+  switcherOpen,
+  switcherActive,
+  creating,
+  morphing,
+  resetMorph,
+  toggleSwitcher,
+  closeSwitcherTo,
+} = useTabSwitcher(() => props.mobile, activeId, tabStore.activate);
 
 watch(
   () => props.open,
@@ -216,7 +224,7 @@ function closeAllFromSwitcher() {
   confirmCloseAll.value = false;
   browserNavigation.value = undefined;
   tabStore.closeAllTabs();
-  void closeSwitcherTo(undefined, true);
+  void closeSwitcherTo(undefined, 'reset');
 }
 
 watch(
@@ -343,7 +351,7 @@ function handleOpenLauncher() {
   focusLauncherOnMount.value = true;
   if (props.mobile && switcherOpen.value) {
     tabStore.openLauncher(true);
-    void closeSwitcherTo(undefined, true);
+    void closeSwitcherTo(undefined, 'add-row');
     return;
   }
   resetMorph();
@@ -700,7 +708,11 @@ defineExpose({
             :key="tab.id"
             :data-tab-id="tab.id"
             class="sp-switcher-card"
-            :class="{ active: tab.id === switcherActive, 'is-dragging': switcherReorder.draggingId.value === tab.id }"
+            :class="{
+              active: tab.id === switcherActive,
+              'tab-switcher-created': creating && tab.id === switcherActive,
+              'is-dragging': switcherReorder.draggingId.value === tab.id,
+            }"
             :style="switcherReorder.cardStyle(tab.id)"
             @pointerdown="switcherReorder.onCardPointerDown($event, tab.id)"
             @click="onSwitcherCardClick(tab.id)"
@@ -728,7 +740,7 @@ defineExpose({
               <Icon name="x" :size="16" />
             </button>
           </div>
-          <button type="button" class="tab-switcher-add" @click="handleOpenLauncher">
+          <button v-if="!creating" type="button" class="tab-switcher-add" @click="handleOpenLauncher">
             <Icon name="plus" :size="18" />
             <span>{{ tr('新标签页', 'New tab') }}</span>
           </button>
