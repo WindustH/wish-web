@@ -103,8 +103,7 @@ function choose(key: string) {
 }
 .app-menu.menu-pop {
   width: max-content;
-  min-width: 200px;
+  min-width: 176px;
   max-width: min(280px, calc(100vw - 24px));
-  padding: 4px;
 }
 </style>

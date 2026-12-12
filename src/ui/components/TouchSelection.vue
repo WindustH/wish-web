@@ -9,6 +9,7 @@
 // the browser's own selection.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import MenuItems from './MenuItems.vue';
 import Icon from './Icon.vue';
 import { observeLayout } from '../observeLayout.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -38,12 +39,6 @@ const ownerActions = shallowRef<SelectionActions>();
 const actions = computed(
   () => ownerActions.value?.items() ?? [{ key: 'copy', icon: 'copy', label: tr('复制', 'Copy') }],
 );
-// Keep four actions balanced (2 + 2, not 3 + 1) if the phone or the text size
-// leaves too little room for a single row. Smaller menus wrap individual actions.
-const groups = computed(() => {
-  const items = actions.value;
-  return items.length === 4 ? [items.slice(0, 2), items.slice(2)] : items.map((item) => [item]);
-});
 let root: Element | null = null;
 let relativeHost: HTMLElement | undefined;
 
@@ -429,18 +424,16 @@ onBeforeUnmount(() => {
     <div
       v-if="range && bar && barOpen"
       ref="toolbar"
-      class="touch-selection-ui ts-bar popup-palette"
+      class="touch-selection-ui ts-bar action-strip popup-palette"
       role="toolbar"
       :aria-label="tr('选中的文字', 'Selected text')"
       :style="{ left: `${bar.x}px`, top: `${bar.y}px`, maxWidth: `${bar.width}px` }"
       @mousedown.prevent
     >
-      <div v-for="group in groups" :key="group[0]!.key" class="ts-group">
+      <MenuItems v-slot="{ item: action }" :items="actions" horizontal>
         <button
-          v-for="action in group"
-          :key="action.key"
           type="button"
-          class="ts-action"
+          class="ts-action menu-item"
           :data-selection-action="action.key"
           :disabled="action.disabled"
           @click="actionTouch.acceptsClick($event) && choose(action.key)"
@@ -451,7 +444,7 @@ onBeforeUnmount(() => {
         >
           <Icon v-if="action.icon" :name="action.icon" /><span>{{ action.label }}</span>
         </button>
-      </div>
+      </MenuItems>
     </div>
   </Teleport>
 </template>
@@ -507,53 +500,10 @@ onBeforeUnmount(() => {
 .ts-handle.end .ts-knob {
   bottom: -11px;
 }
-/* Prefer one compact row; wrap whole actions rather than clipping the last label. */
 .ts-bar {
   position: fixed;
   z-index: 67;
-  display: flex;
-  width: max-content;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 4px;
   transform: translateX(-50%);
-  background: var(--bg-overlay);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: var(--shadow-menu);
   animation: fade-in var(--dur-fast) var(--ease-out);
-}
-.ts-group {
-  display: flex;
-  flex: 1 0 auto;
-  flex-wrap: wrap;
-  max-width: 100%;
-  gap: 2px;
-}
-.ts-action {
-  display: inline-flex;
-  align-items: center;
-  flex: 1 0 auto;
-  justify-content: center;
-  gap: 4px;
-  max-width: 100%;
-  min-height: 40px;
-  padding: 4px 6px;
-  overflow-wrap: anywhere;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--fg);
-  font: 500 14px/1.25 var(--font);
-  -webkit-tap-highlight-color: transparent;
-}
-.ts-action:active {
-  background: var(--bg-hover);
-}
-.ts-action .icon {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  color: var(--fg-muted);
 }
 </style>

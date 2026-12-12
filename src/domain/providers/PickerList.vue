@@ -11,6 +11,7 @@ import {
 } from 'reka-ui';
 import { i18n } from '../../core/i18n/index.ts';
 import ProviderIcon from './ProviderIcon.vue';
+import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { pickerFingerprint, pickerHeading } from '../../ui/pickerFingerprint.ts';
 
 import type { PickerItem } from './types.ts';
@@ -40,11 +41,12 @@ const rows = computed(
     ),
 );
 const keys = computed(() => filtered.value.map((item) => item.key));
+const mobile = useIsMobile();
+const rowHeight = computed(() => (mobile.value ? 38 : 32));
 const estimate = (index: number) => {
   const row = rows.value.get(keys.value[index]!)!;
   // The name occupies 20px. Each secondary line adds 16px plus a 2px gap.
-  // Keep identical breathing room for single- and multi-line choices.
-  return 38 + (row.description ? 18 : 0) + (row.annotation ? 18 : 0) + (row.heading ? 26 : 0);
+  return rowHeight.value + (row.description ? 18 : 0) + (row.annotation ? 18 : 0) + (row.heading ? 26 : 0);
 };
 const listHeight = computed(() =>
   keys.value.length ? keys.value.reduce((height, _, index) => height + estimate(index), 0) : 80,
@@ -52,7 +54,7 @@ const listHeight = computed(() =>
 const textContent = (key: string) => rows.value.get(key)!.title;
 // Reka caches row sizes by index. A stable groupKey reserves the heading's
 // height even before its display name arrives; changed rows still remount.
-const listFingerprint = computed(() => pickerFingerprint(filtered.value));
+const listFingerprint = computed(() => `${rowHeight.value}:${pickerFingerprint(filtered.value)}`);
 </script>
 
 <template>
@@ -205,8 +207,8 @@ const listFingerprint = computed(() => pickerFingerprint(filtered.value));
   min-height: 0;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 0 10px;
+  gap: 8px;
+  padding: 0 8px;
   border-radius: 7px;
   font-size: 14px;
   line-height: 20px;

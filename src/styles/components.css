@@ -388,50 +388,75 @@ select.input {
   max-height: 60vh;
   overflow: auto;
 }
-.menu-pop {
+.menu-pop,
+.action-strip,
+.control-select-popover {
   background: var(--bg-overlay);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 4px;
-  min-width: 180px;
+  border-radius: 11px;
   box-shadow: var(--shadow-menu);
+}
+.menu-pop {
   z-index: 70;
+  min-width: min(144px, calc(100vw - 16px));
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: var(--reka-dropdown-menu-content-available-height);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
   animation: menu-in var(--dur-fast) var(--ease-out);
 }
-/* Every menu: an icon and a label to a row, tight with a mouse and a little taller on a phone. */
-.menu-item {
+.menu-pop:has(> .menu-item:only-child) {
+  min-width: 0;
+  padding: 2px;
+  border-radius: 9px;
+}
+.menu-item,
+.control-select-option {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font: 400 13px/1.4 var(--font);
+  cursor: pointer;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 899px), (pointer: coarse) {
+  .menu-item,
+  .control-select-option {
+    min-height: 36px;
+    font-size: 14px;
+  }
+}
+.menu-item {
   width: 100%;
   text-align: left;
-  padding: 6px 10px;
   border: 0;
   background: none;
   color: var(--fg);
-  border-radius: 4px;
-  font-size: 13px;
-  line-height: 20px;
-  cursor: pointer;
-  outline: none;
 }
 .menu-item > .icon {
-  flex: none;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   color: var(--fg-muted);
 }
-.menu-item[data-disabled] {
+.menu-item:is([data-disabled], :disabled),
+.control-select-option[data-disabled] {
   opacity: 0.45;
   cursor: default;
 }
-.menu-item[data-highlighted]:not([data-disabled]) {
-  background: var(--bg-hover);
+.menu-item:is([data-highlighted], [data-state='open'], :active):not([data-disabled], :disabled),
+.control-select-option[data-highlighted]:not([data-disabled]) {
+  background: var(--item-hover, var(--bg-hover));
 }
-@media (hover: hover) {
-  .menu-item:hover:not([data-disabled]) {
-    background: var(--bg-hover);
-  }
+.menu-item:has(> .menu-check),
+.control-select-option[data-state='checked'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  --item-hover: color-mix(in srgb, var(--accent) 18%, var(--bg-hover));
 }
 .menu-item-label {
   flex: 1;
@@ -439,19 +464,26 @@ select.input {
 }
 .menu-shortcut {
   flex: none;
-  margin-left: 16px;
-  font: 11.5px var(--font);
-  color: var(--fg-faint);
+  margin-inline-start: 8px;
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg-control);
+  font: 500 11px/1.25 var(--font);
+  color: var(--fg-subtle);
 }
 .menu-item > .menu-check {
-  width: 16px;
-  height: 16px;
-  margin-left: 16px;
+  margin-inline-start: 6px;
   color: var(--accent);
 }
+.menu-item > .menu-chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--fg-subtle);
+}
 .menu-heading {
-  padding: 4px 10px 2px;
-  font-size: 12px;
+  padding: 4px 8px;
+  font: 500 11.5px/1.4 var(--font);
   color: var(--fg-subtle);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -459,12 +491,47 @@ select.input {
 }
 .menu-separator {
   height: 1px;
-  margin: 4px 6px;
+  margin: 3px 8px;
   background: var(--line);
+}
+.menu-separator:first-child {
+  display: none;
 }
 .menu-danger,
 .menu-danger > .icon {
   color: var(--err);
+  --item-hover: color-mix(in srgb, var(--err) 12%, var(--bg-overlay));
+}
+/* Text selection and short phone menus share one wrapping action bar. */
+.action-strip,
+.action-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.action-strip {
+  width: max-content;
+  min-width: 0;
+  max-width: calc(100vw - 16px);
+  padding: 3px;
+}
+.action-group,
+.action-strip .menu-item {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+.action-strip .menu-item {
+  width: auto;
+  min-height: 36px;
+  justify-content: center;
+  text-align: center;
+  gap: 5px;
+  padding: 4px 7px;
+  font: 500 14px/1.3 var(--font);
+  -webkit-tap-highlight-color: transparent;
+}
+.action-strip .menu-item-label {
+  flex: initial;
 }
 /* Text is the primary surface. Long prose, code and tables have distinct rhythms, kept close
    together: a reply reads as one piece, not as a page of spaced-out parts. */
@@ -775,10 +842,6 @@ select.input {
   .modal-actions {
     padding: 12px var(--window-inset) 14px;
   }
-  .menu-item {
-    padding: 8px 12px;
-    font-size: 14px;
-  }
 }
 
 .modal-body > .detail-pre {
@@ -826,11 +889,6 @@ select.input {
   min-width: var(--reka-select-trigger-width);
   max-width: calc(100vw - 24px);
   overflow: hidden;
-  background: var(--bg-overlay);
-  color: var(--fg);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-menu);
 }
 .control-select-popover[data-state='open'] {
   animation: fade-in var(--dur-fast) var(--ease-out);
@@ -840,27 +898,7 @@ select.input {
   overflow: auto;
   padding: 4px;
 }
-.control-select-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 34px;
-  padding: 7px 10px;
-  border-radius: 4px;
-  font: 400 13px/1.5 var(--font);
-  cursor: pointer;
-  outline: none;
-  overflow-wrap: anywhere;
-}
-.control-select-option[data-highlighted] {
-  background: var(--bg-hover);
-}
-.control-select-option[data-state='checked'] {
-  color: var(--accent);
-}
 .control-select-option[data-disabled] {
-  opacity: 0.45;
   pointer-events: none;
 }
 .control-tooltip {
@@ -881,10 +919,6 @@ select.input {
   .control-select {
     min-height: 44px;
     font-size: 16px;
-  }
-  .control-select-option {
-    min-height: 44px;
-    font-size: 15px;
   }
 }
 

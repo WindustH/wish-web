@@ -261,6 +261,11 @@
     margin-bottom: 16px;
     min-height: 42px;
   }
+  .mobile-choice {
+    min-height: 42px;
+    padding-block: 7px;
+    gap: 9px;
+  }
   .mobile-choice[aria-pressed='true'] {
     color: var(--accent);
   }

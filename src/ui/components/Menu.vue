@@ -38,6 +38,8 @@ import {
   Primitive,
 } from 'reka-ui';
 import Icon from './Icon.vue';
+import MenuItems from './MenuItems.vue';
+import { MOBILE_QUERY } from '../composables/useMedia.ts';
 import MenuBackdrop from './MenuBackdrop.vue';
 import { usePageActivity } from '../composables/usePageActivity.ts';
 import { covers, glyphAt, selectionCovers, SELECTABLE_TEXT } from '../textAtPoint.ts';
@@ -107,6 +109,36 @@ let openedAt = -Infinity;
 // The selected text the open menu acts on, or null for the element's own items.
 const selected = ref<string | null>(null);
 const shown = computed(() => (selected.value !== null && props.selectionItems ? props.selectionItems : props.items));
+// Only the open menu needs a media listener, not every row of a long transcript.
+const mobile = ref(false);
+watch(open, (visible, _, cleanup) => {
+  if (!visible) return;
+  const query = matchMedia(MOBILE_QUERY);
+  const update = () => {
+    mobile.value = query.matches;
+  };
+  update();
+  query.addEventListener('change', update);
+  cleanup(() => query.removeEventListener('change', update));
+});
+const horizontal = computed(
+  () =>
+    mobile.value &&
+    !props.heading &&
+    shown.value.length <= 4 &&
+    shown.value.every((item) => !item.children && !item.shortcut && !item.role && item.checked === undefined),
+);
+// Reka handles vertical navigation, activation and dismissal. A phone with
+// a hardware keyboard can also follow the strip from left to right.
+function navigateStrip(event: KeyboardEvent) {
+  if (!horizontal.value || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+  const menu = event.currentTarget as HTMLElement;
+  const items = Array.from(menu.querySelectorAll<HTMLElement>('.menu-item:not([data-disabled])'));
+  const current = items.indexOf(document.activeElement as HTMLElement);
+  const next = event.key === 'ArrowRight' ? current + 1 : current < 0 ? items.length - 1 : current - 1;
+  event.preventDefault();
+  items[next]?.focus();
+}
 function copySelected(event: ClipboardEvent) {
   // The floating menu owns focus after selection. Keyboard copy must use the
   // owner's original text too, rather than the browser's rendered line breaks.
@@ -365,7 +397,9 @@ onBeforeUnmount(() => {
       <DropdownMenuContent
         data-keyboard-boundary
         class="menu-pop popup-palette"
-        :class="contentClass"
+        :class="[contentClass, { 'action-strip': horizontal }]"
+        :aria-orientation="horizontal ? 'horizontal' : 'vertical'"
+        @keydown="navigateStrip"
         :reference="context ? reference : undefined"
         :side="context ? 'bottom' : side"
         :align="context ? 'start' : align"
@@ -375,13 +409,13 @@ onBeforeUnmount(() => {
         @close-auto-focus="context && $event.preventDefault()"
       >
         <DropdownMenuLabel v-if="heading" class="menu-heading">{{ heading }}</DropdownMenuLabel>
-        <template v-for="item in shown" :key="item.key">
-          <DropdownMenuSeparator v-if="item.separator" class="menu-separator" />
+        <MenuItems v-slot="{ item }" :items="shown" :horizontal="horizontal">
+          <DropdownMenuSeparator v-if="item.separator && !horizontal" class="menu-separator" />
           <DropdownMenuSub v-if="item.children">
             <DropdownMenuSubTrigger class="menu-item" :disabled="item.disabled">
               <Icon v-if="item.icon" :name="item.icon" />
               <span class="menu-item-label">{{ item.label }}</span>
-              <Icon name="chevron-right" class="menu-check" />
+              <Icon name="chevron-right" class="menu-chevron" />
             </DropdownMenuSubTrigger>
             <DropdownMenuPortal :to="portalTarget ?? 'body'">
               <DropdownMenuSubContent
@@ -423,7 +457,7 @@ onBeforeUnmount(() => {
             ><kbd v-if="item.shortcut" class="menu-shortcut">{{ item.shortcut }}</kbd
             ><Icon v-if="item.checked" name="check" class="menu-check" />
           </DropdownMenuItem>
-        </template>
+        </MenuItems>
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>

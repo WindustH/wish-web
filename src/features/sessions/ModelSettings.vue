@@ -171,7 +171,7 @@ function positionFlyoutFor(rowEl: HTMLElement, optionCount: number) {
   const rowRect = rowEl.getBoundingClientRect();
   const panelRect = panelEl?.getBoundingClientRect() ?? rowRect;
   const flyoutWidth = 196;
-  const estHeight = 34 + optionCount * 34 + 14;
+  const estHeight = 30 + optionCount * 30 + 10;
   const gap = 8;
 
   let side: 'left' | 'right' = 'right';
@@ -610,7 +610,7 @@ onBeforeUnmount(clearFlyoutTimer);
   display: flex;
   align-items: center;
   gap: 9px;
-  height: 36px;
+  height: 32px;
   padding: 0 8px 0 10px;
   border-radius: 8px;
   cursor: pointer;
@@ -761,7 +761,7 @@ onBeforeUnmount(clearFlyoutTimer);
 
 @media (max-width: 899px) {
   .mp-row {
-    height: 42px;
+    height: 38px;
     padding: 0 4px 0 10px;
   }
   .mp-row-name {
@@ -777,9 +777,9 @@ onBeforeUnmount(clearFlyoutTimer);
 .mp-flyout {
   position: fixed;
   width: 196px;
-  padding: 6px;
-  border-radius: var(--popover-radius);
-  border: 1px solid var(--line-strong);
+  padding: 4px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
   background: var(--bg-overlay, var(--bg));
   color: var(--fg);
   box-shadow: var(--shadow-menu);
@@ -814,8 +814,8 @@ onBeforeUnmount(clearFlyoutTimer);
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 34px;
-  padding: 0 10px;
+  min-height: 28px;
+  padding: 3px 8px;
   border: 0;
   border-radius: 8px;
   background: transparent;
