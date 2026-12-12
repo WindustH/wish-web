@@ -11,7 +11,13 @@ import TranscriptImageStrip from '../../../domain/chat/entries/TranscriptImageSt
 import ImageGrid from '../../../domain/chat/entries/ImageGrid.vue';
 import { imageParts } from '../../../domain/chat/imageAlbums.ts';
 
-const props = defineProps<{ item: any; session?: string; forcedKeys?: ReadonlySet<string>; locateSeq?: number }>();
+const props = defineProps<{
+  item: any;
+  streaming?: boolean;
+  session?: string;
+  forcedKeys?: ReadonlySet<string>;
+  locateSeq?: number;
+}>();
 const texts = computed(() => (props.item.blocks || []).filter((b: any) => b.type === 'text'));
 const parts = computed(() => imageParts<any>(props.item.blocks || [], true));
 const locateIndex = computed(() =>
@@ -51,7 +57,7 @@ const joined = computed(() => texts.value.map((b: any) => b.text).join('\n\n'));
             :block="item.entry?.payload?.content?.indexOf(part.block) ?? -1"
             :text="part.block.text"
           >
-            <Markdown data-selectable-text :text="part.block.text" />
+            <Markdown data-selectable-text :streaming="streaming" :text="part.block.text" />
           </ReplyText>
         </template>
         <div v-if="texts.length && usage" class="meta">

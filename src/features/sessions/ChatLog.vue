@@ -7,7 +7,7 @@ import { useMedia } from '../../ui/composables/useMedia.ts';
 import { useRailProximity } from './useRailProximity.ts';
 import { computed, inject, nextTick, onUnmounted, provide, ref, watch } from 'vue';
 import { replyContextKey } from '../../domain/references/context.ts';
-import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual';
+import { useConversationDocument } from './useConversationDocument.ts';
 import { useTranscriptChat } from './transcriptChat.ts';
 import { isUnavailableProvider } from '../../core/errors.ts';
 import { pendingUserContent } from '../../core/state/pendingMessages.ts';
@@ -45,7 +45,6 @@ import {
 } from './entries/railMeta.ts';
 import type { EntryView } from '../../core/api/projections.ts';
 import HistoryItem from './HistoryItem.vue';
-import Markdown from '../../domain/references/ReferenceMarkdown.vue';
 import ThinkingViewport from './ThinkingViewport.vue';
 import RetryRunButton from './RetryRunButton.vue';
 import RetryStatus from './RetryStatus.vue';
@@ -56,9 +55,6 @@ import { useReadingHandoff } from './useReadingHandoff.ts';
 import { useSearchLocate } from './useSearchLocate.ts';
 import { useRailSwipe } from './useRailSwipe.ts';
 import { estimateRow } from './rowEstimate.ts';
-import { fileCardsHeight } from './fileChanges.ts';
-import { rowBlobMentions } from './rowBlobMentions.ts';
-import { measureChatElement, observeChatRect, refreshChatViewport } from '../../domain/chat/virtualMeasurements.ts';
 import { useFreshRows } from './useFreshRows.ts';
 import { awaitsAnswer } from '../../core/questionWatch.ts';
 import { withoutQuietPolls } from './entries/quietPolls.ts';
@@ -156,7 +152,7 @@ const toolResults = computed(
 );
 provide(toolResultsKey, toolResults);
 
-// A session owns its activity windows; virtual rows never own modal lifetimes.
+// A session owns its activity windows; document chunks never own modal lifetimes.
 const activityRequest = ref<ActivityRequest | null>(null);
 let activityRequestId = 0;
 function openActivity(request: Omit<ActivityRequest, 'requestId'>) {
@@ -226,18 +222,6 @@ const railPlans = computed(() => {
     events.length ? planRailRow(events, estimateRow(groups.value[index]!, width, compactImages.value)) : undefined,
   );
 });
-// Pure scroll ticks do not replace the measurement snapshot. Only row origins, never
-// node identities or offsets within a row, follow real height corrections.
-const measuredRows = computed(() => {
-  const v = virtualizer.value;
-  v.getTotalSize();
-  return v.measurementsCache;
-});
-const railRows = computed<RailRow[]>(() => {
-  const cache = measuredRows.value;
-  return railPlans.value.flatMap((plan, i) => (plan && cache[i] ? [{ plan, top: cache[i]!.start }] : []));
-});
-const railTotal = computed(() => Math.max(36, virtualizer.value.getTotalSize()));
 const railDrawer = computed(() =>
   touchLayout.value ? !permanentTouchRail.value : paneWidth.value > 0 && (paneWidth.value - columnWidth.value) / 2 < 64,
 );
@@ -284,25 +268,29 @@ const standbyPreparing = computed(() => {
 
 // The live and saved answer share one Markdown document and typography.
 const { liveMarkdown } = useLiveMarkdown(streamText);
-const liveTextEl = ref<HTMLElement | null>(null);
-const handoffMeasure = ref<{ key: string; height: number }>();
-// operation_finished, the committed text and the last_run projection travel
-// separately. Keep one status slot across that gap; a stale completed status
-// must not create a second footer below a still-visible streaming answer.
+// A live answer already occupies its final place in the flow. Bind its key
+// only when a unique new segment matches; never borrow an older reply's DOM.
+const streamKey = ref('');
+let serial = 0;
+const identities = new Map<string, string>();
+const committedKey = ref('');
 const tailStatus = computed(() => (workIndicator.value === 'run' ? workStatus.value : footerStatus.value));
 const settlingText = computed(
   () =>
-    !!streamText.value ||
-    (!!handoffMeasure.value && groups.value.at(-1)?.key === handoffMeasure.value.key && !runFailure.value),
+    !!streamKey.value || (!!committedKey.value && groups.value.at(-1)?.key === committedKey.value && !runFailure.value),
 );
-function estimateChatRow(row: ChatRow, width: number, measure = handoffMeasure.value) {
-  if (row.type === 'entry' && row.entry.kind === 'assistant_message' && measure?.key === row.key) {
-    const mentions = rowBlobMentions(row);
-    const extra = fileCardsHeight(row) + (mentions.length ? 18 + mentions.length * 58 : 0) + (row.usage ? 24 : 0);
-    return measure.height + 20 + extra;
-  }
-  return estimateRow(row, width, compactImages.value);
-}
+const documentRows = computed(() => {
+  const result: { key: string; live?: boolean }[] = groups.value.map((row) => ({
+    key: identities.get(row.key) ?? row.key,
+  }));
+  if (streamKey.value) result.push({ key: streamKey.value, live: true });
+  return result;
+});
+const liveItem = computed(() => ({
+  type: 'stream' as const,
+  key: streamKey.value,
+  blocks: [{ type: 'text' as const, text: liveMarkdown.value }],
+}));
 
 // Rows that just arrived slide in. A reply's text is excluded: it was already
 // on screen while it streamed, and must not appear a second time.
@@ -313,317 +301,6 @@ const fresh = useFreshRows(
   (row) => !(row.type === 'entry' && row.entry.kind === 'assistant_message'),
 );
 
-const pinnedOlderKey = ref<string>();
-const virtualizer = useVirtualizer(
-  computed(() => {
-    const items = groups.value;
-    const session = props.sessionId;
-    const width = columnWidth.value || innerEl.value?.clientWidth || 736;
-    const measure = handoffMeasure.value;
-    const pinned = pinnedOlderKey.value ? items.findIndex((row) => row.key === pinnedOlderKey.value) : -1;
-    return {
-      count: items.length,
-      enabled: pageActive.value,
-      getScrollElement: () => scrollEl.value,
-      observeElementRect: observeChatRect,
-      measureElement: measureChatElement,
-      // Row measurements can change the sizer and mounted range. Apply observer
-      // results on the next frame rather than re-entering layout delivery itself.
-      useAnimationFrameWithResizeObserver: true,
-      estimateSize: (i: number) =>
-        Math.max(railPlans.value[i]?.minHeight ?? 0, estimateChatRow(items[i]!, width, measure)),
-      overscan: 6,
-      rangeExtractor:
-        pinned < 0
-          ? defaultRangeExtractor
-          : (range: Parameters<typeof defaultRangeExtractor>[0]) => {
-              const visible = defaultRangeExtractor(range);
-              if (!visible.includes(pinned)) visible.push(pinned);
-              return visible.sort((a, b) => a - b);
-            },
-      getItemKey: (i: number) => `${session}:${items[i]!.key}`,
-      // Older pages are anchored after Vue commits the new sizer. The
-      // virtualizer's end anchor writes before that commit and gets clamped
-      // to the old scroll range, jumping to unrelated earlier messages.
-      anchorTo: 'start',
-      followOnAppend: false,
-    };
-  }),
-);
-
-// During a prepend, the size changes that matter are those before the same
-// visible row, including the previous row's part inside the viewport.
-let prependAnchor: { key: string; index: number; valid: () => boolean; width: number } | undefined;
-function committedRowInView(view: HTMLElement, inner: HTMLElement) {
-  const viewport = view.getBoundingClientRect();
-  const column = inner.getBoundingClientRect();
-  function rowAt(node: Node | null, offset: number) {
-    if (!(node instanceof Text) || offset < 0 || !node.length) return;
-    const parent = node.parentElement;
-    const row = parent?.closest<HTMLElement>('.chat-virtual-row[data-index]');
-    if (
-      !row ||
-      !inner.contains(row) ||
-      !parent?.closest('.entry-anchor[data-seq]') ||
-      !parent.closest('.markdown, [data-selectable-text]') ||
-      parent.closest('button, [aria-hidden=true]')
-    )
-      return;
-    const range = document.createRange();
-    range.setStart(node, Math.min(offset, node.length - 1));
-    range.setEnd(node, Math.min(offset + 1, node.length));
-    const char = range.getBoundingClientRect();
-    if (char.height > 0 && char.bottom > viewport.top && char.top < viewport.bottom) return row;
-  }
-  const selection = document.getSelection();
-  if (selection && !selection.isCollapsed) {
-    const selected = rowAt(selection.anchorNode, selection.anchorOffset);
-    if (selected) return selected;
-  }
-  for (const y of [0.46, 0.25, 0.65, 0.08, 0.84])
-    for (const x of [0.35, 0.5, 0.67, 0.2, 0.82]) {
-      const left = column.left + column.width * x;
-      const top = viewport.top + viewport.height * y;
-      const hit = document.caretPositionFromPoint?.(left, top);
-      const range = hit ? null : document.caretRangeFromPoint?.(left, top);
-      const row = rowAt(hit?.offsetNode ?? range?.startContainer ?? null, hit?.offset ?? range?.startOffset ?? 0);
-      if (row) return row;
-    }
-  // Image-only viewport: preserve a visible committed message, never a rail
-  // host or the live tail. If none survives there is nothing to restore.
-  return [...inner.querySelectorAll<HTMLElement>('.chat-virtual-row[data-index]')].find((candidate) => {
-    const box = candidate.getBoundingClientRect();
-    return (
-      box.height > 0 &&
-      box.bottom > viewport.top + 2 &&
-      box.top < viewport.bottom &&
-      !!candidate.querySelector('.entry-anchor[data-seq]')
-    );
-  });
-}
-function captureOlderAnchor(valid: () => boolean) {
-  const el = scrollEl.value;
-  const inner = innerEl.value;
-  if (!el || !inner) return;
-  const row = committedRowInView(el, inner);
-  if (!row) return;
-  const index = Number(row.dataset.index);
-  const item = virtualizer.value.measurementsCache[index];
-  const key = groups.value[index]?.key;
-  if (!item || !key) return;
-  const top = el.scrollTop;
-  const start = item.start;
-  const anchor = { key: String(item.key), index, valid, width: inner.clientWidth };
-  pinnedOlderKey.value = key; // One surviving virtual row; preserve its DOM and active selection during the splice.
-  return {
-    restore() {
-      if (!anchor.valid() || el !== scrollEl.value || inner !== innerEl.value || anchor.width !== inner.clientWidth)
-        return;
-      const instance = virtualizer.value;
-      instance.getTotalSize();
-      const next = instance.measurementsCache.find((entry) => entry.key === anchor.key);
-      if (!next) return;
-      anchor.index = next.index;
-      prependAnchor = anchor;
-      // Only content strictly before the same keyed message can contribute.
-      // Difference coordinates share one virtual origin (no viewport padding).
-      el.scrollTop = top + next.start - start;
-      // Unpinning recalculates the window before the native scroll event. Give
-      // it the offset the browser accepted, or the old window unmounts the
-      // selected text and remounts it one frame later at the same coordinates.
-      instance.scrollOffset = el.scrollTop;
-    },
-    release() {
-      if (pinnedOlderKey.value === key) pinnedOlderKey.value = undefined;
-    },
-  };
-}
-
-// Decide against the geometry *before* the change. An overscan row can grow
-// past the old viewport by thousands of pixels; that does not make it the row
-// we were reading. Conversely, a row already spanning the top keeps its origin.
-let retryAfterLayout = false;
-watch(
-  virtualizer,
-  (instance) => {
-    instance.shouldAdjustScrollPositionOnItemSizeChange = (item, delta, current) => {
-      const view = current.scrollElement;
-      const inner = innerEl.value;
-      if (!view || !inner || scrollbarHeld.value) return false;
-      const offset = current.scrollOffset ?? view.scrollTop;
-      let beforeReader: boolean | undefined;
-      if (prependAnchor) {
-        const anchor = prependAnchor;
-        if (anchor.valid() && anchor.width === inner.clientWidth) {
-          if (current.measurementsCache[anchor.index]?.key !== anchor.key)
-            anchor.index = current.measurementsCache.findIndex((entry) => entry.key === anchor.key);
-          if (anchor.index >= 0) beforeReader = item.index < anchor.index;
-        }
-        if (beforeReader === undefined) prependAnchor = undefined;
-      }
-      if (beforeReader === undefined) {
-        // offsetTop is relative to .chatlog-content and misses the scrollport's padding.
-        const origin = inner.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
-        beforeReader = origin + item.end <= offset + 0.5;
-      }
-      if (beforeReader && delta > 0 && offset + delta > view.scrollHeight - view.clientHeight + 0.5)
-        retryAfterLayout = true;
-      return beforeReader;
-    };
-  },
-  { immediate: true },
-);
-// The adapter runs _willUpdate when options change, but not after a pure
-// measurement. Let the virtualizer retry its own clamped correction once the
-// larger sizer exists, before paint. Never queue our own stale scroll target.
-watch(
-  virtualizer,
-  (instance) => {
-    if (!retryAfterLayout) return;
-    retryAfterLayout = false;
-    if (pageActive.value && !scrollbarHeld.value) instance._willUpdate();
-  },
-  { flush: 'post' },
-);
-
-function navigate(direction: -1 | 1, message = false) {
-  const el = scrollEl.value;
-  if (!el) return;
-  scrollIntent(direction < 0 ? 'history' : 'latest');
-  stick.value = false;
-  if (!message) {
-    el.scrollBy({ top: direction * 96, behavior: 'auto' });
-    return;
-  }
-  // Navigate by user turns, using every virtual row rather than only mounted DOM nodes.
-  const entries = virtualizer.value.measurementsCache.filter((row) => {
-    const group = groups.value[row.index];
-    return (
-      (group?.type === 'entry' && group.entry.kind === 'user_message') ||
-      (group?.type === 'image_strip' && group.items[0]?.entry.kind === 'user_message')
-    );
-  });
-  const target =
-    direction > 0
-      ? entries.find((row) => row.start > el.scrollTop + 4)
-      : entries.findLast((row) => row.start < el.scrollTop - 4);
-  if (target) virtualizer.value.scrollToIndex(target.index, { align: 'start' });
-  else if (direction < 0 || chat.hasMoreAfter.value)
-    el.scrollTo({ top: direction > 0 ? el.scrollHeight : 0, behavior: 'auto' });
-}
-// Save only the passage being read on the originating history entry. Virtual row
-// estimates above it may change while this conversation is not mounted.
-function captureReading() {
-  const el = scrollEl.value;
-  if (!el || stick.value) return null;
-  const top = el.getBoundingClientRect().top;
-  const node = Array.from(el.querySelectorAll<HTMLElement>('.chat-virtual-row')).find(
-    (row) => row.getBoundingClientRect().bottom > top && row.offsetHeight > 0,
-  );
-  const row = groups.value[Number(node?.dataset.index)];
-  return {
-    key: row?.key ?? '',
-    seq: Number(node?.querySelector('[data-seq]')?.getAttribute('data-seq')) || 0,
-    inset: node ? node.getBoundingClientRect().top - top : 0,
-    top: el.scrollTop,
-  };
-}
-async function restoreReading(value: unknown) {
-  const mark = value as ReturnType<typeof captureReading>;
-  const el = scrollEl.value;
-  if (!mark || typeof mark.key !== 'string' || !Number.isFinite(mark.inset) || !Number.isFinite(mark.top) || !el)
-    return;
-  const own = epoch;
-  scrollIntent('history');
-  if (mark.seq && !groups.value.some((r) => r.key === mark.key)) await chat.locate(props.sessionId, mark.seq, false);
-  await nextTick();
-  if (!owns(own)) return;
-  el.scrollTop = mark.top;
-  const index = groups.value.findIndex((r) => r.key === mark.key);
-  if (index < 0) return;
-  const interrupted = new AbortController();
-  const cancel = () => interrupted.abort();
-  for (const event of ['pointerdown', 'wheel', 'keydown'])
-    el.addEventListener(event, cancel, { passive: true, signal: interrupted.signal });
-  try {
-    // Measurements settle over several frames after a virtual window is replaced.
-    for (let n = 0; n < 6; n++) {
-      await new Promise(requestAnimationFrame);
-      if (!owns(own) || stick.value || interrupted.signal.aborted) return;
-      const row = el.querySelector<HTMLElement>(`.chat-virtual-row[data-index="${index}"]`);
-      if (!row) {
-        const item = virtualizer.value.measurementsCache[index];
-        if (item) el.scrollTop = item.start - mark.inset;
-        continue;
-      }
-      const delta = row.getBoundingClientRect().top - el.getBoundingClientRect().top - mark.inset;
-      if (Math.abs(delta) > 1) el.scrollTop += delta;
-    }
-  } finally {
-    cancel();
-  }
-  measureScroll();
-}
-// The underlying log stays mounted during a mobile sheet visit. Preserve its visible row,
-// not the absolute pixel captured by WebView's history/focus machinery. Never fetch history
-// to restore a sheet: an explicit bookmark, session change, or new gesture takes precedence.
-function holdSheetReading() {
-  const el = scrollEl.value;
-  if (!el || !el.clientHeight || !pageActive.value) return;
-  const gen = epoch,
-    intent = lastScrollIntent.value;
-  const following = stick.value && el.scrollHeight - el.clientHeight - el.scrollTop <= 3;
-  const row = !following && el.querySelectorAll<HTMLElement>('.chat-virtual-row[data-index]');
-  const anchor =
-    row && [...row].find((e) => e.offsetHeight && e.getBoundingClientRect().bottom > el.getBoundingClientRect().top);
-  const initial = anchor ? virtualizer.value.measurementsCache[Number(anchor.dataset.index)] : undefined;
-  const key = initial?.key,
-    offset = el.scrollTop - (initial?.start ?? 0);
-  return () => {
-    function align() {
-      if (
-        !owns(gen) ||
-        el !== scrollEl.value ||
-        !pageActive.value ||
-        !el!.isConnected ||
-        lastScrollIntent.value !== intent ||
-        chat.pendingSeq.value != null
-      )
-        return;
-      if (following) {
-        if (stick.value && el!.scrollHeight - el!.clientHeight - el!.scrollTop > 2) el!.scrollTop = el!.scrollHeight;
-        return;
-      }
-      if (key === undefined) return;
-      const v = virtualizer.value;
-      v.getTotalSize();
-      const item = v.measurementsCache.find((x) => x.key === key);
-      if (item && Math.abs(el!.scrollTop - (item.start + offset)) > 2) el!.scrollTop = item.start + offset;
-    }
-    align();
-    void nextTick(() => requestAnimationFrame(align));
-  };
-}
-defineExpose({ navigate, captureReading, restoreReading, holdSheetReading });
-
-const measureElement = (el: unknown) => {
-  if (el) virtualizer.value.measureElement(el as HTMLElement);
-};
-
-// During scrolling TanStack defers mount measurements to ResizeObserver. A
-// large underestimate can paint through the next several rows before then.
-// Measure only newly mounted rows above the visible range, once the entire
-// Vue patch is in the DOM but before paint. Leave later changes to the observer.
-function mountAboveViewport(index: number, node: unknown) {
-  const v = virtualizer.value;
-  if (!v.isScrolling || !v.range || index >= v.range.startIndex || pinnedOlderKey.value) return;
-  if (!(node instanceof HTMLElement) || !node.isConnected || !pageActive.value) return;
-  const item = v.measurementsCache[index];
-  if (!item || v.elementsCache.get(item.key) !== node) return;
-  v.resizeItem(index, measureChatElement(node, undefined, v));
-}
-
-// Reactive scroll & pagination management
 const {
   stick,
   scrollbarHeld,
@@ -650,15 +327,142 @@ const {
   streamState,
   owns,
   getEpoch,
-  captureOlderAnchor,
+  localOlder: () => flow.pageBack(),
+  localNewer: () => flow.pageForward(),
+  hasLocalTail: () => flow.hasLocalTail.value,
+  latest: () => flow.latest(),
+  write: (top) => flow.write(top),
 });
+const flow = useConversationDocument({
+  rows: documentRows,
+  view: scrollEl,
+  inner: innerEl,
+  active: pageActive,
+  session: computed(() => props.sessionId),
+  following: stick,
+  held: scrollbarHeld,
+  intent: lastScrollIntent,
+  locating: () => chat.pendingSeq.value != null,
+  changed: () => {
+    measureScroll();
+    void ensureHistoryScrollable();
+  },
+});
+const { tiles, positions, hasLocalTail } = flow;
+const railRows = computed<RailRow[]>(() => {
+  const cache = positions.value;
+  return railPlans.value.flatMap((plan, i) => (plan && cache[i] ? [{ plan, top: cache[i].start }] : []));
+});
+const railTotal = computed(() => Math.max(36, flow.total.value));
+function navigate(direction: -1 | 1, message = false) {
+  const el = scrollEl.value;
+  if (!el) return;
+  scrollIntent(direction < 0 ? 'history' : 'latest');
+  stick.value = false;
+  if (!message) {
+    flow.write(el.scrollTop + direction * 96);
+    return;
+  }
+  // Navigate by user turns, including measured chunks outside the DOM.
+  const entries = positions.value.filter((row) => {
+    const group = groups.value[row.index];
+    return (
+      (group?.type === 'entry' && group.entry.kind === 'user_message') ||
+      (group?.type === 'image_strip' && group.items[0]?.entry.kind === 'user_message')
+    );
+  });
+  const target =
+    direction > 0
+      ? entries.find((row) => row.start > el.scrollTop + 4)
+      : entries.findLast((row) => row.start < el.scrollTop - 4);
+  if (target) void flow.reveal(target.index);
+  else if (direction < 0 || chat.hasMoreAfter.value || hasLocalTail.value)
+    flow.write(direction > 0 ? el.scrollHeight : 0);
+}
+// Restore the passage, not the old pixel coordinate, when returning to a session.
+function captureReading() {
+  const el = scrollEl.value;
+  if (!el || stick.value) return null;
+  const top = innerEl.value?.getBoundingClientRect().top ?? el.getBoundingClientRect().top;
+  const edge = el.getBoundingClientRect().top;
+  const node = Array.from(el.querySelectorAll<HTMLElement>('.chat-virtual-row')).find(
+    (row) => row.getBoundingClientRect().bottom > edge && row.offsetHeight > 0,
+  );
+  const row = groups.value[Number(node?.dataset.index)];
+  return {
+    key: row?.key ?? '',
+    seq: Number(node?.querySelector('[data-seq]')?.getAttribute('data-seq')) || 0,
+    inset: node ? node.getBoundingClientRect().top - top - el.scrollTop : 0,
+    top: el.scrollTop,
+  };
+}
+async function restoreReading(value: unknown) {
+  const mark = value as ReturnType<typeof captureReading>;
+  const el = scrollEl.value;
+  if (!mark || typeof mark.key !== 'string' || !Number.isFinite(mark.inset) || !Number.isFinite(mark.top) || !el)
+    return;
+  const own = epoch;
+  scrollIntent('history');
+  const intent = lastScrollIntent.value;
+  if (mark.seq && !groups.value.some((r) => r.key === mark.key)) await chat.locate(props.sessionId, mark.seq, false);
+  await nextTick();
+  if (!owns(own) || intent !== lastScrollIntent.value) return;
 
-// Search locate & virtual item expansion
+  const index = groups.value.findIndex((r) => r.key === mark.key);
+  if (index < 0) flow.write(mark.top);
+  else await flow.reveal(index, 'start', mark.inset);
+  measureScroll();
+}
+// The underlying log stays mounted during a mobile sheet visit. Preserve its visible row,
+// not the absolute pixel captured by WebView's history/focus machinery. Never fetch history
+// to restore a sheet: an explicit bookmark, session change, or new gesture takes precedence.
+function holdSheetReading() {
+  const el = scrollEl.value;
+  if (!el || !el.clientHeight || !pageActive.value) return;
+  const gen = epoch,
+    intent = lastScrollIntent.value;
+  const following = stick.value && el.scrollHeight - el.clientHeight - el.scrollTop <= 3;
+  const row = !following && el.querySelectorAll<HTMLElement>('.chat-virtual-row[data-index]');
+  const anchor =
+    row && [...row].find((e) => e.offsetHeight && e.getBoundingClientRect().bottom > el.getBoundingClientRect().top);
+  const initial = anchor ? positions.value[Number(anchor.dataset.index)] : undefined;
+  const key = initial?.key,
+    offset = el.scrollTop - (initial?.start ?? 0);
+  return () => {
+    function align() {
+      if (
+        !owns(gen) ||
+        el !== scrollEl.value ||
+        !pageActive.value ||
+        !el!.isConnected ||
+        lastScrollIntent.value !== intent ||
+        chat.pendingSeq.value != null
+      )
+        return;
+      if (following) {
+        if (stick.value && el!.scrollHeight - el!.clientHeight - el!.scrollTop > 2) flow.write(el!.scrollHeight);
+        return;
+      }
+      if (key === undefined) return;
+      const item = positions.value.find((x) => x?.key === key);
+      if (item) flow.write(item.start + offset);
+    }
+    align();
+    void nextTick(() => requestAnimationFrame(align));
+  };
+}
+defineExpose({ navigate, captureReading, restoreReading, holdSheetReading });
+
+// Search and explicit navigation wake frozen chunks before querying the DOM.
 const replies = inject(replyContextKey, undefined);
 const { targetSeq, forcedOpen } = useSearchLocate(
   chat,
   groups,
-  virtualizer,
+  computed(() => ({
+    scrollElement: scrollEl.value,
+    scrollToOffset: flow.write,
+    scrollToIndex: (i: number) => flow.reveal(i, 'center'),
+  })),
   owns,
   getEpoch,
   (toward) => {
@@ -666,6 +470,7 @@ const { targetSeq, forcedOpen } = useSearchLocate(
     measureScroll();
   },
   () => replies?.focus?.value?.seq,
+  lastScrollIntent,
 );
 // Whether a row is itself the history entry a search result points at; a step or notice found
 // among a reply's buttons is marked on its own (useSearchLocate).
@@ -685,7 +490,7 @@ function holdsTarget(row: ChatRow | undefined): boolean {
 // introduction (or even the same complete text) as the current reply.
 const reading = useReadingHandoff({
   viewport: scrollEl,
-  live: liveTextEl,
+  write: flow.write,
   content: scrollContentEl,
   following: stick,
   active: pageActive,
@@ -699,7 +504,8 @@ watch(
   (now, before) => {
     if (now && !before) {
       beforeStream = chat.entries.value.at(-1)?.seq ?? -1;
-      handoffMeasure.value = undefined;
+      streamKey.value = `stream:${++serial}`;
+      committedKey.value = '';
       reading.cancel();
     } else if (!now && before && beforeStream !== null && chat.sessionId.value === props.sessionId) {
       const watermark = beforeStream;
@@ -717,112 +523,70 @@ watch(
           ) === sameText(before),
       );
       const committed = matches.length === 1 ? matches[0] : undefined;
-      const height = liveTextEl.value?.offsetHeight;
-      if (committed && height) handoffMeasure.value = { key: committed.key, height };
+      if (committed) {
+        identities.set(committed.key, streamKey.value);
+        committedKey.value = committed.key;
+      }
       reading.begin(committed?.entry.seq);
+      streamKey.value = '';
+    } else if (!now) {
+      streamKey.value = '';
+      beforeStream = null;
     }
   },
-  { flush: 'sync' },
+  { flush: 'sync', immediate: true },
 );
 watch(
   () => props.sessionId,
   () => {
     beforeStream = null;
-    handoffMeasure.value = undefined;
+    identities.clear();
+    streamKey.value = '';
+    committedKey.value = '';
   },
   { flush: 'sync' },
 );
-// Measurement updates driven by the virtualizer change row transforms even
-// without resizing the anchored row; reconcile after that DOM commit as well.
-watch(virtualizer, reading.reconcile, { flush: 'post', deep: false });
-
+watch(positions, reading.reconcile, { flush: 'post' });
 // Stream end → one polite announcement
 watch(running, (now, was) => {
   if (was && !now) announce(i18n.t('a11y.runDone'));
 });
 
-function refreshVirtualMeasurements(reset = false) {
-  if (!pageActive.value) return;
-  refreshChatViewport(virtualizer.value, reset);
-}
-
-// A cached page can reappear with the same DOM and no new model output. Restore its viewport
-// and discard hidden/previous-session row sizes now, rather than waiting for a new response.
+// Report pane geometry for responsive controls; never set a list height.
 watch(
-  [pageActive, () => props.sessionId],
-  async (_, __, cleanup) => {
-    let cancelled = false;
-    cleanup(() => {
-      cancelled = true;
-    });
-    const gen = epoch;
-    await nextTick();
-    if (!cancelled && owns(gen)) refreshVirtualMeasurements(true);
-  },
-  { immediate: true, flush: 'post' },
-);
-
-// After every layout change (measure, groups, stream) re-derive scroll state
-watch([() => groups.value.length, () => virtualizer.value.getVirtualItems().length], async () => {
-  const gen = epoch;
-  await nextTick();
-  if (owns(gen)) measureScroll();
-});
-
-// Initial estimates can settle after the first tail landing. Follow late
-// content growth only while the reader still wants the latest.
-// The rail's available margin is read from the frame, the words' column and the window,
-// so every one of them is watched: a sidebar opening, the composer growing, the window resized.
-// Each change is re-read a frame later, when the new layout has settled, so the drawer follows
-// the available space. The rail itself needs none of this to
-// scroll: it lives in the content and rides the native scroll with no JS on the path.
-watch(
-  [wrapEl, innerEl, scrollContentEl, scrollEl],
-  ([wrap, inner, content, scroll], _, cleanup) => {
-    const elements = [wrap, inner, content, scroll].filter((element): element is HTMLElement => !!element);
-    if (!elements.length) return;
-    let frame = 0;
-    let layoutChanged = false;
-    let contentChanged = false;
-    const schedule = () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        const measureLayout = layoutChanged;
-        const followContent = contentChanged;
-        layoutChanged = contentChanged = false;
-        if (measureLayout) {
-          refreshVirtualMeasurements();
-          paneWidth.value = scroll?.clientWidth ?? 0;
-          columnWidth.value = inner?.offsetWidth ?? 0;
-        }
-        void ensureHistoryScrollable();
-        if (followContent && pageActive.value && stick.value && !scrollbarHeld.value) {
-          const scroll = scrollEl.value;
-          if (scroll) scroll.scrollTop = scroll.scrollHeight;
-        }
-      });
-    };
+  [wrapEl, innerEl, scrollEl, scrollContentEl, pageActive],
+  ([wrap, inner, scroll, content, active], _, cleanup) => {
+    if (!wrap || !inner || !scroll || !content || !active) return;
+    let layoutFrame = 0;
     const observer = new ResizeObserver((entries) => {
-      layoutChanged ||= entries.some(
-        (entry) => entry.target === wrap || entry.target === inner || entry.target === scroll,
-      );
-      contentChanged ||= entries.some((entry) => entry.target === content);
-      schedule();
+      if (!scroll.clientWidth || !scroll.clientHeight) return;
+      // Updating responsive rail classes can itself change the column width.
+      // Only defer that write, never a reading correction or a tail landing.
+      if (!layoutFrame && (paneWidth.value !== scroll.clientWidth || columnWidth.value !== inner.clientWidth)) {
+        layoutFrame = requestAnimationFrame(() => {
+          layoutFrame = 0;
+          paneWidth.value = scroll.clientWidth;
+          columnWidth.value = inner.clientWidth;
+        });
+      }
+      if (entries.some((entry) => entry.target === scroll)) flow.measure();
+      if (
+        stick.value &&
+        !scrollbarHeld.value &&
+        chat.pendingSeq.value == null &&
+        entries.some((entry) => entry.target === content || entry.target === scroll)
+      )
+        flow.write(scroll.scrollHeight);
+      measureScroll();
+      void ensureHistoryScrollable();
     });
-    const resized = () => {
-      layoutChanged = true;
-      schedule();
-    };
-    for (const element of elements) observer.observe(element);
-    window.addEventListener('resize', resized);
+    for (const node of [wrap, inner, scroll, content]) observer.observe(node);
     cleanup(() => {
       observer.disconnect();
-      window.removeEventListener('resize', resized);
-      cancelAnimationFrame(frame);
+      cancelAnimationFrame(layoutFrame);
     });
   },
-  { immediate: true },
+  { flush: 'post', immediate: true },
 );
 </script>
 
@@ -832,10 +596,19 @@ watch(
     class="chatlog-wrap"
     :class="{ 'rail-drawer': railDrawer, 'rail-touch-lane': permanentTouchRail }"
     @wheel.passive="onWheel"
-    @touchstart.passive="onTouchStart"
+    @touchstart.passive="
+      flow.touchStart();
+      onTouchStart($event);
+    "
     @touchmove.passive="onTouchMove"
-    @touchend.passive="onTouchEnd"
-    @touchcancel.passive="onTouchEnd"
+    @touchend.passive="
+      flow.touchEnd();
+      onTouchEnd();
+    "
+    @touchcancel.passive="
+      flow.touchEnd();
+      onTouchEnd();
+    "
   >
     <div v-if="chat.loadingOlder.value" class="history-loading" role="status" :aria-label="i18n.t('sessions.loading')">
       <span class="chat-skeleton older-skeleton" aria-hidden="true" />
@@ -850,7 +623,11 @@ watch(
       @keydown="onKeydown"
       @pointerdown="onPointerDown"
       :data-scrollbar-held="scrollbarHeld"
-      @scroll.passive="onScroll"
+      @scroll.passive="
+        flow.onScroll();
+        onScroll();
+        reading.onScroll();
+      "
     >
       <div class="chatlog-stage">
         <div ref="scrollContentEl" class="chatlog-content">
@@ -865,79 +642,65 @@ watch(
             <div class="skeleton-reply" aria-hidden="true"><span v-for="n in 3" :key="n" class="chat-skeleton" /></div>
           </div>
           <div v-else-if="!groups.length && !running" class="chat-empty hint">{{ i18n.t('chat.empty') }}</div>
-          <div
-            ref="innerEl"
-            class="chatlog-inner"
-            :style="{ height: `${virtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }"
-          >
-            <div
-              v-for="v in virtualizer.getVirtualItems()"
-              :key="String(v.key)"
-              class="chat-virtual-row"
-              :ref="measureElement"
-              @vue:mounted="mountAboveViewport(v.index, $event.el)"
-              :data-index="v.index"
-              :class="{
-                'history-target': holdsTarget(groups[v.index]),
-                'row-enter': fresh.has(groups[v.index]?.key ?? ''),
-              }"
-              :style="{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                width: '100%',
-                minHeight: railPlans[v.index]?.minHeight ? `${railPlans[v.index]!.minHeight}px` : undefined,
-                transform: `translateY(${v.start}px)`,
-              }"
-            >
+          <div ref="innerEl" class="chatlog-inner">
+            <template v-for="v in tiles" :key="`${sessionId}:${v.key}`">
               <div
-                v-if="userMessageAt(v.index)"
-                class="entry-anchor"
-                :data-seq="userMessageAt(v.index)?.seq"
-                :data-pending-input="userMessageAt(v.index)?.seq == null ? '' : undefined"
+                v-if="v.spacer != null"
+                aria-hidden="true"
+                class="history-spacer"
+                :style="{ height: `${v.spacer}px` }"
+              />
+              <div
+                v-else
+                class="chat-virtual-row"
+                :data-flow-key="v.key"
+                :data-index="v.index"
+                :class="{
+                  'history-target': holdsTarget(groups[v.index]),
+                  'row-enter': fresh.has(groups[v.index]?.key ?? ''),
+                  'live-text': v.key === streamKey,
+                }"
+                :style="{ minHeight: railPlans[v.index]?.minHeight ? `${railPlans[v.index]!.minHeight}px` : undefined }"
               >
-                <UserEntry v-bind="userMessageAt(v.index)" transcript />
+                <div
+                  v-if="userMessageAt(v.index)"
+                  class="entry-anchor"
+                  :data-seq="userMessageAt(v.index)?.seq"
+                  :data-pending-input="userMessageAt(v.index)?.seq == null ? '' : undefined"
+                >
+                  <UserEntry v-bind="userMessageAt(v.index)" transcript />
+                </div>
+                <HistoryItem
+                  v-else-if="v.key === streamKey || transcriptAt(v.index)"
+                  :item="v.key === streamKey ? liveItem : transcriptAt(v.index)!"
+                  :forced-keys="forcedOpen"
+                  :session="sessionId"
+                  :locate-seq="chat.pendingSeq.value ?? undefined"
+                />
+                <RunFailureCard
+                  v-else-if="groups[v.index]?.type === 'status_run_error' && runFailure"
+                  :failure="runFailure"
+                >
+                  <RetryRunButton :session="sessionId" />
+                </RunFailureCard>
               </div>
-              <HistoryItem
-                v-else-if="transcriptAt(v.index)"
-                :item="transcriptAt(v.index)!"
-                :forced-keys="forcedOpen"
-                :session="sessionId"
-                :locate-seq="chat.pendingSeq.value ?? undefined"
-              />
-              <RunFailureCard
-                v-else-if="groups[v.index]?.type === 'status_run_error' && runFailure"
-                :failure="runFailure"
-              >
-                <RetryRunButton :session="sessionId" />
-              </RunFailureCard>
+            </template>
+          </div>
+          <template v-if="!hasLocalTail">
+            <div v-if="!streamText && workIndicator === 'run' && streamReasoning" class="live-row">
+              <ThinkingViewport :key="sessionId" :text="streamReasoning" :tool="streamState?.currentTool" />
             </div>
-          </div>
-          <div
-            v-if="streamText || (workIndicator === 'run' && streamReasoning)"
-            :key="`live:${sessionId}`"
-            class="live-row"
-          >
-            <div v-if="streamText" ref="liveTextEl" class="live-text">
-              <Markdown data-selectable-text :text="liveMarkdown" streaming />
+            <RetryStatus v-if="retries.length" class="live-row" :retries="retries" />
+            <div v-else-if="tailStatus || settlingText" :key="`status:${sessionId}`" class="live-row tail-status">
+              <Transition name="live-work">
+                <WorkStatus
+                  v-if="tailStatus"
+                  :activity="tailStatus"
+                  :note="workIndicator === 'run' && standbyPreparing ? i18n.t('chat.standbyPreparing') : undefined"
+                />
+              </Transition>
             </div>
-            <ThinkingViewport
-              v-else-if="workIndicator === 'run' && streamReasoning"
-              :key="sessionId"
-              :text="streamReasoning"
-              :tool="streamState?.currentTool"
-            />
-          </div>
-          <RetryStatus v-if="retries.length" class="live-row" :retries="retries" />
-          <div v-else-if="tailStatus || settlingText" :key="`status:${sessionId}`" class="live-row tail-status">
-            <Transition name="live-work">
-              <WorkStatus
-                v-if="tailStatus"
-                :activity="tailStatus"
-                :note="workIndicator === 'run' && standbyPreparing ? i18n.t('chat.standbyPreparing') : undefined"
-              />
-            </Transition>
-          </div>
+          </template>
           <!-- Font-instance warmup: instantiates variable font styles once to prevent frame drops -->
           <div class="font-warmup" aria-hidden="true">
             <b>永</b><i>永</i><b><i>永</i></b

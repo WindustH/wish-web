@@ -73,7 +73,7 @@ function caret(doc: Document, x: number, y: number) {
   return range ? { offsetNode: range.startContainer, offset: range.startOffset } : null;
 }
 
-function capture(view: HTMLElement, live: HTMLElement, finalSeq: number | undefined): Anchor | undefined {
+function capture(view: HTMLElement, live: HTMLElement | null, finalSeq: number | undefined): Anchor | undefined {
   const box = view.getBoundingClientRect();
   const column = view.querySelector('.chatlog-content')?.getBoundingClientRect() ?? box;
   const candidate = (node: Node | null, offset: number) => {
@@ -82,7 +82,7 @@ function capture(view: HTMLElement, live: HTMLElement, finalSeq: number | undefi
     let rect = charRect(node, at);
     if (!rect && at > 0) rect = charRect(node, --at);
     if (!rect || rect.top < box.top || rect.bottom > box.bottom) return;
-    const isLive = live.contains(node);
+    const isLive = live?.contains(node);
     const parent = isLive ? live : node.parentElement?.closest<HTMLElement>('.entry-anchor[data-seq]');
     const seq = isLive ? finalSeq : Number(parent?.dataset.seq);
     if (!parent || seq == null || !Number.isSafeInteger(seq)) return;
@@ -112,19 +112,21 @@ function capture(view: HTMLElement, live: HTMLElement, finalSeq: number | undefi
 
 export function useReadingHandoff(options: {
   viewport: Ref<HTMLElement | null>;
-  live: Ref<HTMLElement | null>;
+  write: (top: number) => void;
   content: Ref<HTMLElement | null>;
   following: Ref<boolean>;
   active: Readonly<Ref<boolean>>;
   intent: Readonly<Ref<number>>;
   session: Readonly<Ref<string>>;
 }) {
-  const { viewport, live, content, following, active, intent, session } = options;
+  const { viewport, content, following, active, intent, session } = options;
   let held: Anchor | undefined;
+  let settle: ReturnType<typeof setTimeout> | undefined;
   let ro: ResizeObserver | undefined;
   let observed: HTMLElement | null = null;
   let fonts: FontFaceSet | undefined;
   function cancel() {
+    clearTimeout(settle);
     fonts?.removeEventListener('loading', watchLoadingFonts);
     fonts = undefined;
     held = undefined;
@@ -146,7 +148,7 @@ export function useReadingHandoff(options: {
     const top = characterTop(target, held);
     if (top === undefined) return;
     const dy = top - held.top;
-    if (Math.abs(dy) > 0.75) view.scrollTop += dy;
+    if (Math.abs(dy) > 0.75) options.write(view.scrollTop + dy);
   }
   function watchLoadingFonts() {
     // A font can change line geometry before FontFaceSet's `loadingdone`
@@ -164,23 +166,31 @@ export function useReadingHandoff(options: {
       );
     });
   }
-  function begin(finalSeq?: number) {
+  function begin(finalSeq?: number, resting = false) {
     cancel();
     const view = viewport.value;
-    const text = live.value;
+    const text = view?.querySelector<HTMLElement>('.live-text');
     // A hand, wheel or keyboard move immediately before the merge wins too;
     // never chase the old position while the reader is already moving.
-    if (!view || !text || !active.value || following.value || performance.now() - intent.value < 100) return;
-    held = capture(view, text, finalSeq);
+    if (!view || (!text && !resting) || !active.value || following.value || performance.now() - intent.value < 100)
+      return;
+    held = capture(view, text ?? null, finalSeq);
     if (!held) return;
     ro = new ResizeObserver(reconcile);
     fonts = view.ownerDocument.fonts;
     fonts?.addEventListener('loading', watchLoadingFonts);
     watchLoadingFonts();
-    if (content.value) ro.observe(content.value);
+    if (!resting && content.value) ro.observe(content.value);
     void nextTick(reconcile);
   }
   watch([active, following, intent, session, viewport], cancel, { flush: 'sync' });
   onScopeDispose(cancel);
-  return { begin, cancel, reconcile };
+  // Keep an intra-message anchor for reflow (rotation, fonts or late media).
+  // Sample only at rest. Never do caret hit testing on the scroll path.
+  function onScroll() {
+    clearTimeout(settle);
+    if (!active.value || following.value) return;
+    settle = setTimeout(() => begin(undefined, true), 180);
+  }
+  return { begin, cancel, reconcile, onScroll };
 }

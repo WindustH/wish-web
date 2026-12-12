@@ -3,8 +3,6 @@ import { cfg } from '../../core/config.ts';
 import type { ChatApi } from '../../core/state/chatSlice.ts';
 import { glideToEnd } from './glide.ts';
 
-const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
-
 // The viewport consumes a narrow history port. It does not own the session singleton,
 // transport, or delivery lifecycle; callers can supply an isolated conversation.
 export type ScrollHistory = Pick<
@@ -31,15 +29,23 @@ export interface UseChatScrollOptions {
   streamState: Ref<any>;
   owns: (gen: number) => boolean;
   getEpoch: () => number;
-  captureOlderAnchor?: (ownsAnchor: () => boolean) => { restore(): void; release(): void } | undefined;
+  write?: (top: number) => void;
+  localOlder?: () => boolean;
+  localNewer?: () => boolean;
+  hasLocalTail?: () => boolean;
+  latest?: () => void;
 }
 
 export function useChatScroll(options: UseChatScrollOptions) {
-  const { history: chat, scrollEl, groups, sessionId, pageActive, running, streamState, owns, getEpoch } = options;
+  const { history: chat, scrollEl, groups, sessionId, pageActive, owns, getEpoch } = options;
   // A jump to the latest glides; any hand on the list stops it.
   let cancelGlide = () => {};
 
-  let pageAway = false;
+  function write(el: HTMLElement, top: number) {
+    if (options.write) options.write(top);
+    else el.scrollTop = top;
+  }
+
   const stick = ref(true);
   const lastScrollIntent = ref(-Infinity);
   const markIntent = () => (lastScrollIntent.value = performance.now());
@@ -56,7 +62,13 @@ export function useChatScroll(options: UseChatScrollOptions) {
     const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     // Restore follow only once the user actually reaches the bottom. A wide
     // threshold snapped over persistent error cards during ordinary scrolling.
-    if (!stick.value && direction === 'latest' && !chat.hasMoreAfter.value && fromBottom <= 2) {
+    if (
+      !stick.value &&
+      direction === 'latest' &&
+      !chat.hasMoreAfter.value &&
+      !options.hasLocalTail?.() &&
+      fromBottom <= 2
+    ) {
       stick.value = true;
     }
     nearTop.value = fromTop < cfg.history.prefetchOlderTriggerPx;
@@ -67,7 +79,7 @@ export function useChatScroll(options: UseChatScrollOptions) {
   // Leaving auto-follow alone is not enough to warrant a floating button.
   // When newer history pages remain unloaded, the real latest message is
   // beyond this rendered segment even if its local bottom is close.
-  const showJump = computed(() => farUp.value || chat.hasMoreAfter.value);
+  const showJump = computed(() => farUp.value || chat.hasMoreAfter.value || !!options.hasLocalTail?.());
 
   function scrollIntent(toward: 'history' | 'latest') {
     markIntent();
@@ -94,21 +106,21 @@ export function useChatScroll(options: UseChatScrollOptions) {
     // deltaMode: 0 = pixels (Chrome's wheel, 1:1 as measured), 1 = lines, 2 = pages.
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientHeight : 1;
     const max = Math.max(0, el.scrollHeight - el.clientHeight);
-    el.scrollTop = Math.max(0, Math.min(el.scrollTop + event.deltaY * unit, max));
+    write(el, Math.max(0, Math.min(el.scrollTop + event.deltaY * unit, max)));
   }
 
   let touchY: number | undefined;
   // A finger that came down on an overlay cannot pan the log either: same ancestor walk, same
   // nothing. Pan it by hand for that one gesture - no momentum, a documented trade-off the real
   // fix (the hidden rail taking no hits) mostly makes moot.
-  let panFrom: { y: number; top: number } | null = null;
+  let panFrom: number | null = null;
   function onTouchStart(event: TouchEvent) {
     markIntent();
     cancelGlide();
     const point = event.touches[0];
     touchY = point?.clientY;
     const el = scrollEl.value;
-    panFrom = el && point && !el.contains(event.target as Node) ? { y: point.clientY, top: el.scrollTop } : null;
+    panFrom = el && point && !el.contains(event.target as Node) ? point.clientY : null;
   }
   function onTouchMove(event: TouchEvent) {
     const next = event.touches[0]?.clientY;
@@ -117,9 +129,10 @@ export function useChatScroll(options: UseChatScrollOptions) {
     }
     touchY = next;
     const el = scrollEl.value;
-    if (panFrom && el && next != null) {
+    if (panFrom != null && el && next != null) {
       const max = Math.max(0, el.scrollHeight - el.clientHeight);
-      el.scrollTop = Math.max(0, Math.min(panFrom.top + (panFrom.y - next), max));
+      write(el, Math.max(0, Math.min(el.scrollTop + panFrom - next, max)));
+      panFrom = next;
     }
   }
 
@@ -223,7 +236,6 @@ export function useChatScroll(options: UseChatScrollOptions) {
 
   watch(pageActive, (active) => {
     if (!active) {
-      pageAway = true;
       releaseScrollbar();
     }
   });
@@ -242,6 +254,7 @@ export function useChatScroll(options: UseChatScrollOptions) {
   );
 
   async function loadOlderAnchored(reportError = false) {
+    if (pageActive.value && !scrollbarHeld.value && !stick.value && options.localOlder?.()) return;
     if (
       loadingOlderBusy ||
       scrollbarHeld.value ||
@@ -255,29 +268,18 @@ export function useChatScroll(options: UseChatScrollOptions) {
     loadingOlderBusy = true;
     const gen = getEpoch();
     const oldest = chat.entries.value[0]?.seq;
-    const held: { anchor?: ReturnType<NonNullable<UseChatScrollOptions['captureOlderAnchor']>> } = {};
-    const element = scrollEl.value;
-    const owner = sessionId.value;
     try {
+      // The document measures the keyed rows on commit, regardless of whether
+      // pagination, a tool completion or a local reveal caused the insertion.
       const added = await chat.loadOlder({
         reportError,
         beforeMerge: async () => {
           await beforeHistoryMerge();
-          const intent = lastScrollIntent.value;
-          const ownsAnchor = () =>
-            owns(gen) &&
-            pageActive.value &&
-            owner === sessionId.value &&
-            scrollEl.value === element &&
-            !scrollbarHeld.value &&
-            !stick.value &&
-            lastScrollIntent.value === intent;
-          if (ownsAnchor()) held.anchor = options.captureOlderAnchor?.(ownsAnchor);
         },
       });
       await nextTick();
       if (!owns(gen) || !pageActive.value) return;
-      if (added) held.anchor?.restore();
+
       measureScroll();
       const el = scrollEl.value;
       const unfilled = el && el.clientHeight > 0 && el.scrollHeight <= el.clientHeight + 1;
@@ -304,7 +306,6 @@ export function useChatScroll(options: UseChatScrollOptions) {
         chained = 0;
       }
     } finally {
-      held.anchor?.release();
       if (owns(gen)) loadingOlderBusy = false;
     }
   }
@@ -355,7 +356,7 @@ export function useChatScroll(options: UseChatScrollOptions) {
     if (nearTop.value && chat.hasMoreBefore.value && !chat.loadingOlder.value) {
       void loadOlderAnchored(direction === 'history');
     }
-    if (nearBottom.value && chat.hasMoreAfter.value && !chat.loadingNewer.value) {
+    if (nearBottom.value && chat.hasMoreAfter.value && !chat.loadingNewer.value && !options.localNewer?.()) {
       fetchNewerBelow();
     }
   }
@@ -364,6 +365,7 @@ export function useChatScroll(options: UseChatScrollOptions) {
     markIntent();
     const gen = getEpoch();
     direction = 'latest';
+    options.latest?.();
     if (chat.hasMoreAfter.value && !(await chat.jumpToLatest())) return;
     await nextTick();
     if (!owns(gen) || !pageActive.value || direction !== 'latest') return;
@@ -380,60 +382,25 @@ export function useChatScroll(options: UseChatScrollOptions) {
     if (event?.sessionId === sessionId.value && pageActive.value) void jumpLatest();
   });
 
-  // ── Initial tail landing & streaming follow ─────────────────────────
-  let landed = false;
-  watch([() => groups.value.length, running, pageActive], async () => {
-    const gen = getEpoch();
-    await nextTick();
-    if (!owns(gen) || !pageActive.value) return;
-    const backFromAway = pageAway;
-    pageAway = false;
-    if (!landed && groups.value.length) {
-      landed = true;
-      if (direction === 'history') return;
-      const userMovedUp = () => direction === 'history';
-      let previousHeight = -1;
-      let stableFrames = 0;
-      for (let i = 0; i < 24; i++) {
-        if (!owns(gen) || !pageActive.value || userMovedUp()) return;
-        const el = scrollEl.value;
-        if (el && el.scrollHeight > el.clientHeight) {
-          el.scrollTop = el.scrollHeight;
-          stableFrames = el.scrollHeight === previousHeight ? stableFrames + 1 : 0;
-          previousHeight = el.scrollHeight;
-          if (stableFrames >= 2) break;
-        }
-        await nextFrame();
-      }
+  // State boundaries can replace a footer without changing the document size.
+  // Body growth is handled by the document observer, not every token.
+  watch(
+    [options.running, () => !!options.streamState.value?.text, pageActive],
+    () => {
       const el = scrollEl.value;
-      if (el && el.scrollTop === 0 && el.scrollHeight > el.clientHeight) landed = false;
-      measureScroll();
-      return;
-    }
-    if (!stick.value) return;
-    const el2 = scrollEl.value;
-    if (el2 && (!running.value || backFromAway)) el2.scrollTop = el2.scrollHeight;
-  });
-
+      if (el && stick.value && pageActive.value && !scrollbarHeld.value) write(el, el.scrollHeight);
+    },
+    { flush: 'post' },
+  );
   watch(sessionId, () => {
     cancelGlide();
-    landed = false;
+
     direction = undefined;
     stick.value = true;
     farUp.value = false;
     chained = 0;
     loadingOlderBusy = false;
     pausedFill = null;
-  });
-
-  watch(streamState, (s) => {
-    if (s?.active) {
-      const owner = sessionId.value;
-      nextTick(() => {
-        const el = scrollEl.value;
-        if (sessionId.value === owner && pageActive.value && el && stick.value) el.scrollTop = el.scrollHeight;
-      });
-    }
   });
 
   return {

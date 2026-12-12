@@ -1,6 +1,6 @@
 import { ref, watch, onScopeDispose, nextTick, type Ref } from 'vue';
 import type { ChatApi } from '../../core/state/chatSlice.ts';
-import type { Virtualizer } from '@tanstack/vue-virtual';
+
 import { stepSeq } from './entries/processDetails.ts';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -8,11 +8,18 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
 export function useSearchLocate(
   chat: Pick<ChatApi, 'sessionId' | 'pendingSeq' | 'clearPendingSeq'>,
   groups: Ref<any[]>,
-  virtualizer: Ref<Virtualizer<HTMLElement, Element>>,
+  layout: Readonly<
+    Ref<{
+      scrollElement: HTMLElement | null;
+      scrollToIndex: (index: number) => Promise<void>;
+      scrollToOffset: (top: number) => void;
+    }>
+  >,
   owns: (gen: number) => boolean,
   getEpoch: () => number,
   onLocated: (toward: 'history') => void,
   sourceSeq: () => number | undefined = () => undefined,
+  intent?: Readonly<Ref<number>>,
 ) {
   const targetSeq = ref<number | null>(null);
   const forcedOpen = ref(new Set<string>());
@@ -52,12 +59,19 @@ export function useSearchLocate(
       if (seq == null) return;
       const gen = getEpoch();
       const sessionAtStart = chat.sessionId.value;
+      onLocated('history');
+      const started = intent?.value;
       const current = () =>
         !cancelled && owns(gen) && chat.sessionId.value === sessionAtStart && chat.pendingSeq.value === seq;
-      // Release tail-follow before any asynchronous expansion or scroll write.
-      onLocated('history');
+      const interrupted = () => {
+        if (!current()) return true;
+        if (intent?.value === started) return false;
+        chat.clearPendingSeq();
+        forcedOpen.value = new Set();
+        return true;
+      };
       for (let attempt = 0; attempt < 10; attempt++) {
-        if (!current()) return;
+        if (interrupted()) return;
         // The run or notice that holds it opens its window: a step shows there, outside the log, and a
         // result with its call.
         const idx = groupIndexOf(seq);
@@ -70,7 +84,7 @@ export function useSearchLocate(
           await nextTick();
           await nextFrame();
         }
-        if (!current()) return;
+        if (interrupted()) return;
         // A step's seq is the seq of the entry its block came from, so the reply's own anchor
         // carries it too - and as an ancestor it answers a plain query first. Ask for the step
         // itself: in an open process window first, then on the rail, then a notice's host; the
@@ -98,7 +112,7 @@ export function useSearchLocate(
         if (!node) {
           if (idx < 0) break;
           forcedOpen.value.add(groups.value[idx]!.key);
-          virtualizer.value.scrollToIndex(idx, { align: 'center' });
+          await layout.value.scrollToIndex(idx);
           await nextTick();
           await nextFrame();
           continue;
@@ -107,13 +121,13 @@ export function useSearchLocate(
         // the message races virtual row measurement and index reconciliation.
         await nextTick();
         await nextFrame();
-        if (!current()) return;
+        if (interrupted()) return;
         const range = node.querySelector<HTMLElement>('[data-reply-focus]');
-        const viewport = virtualizer.value.scrollElement;
+        const viewport = layout.value.scrollElement;
         if (viewport && node.classList.contains('entry-anchor')) {
           const box = (range ?? node).getBoundingClientRect();
           const offset = viewport.scrollTop + box.top - viewport.getBoundingClientRect().top;
-          virtualizer.value.scrollToOffset(offset - Math.max(0, (viewport.clientHeight - box.height) / 2));
+          layout.value.scrollToOffset(offset - Math.max(0, (viewport.clientHeight - box.height) / 2));
         } else node.scrollIntoView({ block: 'center' });
         // A step in a run's window, or a notice's button, shows itself as the one found.
         if (!node.classList.contains('entry-anchor')) {
