@@ -10,7 +10,9 @@ export function extensionModeLabel(
   key: ReturnType<typeof categoryDefinitions>[number]['toolKey'],
 ) {
   if (!tools?.[key]) return tr('停用', 'Off');
-  return tools.shell && tools[`${key}_delivery`] === 'command' ? tr('命令', 'Command') : tr('工具', 'Tool');
+  return (tools.shell || tools.script_permissions) && tools[`${key}_delivery`] === 'command'
+    ? tr('命令', 'Command')
+    : tr('工具', 'Tool');
 }
 export const extensionSwitchRows = computed(() =>
   extensionSections.value.map((category) => ({

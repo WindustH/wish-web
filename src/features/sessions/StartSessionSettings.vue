@@ -73,7 +73,12 @@ const hasChanges = computed(() => {
   if (Object.keys(props.value).length > 0) return true;
   if (sessionName.value.trim()) return true;
   if (overriding.value) return true;
-  if (Object.entries(tools.value).some(([key, value]) => value !== baseTools[key as keyof ToolSwitches])) return true;
+  if (
+    Object.entries(tools.value).some(
+      ([key, value]) => JSON.stringify(value) !== JSON.stringify(baseTools[key as keyof ToolSwitches]),
+    )
+  )
+    return true;
   if (execution.value !== (props.base.session_config?.run?.tools ?? 'Parallel')) return true;
   if (background.value !== (props.base.session_config?.run?.background_tools_on_input ?? false)) return true;
   return JSON.stringify(compaction.value) !== JSON.stringify(baseCompaction);
@@ -91,7 +96,9 @@ function resetDefaults() {
 function apply() {
   if (invalidInstructions.value || invalidCompaction.value) return;
   const changes = Object.fromEntries(
-    Object.entries(tools.value).filter(([key, value]) => value !== baseTools[key as keyof ToolSwitches]),
+    Object.entries(tools.value).filter(
+      ([key, value]) => JSON.stringify(value) !== JSON.stringify(baseTools[key as keyof ToolSwitches]),
+    ),
   );
   const run: StartOverrides['run'] = {};
   if (execution.value !== (props.base.session_config?.run?.tools ?? 'Parallel')) run.tools = execution.value;

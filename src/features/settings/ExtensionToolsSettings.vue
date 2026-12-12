@@ -49,8 +49,8 @@ const current = computed(() => extensionSections.value.find((item) => item.id ==
             v-model="draft.defaults.tools"
             :delivery-help="
               tr(
-                '此设置用于新会话，已有会话可以单独配置。命令方式需要启用 Shell。',
-                'This sets the default for new sessions. Existing sessions can be configured separately. Command mode requires Shell.',
+                '此设置用于新会话，已有会话可以单独配置。关闭 Shell 后通过脚本调用命令。',
+                'This sets the default for new sessions. Existing sessions can be configured separately. When Shell is off, commands run via scripts.',
               )
             "
             :include="[current.toolKey]"

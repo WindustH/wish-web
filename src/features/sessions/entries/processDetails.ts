@@ -53,6 +53,7 @@ const TOOL_TITLES: Record<string, string> = {
   shell_kill: 'Stop Command',
   shell_edit: 'Edit Files',
   shell: 'Shell',
+  script: 'JavaScript',
   task: 'Task',
   blob: 'Blob',
   session: 'Session',
@@ -75,7 +76,7 @@ export function toolIcon(name?: string): string {
   if (name === 'task') return 'tasks';
   if (name === 'blob') return 'library';
   if (name === 'session') return 'users';
-  if (name?.startsWith('shell')) return 'terminal';
+  if (name === 'script' || name?.startsWith('shell')) return 'terminal';
   if (name === 'perceive') return 'eye';
   if (name === 'view_image') return 'image';
   if (name === 'history_search') return 'history-search';
@@ -111,6 +112,8 @@ export function summarizeSteps(steps: any[], zh: boolean): string {
     new Set(steps.flatMap((step) => fileEdits(step).map((edit: any) => edit.path))).size || count('shell_edit');
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const parts: string[] = [];
+  const scripts = count('script');
+  if (scripts) parts.push(zh ? `执行了 ${scripts} 段脚本` : `ran ${plural(scripts, 'script')}`);
   const commands = count('shell_start', 'shell');
   if (commands) parts.push(zh ? `运行了 ${commands} 条命令` : `ran ${plural(commands, 'command')}`);
   else {
@@ -153,7 +156,18 @@ export function summarizeSteps(steps: any[], zh: boolean): string {
     if (
       name.startsWith('shell') ||
       name.startsWith('history_') ||
-      ['image_generate', 'web_search', 'web_fetch', 'task', 'session', 'blob', 'view_image', 'perceive', 'ask_user'].includes(name)
+      [
+        'script',
+        'image_generate',
+        'web_search',
+        'web_fetch',
+        'task',
+        'session',
+        'blob',
+        'view_image',
+        'perceive',
+        'ask_user',
+      ].includes(name)
     )
       continue;
     parts.push(zh ? `调用了 ${toolTitle(name)}` : `used ${toolTitle(name)}`);
@@ -194,7 +208,7 @@ export interface FileEdit {
   error?: string;
 }
 export function fileEdits(step: any): FileEdit[] {
-  if (!['shell', 'shell_edit'].includes(step.entry?.payload?.tool_name)) return [];
+  if (!['shell', 'shell_edit', 'script'].includes(step.entry?.payload?.tool_name)) return [];
   const edits = step.entry.payload?.metadata?.edits ?? toolOutput(step)?.edits;
   return Array.isArray(edits)
     ? edits.filter(

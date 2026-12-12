@@ -10,7 +10,7 @@ import Icon from '../../ui/components/Icon.vue';
 import SettingHint from './SettingHint.vue';
 
 type ToolRow = {
-  key: Exclude<keyof ToolSwitches, 'mcp' | 'skills' | `${string}_delivery`>;
+  key: Exclude<keyof ToolSwitches, 'mcp' | 'skills' | 'script_permissions' | `${string}_delivery`>;
   name: string;
   hint: string;
   icon?: string;
@@ -68,7 +68,7 @@ const deliveryChoices = computed(() => [
   {
     value: 'command',
     label: props.shortLabels ? tr('命令', 'Command') : tr('通过命令调用', 'Use as a command'),
-    disabled: !tools.value.shell,
+    disabled: !tools.value.shell && !tools.value.script_permissions,
   },
   { value: 'tool', label: props.shortLabels ? tr('工具', 'Tool') : tr('作为工具调用', 'Use as a tool') },
 ]);
@@ -127,7 +127,7 @@ function delivery(
 }
 function capabilityValue(key: Exclude<(typeof rows.value)[number]['key'], 'shell'>) {
   const off = key === 'history_search' || key === 'blob' ? tools.value[key] === false : !tools.value[key];
-  return off ? 'off' : tools.value.shell ? delivery(key) : 'tool';
+  return off ? 'off' : tools.value.shell || tools.value.script_permissions ? delivery(key) : 'tool';
 }
 </script>
 

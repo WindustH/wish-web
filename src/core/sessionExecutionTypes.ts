@@ -9,7 +9,14 @@ export interface ShellSettings {
 
 /** `mcp` adds no tool of its own: the model reaches MCP servers with `wish mcp` in the shell. */
 export type ToolDelivery = 'tool' | 'command';
+export interface ScriptPermissions {
+  blobs: number;
+  shell: number;
+  workspace: number;
+  directories: { path: string; permissions: number }[];
+}
 export interface ToolSwitches {
+  script_permissions?: ScriptPermissions;
   blob?: boolean;
   blob_delivery?: ToolDelivery;
   history_search?: boolean;
