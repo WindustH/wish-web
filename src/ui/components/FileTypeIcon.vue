@@ -30,7 +30,7 @@ const style = computed(() => {
     width: `${box}px`,
     height: `${props.size}px`,
     fontSize: `${Math.round(props.size * 1.05)}px`,
-    ...(spec.value.color ? { color: spec.value.color } : {}),
+    ...(spec.value.color ? { color: `var(--file-icon-color, ${spec.value.color})` } : {}),
   };
 });
 </script>

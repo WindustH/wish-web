@@ -252,6 +252,7 @@ p.setup-status {
 
 .setup-row.chosen {
   background: var(--accent-soft);
+  color: var(--accent);
 }
 .setup-mark {
   display: grid;
@@ -304,6 +305,10 @@ p.setup-status {
     color: var(--fg-subtle);
     transform: translateX(2px);
   }
+}
+
+.setup-row.chosen :is(.setup-mark, .setup-row-go) {
+  color: inherit;
 }
 
 .setup-models {

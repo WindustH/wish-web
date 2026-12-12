@@ -547,7 +547,8 @@ input.address:focus {
   color: var(--accent);
 }
 .explore-line.selected button {
-  color: var(--accent);
+  color: inherit;
+  --file-icon-color: currentColor;
 }
 .explore-expand {
   flex: none;

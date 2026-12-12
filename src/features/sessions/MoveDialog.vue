@@ -58,7 +58,7 @@ function move() {
       <div class="move-tree" role="radiogroup" :aria-label="tr('目标文件夹', 'Destination folder')">
         <button type="button" class="move-choice" role="radio" :aria-checked="chosen === null" @click="chosen = null">
           <Icon name="house" /><span>{{ tr('根目录', 'Top level') }}</span
-          ><Icon v-if="chosen === null" name="check" class="move-check" />
+          ><Icon v-if="chosen === null" name="check" />
         </button>
         <p v-if="!folders && !failed" class="move-state"><Spinner /></p>
         <button
@@ -72,7 +72,7 @@ function move() {
           @click="chosen = folder.id"
         >
           <Icon name="folder" /><span>{{ folder.name }}</span
-          ><Icon v-if="chosen === folder.id" name="check" class="move-check" />
+          ><Icon v-if="chosen === folder.id" name="check" />
         </button>
       </div>
       <p v-if="failed" class="move-error" role="alert">{{ failed }}</p>
@@ -121,12 +121,15 @@ function move() {
   }
 }
 .move-choice[aria-checked='true'] {
+  color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .move-choice .icon {
   flex: none;
   width: 16px;
   height: 16px;
+}
+.move-choice[aria-checked='false'] .icon {
   color: var(--fg-muted);
 }
 .move-choice span {
@@ -135,9 +138,6 @@ function move() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.move-choice .move-check {
-  color: var(--accent);
 }
 .move-state {
   display: flex;

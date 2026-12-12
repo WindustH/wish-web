@@ -570,6 +570,13 @@ function select() {
 .directory-row .directory-file-icon {
   flex: none;
 }
+.directory-row[aria-pressed='true'] {
+  color: var(--accent);
+  --file-icon-color: currentColor;
+}
+.directory-row[aria-pressed='true'] .directory-folder {
+  color: inherit;
+}
 .directory-row .directory-enter {
   flex: none;
   width: 12px;

@@ -2601,7 +2601,12 @@ watch(
 .selecting .library-item {
   user-select: none;
 }
+.library-card.chosen :is(.library-file-icon, .library-filename, .library-filesize > .icon) {
+  --file-icon-color: var(--accent);
+  color: var(--accent);
+}
 .library-card.chosen :deep(.library-thumbnail) {
+  color: var(--accent);
   background-color: var(--accent-soft);
 }
 .library-check {

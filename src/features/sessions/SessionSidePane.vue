@@ -1296,6 +1296,8 @@ defineExpose({
   cursor: pointer;
 }
 .sp-switcher-card.active {
+  --file-icon-color: currentColor;
+  color: var(--accent);
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--bg));
 }
@@ -1323,7 +1325,6 @@ defineExpose({
   text-overflow: ellipsis;
   white-space: nowrap;
   font: 500 14px/1.3 var(--font);
-  color: var(--fg);
 }
 .sp-switcher-sub {
   overflow: hidden;

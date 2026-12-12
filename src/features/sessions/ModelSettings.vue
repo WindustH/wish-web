@@ -625,6 +625,7 @@ onBeforeUnmount(clearFlyoutTimer);
   background: var(--bg-hover);
 }
 .mp-row.current {
+  color: var(--accent);
   background: var(--accent-soft);
 }
 .mp-row.current.highlighted {
@@ -649,10 +650,6 @@ onBeforeUnmount(clearFlyoutTimer);
   text-overflow: ellipsis;
   white-space: nowrap;
   font: 500 13.5px/1.35 var(--font);
-  color: var(--fg);
-}
-.mp-row.current .mp-row-name {
-  color: var(--accent);
 }
 .mp-row-effort {
   flex: none;
@@ -678,14 +675,14 @@ onBeforeUnmount(clearFlyoutTimer);
 .mp-row-vision {
   display: inline-flex;
   align-items: center;
+}
+/* Only idle rows mute their tools. Hover and selection inherit the row's
+   foreground, just like the provider mark and the model name. */
+.mp-row:not(.current, .highlighted) .mp-row-tail {
   color: var(--fg-faint);
 }
 .mp-row-chevron {
-  color: var(--fg-faint);
-  transition: color var(--dur-fast), transform var(--dur-fast);
-}
-.mp-row.highlighted .mp-row-chevron {
-  color: var(--fg-muted);
+  transition: transform var(--dur-fast);
 }
 .mp-effort-toggle {
   display: inline-flex;
@@ -697,11 +694,13 @@ onBeforeUnmount(clearFlyoutTimer);
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--fg-subtle);
+  color: inherit;
   cursor: pointer;
 }
 .mp-effort-toggle.open {
   background: var(--bg-hover);
+}
+.mp-row:not(.current) .mp-effort-toggle.open {
   color: var(--fg);
 }
 .mp-mobile-efforts {
