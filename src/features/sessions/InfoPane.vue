@@ -67,6 +67,8 @@ watch(
 );
 
 const GenerationInspector = defineAsyncComponent(() => import('./GenerationInspector.vue'));
+const contextRef = ref<InstanceType<typeof GenerationInspector>>();
+defineExpose({ goBack: () => contextRef.value?.goBack() ?? false });
 const UsageCharts = defineAsyncComponent(() => import('../usage/UsageCharts.vue'));
 const isMobile = useIsMobile();
 
@@ -173,6 +175,7 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
       :selection-busy="selectionBusy"
     />
     <GenerationInspector
+      ref="contextRef"
       v-if="contextMounted && chat.sessionId.value"
       :active="open && section === 'context' && pageActive && documentVisible"
       :session-id="chat.sessionId.value"

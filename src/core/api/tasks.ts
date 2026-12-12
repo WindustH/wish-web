@@ -70,3 +70,27 @@ export const writeTaskInput = (
 
 export const removeTask = (session: string, taskId: string): Promise<{ removed: string }> =>
   post(path(session), { action: 'remove', task_id: taskId });
+
+export interface TaskSummary {
+  running: number;
+  total: number;
+  revision: string;
+}
+export interface TaskPage extends TaskSummary {
+  tasks: BackgroundTask[];
+  matched: number;
+  matched_running: number;
+}
+export const backgroundCount = (session: string, signal: AbortSignal): Promise<{ running: number }> =>
+  get(path(session), { signal, query: { view: 'running_count' } });
+export const backgroundSummary = (session: string, signal: AbortSignal): Promise<TaskSummary> =>
+  get(path(session), { signal, query: { view: 'background', limit: 0 } });
+export const backgroundPage = (
+  session: string,
+  signal: AbortSignal,
+  options: { start?: number; limit: number; filter?: string; query?: string },
+): Promise<TaskPage> => get(path(session), { signal, query: { view: 'background', ...options } });
+export const finishedTaskIds = (session: string): Promise<{ ids: string[] }> =>
+  get(path(session), { query: { view: 'finished_ids' } });
+export const showTask = (session: string, id: string, signal: AbortSignal): Promise<BackgroundTask> =>
+  post(path(session), { action: 'show', task_id: id }, { signal });

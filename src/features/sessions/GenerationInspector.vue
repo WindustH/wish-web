@@ -4,24 +4,19 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import * as api from '../../core/api/endpoints.ts';
 import { intlLocale, tr } from '../../core/i18n/tr.ts';
-import { fmtBytes, fmtDateTime } from '../../core/util/fmt.ts';
-import { describeError } from '../../core/i18n/errorMessages.ts';
+import { fmtBytes } from '../../core/util/fmt.ts';
 import Icon from '../../ui/components/Icon.vue';
-import Modal from '../../ui/components/Modal.vue';
+import GenerationDetail from './GenerationDetail.vue';
+import { useDetailTab, type ContextTarget } from './panelDetail.ts';
 import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
-import Markdown from '../../ui/components/Markdown.vue';
-import { highlightCode } from '../../ui/codeHighlight.ts';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import SelectField from '../../domain/providers/SelectField.vue';
-import CopyButton from '../../ui/components/CopyButton.vue';
 import {
   formatSummaryPreview,
   formatSummaryTool,
   generationMessageBytes,
   generationMessagePreview,
-  generationText,
-  generationToolResult,
   generationToolSummary,
   type ToolRowSummary,
 } from './generationText.ts';
@@ -79,36 +74,8 @@ watch(
   { flush: 'post' },
 );
 
-interface DetailState {
-  title: string;
-  text: string;
-  json: string;
-  loading?: boolean;
-  error?: string;
-  entryId?: number;
-  generationId?: number;
-  tools?: boolean;
-  position?: number;
-  tool?: string;
-  callId?: string;
-  recordedAt?: number;
-  bytes?: number;
-  markdown?: boolean;
-  result?: NonNullable<ReturnType<typeof generationToolResult>>;
-}
-const detail = ref<DetailState | null>(null);
-const resultView = ref('text');
-const emptyModelResult = computed(() => tr('模型可见结果为空', 'The model-visible result is empty'));
-const detailText = computed(() => {
-  const value = detail.value;
-  if (!value || value.loading || value.error) return '';
-  if (resultView.value === 'json') return value.json;
-  if (value.result) return resultView.value === 'model' ? value.result.model : value.result.execution;
-  return value.text;
-});
-const highlighted = computed(() =>
-  resultView.value === 'json' || resultView.value === 'execution' ? highlightCode(detailText.value, 'json') : '',
-);
+const openTab = useDetailTab();
+const detail = shallowRef<ContextTarget>();
 const detailIndex = computed(() => cards.value.findIndex((card) => card.position === detail.value?.position));
 const canGoNext = computed(
   () =>
@@ -128,9 +95,7 @@ const roles = computed<Record<string, { label: string; icon: string }>>(() => ({
 }));
 
 let controller = new AbortController();
-let detailController = new AbortController();
 let version = 0;
-let detailVersion = 0;
 let retry: () => void = () => {
   void refresh();
 };
@@ -380,159 +345,31 @@ const visible = computed(() =>
   }),
 );
 
-function buildEntryDetail(card: CardItem, full: api.GenerationEntry): DetailState {
+function targetFor(card: CardItem): ContextTarget {
   const label = roles.value[card.role]?.label ?? card.role;
-  const message = full.message;
-  const result = generationToolResult(message);
-  const tool = message.ToolUse ?? message.ToolResult;
-  resultView.value = result ? 'model' : 'text';
   return {
-    title: `${label} · #${card.position}`,
-    text: result ? '' : generationText(message),
-    json: JSON.stringify(full, null, 2),
-    result: result ?? undefined,
-    entryId: full.id,
+    panel: 'context',
+    generation: page.value!.generation.id,
+    entryId: card.tools ? undefined : card.entry.id,
     position: card.position,
-    tool: tool?.name,
-    callId: tool?.call_id,
-    recordedAt: full.recorded_at,
-    bytes: generationMessageBytes(message),
-    markdown: card.role === 'User' || card.role === 'Assistant',
+    title: card.tools ? label : `${label} · #${card.position}`,
   };
 }
-
-function buildToolsDetail(tools: unknown): DetailState {
-  resultView.value = 'json';
-  const label = roles.value.Tools?.label ?? 'Tools';
-  return {
-    title: label,
-    text: '',
-    json: JSON.stringify(tools ?? [], null, 2),
-    position: -1,
-    tools: true,
-    generationId: page.value?.generation.id,
-    bytes: generationMessageBytes({ Tools: tools ?? [] }),
-  };
-}
-
+const detailEntry = computed(() => {
+  const entry = cards.value[detailIndex.value]?.entry;
+  if (!entry || entry.id !== detail.value?.entryId) return;
+  return isFullEntry(entry) ? entry : entryCache.get(entry.id);
+});
 function closeDetail() {
-  detailVersion++;
-  detailController.abort();
-  detail.value = null;
+  if (!detail.value) return false;
+  detail.value = undefined;
+  void nextTick(() => refreshChatViewport(virtualizer.value, false));
+  return true;
 }
-
-async function loadEntryDetail(card: CardItem) {
-  detailController.abort();
-  detailController = new AbortController();
-  const own = ++detailVersion;
-  const signal = detailController.signal;
-  const label = roles.value[card.role]?.label ?? card.role;
-  const summary = !isFullEntry(card.entry) ? card.entry : null;
-  detail.value = {
-    title: `${label} · #${card.position}`,
-    text: '',
-    json: '',
-    loading: true,
-    entryId: card.entry.id,
-    position: card.position,
-    tool: summary?.tool?.name,
-    callId: summary?.tool?.call_id ?? undefined,
-    recordedAt: card.entry.recorded_at,
-    bytes: summary?.bytes,
-    markdown: card.role === 'User' || card.role === 'Assistant',
-  };
-  try {
-    const full = await api.sessionEntry(props.sessionId, card.entry.id, { signal });
-    if (own !== detailVersion) return;
-    cacheEntry(full);
-    detail.value = buildEntryDetail(card, full);
-  } catch (e) {
-    if (own !== detailVersion) return;
-    if (detail.value) {
-      detail.value = { ...detail.value, loading: false, error: describeError(e).message };
-    }
-  }
-}
-
-async function loadGenerationDetail(generationId: number, toolsOnly: boolean) {
-  detailController.abort();
-  detailController = new AbortController();
-  const own = ++detailVersion;
-  const signal = detailController.signal;
-  resultView.value = 'json';
-  detail.value = {
-    title: toolsOnly ? (roles.value.Tools?.label ?? 'Tools') : tr('上下文配置', 'Context configuration'),
-    text: '',
-    json: '',
-    loading: true,
-    position: toolsOnly ? -1 : undefined,
-    tools: toolsOnly,
-    generationId,
-  };
-  try {
-    const full = await api.sessionGeneration(props.sessionId, generationId, { signal });
-    if (own !== detailVersion) return;
-    cacheGeneration(full);
-    if (page.value?.generation.id === full.id) {
-      page.value = { ...page.value, generation: full };
-    }
-    detail.value = toolsOnly
-      ? buildToolsDetail(full.config?.tools)
-      : {
-          title: tr('上下文配置', 'Context configuration'),
-          text: '',
-          json: JSON.stringify(full, null, 2),
-          generationId: full.id,
-        };
-  } catch (e) {
-    if (own !== detailVersion) return;
-    if (detail.value) {
-      detail.value = { ...detail.value, loading: false, error: describeError(e).message };
-    }
-  }
-}
-
-function retryDetail() {
-  const current = detail.value;
-  if (!current) return;
-  if (current.generationId != null && (current.tools || current.position == null)) {
-    void loadGenerationDetail(current.generationId, !!current.tools);
-    return;
-  }
-  const card = cards.value.find((c) => c.position === current.position);
-  if (card) void loadEntryDetail(card);
-}
-
+defineExpose({ goBack: closeDetail });
 function read(card: CardItem) {
-  if (card.tools) {
-    const gen = page.value?.generation;
-    const cached = gen ? generationCache.get(gen.id) : undefined;
-    const tools = isFullEntry(card.entry) ? card.entry.message.Tools : (cached?.config?.tools ?? gen?.config?.tools);
-    if (Array.isArray(tools)) {
-      detailVersion++;
-      detailController.abort();
-      detail.value = buildToolsDetail(tools);
-    } else if (gen) {
-      void loadGenerationDetail(gen.id, true);
-    }
-    return;
-  }
-  if (isFullEntry(card.entry)) {
-    detailVersion++;
-    detailController.abort();
-    detail.value = buildEntryDetail(card, card.entry);
-    return;
-  }
-  const cached = entryCache.get(card.entry.id);
-  if (cached) {
-    detailVersion++;
-    detailController.abort();
-    detail.value = buildEntryDetail(card, cached);
-    return;
-  }
-  void loadEntryDetail(card);
+  detail.value = targetFor(card);
 }
-
 async function moveDetail(offset: number) {
   const current = detail.value;
   const index = detailIndex.value;
@@ -544,39 +381,13 @@ async function moveDetail(offset: number) {
   const card = cards.value[index + offset];
   if (card) read(card);
 }
-function detailKey(event: KeyboardEvent) {
-  if (
-    event.defaultPrevented ||
-    event.target !== event.currentTarget ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.altKey ||
-    event.shiftKey ||
-    window.getSelection()?.toString()
-  )
-    return;
-  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-    event.preventDefault();
-    void moveDetail(event.key === 'ArrowUp' ? -1 : 1);
-  }
-}
 function readConfig() {
-  if (!page.value) return;
-  const gen = page.value.generation;
-  const full = gen.config ? gen : generationCache.get(gen.id);
-  if (full?.config) {
-    detailVersion++;
-    detailController.abort();
-    resultView.value = 'json';
+  if (page.value)
     detail.value = {
+      panel: 'context',
+      generation: page.value.generation.id,
       title: tr('上下文配置', 'Context configuration'),
-      text: '',
-      json: JSON.stringify(full, null, 2),
-      generationId: full.id,
     };
-  } else {
-    void loadGenerationDetail(gen.id, false);
-  }
 }
 function measure(element: unknown) {
   if (element) virtualizer.value.measureElement(element as HTMLElement);
@@ -809,9 +620,7 @@ watch(
   () => props.sessionId,
   () => {
     controller.abort();
-    detailController.abort();
     version++;
-    detailVersion++;
     entryCache.clear();
     generationCache.clear();
     generations.value = [];
@@ -821,7 +630,7 @@ watch(
     origin.value = '';
     reversed.value = false;
     quick.value = 'all';
-    detail.value = null;
+    detail.value = undefined;
     busy.value = false;
     error.value = '';
     if (props.active) void refresh();
@@ -838,14 +647,12 @@ watch(
 );
 onBeforeUnmount(() => {
   version++;
-  detailVersion++;
   controller.abort();
-  detailController.abort();
 });
 </script>
 
 <template>
-  <section v-show="active" class="generation-inspector" :aria-label="tr('上下文', 'Context')">
+  <section v-show="active && !detail" class="generation-inspector" :aria-label="tr('上下文', 'Context')">
     <div v-if="!isMobile" ref="desktopToolbar"></div>
     <p v-if="error" role="alert">
       {{ error }} <button class="btn ghost sm" @click="retry()">{{ tr('重试', 'Retry') }}</button>
@@ -989,6 +796,8 @@ onBeforeUnmount(() => {
               class="generation-entry panel-list-row panel-list-open"
               :data-role="card.role"
               :class="{ 'tool-entry': card.tool, 'link-before': card.linkBefore, 'link-after': card.linkAfter }"
+              @mousedown.middle.prevent
+              @auxclick="openTab($event, targetFor(card))"
               @click="read(card)"
             >
               <span class="generation-role-mark panel-list-mark">
@@ -1032,69 +841,20 @@ onBeforeUnmount(() => {
       </div>
     </div>
   </section>
-  <Modal v-if="detail && active" :open="true" :page="isMobile" wide :title="detail.title" @close="closeDetail">
-    <template #actions>
-      <template v-if="detail.position != null">
-        <button
-          class="btn ghost icon-only"
-          :disabled="detailIndex <= 0"
-          :aria-label="tr('上一条', 'Previous entry')"
-          @click="moveDetail(-1)"
-        >
-          <Icon name="chevron-up" :size="16" />
-        </button>
-        <button
-          class="btn ghost icon-only"
-          :disabled="!canGoNext || busy"
-          :aria-label="tr('下一条', 'Next entry')"
-          @click="moveDetail(1)"
-        >
-          <Icon name="chevron-down" :size="16" />
-        </button>
-      </template>
-      <CopyButton v-if="!detail.loading && !detail.error" :text="detailText" />
-    </template>
-    <div v-if="detail.position != null" class="generation-detail-meta">
-      <strong v-if="detail.tool" class="generation-tool-name">{{ detail.tool }}</strong>
-      <span v-if="detail.recordedAt">{{ fmtDateTime(detail.recordedAt) }}</span>
-      <span v-if="detail.bytes != null" :title="tr('条目估算大小', 'Estimated entry size')">{{
-        fmtBytes(detail.bytes)
-      }}</span>
-      <code v-if="detail.callId" class="generation-call-id">{{ detail.callId }}</code>
-    </div>
-    <div class="generation-detail-body" tabindex="0" @keydown="detailKey">
-      <p v-if="detail.loading" class="hint">{{ tr('正在加载完整内容…', 'Loading full content…') }}</p>
-      <p v-else-if="detail.error" role="alert">
-        {{ detail.error }} <button class="btn ghost sm" @click="retryDetail()">{{ tr('重试', 'Retry') }}</button>
-      </p>
-      <template v-else>
-        <div v-if="detail.result || (detail.text && detail.text !== detail.json)" class="generation-result-tabs">
-          <SelectField
-            segmented
-            v-model="resultView"
-            :aria-label="tr('内容格式', 'Content format')"
-            :options="
-              detail.result
-                ? [
-                    { value: 'model', label: tr('模型可见结果', 'Model-visible result') },
-                    { value: 'execution', label: tr('执行数据', 'Execution data') },
-                    { value: 'json', label: 'JSON' },
-                  ]
-                : [
-                    { value: 'text', label: tr('正文', 'Text') },
-                    ...(detail.markdown ? [{ value: 'markdown', label: tr('预览', 'Preview') }] : []),
-                    { value: 'json', label: 'JSON' },
-                  ]
-            "
-          />
-        </div>
-        <p v-if="resultView === 'model' && !detailText.trim()" class="hint">{{ emptyModelResult }}</p>
-        <Markdown v-else-if="resultView === 'markdown'" :text="detailText" />
-        <pre v-else-if="highlighted" class="generation-full-text code code-highlight" v-html="highlighted" />
-        <pre v-else class="generation-full-text" :class="{ code: resultView !== 'text' }">{{ detailText }}</pre>
-      </template>
-    </div>
-  </Modal>
+  <GenerationDetail
+    v-if="detail"
+    v-show="active"
+    :session-id="sessionId"
+    :target="detail"
+    :entry="detailEntry"
+    :generation="generationCache.get(detail.generation)"
+    :previous="detailIndex > 0"
+    :next="canGoNext && !busy"
+    @entry="cacheEntry"
+    @generation="cacheGeneration"
+    @move="moveDetail"
+    @back="closeDetail"
+  />
 </template>
 <style scoped>
 .generation-inspector {
@@ -1308,32 +1068,5 @@ onBeforeUnmount(() => {
   font-family: var(--mono);
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.generation-result-tabs {
-  margin-bottom: 12px;
-}
-.generation-detail-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  margin-bottom: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
-  color: var(--fg-subtle);
-}
-.generation-call-id {
-  user-select: all;
-  overflow-wrap: anywhere;
-}
-.generation-full-text {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font: inherit;
-  line-height: 1.65;
-}
-.generation-full-text.code {
-  font: 13px/1.6 var(--mono);
 }
 </style>

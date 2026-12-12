@@ -1,3 +1,4 @@
+import { detailId, type PanelDetail } from './panelDetail.ts';
 import { computed, type Ref } from 'vue';
 import { useWorkspaceState } from '../../ui/composables/useWorkspaceState.ts';
 import { hasDeviceBrowser, sidebarViews, type SessionPanel } from './sidebarViews.ts';
@@ -7,7 +8,7 @@ import type { BlobLocation } from '../../core/blobMentions.ts';
 import type { ReplyReference } from '../../core/replyReferences.ts';
 import { randomUuid } from '../../platform/uuid.ts';
 
-export type SidebarTabKind = 'launcher' | 'file' | SessionPanel;
+export type SidebarTabKind = 'launcher' | 'file' | 'detail' | SessionPanel;
 
 export interface SidebarFileData {
   owner: string;
@@ -30,6 +31,7 @@ export interface SidebarTab {
   title?: string;
   icon?: string;
   file?: SidebarFileData;
+  detail?: PanelDetail;
   /** Optional dynamic browser page title or URL */
   browserTitle?: string;
   browserUrl?: string;
@@ -70,6 +72,12 @@ export function tabMeta(tab: SidebarTab): { label: string; icon: string } {
       icon: tab.icon || 'file',
     };
   }
+  if (tab.kind === 'detail' && tab.detail) {
+    const target = tab.detail;
+    if (target.panel === 'context') return { label: target.title, icon: 'context' };
+    if (target.panel === 'subagents') return { label: target.title, icon: 'subagent' };
+    return { label: `${tr('任务', 'Task')} · ${target.taskId.slice(-8)}`, icon: 'briefcase' };
+  }
   if (tab.kind === 'browser') {
     const host = (() => {
       if (!tab.browserUrl) return '';
@@ -97,6 +105,7 @@ function normalizeState(raw: PersistedTabState): PersistedTabState {
   const validPanels = new Set<string>([
     'launcher',
     'file',
+    'detail',
     'library',
     'overview',
     'context',
@@ -112,6 +121,17 @@ function normalizeState(raw: PersistedTabState): PersistedTabState {
   for (const tab of Array.isArray(raw.tabs) ? raw.tabs : []) {
     if (!tab || typeof tab !== 'object' || typeof tab.id !== 'string' || !validPanels.has(tab.kind)) continue;
     if (tab.kind === 'file' && (!tab.file?.owner || !tab.file?.id)) continue;
+    if (tab.kind === 'detail') {
+      const target = tab.detail;
+      if (!target || detailId(target) !== tab.id) continue;
+      if (target.panel === 'background' && typeof target.taskId !== 'string') continue;
+      if (target.panel === 'subagents' && typeof target.childId !== 'string') continue;
+      if (
+        target.panel === 'context' &&
+        (!Number.isSafeInteger(target.generation) || (target.position !== -1 && !Number.isSafeInteger(target.entryId)))
+      )
+        continue;
+    }
     if (seen.has(tab.id)) continue;
     seen.add(tab.id);
     tabs.push(tab);
@@ -202,6 +222,14 @@ export function useSidebarTabs(sessionId: Readonly<Ref<string>>) {
     }
     commit(list, tab.id);
     return tab;
+  }
+
+  function openDetail(detail: PanelDetail) {
+    const id = detailId(detail);
+    const list = [...tabs.value];
+    if (list.some((tab) => tab.id === id)) return;
+    list.splice(list.findIndex((tab) => tab.id === activeId.value) + 1, 0, { id, kind: 'detail', detail });
+    commit(list, activeId.value);
   }
 
   function openFile(file: SidebarFileData, options?: { replaceTabId?: string; background?: boolean }): SidebarTab {
@@ -328,6 +356,7 @@ export function useSidebarTabs(sessionId: Readonly<Ref<string>>) {
     activate,
     openLauncher,
     openPanel,
+    openDetail,
     openFile,
     updateTab,
     closeTab,

@@ -531,7 +531,7 @@ watch([id, sidebarOpen], ([session, open], [previousSession]) => {
 watch(
   [sidebarOpen, activeSidebarPanel],
   ([open, kind]) => {
-    taskPanelOpen.value = open && (kind === 'background' || kind === 'terminal' || kind === 'subagents');
+    taskPanelOpen.value = open && kind === 'background';
   },
   { immediate: true },
 );

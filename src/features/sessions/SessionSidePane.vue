@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, provide, defineAsyncComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { EntryView, SessionView } from '../../core/api/projections.ts';
 import type { StoredAttachmentReference } from '../../core/attachments.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -11,6 +11,7 @@ import Icon from '../../ui/components/Icon.vue';
 import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
 import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
+import { detailTabKey } from './panelDetail.ts';
 import InfoPane from './InfoPane.vue';
 import SessionBrowser, { type BrowserNavigationRequest } from './SessionBrowser.vue';
 import SessionSideQuestion from './SessionSideQuestion.vue';
@@ -66,6 +67,17 @@ const emit = defineEmits<{
 const sessionRef = computed(() => props.session);
 const tabStore = useSidebarTabs(sessionRef);
 const { tabs, activeId, activeTab } = tabStore;
+provide(detailTabKey, tabStore.openDetail);
+const infoRef = ref<InstanceType<typeof InfoPane>>();
+const GenerationDetail = defineAsyncComponent(() => import('./GenerationDetail.vue'));
+const ReadOnlyTranscript = defineAsyncComponent(() => import('./ReadOnlyTranscript.vue'));
+const target = computed(() => (activeTab.value.kind === 'detail' ? activeTab.value.detail : undefined));
+function leaveDetail() {
+  const panel = target.value?.panel;
+  if (!panel) return;
+  handleCloseTab(activeId.value);
+  if (tabStore.hasKind(panel)) tabStore.activate(panel);
+}
 
 const desktopBarRef = ref<HTMLElement>();
 const stripRef = ref<HTMLElement>();
@@ -178,13 +190,7 @@ watch(
     if (nextIds.length === prevIds.length && nextIds.every((id, i) => id === prevIds[i])) return;
 
     if (!props.mobile) {
-      const snap = captureTabStripSnapshot(
-        desktopBarRef.value,
-        stripRef.value,
-        prevIds,
-        nextIds,
-        newBtnRef.value,
-      );
+      const snap = captureTabStripSnapshot(desktopBarRef.value, stripRef.value, prevIds, nextIds, newBtnRef.value);
       void nextTick(() => {
         playTabStripDiff(desktopBarRef.value, stripRef.value, snap, newBtnRef.value);
         tabStrip.updateOverflow();
@@ -346,7 +352,8 @@ watch(
 
 const activeMeta = computed(() => tabMeta(activeTab.value));
 const isInfoTab = computed(
-  () => activeTab.value.kind === 'overview' || activeTab.value.kind === 'context' || activeTab.value.kind === 'settings',
+  () =>
+    activeTab.value.kind === 'overview' || activeTab.value.kind === 'context' || activeTab.value.kind === 'settings',
 );
 const infoSection = computed<'overview' | 'context' | 'settings'>(() =>
   activeTab.value.kind === 'context' || activeTab.value.kind === 'settings' ? activeTab.value.kind : 'overview',
@@ -358,9 +365,7 @@ const isTaskTab = computed(
     activeTab.value.kind === 'subagents',
 );
 const taskCommandTab = computed<'background' | 'terminal' | 'subagents' | undefined>(() =>
-  activeTab.value.kind === 'background' ||
-  activeTab.value.kind === 'terminal' ||
-  activeTab.value.kind === 'subagents'
+  activeTab.value.kind === 'background' || activeTab.value.kind === 'terminal' || activeTab.value.kind === 'subagents'
     ? activeTab.value.kind
     : undefined,
 );
@@ -559,6 +564,8 @@ function handleBack() {
     void closeSwitcherTo();
     return;
   }
+  if (target.value) return leaveDetail();
+  if (activeTab.value.kind === 'context' && infoRef.value?.goBack()) return;
   if (activeTab.value.kind === 'library' && libraryRef.value?.goBack()) return;
   if (isTaskTab.value && tasksRef.value?.goBack()) return;
   emit('close');
@@ -569,6 +576,8 @@ function handleKeyboardBack() {
     void closeSwitcherTo();
     return;
   }
+  if (target.value) return leaveDetail();
+  if (activeTab.value.kind === 'context' && infoRef.value?.goBack()) return;
   if (activeTab.value.kind === 'library' && libraryRef.value?.goBack()) return;
   if (isTaskTab.value && tasksRef.value?.goBack()) return;
   handleCloseTab(activeTab.value.id);
@@ -838,10 +847,42 @@ defineExpose({
             :mobile="mobile"
             :active="open && activeTab.id === tab.id && (!switcherOpen || morphing === 'from-switcher')"
             :navigation="fileNavigations[tab.id]"
-            @update-file="(patch) => tabStore.updateTab(tab.id, { file: { ...tab.file!, ...patch }, title: patch.name ?? tab.title })"
+            @update-file="
+              (patch) =>
+                tabStore.updateTab(tab.id, { file: { ...tab.file!, ...patch }, title: patch.name ?? tab.title })
+            "
             @open-file="(file, options) => handleOpenFile(file, undefined, options)"
             @open-library="handleOpenPanel('library')"
             @mention="emit('mention', $event)"
+          />
+        </div>
+
+        <!-- Opening in the background only inserts a locator. No hidden task polls,
+             transcript subscriptions or full entry reads until the tab is visited. -->
+        <div
+          v-if="target && open && (!switcherOpen || morphing)"
+          :key="session + ':' + activeId"
+          class="sp-panel-slot sp-detail"
+          data-keyboard-boundary
+        >
+          <GenerationDetail
+            v-if="target.panel === 'context'"
+            :session-id="session"
+            :target="target"
+            @back="leaveDetail"
+          />
+          <ReadOnlyTranscript v-else-if="target.panel === 'subagents'" :session="target.childId" />
+          <SessionTasks
+            v-else
+            embedded
+            standalone
+            :mobile="mobile"
+            :session="session"
+            open
+            command-tab="background"
+            :selected-task-id="target.taskId"
+            @navigate="handleOpenPanel"
+            @close="leaveDetail"
           />
         </div>
 
@@ -868,6 +909,7 @@ defineExpose({
 
         <div v-if="hasInfoTab" v-show="isInfoTab" class="sp-panel-slot">
           <InfoPane
+            ref="infoRef"
             :key="`info:${session}`"
             sidebar
             embedded
@@ -933,6 +975,9 @@ defineExpose({
 </template>
 
 <style scoped>
+.sp-detail:has(.generation-detail) {
+  padding: 12px;
+}
 .sp-desktop-bar {
   position: relative;
   display: flex;
@@ -962,20 +1007,8 @@ defineExpose({
   mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 28px), transparent 100%);
 }
 .sp-strip.fade-left.fade-right {
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    #000 28px,
-    #000 calc(100% - 28px),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    #000 28px,
-    #000 calc(100% - 28px),
-    transparent 100%
-  );
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
 }
 .sp-strip::-webkit-scrollbar {
   display: none;
@@ -994,7 +1027,9 @@ defineExpose({
   font: 400 13.5px/1.35 var(--font);
   cursor: pointer;
   user-select: none;
-  transition: background var(--dur-fast), color var(--dur-fast);
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
 }
 .sp-strip > .sp-tab:only-child {
   flex-shrink: 1;
@@ -1075,7 +1110,10 @@ defineExpose({
   justify-content: center;
   cursor: pointer;
   opacity: 0;
-  transition: opacity var(--dur-fast), background var(--dur-fast), color var(--dur-fast);
+  transition:
+    opacity var(--dur-fast),
+    background var(--dur-fast),
+    color var(--dur-fast);
 }
 .sp-tab:hover .sp-tab-close,
 .sp-tab.active .sp-tab-close,

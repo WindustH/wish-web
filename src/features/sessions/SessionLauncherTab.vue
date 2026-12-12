@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { directoriesList, linkSessionFile, sessionBlobs } from '../../core/api/endpoints.ts';
-import { sessionTasks, type BackgroundTask } from '../../core/api/tasks.ts';
+import { backgroundPage, type BackgroundTask } from '../../core/api/tasks.ts';
 import type { DirectoryListing, LibraryBlob } from '../../core/api/types.ts';
 import type { SessionView } from '../../core/api/projections.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
@@ -72,17 +72,11 @@ async function refreshDynamic() {
     .filter((item) => item.name)
     .sort((a, b) => b.visitedAt - a.visitedAt)
     .slice(0, 12);
-  void sessionTasks(id, controller.signal)
+  void backgroundPage(id, controller.signal,{limit:8})
     .then((res) => {
       if (!controller.signal.aborted && props.session === id) {
-        tasks.value = res.tasks
-          .filter((t) => t.background)
-          .sort((a, b) => {
-            const ar = a.process.status === 'running' ? 1 : 0;
-            const br = b.process.status === 'running' ? 1 : 0;
-            return br - ar || b.started_at - a.started_at;
-          })
-          .slice(0, 8);
+        tasks.value = res.tasks;
+        runningTasksCount.value=res.running;
       }
     })
     .catch(() => {});
@@ -146,7 +140,7 @@ const mergedFiles = computed<SidebarFileData[]>(() => {
 });
 
 const childCount = computed(() => props.snapshot?.children?.total ?? 0);
-const runningTasksCount = computed(() => tasks.value.filter((t) => t.process.status === 'running').length);
+const runningTasksCount=ref(0);
 const sideQuestionCount = computed(() => (props.session ? btwSession(props.session).turns.length : 0));
 
 interface QuickAction {

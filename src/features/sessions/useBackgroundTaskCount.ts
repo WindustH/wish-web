@@ -1,6 +1,6 @@
 import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
 import { computed, ref, watch, type Ref } from 'vue';
-import { sessionTasks } from '../../core/api/tasks.ts';
+import { backgroundCount } from '../../core/api/tasks.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 
 /** Poll only the visible session; never overlap requests or retain another session's count. */
@@ -22,9 +22,9 @@ export function useBackgroundTaskCount(session: Readonly<Ref<string>>, panelOpen
       });
       async function refresh() {
         try {
-          const result = await sessionTasks(id, controller.signal);
+          const result = await backgroundCount(id, controller.signal);
           if (!controller.signal.aborted)
-            count.value = result.tasks.filter((task) => task.background && task.process.status === 'running').length;
+            count.value = result.running;
         } catch {
           // A transient network failure must not make running tasks appear completed.
         } finally {

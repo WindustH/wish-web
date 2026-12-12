@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import './panelList.css';
+import { useDetailTab } from './panelDetail.ts';
+import { useTaskPages } from './useTaskPages.ts';
 import PanelListSearch from './PanelListSearch.vue';
 import type { SessionPanel } from './sidebarViews.ts';
 import SessionSubagents from './SessionSubagents.vue';
@@ -19,7 +21,8 @@ import { useTaskViews } from './taskViews.ts';
 import { prefs } from '../../core/state/prefsSlice.ts';
 import {
   removeTask,
-  sessionTasks,
+  showTask,
+  finishedTaskIds,
   startBackgroundTask,
   taskOutput,
   terminateTask,
@@ -44,6 +47,7 @@ const props = withDefaults(
     active?: boolean;
     mobile: boolean;
     embedded?: boolean;
+    standalone?: boolean;
     headerActions?: HTMLElement;
     showHeaderActions?: boolean;
   }>(),
@@ -54,19 +58,45 @@ const props = withDefaults(
 const emit = defineEmits<{
   close: [];
   openingChild: [id: string];
-  navigate: [view: SessionPanel];
+  navigate: [view: SessionPanel, options?: { taskId: string }];
   count: [count: number];
 }>();
 const parentActive = usePageActivity();
 const visible = useDocumentVisible();
 const active = computed(() => props.open && parentActive.value && visible.value);
-const tasks = ref<BackgroundTask[]>([]);
-const runningCount = computed(() => tasks.value.filter((task) => task.process.status === 'running').length);
-const { saved } = useTaskViews(
+const openTab = useDetailTab();
+const revision = ref(0);
+const saved = props.standalone
+  ? ref({ selected: props.selectedTaskId ?? '', tab: 'background', hadChildren: false })
+  : useTaskViews(
+      () => props.session,
+      () => props.snapshot?.children,
+      () => runningCount.value,
+    ).saved;
+const {
+  filter,
+  query,
+  rendered,
+  setScroll,
+  measure,
+  space,
+  total,
+  runningCount,
+  matched,
+  matchedRunning,
+  loaded,
+  loading,
+  error,
+} = useTaskPages(
   () => props.session,
-  () => props.snapshot?.children,
-  () => runningCount.value,
+  () => active.value && saved.value.tab === 'background' && !saved.value.selected && !props.standalone,
+  () => revision.value,
 );
+const finishedCount = computed(() => total.value - runningCount.value);
+const showGroups = computed(() => matchedRunning.value > 0 && matchedRunning.value < matched.value);
+const current = ref<BackgroundTask>();
+const currentError = ref('');
+watch(runningCount, (count) => emit('count', count));
 const ReadOnlyTranscript = defineAsyncComponent(() => import('./ReadOnlyTranscript.vue'));
 const childPreview = ref<ChildRow>();
 const showingChildren = computed(() => props.open && parentActive.value && saved.value.tab === 'subagents');
@@ -84,8 +114,6 @@ watch(
     if (tab === 'terminal') terminalMounted.value = true;
   },
 );
-const filter = ref<'all' | 'running' | 'finished'>('all');
-const query = ref('');
 const launchOpen = ref(false);
 watch(
   () => props.commandTab,
@@ -116,34 +144,6 @@ const launchError = ref('');
 const removingIds = ref(new Set<string>());
 const clearingFinished = ref(false);
 
-const finishedTasks = computed(() => tasks.value.filter((task) => task.process.status !== 'running'));
-const sortedTasks = computed(() =>
-  [...tasks.value].sort((a, b) => {
-    const aRun = a.process.status === 'running' ? 1 : 0;
-    const bRun = b.process.status === 'running' ? 1 : 0;
-    if (aRun !== bRun) return bRun - aRun;
-    return b.started_at - a.started_at || b.task_id.localeCompare(a.task_id);
-  }),
-);
-const filteredTasks = computed(() => {
-  const q = query.value.trim().toLowerCase();
-  return sortedTasks.value.filter((task) => {
-    if (filter.value === 'running' && task.process.status !== 'running') return false;
-    if (filter.value === 'finished' && task.process.status === 'running') return false;
-    if (q && !task.command.toLowerCase().includes(q) && !task.task_id.toLowerCase().includes(q)) return false;
-    return true;
-  });
-});
-const visibleRunning = computed(() => filteredTasks.value.filter((task) => task.process.status === 'running'));
-const visibleFinished = computed(() => filteredTasks.value.filter((task) => task.process.status !== 'running'));
-const showGroups = computed(
-  () => filter.value === 'all' && visibleRunning.value.length > 0 && visibleFinished.value.length > 0,
-);
-const current = computed(() => tasks.value.find((task) => task.task_id === saved.value.selected));
-
-const loaded = ref(false);
-const loading = ref(false);
-const error = ref('');
 const outputError = ref('');
 const output = ref('');
 const outputBytes = ref(0);
@@ -152,7 +152,6 @@ const outputLimit = ref(OUTPUT_CHUNK);
 const loadingEarlier = ref(false);
 const wrapOutput = ref(true);
 const followTail = ref(true);
-const revision = ref(0);
 const outputBox = ref<HTMLElement>();
 const terminating = ref(false);
 const actionError = ref('');
@@ -161,7 +160,12 @@ const sendingInput = ref(false);
 const now = ref(Date.now());
 
 watch(
-  [() => active.value && saved.value.tab === 'background' && runningCount.value > 0],
+  [
+    () =>
+      active.value &&
+      saved.value.tab === 'background' &&
+      (runningCount.value > 0 || current.value?.process.status === 'running'),
+  ],
   ([tick], _, cleanup) => {
     if (!tick) return;
     now.value = Date.now();
@@ -269,7 +273,8 @@ async function launch(commandText?: string) {
     if (!commandText) launchCommand.value = '';
     const id = result.task_id ?? result.execution_id;
     revision.value++;
-    if (id) openTask(id, !commandText);
+    if (id && props.standalone) emit('navigate', 'background', { taskId: id });
+    else if (id) openTask(id, !commandText);
     else if (!commandText) launchOpen.value = false;
   } catch (cause) {
     const message = describeError(cause).message;
@@ -289,8 +294,7 @@ async function terminate(mode: 'graceful' | 'force') {
   try {
     const result = await terminateTask(session, task.task_id, mode);
     if (props.session !== session) return;
-    const listed = tasks.value.find((item) => item.task_id === task.task_id);
-    if (listed) listed.process = result.process;
+    if (current.value?.task_id === task.task_id) current.value.process = result.process;
     revision.value++;
   } catch (cause) {
     if (props.session === session && saved.value.selected === task.task_id)
@@ -303,18 +307,14 @@ async function terminate(mode: 'graceful' | 'force') {
 async function deleteTask(task: BackgroundTask) {
   if (task.process.status === 'running' || removingIds.value.has(task.task_id)) return;
   const session = props.session;
-  const snapshot = [...tasks.value];
-  const wasSelected = saved.value.selected === task.task_id;
   removingIds.value = new Set(removingIds.value).add(task.task_id);
-  tasks.value = tasks.value.filter((item) => item.task_id !== task.task_id);
-  if (wasSelected) saved.value.selected = '';
   try {
     await removeTask(session, task.task_id);
-  } catch (cause) {
-    if (props.session === session) {
-      tasks.value = snapshot;
-      if (wasSelected) saved.value.selected = task.task_id;
+    if (props.session === session && saved.value.selected === task.task_id) {
+      if (props.standalone) emit('close');
+      else saved.value.selected = '';
     }
+  } catch (cause) {
     toast(describeError(cause).message, { tone: 'error' });
   } finally {
     const next = new Set(removingIds.value);
@@ -324,30 +324,26 @@ async function deleteTask(task: BackgroundTask) {
 }
 
 async function clearFinished() {
-  const targets = finishedTasks.value.filter((task) => !removingIds.value.has(task.task_id));
-  if (!targets.length || clearingFinished.value) return;
+  if (!finishedCount.value || clearingFinished.value) return;
   const session = props.session;
-  const ids = new Set(targets.map((task) => task.task_id));
   clearingFinished.value = true;
-  const before = [...tasks.value];
-  tasks.value = tasks.value.filter((task) => !ids.has(task.task_id));
-  let failed = 0;
   try {
-    for (const task of targets) {
+    const { ids } = await finishedTaskIds(session);
+    let failed = 0;
+    for (const id of ids) {
       if (props.session !== session) return;
       try {
-        await removeTask(session, task.task_id);
+        await removeTask(session, id);
       } catch {
         failed++;
       }
     }
-    if (failed && props.session === session) {
-      tasks.value = before;
-      revision.value++;
-      toast(tr(`${failed} 条任务未能清理`, `Could not clear ${failed} task(s)`), { tone: 'error' });
-    }
+    if (failed) toast(tr(`${failed} 条任务未能清理`, `Could not clear ${failed} task(s)`), { tone: 'error' });
+  } catch (cause) {
+    toast(describeError(cause).message, { tone: 'error' });
   } finally {
     clearingFinished.value = false;
+    revision.value++;
   }
 }
 
@@ -410,7 +406,7 @@ function tryStepBack(): boolean {
   return false;
 }
 function back() {
-  if (!tryStepBack()) emit('close');
+  if (props.standalone || !tryStepBack()) emit('close');
 }
 defineExpose({ goBack: tryStepBack });
 useBackLayer(
@@ -424,7 +420,6 @@ useBackLayer(
 watch(
   () => props.session,
   () => {
-    tasks.value = [];
     output.value = '';
     outputBytes.value = 0;
     windowStart.value = 0;
@@ -437,37 +432,24 @@ watch(
   },
 );
 watch(
-  [active, () => props.session, revision],
-  (_, __, cleanup) => {
-    if (!active.value) return;
+  [active, () => props.session, () => saved.value.tab, () => saved.value.selected, revision],
+  async ([enabled, session, tab, id], _, cleanup) => {
+    if (current.value?.task_id !== id) current.value = undefined;
+    currentError.value = '';
+    if (!enabled || tab !== 'background' || !id) return;
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    cleanup(() => {
-      controller.abort();
-      clearTimeout(timer);
-    });
-    const session = props.session;
-    async function refresh() {
-      loading.value = true;
-      try {
-        const result = await sessionTasks(session, controller.signal);
-        if (controller.signal.aborted) return;
-        tasks.value = result.tasks.filter((task) => task.background && !removingIds.value.has(task.task_id));
-        emit('count', tasks.value.filter((task) => task.process.status === 'running').length);
-        error.value = '';
-        if (saved.value.selected && !tasks.value.some((task) => task.task_id === saved.value.selected))
-          saved.value.selected = '';
-      } catch (cause) {
-        if (!controller.signal.aborted) error.value = describeError(cause).message;
-      } finally {
-        if (!controller.signal.aborted) {
-          loaded.value = true;
-          loading.value = false;
-          timer = setTimeout(refresh, 2500);
-        }
+    cleanup(() => controller.abort());
+    try {
+      const task = await showTask(session, id, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!task.background || task.task_id !== id) throw new Error(tr('后台任务不存在', 'Background task not found'));
+      current.value = task;
+    } catch (cause) {
+      if (!controller.signal.aborted) {
+        current.value = undefined;
+        currentError.value = describeError(cause).message;
       }
     }
-    void refresh();
   },
   { immediate: true },
 );
@@ -524,8 +506,7 @@ watch(
         windowStart.value = offset;
         outputError.value = '';
         loadingEarlier.value = false;
-        const listed = tasks.value.find((task) => task.task_id === id);
-        if (listed) listed.process = result.process;
+        if (current.value?.task_id === id) current.value.process = result.process;
         await nextTick();
         if (controller.signal.aborted) return;
         if (expandedEarlier && outputBox.value) {
@@ -549,7 +530,7 @@ const usesHostHeaderActions = computed(
   () =>
     !!props.headerActions &&
     saved.value.tab === 'background' &&
-    !current.value &&
+    !saved.value.selected &&
     !childPreview.value &&
     !(props.mobile && launchOpen.value),
 );
@@ -599,19 +580,18 @@ const usesHostHeaderActions = computed(
             ? sessionTitle(childPreview)
             : current
               ? current.command
-              : runningCount
-                ? tr(
-                    `${runningCount} 个运行中 · 共 ${tasks.length} 项`,
-                    `${runningCount} running · ${tasks.length} total`,
-                  )
-                : tasks.length
-                  ? tr(`共 ${tasks.length} 项`, `${tasks.length} tasks`)
-                  : tr('暂无后台任务', 'No background tasks')
+              : saved.selected
+                ? tr('任务详情', 'Task details')
+                : runningCount
+                  ? tr(`${runningCount} 个运行中 · 共 ${total} 项`, `${runningCount} running · ${total} total`)
+                  : total
+                    ? tr(`共 ${total} 项`, `${total} tasks`)
+                    : tr('暂无后台任务', 'No background tasks')
         }}
       </span>
       <div v-if="saved.tab === 'background'" class="tasks-embedded-actions">
         <button
-          v-if="!current"
+          v-if="!saved.selected"
           type="button"
           class="btn ghost icon-only"
           :title="tr('运行后台命令', 'Run background command')"
@@ -650,7 +630,9 @@ const usesHostHeaderActions = computed(
       :mobile="mobile"
     />
     <div v-show="saved.tab === 'background'" class="task-sidebar panel-list-pane">
-      <p v-if="error" class="task-banner err" role="alert">{{ error }}</p>
+      <p v-if="saved.selected ? currentError : error" class="task-banner err" role="alert">
+        {{ saved.selected ? currentError : error }}
+      </p>
 
       <template v-if="current">
         <div class="task-detail">
@@ -773,7 +755,8 @@ const usesHostHeaderActions = computed(
         </div>
       </template>
 
-      <template v-else>
+      <p v-else-if="saved.selected && !currentError" class="hint">{{ tr('正在加载任务…', 'Loading task…') }}</p>
+      <div v-if="!standalone" v-show="!saved.selected" class="task-index">
         <form v-if="launchOpen" class="task-launch" @submit.prevent="launch()">
           <div class="task-launch-row">
             <input
@@ -793,24 +776,24 @@ const usesHostHeaderActions = computed(
           <p v-if="launchError" class="task-inline-error" role="alert">{{ launchError }}</p>
         </form>
 
-        <div v-if="tasks.length" class="task-toolbar panel-list-toolbar">
+        <div v-if="total" class="task-toolbar panel-list-toolbar">
           <SelectField
             v-model="filter"
             segmented="always"
             :aria-label="tr('任务状态筛选', 'Filter tasks by status')"
             :options="[
-              { value: 'all', label: tr(`全部 ${tasks.length}`, `All ${tasks.length}`) },
+              { value: 'all', label: tr(`全部 ${total}`, `All ${total}`) },
               { value: 'running', label: tr(`运行中 ${runningCount}`, `Running ${runningCount}`) },
-              { value: 'finished', label: tr(`已结束 ${finishedTasks.length}`, `Done ${finishedTasks.length}`) },
+              { value: 'finished', label: tr(`已结束 ${finishedCount}`, `Done ${finishedCount}`) },
             ]"
           />
           <PanelListSearch
-            v-if="tasks.length >= 6 || query"
+            v-if="total >= 6 || query"
             v-model="query"
             :label="tr('筛选命令', 'Filter commands')"
             :placeholder="tr('筛选命令…', 'Filter commands…')"
           />
-          <Hint v-if="finishedTasks.length" :text="tr('清理已结束任务', 'Clear finished tasks')"
+          <Hint v-if="finishedCount" :text="tr('清理已结束任务', 'Clear finished tasks')"
             ><button
               type="button"
               class="btn ghost icon-only task-clear-btn"
@@ -822,7 +805,7 @@ const usesHostHeaderActions = computed(
           ></Hint>
         </div>
 
-        <div v-if="!tasks.length && !error" class="task-empty">
+        <div v-if="!total && !error" class="task-empty">
           <span class="task-empty-icon"
             ><Icon
               :name="!loaded && loading ? 'loader-circle' : 'steps'"
@@ -841,33 +824,31 @@ const usesHostHeaderActions = computed(
           </button>
         </div>
 
-        <div v-else-if="!filteredTasks.length" class="task-empty">
+        <div v-else-if="!matched" class="task-empty">
           <p>{{ tr('没有匹配的后台任务', 'No matching background tasks') }}</p>
         </div>
 
         <div v-else class="task-list-frame panel-list-frame">
-          <div class="task-list-scroll panel-list-scroll" role="list">
-            <template
-              v-for="group in showGroups
-                ? [
-                    { key: 'running', title: tr('运行中', 'Running'), items: visibleRunning },
-                    { key: 'finished', title: tr('已结束', 'Finished'), items: visibleFinished },
-                  ]
-                : [{ key: 'all', title: '', items: filteredTasks }]"
-              :key="group.key"
-            >
-              <div v-if="group.title" class="task-group-head">
-                <span>{{ group.title }}</span>
-                <small>{{ group.items.length }}</small>
+          <div :ref="setScroll" class="task-list-scroll panel-list-scroll" role="list">
+            <div aria-hidden="true" :style="{ height: space.paddingTop }" />
+            <div v-for="{ task, index } in rendered" :key="index" :ref="measure" :data-index="index">
+              <div v-if="showGroups && (index === 0 || index === matchedRunning)" class="task-group-head">
+                <span>{{ index === 0 ? tr('运行中', 'Running') : tr('已结束', 'Finished') }}</span>
+                <small>{{ index === 0 ? matchedRunning : matched - matchedRunning }}</small>
               </div>
               <div
-                v-for="task in group.items"
+                v-if="task"
                 :key="task.task_id"
                 class="task-row panel-list-row"
                 :data-tone="taskTone(task)"
                 role="listitem"
               >
-                <button class="task-open panel-list-open" @click="openTask(task.task_id)">
+                <button
+                  class="task-open panel-list-open"
+                  @mousedown.middle.prevent
+                  @auxclick="openTab($event, { panel: 'background', taskId: task.task_id })"
+                  @click="openTask(task.task_id)"
+                >
                   <span class="task-mark panel-list-mark" :data-tone="taskTone(task)">
                     <Icon :name="taskIcon(task)" :size="16" :class="{ spin: task.process.status === 'running' }" />
                   </span>
@@ -892,15 +873,24 @@ const usesHostHeaderActions = computed(
                   <Icon name="chevron-right" :size="14" class="task-chevron panel-list-chevron" aria-hidden="true" />
                 </div>
               </div>
-            </template>
+              <div v-else class="task-placeholder" aria-hidden="true" />
+            </div>
+            <div aria-hidden="true" :style="{ height: space.paddingBottom }" />
           </div>
         </div>
-      </template>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
+.task-index {
+  display: contents;
+}
+.task-placeholder {
+  height: 70px;
+  border-bottom: 1px solid var(--line);
+}
 .tasks-embedded {
   flex: 1;
   min-height: 0;

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import './panelList.css';
+import { useDetailTab } from './panelDetail.ts';
+import { usePanelWindow } from './usePanelWindow.ts';
 import PanelListSearch from './PanelListSearch.vue';
 import SelectField from '../../ui/components/SelectField.vue';
 import { computed, defineAsyncComponent, ref, onScopeDispose, watch } from 'vue';
@@ -81,6 +83,18 @@ const visible = computed(() => {
   const term = query.value.trim().toLocaleLowerCase();
   return term ? list.filter(({ name, model }) => `${name} ${model}`.toLocaleLowerCase().includes(term)) : list;
 });
+const openTab = useDetailTab();
+const { setScroll, windowRows, measure, space, reset } = usePanelWindow(
+  () => visible.value.length,
+  (index) => visible.value[index]?.row.id ?? index,
+);
+const rendered = computed(() =>
+  windowRows.value.flatMap((item) => {
+    const data = visible.value[item.index];
+    return data ? [{ ...data, index: item.index }] : [];
+  }),
+);
+watch([query, filter, () => props.session], reset);
 function duration(r: ChildRow) {
   const sec = Math.max(0, Math.floor((now.value - (r.running_since ?? r.updated_at)) / 1000));
   return (r.running_since == null ? '≈' : '') + (sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${sec % 60}s`);
@@ -135,9 +149,7 @@ async function stop(r: ChildRow) {
         v-model="query"
         :label="tr('筛选子代理', 'Filter subagents')"
         :placeholder="
-          page.next == null
-            ? tr('筛选名称或模型…', 'Filter name or model…')
-            : tr('筛选已加载项…', 'Filter loaded…')
+          page.next == null ? tr('筛选名称或模型…', 'Filter name or model…') : tr('筛选已加载项…', 'Filter loaded…')
         "
       />
       <button
@@ -152,7 +164,8 @@ async function stop(r: ChildRow) {
       </button>
     </div>
     <div v-if="rows.length || page.next != null" class="panel-list-frame">
-      <ul class="panel-list-scroll">
+      <ul :ref="setScroll" class="panel-list-scroll">
+        <li v-if="visible.length" aria-hidden="true" :style="{ height: space.paddingTop }" />
         <li v-if="!visible.length" class="subagent-empty">
           {{
             page.next == null
@@ -160,8 +173,20 @@ async function stop(r: ChildRow) {
               : tr('已加载的子代理中没有匹配项', 'No matches in loaded subagents')
           }}
         </li>
-        <li v-for="{ row: r, kind, name, model } in visible" :key="r.id" :data-child-id="r.id" class="panel-list-row">
-          <button class="subagent-open panel-list-open" @click="emit('preview', r)">
+        <li
+          v-for="{ row: r, kind, name, model, index } in rendered"
+          :data-index="index"
+          :ref="measure"
+          :key="r.id"
+          :data-child-id="r.id"
+          class="panel-list-row"
+        >
+          <button
+            class="subagent-open panel-list-open"
+            @mousedown.middle.prevent
+            @auxclick="openTab($event, { panel: 'subagents', childId: r.id, title: name })"
+            @click="emit('preview', r)"
+          >
             <span class="panel-list-mark" :data-tone="tone(kind)"><WorkGlyph :kind="kind" :size="16" /></span>
             <span class="panel-list-main">
               <span class="panel-list-head"
@@ -207,6 +232,7 @@ async function stop(r: ChildRow) {
             <Icon class="panel-list-chevron" name="chevron-right" :size="14" aria-hidden="true" />
           </div>
         </li>
+        <li v-if="visible.length" aria-hidden="true" :style="{ height: space.paddingBottom }" />
         <li v-if="page.next != null" class="subagent-more">
           <button class="btn sm ghost" :disabled="loading" @click="childLists.load(true)">
             {{ tr('加载更多', 'Load more') }}
