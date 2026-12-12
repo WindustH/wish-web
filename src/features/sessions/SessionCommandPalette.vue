@@ -63,10 +63,20 @@ const sections = computed(
 const searchingCommands = computed(() => scope.value === 'all' || scope.value === 'commands');
 const sessionsOpen = computed(() => scope.value === 'all' || scope.value === 'sessions');
 const filesOpen = computed(() => !!owner.value && (scope.value === 'all' || scope.value === 'files'));
-const conversations = usePaletteSessions(query, sessionsOpen);
+// Each data source is opened lazily, then kept for this palette's lifetime.
+// Filtering or switching tabs must not restart paginated reads.
+const needSessions = ref(sessionsOpen.value);
+const needFiles = ref(filesOpen.value);
+watch(sessionsOpen, (open) => {
+  if (open) needSessions.value = true;
+});
+watch(filesOpen, (open) => {
+  if (open) needFiles.value = true;
+});
+const conversations = usePaletteSessions(query, needSessions);
 const files = usePaletteFiles(
   query,
-  filesOpen,
+  needFiles,
   owner,
   computed(() => (chat.sessionId.value === owner.value ? chat.entries.value : [])),
 );
@@ -217,7 +227,7 @@ const choices = computed(() => {
       .map(({ provider, model }) => ({
         value: `model ${provider.id}/${model.id} `,
         label: model.display_name?.trim() || model.id,
-        hint: provider.id,
+        hint: provider.display_name ? `${provider.display_name} · ${provider.id}` : provider.id,
       }));
   }
   if (name === 'effort' && argumentsStarted) {
@@ -270,7 +280,8 @@ const commandInput = computed(
   () =>
     searchingCommands.value &&
     (query.value.trimStart().startsWith(':') ||
-      (/\s/.test(normalized.value) && commands.value.some((item) => item.value.trim() === parsed.value.name))),
+      (/\s/.test(normalized.value) &&
+        commands.value.some((item) => item.value.endsWith(' ') && item.value.trim() === parsed.value.name))),
 );
 const matches = computed(() => {
   const all = scope.value === 'all' && !commandInput.value;
@@ -291,6 +302,13 @@ const matches = computed(() => {
 type Result = (typeof matches.value)[number];
 const { active: selected, visible, keyboard, reset, showMore } = useQuickSwitchList(query, matches, activate);
 const selectedRow = computed(() => visible.value[selected.value]);
+// A slower session response can insert rows above a file already selected.
+watch(matches, (next, previous) => {
+  const prior = previous[selected.value];
+  if (!prior || prior.kind === 'commands') return;
+  const index = next.findIndex((item) => item.id === prior.id);
+  if (index >= 0) selected.value = index;
+});
 const reading = computed(
   () =>
     !commandInput.value &&
@@ -322,7 +340,7 @@ function submit() {
   const item = selectedRow.value;
   if (item && item.kind !== 'commands') return activate(item);
   if (!searchingCommands.value) return;
-  if (item?.kind === 'commands' && !commandInput.value && !/\s/.test(normalized.value)) {
+  if (item?.kind === 'commands' && !/\s/.test(normalized.value)) {
     const name = item.choice.value.trim();
     if (name !== parsed.value.name && ['clear', 'compact', 'archive', 'export'].includes(name))
       return complete(item.index);
@@ -346,7 +364,13 @@ function complete(index = selected.value) {
 }
 function choose(index: number) {
   complete(index);
-  if (query.value === 'queue' || isPanelCommand(query.value)) void execute();
+  if (
+    query.value === 'queue' ||
+    isPanelCommand(query.value) ||
+    navigationRoutes[query.value] ||
+    ['status', 'usage'].includes(query.value)
+  )
+    void execute();
 }
 async function execute() {
   if (busy.value) return;

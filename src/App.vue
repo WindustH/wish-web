@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useMobileNavigationMotion } from './features/shell/useMobileNavigationMotion.ts';
-import SessionQuickSwitch from './features/shell/SessionQuickSwitch.vue';
+import SessionCommandPalette from './features/sessions/SessionCommandPalette.vue';
 import { useLastConversation } from './features/shell/lastConversation.ts';
-import { rememberSessionVisit } from './features/shell/quickSwitch.ts';
+import { quickSwitchOpen, rememberSessionVisit } from './features/shell/quickSwitch.ts';
 import { archiveRequest, exportRequest } from './features/sessions/sessionPackages.ts';
 import { busyDeletePrompts } from './features/sessions/busyDeletion.ts';
 import { treeDeleteRequest } from './features/sessions/subtreeDeletion.ts';
@@ -192,7 +192,7 @@ useCompletionSeen(foregroundConversation, sync.snapshotRevision);
         </div>
       </main>
       <div v-else class="shell" :class="isMobile ? 'mobile' : 'desktop'">
-        <SessionQuickSwitch />
+        <SessionCommandPalette v-if="quickSwitchOpen" initial-scope="sessions" @close="quickSwitchOpen = false" />
         <div class="main">
           <div class="main-col">
             <RouterView
