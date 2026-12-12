@@ -45,7 +45,7 @@ export const navigationActions = computed<{ id: NavigationAction; label: string 
   { id: 'up', label: tr('向上滚动 / 上一项', 'Scroll up / previous item') },
   { id: 'nextMessage', label: tr('下一条用户消息', 'Next user message') },
   { id: 'previousMessage', label: tr('上一条用户消息', 'Previous user message') },
-  { id: 'command', label: tr('命令面板', 'Command palette') },
+  { id: 'command', label: tr('快捷面板', 'Quick palette') },
   { id: 'back', label: tr('返回上级 / 关闭弹窗', 'Go back / close window') },
   { id: 'previousSidebar', label: tr('上一个右侧栏标签', 'Previous sidebar tab') },
   { id: 'nextSidebar', label: tr('下一个右侧栏标签', 'Next sidebar tab') },

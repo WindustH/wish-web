@@ -45,7 +45,7 @@ export const navigationDefaults = {
   up: 'k',
   nextMessage: 'J',
   previousMessage: 'K',
-  command: ':',
+  command: ' ',
   back: 'q',
   openItem: 'o',
   previousSidebar: '[',
@@ -66,6 +66,7 @@ export const defaultNavigation = (): NavigationPreferences => ({
   enabled: true,
   indicator: false,
   alternates: [
+    { action: 'command', key: ':' },
     { action: 'openItem', key: 'Enter' },
     { action: 'previousSidebar', key: 'c' },
     { action: 'nextSidebar', key: 'v' },
@@ -83,19 +84,20 @@ const validKeyName = (key: string) => /^[!-~]$/.test(key) || key === ' ' || isNa
 const effectiveShift = (binding: DeepReadonly<KeyBinding>) =>
   !hasPrimaryModifier(binding) && isSymbolKey(binding.key) ? false : Boolean(binding.shift);
 
-export function validNavigationKey(key: unknown): key is NavigationKey {
+export function validNavigationKey(key: unknown, action?: NavigationAction): key is NavigationKey {
+  if (action === 'command' && key === ' ') return true;
   if (typeof key === 'string') return key === '' || (key !== ' ' && validKeyName(key));
   return validBinding(key);
 }
 export interface ShortcutPreferences {
-  version: 5;
+  version: 6;
   navigation: NavigationPreferences;
   bindings: Bindings;
   alternates: { action: ShortcutId; binding: KeyBinding }[];
   blockedBrowser: Record<BrowserShortcut, boolean>;
 }
 export const defaultShortcuts = (): ShortcutPreferences => ({
-  version: 5,
+  version: 6,
   navigation: defaultNavigation(),
   alternates: [],
   bindings: Object.fromEntries(
@@ -199,6 +201,7 @@ export function shortcutLabel(binding: DeepReadonly<KeyBinding>): string {
     .join(' + ');
 }
 export function navigationKeyLabel(key: DeepReadonly<NavigationKey>): string {
+  if (key === ' ') return 'Space';
   return typeof key === 'string' ? key : shortcutLabel(key);
 }
 export function navigationBinding(key: DeepReadonly<NavigationKey>): KeyBinding {
@@ -212,7 +215,7 @@ export function compactNavigationKey(binding: DeepReadonly<KeyBinding>): Navigat
       if (isSymbolKey(binding.key)) return binding.key;
       return binding.shift ? binding.key.toUpperCase() : binding.key.toLowerCase();
     }
-    if (!binding.shift && isNamedKey(binding.key)) return binding.key;
+    if (!binding.shift && (binding.key === ' ' || isNamedKey(binding.key))) return binding.key;
   }
   return { ...binding };
 }
@@ -300,13 +303,15 @@ export function readShortcuts(value: unknown): ShortcutPreferences {
     if (typeof blocked === 'boolean') result.blockedBrowser[id] = blocked;
   }
   const nav = stored.navigation;
+  const previousCommand = (stored.version ?? 1) < 6 && nav?.keys?.command === ':';
   if (nav && typeof nav === 'object') {
     if (typeof nav.enabled === 'boolean') result.navigation.enabled = nav.enabled;
     if (typeof nav.indicator === 'boolean') result.navigation.indicator = nav.indicator;
     const seen: KeyBinding[] = [];
     for (const id of Object.keys(navigationDefaults) as NavigationAction[]) {
       const key = nav.keys?.[id];
-      if (validNavigationKey(key)) result.navigation.keys[id] = typeof key === 'string' ? key : { ...key };
+      if (id === 'command' && previousCommand) continue;
+      if (validNavigationKey(key, id)) result.navigation.keys[id] = typeof key === 'string' ? key : { ...key };
       else if (
         isSidebarCycle(id) &&
         Array.isArray(nav.alternates) &&
@@ -336,7 +341,8 @@ export function readShortcuts(value: unknown): ShortcutPreferences {
     if (key && shortcutAction(result, navigationBinding(key))) result.navigation.keys[id] = '';
   }
   const version = typeof stored.version === 'number' ? stored.version : 1;
-  const aliases = Array.isArray(nav?.alternates) ? nav.alternates : result.navigation.alternates;
+  const aliases = Array.isArray(nav?.alternates) ? [...nav.alternates] : result.navigation.alternates;
+  if (previousCommand) aliases.push({ action: 'command', key: ':' });
   const migratedAliases =
     version < 4 && Array.isArray(nav?.alternates)
       ? [...aliases, { action: 'previousSidebar' as const, key: 'c' }, { action: 'nextSidebar' as const, key: 'v' }]
@@ -347,7 +353,7 @@ export function readShortcuts(value: unknown): ShortcutPreferences {
       row &&
       Object.hasOwn(navigationDefaults, row.action) &&
       row.key &&
-      validNavigationKey(row.key) &&
+      validNavigationKey(row.key, row.action) &&
       !navigationAction(result.navigation, row.key) &&
       !shortcutAction(result, navigationBinding(row.key))
     )

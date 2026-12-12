@@ -1146,9 +1146,9 @@ html.keyboard-open .modal-card.modal-sheet {
 
 /* Shared by session switching and command completion. */
 .modal-card.launcher:not(.modal-page):not(.modal-sheet) {
-  width: min(600px, calc(100vw - 24px));
-  border-radius: 16px;
-  max-height: min(580px, calc(var(--viewport-height, 100dvh) - 40px));
+  width: min(36rem, calc(100vw - 24px));
+  border-radius: 10px;
+  max-height: min(520px, calc(var(--viewport-height, 100dvh) - 40px));
 }
 .modal-card.launcher.compact > .modal-body {
   padding: 0;
@@ -1157,15 +1157,15 @@ html.keyboard-open .modal-card.modal-sheet {
 .launcher-search {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px 10px 18px;
+  gap: 9px;
+  padding: 5px 8px 5px 14px;
   border-bottom: 1px solid var(--line);
-  min-height: 58px;
+  min-height: 44px;
 }
 .launcher-search > .icon {
-  width: 20px;
-  height: 20px;
-  color: var(--accent);
+  width: 16px;
+  height: 16px;
+  color: var(--fg-muted);
   flex: none;
 }
 .launcher-search input {
@@ -1176,7 +1176,7 @@ html.keyboard-open .modal-card.modal-sheet {
   background: transparent;
   color: var(--fg);
   font: inherit;
-  font-size: 16px;
+  font-size: 14px;
   outline: none !important;
   box-shadow: none !important;
 }
@@ -1206,82 +1206,37 @@ html.keyboard-open .modal-card.modal-sheet {
   max-height: min(48dvh, 360px);
   padding: 6px;
 }
-.launcher-row {
+.launcher .launcher-row {
   display: flex;
   align-items: center;
   gap: 9px;
   width: 100%;
-  min-height: 40px;
+  min-height: 32px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--fg);
   text-align: left;
-  padding: 9px 12px;
-  font: inherit;
-  font-size: 14px;
+  padding: 5px 9px;
+  font: 400 13px/1.4 var(--font);
   cursor: pointer;
 }
-.launcher-row[aria-selected='true'] {
+.launcher .launcher-row[aria-selected='true'] {
   background: var(--bg-hover);
 }
 .launcher-key {
   visibility: hidden;
   color: var(--fg-subtle);
   flex: none;
-  font-size: 16px;
+  font-size: 14px;
 }
-.launcher-row[aria-selected='true'] .launcher-key {
+.launcher .launcher-row[aria-selected='true'] .launcher-key {
   visibility: visible;
 }
-.launcher-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 9px 16px;
-  border-top: 1px solid var(--line);
-  color: var(--fg-subtle);
-  font-size: 11px;
-}
-.launcher-hints,
-.launcher-hints > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.launcher-hints {
-  gap: 12px;
-}
-.launcher-hints kbd {
-  font: inherit;
-  font-size: 10px;
-  line-height: 16px;
-  min-width: 17px;
-  padding: 0 3px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  text-align: center;
-}
 @media (pointer: coarse) {
-  .launcher-row {
-    min-height: 44px;
-  }
-  .launcher-close {
-    width: 40px;
-    height: 40px;
-  }
-}
-@media (max-width: 420px) {
-  .launcher-hints {
-    gap: 7px;
-  }
-  .launcher-footer {
-    padding-inline: 12px;
-  }
-  .launcher-search {
-    padding-left: 14px;
-  }
+  .launcher .launcher-row { min-height: 40px; }
+  .launcher-search input { font-size: 16px; }
+  .launcher-close { width: 36px; height: 36px; }
 }
 
 .image-frame {

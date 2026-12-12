@@ -8,7 +8,7 @@ export interface BusEvents {
   'session.lifecycles': { ids: string[]; restored: boolean };
   'library.files.changed': { session: string };
   'library.quick-switch': { session: string; open?: boolean };
-  'session.command-palette': { open?: boolean } | undefined;
+  'session.command-palette': { open?: boolean; scope?: 'all' | 'sessions' | 'commands' } | undefined;
   'library.bookmarks.changed': { session: string; bookmark?: LibraryBookmark };
   notice: string | { text: string; tone: 'warning' | 'success' | 'error' };
   'session.relationship': { id: string; parent_id: string | null; previous_parent_id?: string | null };

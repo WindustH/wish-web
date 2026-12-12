@@ -59,10 +59,9 @@ import { prefersReducedMotion } from '../../ui/motion/reducedMotion.ts';
 import { useWorkspaceState } from '../../ui/composables/useWorkspaceState.ts';
 import { useBackgroundTaskCount } from './useBackgroundTaskCount.ts';
 import SessionSidePane from './SessionSidePane.vue';
-import LibraryQuickSwitch, { type QuickFileSelection } from './LibraryQuickSwitch.vue';
+import type { QuickFileSelection } from './usePaletteFiles.ts';
 import type { StoredAttachmentReference } from '../../core/attachments.ts';
 import { openLocalMention, type LibraryTarget } from './libraryTarget.ts';
-import { bus } from '../../core/bus.ts';
 
 const backTouch = touchButton();
 const panelClose = shallowRef<(() => void) | null>(null);
@@ -147,10 +146,11 @@ const changingSelection = computed(() => sessionSelectionChange(id.value));
 const shownSelection = computed(() => changingSelection.value ?? snapshot.value);
 const renameTarget = ref<ActionTarget | null>(null);
 const desktopCommandAction = computed(() =>
-  isMobile.value ? [] : [{ key: 'commands', icon: 'command-palette', label: tr('命令面板', 'Command palette') }],
+  isMobile.value ? [] : [{ key: 'commands', icon: 'command-palette', label: tr('快捷面板', 'Quick palette') }],
 );
 const titleActions = computed(() => [
   ...desktopCommandAction.value,
+  ...pinActions.value,
   { key: 'rename', icon: 'pencil', label: i18n.t('manage.rename') },
   { key: 'generate-name', icon: 'sparkles', label: tr('自动重命名', 'Auto rename') },
   { key: 'export', icon: 'download', label: tr('导出会话', 'Export session'), separator: true },
@@ -165,6 +165,7 @@ function titleAction(key: string) {
   if (!session || session.id !== id.value) return;
   if (key === 'archive' || key === 'export') sessionPackageActions[key]([session]);
   else if (key === 'commands') commandsRef.value?.open();
+  else if (key.startsWith('pin:')) togglePin(key.slice(4));
   else if (key === 'generate-name') void sessionNaming.generate(session.id);
   else if (key === 'rename') renameTarget.value = { id: session.id, name: session.name, kind: 'session' };
 }
@@ -191,48 +192,21 @@ const pins = useWorkspaceState('session-header-pins', () => 'all-sessions', { ke
 const pinnedKeys = computed(() => pins.value.keys.split(',').filter(Boolean));
 const visiblePins = computed(() => {
   if (isMobile.value || !Number.isFinite(toolbarWidth.value)) return [];
-  // Leave room for the title, model selector, overflow menu and sidebar toggle.
-  const capacity = Math.max(0, Math.floor((toolbarWidth.value - (parentId.value ? 492 : 448)) / 44));
+  // Leave room for the title, model selector and sidebar toggle.
+  const capacity = Math.max(0, Math.floor((toolbarWidth.value - (parentId.value ? 448 : 404)) / 44));
   return pinnedKeys.value.flatMap((key) => sidebarViews.value.filter((v) => v.key === key)).slice(0, capacity);
 });
 const compactModel = computed(() => isMobile.value || toolbarWidth.value < 420);
-const headerActions = computed(() => [
-  ...sidebarViews.value
-    .filter((v) => !visiblePins.value.some((p) => p.key === v.key))
-    .map((v) => ({
-      ...v,
-      label:
-        v.key === 'background' && backgroundTaskCount.value ? `${v.label} (${backgroundTaskCount.value})` : v.label,
-    })),
-  ...(!isMobile.value
-    ? [
-        {
-          key: 'pins',
-          icon: 'pin',
-          label: tr('固定到标题栏', 'Pin to header'),
-          separator: true,
-          children: sidebarViews.value.map((v) => ({
-            ...v,
-            key: 'pin:' + v.key,
-            role: 'menuitemcheckbox' as const,
-            checked: pinnedKeys.value.includes(v.key),
-          })),
-        },
-      ]
-    : []),
-]);
-function headerAction(key: string) {
-  if (key.startsWith('pin:')) {
-    const id = key.slice(4);
-    if (!sidebarViews.value.some((v) => v.key === id)) return;
-    pins.value.keys = (
-      pinnedKeys.value.includes(id) ? pinnedKeys.value.filter((k) => k !== id) : [...pinnedKeys.value, id]
-    ).join(',');
-    pins.flush();
-  } else {
-    const view = sidebarViews.value.find((v) => v.key === key);
-    if (view) openSidebar(view.key);
-  }
+const pinActions = computed(() => isMobile.value ? [] : [{
+  key: 'pins', icon: 'pin', label: tr('固定到标题栏', 'Pin to header'),
+  children: sidebarViews.value.map((v) => ({
+    ...v, key: 'pin:' + v.key, role: 'menuitemcheckbox' as const, checked: pinnedKeys.value.includes(v.key),
+  })),
+}]);
+function togglePin(id: string) {
+  if (!sidebarViews.value.some((v) => v.key === id)) return;
+  pins.value.keys = (pinnedKeys.value.includes(id) ? pinnedKeys.value.filter((k) => k !== id) : [...pinnedKeys.value, id]).join(',');
+  pins.flush();
 }
 const queued = computed(() => chat.deliveries.value);
 const pendingQueue = computed(() =>
@@ -269,23 +243,14 @@ const libraryTarget = shallowRef<LibraryTarget>();
 // A mobile file visit can read a different session's Library without navigating the chat.
 const visitingLibrary = ref<string>();
 const libraryOwner = computed(() => visitingLibrary.value ?? id.value);
-const fileQuickSwitchOpen = ref(false);
 let openingFile = 0;
-onBeforeUnmount(
-  bus.on('library.quick-switch', ({ session, open }) => {
-    if (session !== id.value) return;
-    fileQuickSwitchOpen.value = open === undefined ? !fileQuickSwitchOpen.value : open;
-  }),
-);
-watch(id, () => {
-  fileQuickSwitchOpen.value = false;
-});
 const sidePaneRef = ref<InstanceType<typeof SessionSidePane>>();
 async function openQuickFile(file: QuickFileSelection) {
   const owner = id.value;
   if (!owner) return;
   sidebarOpen.value = true;
   await nextTick();
+  if (id.value !== owner) return;
   sidePaneRef.value?.openFile({
     owner,
     id: file.id,
@@ -761,9 +726,6 @@ watch(
               >
             </button></Hint
           >
-          <Menu :items="headerActions" :label="i18n.t('chatbar.more')" @select="headerAction"
-            ><Icon name="ellipsis-vertical"
-          /></Menu>
         </div>
         <div class="chat-pane" ref="paneEl" @click="onConversationLinkClick">
           <SessionCommands
@@ -773,6 +735,7 @@ watch(
             @focus="composerRef?.focus()"
             @queue="nextTick(() => composerRef?.focusSelection())"
             @navigate="navigateCommand"
+            @file="openQuickFile"
             @btw="openSidebar('side-question')"
             @scroll="(direction, message) => logRef?.navigate(direction, message)"
           />
@@ -789,14 +752,6 @@ watch(
           <SessionListAction v-if="renameTarget" :target="renameTarget" kind="rename" @close="renameTarget = null" />
           <ModelSettings v-if="modelOpen" :session-id="id" @close="modelOpen = false" />
           <ReasoningSettings v-if="reasoningOpen" :session-id="id" @close="reasoningOpen = false" />
-          <LibraryQuickSwitch
-            v-if="id"
-            :open="fileQuickSwitchOpen"
-            :session="id"
-            :entries="chat.entries.value"
-            @close="fileQuickSwitchOpen = false"
-            @select="openQuickFile"
-          />
         </div>
       </div>
       <SessionSidePane

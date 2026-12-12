@@ -13,6 +13,7 @@ import {
   readShortcuts,
   sameBinding,
   validBinding,
+  validNavigationKey,
   type ShortcutId,
   type NavigationAction,
   type NavigationKey,
@@ -176,7 +177,7 @@ function record(e: KeyboardEvent) {
   const combo = keyBinding(e);
   const { id } = edit;
   const app = isApp(id);
-  if (!validBinding(combo, app ? id : undefined)) {
+  if (app ? !validBinding(combo, id) : !validNavigationKey(compactNavigationKey(combo), id)) {
     error.value = tr('不支持此按键（空格需搭配修饰键）。', 'This key cannot be bound (Space requires a modifier).');
     return;
   }

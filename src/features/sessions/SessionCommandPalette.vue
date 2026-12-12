@@ -6,6 +6,11 @@ import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { accountDialogOpen } from '../account/accountDialog.ts';
 import MatchText from '../../ui/components/MatchText.vue';
 import { computed, nextTick, onScopeDispose, ref, watch } from 'vue';
+import { useQuickSwitchList } from '../../ui/composables/useQuickSwitchList.ts';
+import { usePaletteSessions } from '../shell/usePaletteSessions.ts';
+import { usePaletteFiles, type QuickFileSelection } from './usePaletteFiles.ts';
+import { fmtBytes } from '../../core/util/fmt.ts';
+import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
 import Modal from '../../ui/components/Modal.vue';
 import Icon from '../../ui/components/Icon.vue';
 import { useModelCatalog, verifiedChoice } from '../../domain/providers/useModelCatalog.ts';
@@ -21,6 +26,7 @@ import {
   commandText,
   isPanelCommand,
   type PanelCommand,
+  type PaletteScope,
   parseSessionCommand,
   resolveCommandModel,
   validateCommandEffort,
@@ -28,9 +34,13 @@ import {
 } from './sessionCommands.ts';
 const router = useRouter();
 const isMobile = useIsMobile();
-const props = defineProps<{ sessionId?: string; modelSelection?: ModelSelection }>();
+const props = withDefaults(
+  defineProps<{ sessionId?: string; modelSelection?: ModelSelection; initialScope?: PaletteScope }>(),
+  { initialScope: 'commands' },
+);
 const emit = defineEmits<{
   close: [];
+  file: [file: QuickFileSelection];
   btw: [];
   selectModel: [value: ModelSelection];
   queue: [];
@@ -39,7 +49,36 @@ const emit = defineEmits<{
 const panel = ref<InstanceType<typeof Modal>>();
 const input = ref<HTMLInputElement>();
 const query = ref('');
-const selected = ref(0);
+const scope = ref<PaletteScope>(props.initialScope);
+const owner = computed(() => props.sessionId ?? '');
+const sections = computed(
+  () =>
+    [
+      { id: 'all', label: tr('全部', 'All') },
+      { id: 'commands', label: tr('命令', 'Commands') },
+      { id: 'sessions', label: tr('会话', 'Sessions') },
+      ...(owner.value ? [{ id: 'files' as const, label: tr('文件', 'Files') }] : []),
+    ] as const,
+);
+const searchingCommands = computed(() => scope.value === 'all' || scope.value === 'commands');
+const sessionsOpen = computed(() => scope.value === 'all' || scope.value === 'sessions');
+const filesOpen = computed(() => !!owner.value && (scope.value === 'all' || scope.value === 'files'));
+const conversations = usePaletteSessions(query, sessionsOpen);
+const files = usePaletteFiles(
+  query,
+  filesOpen,
+  owner,
+  computed(() => (chat.sessionId.value === owner.value ? chat.entries.value : [])),
+);
+const navigated = ref(false);
+const placeholder = computed(() => {
+  if (scope.value === 'commands') return tr('输入命令…', 'Enter a command…');
+  if (scope.value === 'sessions') return tr('搜索会话、文件夹或标签…', 'Search sessions, folders or tags…');
+  if (scope.value === 'files') return tr('搜索文件名或路径…', 'Search file names or paths…');
+  return owner.value
+    ? tr('搜索命令、会话或文件…', 'Search commands, sessions or files…')
+    : tr('搜索命令或会话…', 'Search commands or sessions…');
+});
 const busy = ref(false);
 const selectedQueue = ref(false);
 const error = ref('');
@@ -144,7 +183,7 @@ const completingModel = computed(
 );
 let loadedCatalog = false;
 watch(
-  () => parsed.value.name,
+  () => (searchingCommands.value ? parsed.value.name : ''),
   (name) => {
     if (canConfigureModel.value && !loadedCatalog && ['model', 'effort'].includes(name)) {
       loadedCatalog = true;
@@ -191,7 +230,11 @@ const choices = computed(() => {
       .map((level) => ({ value: `effort ${level}`, label: level, hint: tr('思考强度', 'Reasoning effort') }));
   }
   if (argumentsStarted) return [];
-  return commands.value.filter((command) => command.value.startsWith(name));
+  return commands.value.filter(
+    (command) =>
+      command.value.startsWith(name) ||
+      (name.length > 0 && !/^[a-z]+$/.test(name) && command.hint.toLocaleLowerCase().includes(name)),
+  );
 });
 const matching = computed(() => {
   const { name, args } = parsed.value;
@@ -209,7 +252,10 @@ const argumentHint = computed(() => {
     (
       {
         rename: tr('新名称 · 支持空格，按 Enter 保存', 'New name · Spaces allowed, Enter to save'),
-        btw: tr('输入临时对话问题；留空直接打开侧栏面板', 'Ask a Side Question, or leave empty to open the sidebar tab'),
+        btw: tr(
+          '输入临时对话问题；留空直接打开侧栏面板',
+          'Ask a Side Question, or leave empty to open the sidebar tab',
+        ),
         model: tr(
           '模型 [思考强度] · 同名模型使用 provider/model',
           'model [effort] · Qualify duplicate names with provider/model',
@@ -219,16 +265,79 @@ const argumentHint = computed(() => {
     )[name] ?? ''
   );
 });
-const shown = computed(() => choices.value.slice(0, 80));
+const shown = computed(() => (searchingCommands.value ? choices.value.slice(0, 80) : []));
+const commandInput = computed(
+  () =>
+    searchingCommands.value &&
+    (query.value.trimStart().startsWith(':') ||
+      (/\s/.test(normalized.value) && commands.value.some((item) => item.value.trim() === parsed.value.name))),
+);
+const matches = computed(() => {
+  const all = scope.value === 'all' && !commandInput.value;
+  const commands = shown.value.slice(0, all ? 4 : undefined).map((choice, index) => ({
+    kind: 'commands' as const,
+    id: `session-command-option-${index}`,
+    choice,
+    index,
+  }));
+  const sessions = (sessionsOpen.value && !commandInput.value ? conversations.matches.value : [])
+    .slice(0, all ? 4 : undefined)
+    .map((row) => ({ kind: 'sessions' as const, id: `quick-session-${row.id}`, row }));
+  const documents = (filesOpen.value && !commandInput.value ? files.matches.value : [])
+    .slice(0, all ? 4 : undefined)
+    .map((file) => ({ kind: 'files' as const, id: `quick-file-${file.id}`, file }));
+  return [...commands, ...sessions, ...documents];
+});
+type Result = (typeof matches.value)[number];
+const { active: selected, visible, keyboard, reset, showMore } = useQuickSwitchList(query, matches, activate);
+const selectedRow = computed(() => visible.value[selected.value]);
+const reading = computed(
+  () =>
+    !commandInput.value &&
+    ((sessionsOpen.value && conversations.loading.value) || (filesOpen.value && files.loading.value)),
+);
+function switchScope(next: PaletteScope) {
+  if (busy.value) return;
+  scope.value = next;
+  reset();
+  error.value = '';
+  input.value?.focus({ preventScroll: true });
+}
+watch(() => props.initialScope, switchScope);
+function activate(item: Result) {
+  if (busy.value) return;
+  if (item.kind === 'commands') {
+    choose(item.index);
+  } else if (item.kind === 'sessions') {
+    navigated.value = router.currentRoute.value.params.id !== item.row.id;
+    emit('close');
+    void router.push({ name: 'chat', params: { id: item.row.id } });
+  } else if (owner.value && chat.sessionId.value === owner.value) {
+    navigated.value = true;
+    emit('file', files.choose(item.file));
+    emit('close');
+  }
+}
+function submit() {
+  const item = selectedRow.value;
+  if (item && item.kind !== 'commands') return activate(item);
+  if (!searchingCommands.value) return;
+  if (item?.kind === 'commands' && !commandInput.value && !/\s/.test(normalized.value)) {
+    const name = item.choice.value.trim();
+    if (name !== parsed.value.name && ['clear', 'compact', 'archive', 'export'].includes(name))
+      return complete(item.index);
+    if (item.choice.value.endsWith(' ') && name !== 'btw') return complete(item.index);
+    query.value = name;
+  }
+  void execute();
+}
 const catalogError = computed(() => catalog.error.value || catalog.groups.value.find((group) => group.error)?.error);
-const showCatalogFeedback = computed(() => canConfigureModel.value && ['model', 'effort'].includes(parsed.value.name));
+const showCatalogFeedback = computed(
+  () => searchingCommands.value && canConfigureModel.value && ['model', 'effort'].includes(parsed.value.name),
+);
 watch(query, () => {
   selected.value = 0;
   error.value = '';
-});
-watch(selected, async () => {
-  await nextTick();
-  document.getElementById(`session-command-option-${selected.value}`)?.scrollIntoView({ block: 'nearest' });
 });
 function complete(index = selected.value) {
   const choice = shown.value[index];
@@ -384,10 +493,7 @@ async function execute() {
     if (name === 'btw') {
       if (question && !askBtw(owner, question))
         throw new Error(
-          tr(
-            '临时对话正在回答，请先等待或停止回答。',
-            'Side Question is answering. Wait or stop the response first.',
-          ),
+          tr('临时对话正在回答，请先等待或停止回答。', 'Side Question is answering. Wait or stop the response first.'),
         );
       btwSession(owner);
       emit('btw');
@@ -434,17 +540,19 @@ function keydown(event: KeyboardEvent) {
     return;
   }
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    keyboard(event);
+  } else if (event.key === 'Tab') {
     event.preventDefault();
-    selected.value = Math.max(
-      0,
-      Math.min(shown.value.length - 1, selected.value + (event.key === 'ArrowDown' ? 1 : -1)),
-    );
-  } else if (event.key === 'Tab' && shown.value.length) {
-    event.preventDefault();
-    complete();
+    if (!event.shiftKey && selectedRow.value?.kind === 'commands' && query.value.trim())
+      complete(selectedRow.value.index);
+    else {
+      const items = sections.value;
+      const index = items.findIndex((item) => item.id === scope.value);
+      switchScope(items[(index + (event.shiftKey ? -1 : 1) + items.length) % items.length]!.id);
+    }
   } else if (event.key === 'Enter') {
     event.preventDefault();
-    void execute();
+    submit();
   }
 }
 </script>
@@ -454,27 +562,37 @@ function keydown(event: KeyboardEvent) {
     :open="true"
     compact
     body-scroll="content"
-    gesture-target="commandPalette"
-    content-class="session-commands launcher"
+    :layer="150"
+    :gesture-target="
+      initialScope === 'sessions'
+        ? 'quickSwitchSessions'
+        : initialScope === 'files'
+          ? 'quickSwitchFiles'
+          : 'commandPalette'
+    "
+    :content-class="
+      'session-commands launcher ' +
+      (scope === 'sessions' ? 'session-quick-switch' : scope === 'files' ? 'library-quick-switch' : '')
+    "
     :dismissable="!busy"
-    :restore-focus="!selectedQueue"
-    :title="tr('命令面板', 'Command palette')"
+    :restore-focus="!selectedQueue && !navigated"
+    :title="tr('快捷面板', 'Quick palette')"
     @close="emit('close')"
   >
     <template #compact-heading>
-      <div class="launcher-search">
-        <Icon name="command-palette" />
+      <div class="quick-search launcher-search">
+        <Icon name="search" />
         <input
           ref="input"
           v-model="query"
           data-initial-focus
           role="combobox"
           aria-autocomplete="list"
-          :aria-expanded="!!shown.length"
+          :aria-expanded="!!visible.length"
           aria-controls="session-command-options"
-          :aria-activedescendant="shown[selected] ? `session-command-option-${selected}` : undefined"
-          :aria-label="tr('输入命令', 'Enter command')"
-          :placeholder="tr('输入命令…', 'Enter command…')"
+          :aria-activedescendant="selectedRow?.id"
+          :aria-label="placeholder"
+          :placeholder="placeholder"
           :disabled="busy"
           autocomplete="off"
           spellcheck="false"
@@ -490,39 +608,115 @@ function keydown(event: KeyboardEvent) {
           <Icon name="x" />
         </button>
       </div>
+      <div class="palette-scopes" role="group" :aria-label="tr('搜索范围', 'Search scope')">
+        <button
+          v-for="section in sections"
+          :key="section.id"
+          type="button"
+          :data-scope="section.id"
+          :disabled="busy"
+          :aria-pressed="section.id === scope"
+          @mousedown.prevent
+          @click="switchScope(section.id)"
+        >
+          {{ section.label }}
+        </button>
+      </div>
     </template>
     <div
       id="session-command-options"
-      class="command-options launcher-results modal-scroll-region"
+      ref="results"
+      class="command-options quick-results launcher-results modal-scroll-region"
       role="listbox"
-      :aria-label="tr('命令补全', 'Command completions')"
+      :aria-label="placeholder"
+      :aria-busy="reading"
     >
       <button
-        v-for="(choice, index) in shown"
-        :id="`session-command-option-${index}`"
-        :key="choice.value"
-        class="launcher-row"
+        v-for="(item, index) in visible"
+        :id="item.id"
+        :key="item.id"
+        type="button"
         role="option"
+        tabindex="-1"
         :aria-selected="selected === index"
-        :class="{ active: selected === index }"
+        :data-kind="item.kind"
+        class="launcher-row"
+        :class="{ active: selected === index, 'quick-result': item.kind !== 'commands' }"
         :disabled="busy"
         @pointermove="!busy && $event.pointerType === 'mouse' && (selected = index)"
         @mousedown.prevent
-        @click="choose(index)"
+        @click="activate(item)"
       >
-        <Icon
-          class="command-kind"
-          :name="commandIcons[choice.value.trim().split(' ')[0]!] ?? 'command-palette'"
-          :size="16"
-        />
-        <span class="completion-name" :title="choice.label"
-          ><MatchText :text="choice.label" :query="matching" :prefix="!completingModel"
-        /></span>
-        <small :title="choice.hint"><MatchText :text="choice.hint" :query="completingModel ? matching : ''" /></small>
-        <span class="launcher-key" aria-hidden="true">⇥</span>
+        <template v-if="item.kind === 'commands'">
+          <Icon
+            class="command-kind"
+            :name="commandIcons[item.choice.value.trim().split(' ')[0]!] ?? 'command-palette'"
+            :size="15"
+          />
+          <span class="completion-name" :title="item.choice.label"
+            ><MatchText :text="item.choice.label" :query="matching" :prefix="!completingModel"
+          /></span>
+          <small :title="item.choice.hint"
+            ><MatchText :text="item.choice.hint" :query="completingModel ? matching : ''"
+          /></small>
+        </template>
+        <template v-else-if="item.kind === 'sessions'">
+          <span
+            class="quick-kind"
+            :class="conversations.workState(item.row)"
+            role="img"
+            :aria-label="conversations.workLabel(item.row)"
+            :title="conversations.workLabel(item.row)"
+          >
+            <Icon
+              :name="conversations.workIcons[conversations.workState(item.row)]"
+              :class="{ spin: ['running', 'compacting'].includes(conversations.workState(item.row)) }"
+              :size="15"
+            />
+          </span>
+          <strong class="completion-name"
+            ><MatchText :text="item.row.name || item.row.id.slice(0, 8)" :query="query"
+          /></strong>
+          <small v-if="item.row.parent_id" class="quick-path"
+            >{{ tr('子代理', 'Subagent') }} · {{ conversations.parentLabel(item.row) }}</small
+          >
+          <small v-else-if="conversations.folderPath(item.row)" class="quick-path">{{
+            conversations.folderPath(item.row)
+          }}</small>
+        </template>
+        <template v-else>
+          <FileTypeIcon :name="item.file.name" :mime="item.file.blob.mime_type" :size="15" />
+          <strong class="completion-name"><MatchText :text="item.file.name" :query="query" /></strong>
+          <Icon v-if="item.file.blob.pinned" name="pin" :size="12" />
+          <small v-if="item.file.temporary">{{ tr('临时', 'Temp') }}</small>
+          <small
+            v-if="item.file.folderLabel"
+            class="quick-path"
+            :title="item.file.blob.local_path || item.file.folderLabel"
+            >{{ item.file.folderLabel }}</small
+          >
+          <small
+            v-if="item.file.blob.byte_count > 0 && item.file.blob.mime_type !== 'application/vnd.wish.website'"
+            class="quick-size"
+            >{{ fmtBytes(item.file.blob.byte_count) }}</small
+          >
+        </template>
+        <span class="launcher-key" aria-hidden="true">{{ item.kind === 'commands' ? '⇥' : '↵' }}</span>
+      </button>
+      <button v-if="matches.length > visible.length" class="quick-more" @click="showMore">
+        {{ tr('显示更多', 'Show more') }}
       </button>
     </div>
-    <p v-if="argumentHint" class="command-argument-hint">{{ argumentHint }}</p>
+    <p v-if="!visible.length && !commandInput && !showCatalogFeedback && !error" class="quick-empty" role="status">
+      {{ reading ? tr('正在加载…', 'Loading…') : tr('没有匹配项', 'No matches') }}
+    </p>
+    <button v-if="sessionsOpen && conversations.failed.value" class="quick-retry" @click="conversations.load(false)">
+      {{ tr('会话加载失败，重试', 'Retry loading sessions') }}
+    </button>
+    <button v-if="filesOpen && files.failed.value" class="quick-retry" @click="files.load">
+      {{ tr('文件加载失败，重试', 'Retry loading files') }}
+    </button>
+    <p v-if="searchingCommands && argumentHint" class="command-argument-hint">{{ argumentHint }}</p>
     <p v-if="showCatalogFeedback && !shown.length && !catalog.pending.value && !catalogError" class="command-feedback">
       {{ tr('没有匹配项', 'No matches') }}
     </p>
@@ -531,17 +725,23 @@ function keydown(event: KeyboardEvent) {
       {{ tr('无法完整获取模型目录', 'Could not load the complete model catalog') }}
       <button class="btn ghost" @click="catalog.reload">{{ tr('重试', 'Retry') }}</button>
     </p>
-    <footer class="launcher-footer">
-      <span v-if="busy || (showCatalogFeedback && catalog.pending.value)" role="status">
-        {{ busy ? tr('执行中…', 'Working…') : tr('正在获取可用模型…', 'Loading available models…') }}
-      </span>
-      <span v-else class="launcher-hints">
-        <span><kbd>↑</kbd><kbd>↓</kbd> {{ tr('选择', 'Select') }}</span>
-        <span><kbd>Tab</kbd> {{ tr('补全', 'Complete') }}</span>
-        <span><kbd>esc</kbd> {{ tr('关闭', 'Close') }}</span>
-      </span>
-      <button class="btn ghost" :disabled="busy || !query.trim()" @click="execute">{{ tr('执行', 'Run') }} ↵</button>
-    </footer>
+    <div
+      v-if="busy || (showCatalogFeedback && catalog.pending.value) || (searchingCommands && query.trim())"
+      class="palette-actions"
+    >
+      <span v-if="busy || (showCatalogFeedback && catalog.pending.value)" role="status">{{
+        busy ? tr('执行中…', 'Working…') : tr('正在获取可用模型…', 'Loading models…')
+      }}</span>
+      <button
+        v-if="commandInput || selectedRow?.kind === 'commands'"
+        type="button"
+        class="btn ghost sm"
+        :disabled="busy"
+        @click="submit"
+      >
+        {{ tr('执行', 'Run') }} ↵
+      </button>
+    </div>
   </Modal>
 </template>
 <style scoped>
@@ -577,10 +777,79 @@ function keydown(event: KeyboardEvent) {
   font-size: 12px;
   max-width: 48%;
 }
-footer .btn {
-  min-height: 26px;
-  padding: 3px 7px;
-  font-size: 11px;
+.palette-scopes {
+  display: flex;
+  gap: 4px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.palette-scopes button,
+.quick-retry,
+.quick-more {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  padding: 4px 10px;
+  font: 500 12px/1.45 var(--font);
+  border-radius: 6px;
+}
+.palette-scopes button[aria-pressed='true'] {
+  background: var(--bg-active);
+  color: var(--fg);
+}
+.quick-kind {
+  display: inline-flex;
+  color: var(--fg-subtle);
+}
+.quick-kind.running,
+.quick-retry {
+  color: var(--accent);
+}
+.quick-kind.compacting {
+  color: var(--ok);
+}
+.quick-kind.queued,
+.quick-kind.waiting {
+  color: var(--warn);
+}
+.quick-kind.error {
+  color: var(--err);
+}
+.quick-empty {
+  margin: 0;
+  padding: 18px;
+  color: var(--fg-muted);
+  text-align: center;
+  font-size: 13px;
+}
+.quick-more {
+  width: 100%;
+}
+.launcher-row[data-kind='commands'] + .launcher-row:not([data-kind='commands']),
+.launcher-row[data-kind='sessions'] + .launcher-row[data-kind='files'] {
+  margin-top: 6px;
+}
+.palette-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 3px 8px;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+.palette-actions:empty {
+  display: none;
+}
+@media (pointer: coarse) {
+  .palette-scopes button {
+    min-height: 32px;
+  }
+}
+@media (max-width: 420px) {
+  .quick-size {
+    display: none;
+  }
 }
 .command-feedback {
   padding: 6px 14px;
@@ -590,12 +859,6 @@ footer .btn {
 .error {
   color: var(--err);
 }
-@media (pointer: coarse), (max-width: 599px) {
-  footer .btn {
-    min-height: 36px;
-  }
-}
-
 @media (forced-colors: active) {
   [aria-selected='true'] {
     outline: 1px solid Highlight;

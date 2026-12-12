@@ -27,10 +27,7 @@ export function installShortcuts(commands: ShortcutCommands) {
         (node) =>
           node instanceof HTMLElement &&
           node.hasAttribute('data-keyboard-boundary') &&
-          !(
-            palette &&
-            (node.classList.contains('session-quick-switch') || node.classList.contains('library-quick-switch'))
-          ),
+          !(palette && node.classList.contains('session-commands')),
       );
   function action(id: ShortcutId) {
     switch (id) {

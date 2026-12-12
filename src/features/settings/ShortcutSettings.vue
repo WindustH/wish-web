@@ -33,7 +33,7 @@ const gestureRows = computed(() => [
   { id: 'twoFingerSwipeUp' as TouchGestureId, label: tr('双指上滑', 'Two-finger swipe up') },
 ]);
 const gestureActionOptions = computed(() => [
-  { value: 'commandPalette', label: tr('命令面板', 'Command palette') },
+  { value: 'commandPalette', label: tr('快捷面板', 'Quick palette') },
   { value: 'quickSwitchSessions', label: tr('快速切换会话', 'Quick switch sessions') },
   { value: 'quickSwitchFiles', label: tr('快速切换文件', 'Quick switch files') },
   { value: 'newSession', label: tr('新建会话', 'New session') },

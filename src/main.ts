@@ -201,6 +201,13 @@ void Promise.all([
   import('@fontsource-variable/noto-serif-sc/index.css'),
 ]).catch((error) => console.warn('Font styles unavailable', error));
 
+function showSessionSwitch(open?: boolean) {
+  const route = router.currentRoute.value;
+  if (route.meta.section === 'sessions' && route.name !== 'all-sessions') {
+    bus.emit('session.command-palette', { scope: 'sessions', open });
+  } else quickSwitchOpen.value = open ?? !quickSwitchOpen.value;
+}
+
 stopShortcuts = installShortcuts({
   navigateWorkspace,
   get interruptReply() {
@@ -209,7 +216,7 @@ stopShortcuts = installShortcuts({
     return meta.section === 'sessions' && typeof id === 'string' ? () => void interruptReply(id) : undefined;
   },
   quickSwitchSessions: () => {
-    quickSwitchOpen.value = !quickSwitchOpen.value;
+    showSessionSwitch();
   },
   get quickSwitchFiles() {
     const { meta, params } = router.currentRoute.value;
@@ -238,7 +245,7 @@ stopTouchGestures = installTouchGestures({
   },
   preview: (target) => {
     if (target === 'commandPalette') bus.emit('session.command-palette', { open: true });
-    else if (target === 'quickSwitchSessions') quickSwitchOpen.value = true;
+    else if (target === 'quickSwitchSessions') showSessionSwitch(true);
     else if (target === 'quickSwitchFiles') {
       const id = router.currentRoute.value.params.id;
       if (typeof id === 'string') bus.emit('library.quick-switch', { session: id, open: true });
@@ -246,7 +253,7 @@ stopTouchGestures = installTouchGestures({
   },
   cancel: (target) => {
     if (target === 'commandPalette') bus.emit('session.command-palette', { open: false });
-    else if (target === 'quickSwitchSessions') quickSwitchOpen.value = false;
+    else if (target === 'quickSwitchSessions') showSessionSwitch(false);
     else if (target === 'quickSwitchFiles') {
       const id = router.currentRoute.value.params.id;
       if (typeof id === 'string') bus.emit('library.quick-switch', { session: id, open: false });

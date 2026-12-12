@@ -6,11 +6,13 @@ import { shortcuts } from '../../core/state/shortcutsSlice.ts';
 import { bus } from '../../core/bus.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import SessionCommandPalette from './SessionCommandPalette.vue';
-import type { PanelCommand } from './sessionCommands.ts';
+import type { QuickFileSelection } from './usePaletteFiles.ts';
+import type { PaletteScope, PanelCommand } from './sessionCommands.ts';
 import type { ModelSelection } from './useSessionSelection.ts';
 const props = defineProps<{ sessionId?: string; mobile: boolean; modelSelection?: ModelSelection }>();
 const emit = defineEmits<{
   focus: [];
+  file: [file: QuickFileSelection];
   scroll: [direction: -1 | 1, message: boolean];
   selectModel: [value: ModelSelection];
   queue: [];
@@ -18,12 +20,17 @@ const emit = defineEmits<{
   navigate: [command: PanelCommand];
 }>();
 const active = usePageActivity();
-const opened = ref(false);
+const opened = ref<PaletteScope>();
+function show(scope: PaletteScope, value?: boolean) {
+  if (!active.value) return;
+  if (value === false || (value === undefined && opened.value === scope)) opened.value = undefined;
+  else opened.value = scope;
+}
 function open() {
-  if (active.value) opened.value = true;
+  show('all', true);
 }
 watch([() => props.sessionId, active], () => {
-  opened.value = false;
+  opened.value = undefined;
 });
 function keydown(event: KeyboardEvent) {
   const nav = shortcuts.value.value.navigation;
@@ -45,6 +52,20 @@ function keydown(event: KeyboardEvent) {
   // Check both focus and event ancestry: typing always wins over navigation,
   // including fields inside a non-modal sidebar and inherited contenteditable.
   if (editing(document.activeElement) || event.composedPath().some(editing)) return;
+  // Native controls, video players and terminal widgets own their Space key.
+  if (
+    event.key === ' ' &&
+    event
+      .composedPath()
+      .some(
+        (node) =>
+          node instanceof HTMLElement &&
+          node.matches(
+            'button,a[href],summary,video,audio,[role="button"],[role="switch"],[role="checkbox"],[role="slider"],[data-terminal-input],[data-navigation-ignore]',
+          ),
+      )
+  )
+    return;
   const overlays =
     '[role="dialog"]:not(.island-sidebar),.island-sheet,[role="alertdialog"],[role="menu"],[role="listbox"]';
   if (
@@ -66,7 +87,7 @@ function keydown(event: KeyboardEvent) {
   if (action === 'focus') {
     if (!event.repeat) emit('focus');
   } else if (action === 'command') {
-    if (!event.repeat) open();
+    if (!event.repeat) show(event.key === ':' ? 'commands' : 'all', true);
   } else
     emit(
       'scroll',
@@ -74,17 +95,15 @@ function keydown(event: KeyboardEvent) {
       action === 'nextMessage' || action === 'previousMessage',
     );
 }
-let stopPaletteBus = () => {};
-onMounted(() => {
-  document.addEventListener('keydown', keydown, true);
-  stopPaletteBus = bus.on('session.command-palette', (payload) => {
-    if (payload?.open === false) opened.value = false;
-    else open();
-  });
+const stopCommands = bus.on('session.command-palette', (payload) => show(payload?.scope ?? 'all', payload?.open));
+const stopFiles = bus.on('library.quick-switch', ({ session, open }) => {
+  if (session && session === props.sessionId) show('files', open);
 });
+onMounted(() => document.addEventListener('keydown', keydown, true));
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', keydown, true);
-  stopPaletteBus();
+  stopCommands();
+  stopFiles();
 });
 defineExpose({ open });
 </script>
@@ -93,13 +112,15 @@ defineExpose({ open });
     v-if="opened"
     :key="sessionId"
     :session-id="sessionId"
+    :initial-scope="opened"
+    @file="emit('file', $event)"
     :model-selection="modelSelection"
     @select-model="emit('selectModel', $event)"
     @navigate="emit('navigate', $event)"
-    @close="opened = false"
+    @close="opened = undefined"
     @btw="emit('btw')"
     @queue="
-      opened = false;
+      opened = undefined;
       emit('queue');
     "
   />
