@@ -100,7 +100,7 @@ export const ICONS: Record<string, string> = {
   download: `<path d="M4 15.5V17a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-1.5" ${SOFT}/><path d="M12 3.5v11m-5-4.5 5 5 5-5"/>`,
 
   // Things
-  pencil: `<path d="M15.8 4.2a2.4 2.4 0 0 1 3.4 3.4L8.5 18.3l-4.7 1.9 1.9-4.7Z" ${SOFT}/><path d="m13.5 6.5 4 4"/>`,
+  pencil: `<path d="M16 4a2.828 2.828 0 0 1 4 4L9 19l-6 2 2-6Z" ${SOFT}/><path d="M13.5 6.5l4 4"/>`,
   'trash-2': `${wash(TRASH)}<path d="M6 7l.9 11.6a2 2 0 0 0 2 1.9h6.2a2 2 0 0 0 2-1.9L18 7M4 7h16M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7m-5 4v5.5m4-5.5v5.5"/>`,
   'trash-off': `${wash(TRASH)}<path d="M6.3 11l.6 7.6a2 2 0 0 0 2 1.9h6.2M18 7l-.6 8.2M10 7h10M9.2 4.8A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 3l18 18"/>`,
   copy: `<path d="M15.5 8.5v-2A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5" ${SOFT}/>`,
