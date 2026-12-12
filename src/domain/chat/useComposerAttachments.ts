@@ -2,6 +2,8 @@ import type { QueuedAttachment } from '../../core/api/types.ts';
 import { imageFormat, supportedImageMime, supportedModelImageMime } from '../../core/imageFormat.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { shouldAttachPastedText, pastedTextFile } from '../../core/pastedText.ts';
+import { draftId, draftTokens, persistDraftFiles, readDraftFile } from '../../core/attachmentDraftStorage.ts';
+import { getConnectionScope } from '../../core/connectionScope.ts';
 import { attachmentDigest } from '../../core/attachmentDigest.ts';
 import { ref, watch, onBeforeUnmount, type Ref } from 'vue';
 import {
@@ -31,6 +33,11 @@ export interface AttachmentLimits {
   fileBytes: number;
   imageCount: number;
   fileCount: number;
+}
+
+function attachmentUrl(item: AttachmentInput) {
+  if (item.unavailable || (!item.previewBlob && !item.bytes.byteLength && (item.stored || item.reply))) return '';
+  return URL.createObjectURL(item.previewBlob ?? new Blob([item.bytes], { type: item.mime }));
 }
 
 export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<AttachmentLimits>) {
@@ -63,8 +70,62 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
     }
   };
 
-  const saveAttachmentDrafts = (id: string, items: readonly Attachment[]) =>
-    storeAttachmentDrafts(id, items, revokeAll);
+  let warned = false;
+  function saveAttachmentDrafts(owner: string, items: readonly Attachment[]) {
+    storeAttachmentDrafts(owner, items, revokeAll);
+    void persistDraftFiles(draftId(owner), items).catch(() => {
+      if (warned) return;
+      warned = true;
+      toast(
+        tr(
+          '无法保存附件草稿，刷新后可能需要重新添加。',
+          'Could not save draft attachments. You may need to reattach them after reloading.',
+        ),
+        { tone: 'warning' },
+      );
+    });
+  }
+
+  async function restoreDraftFiles(text: string) {
+    const owner = attachmentsOwnerId.value;
+    const id = draftId(owner);
+    if (!attachments.value.length) {
+      // Render atomic chips immediately. A user can keep typing or remove a
+      // chip while IndexedDB opens, but cannot submit an incomplete draft.
+      attachments.value = draftTokens(id)
+        .filter((token) => text.includes(token))
+        .map((placeholder) => ({
+          placeholder,
+          kind: placeholder.startsWith('<image-') ? 'image' : 'file',
+          mime: '',
+          bytes: new ArrayBuffer(0),
+          localUrl: '',
+          restoring: true,
+        }));
+    }
+    const pending = attachments.value.filter((item) => item.restoring);
+    if (!pending.length) return;
+    const epoch = attachmentEpoch;
+    const complete = beginRead();
+    try {
+      const files = await Promise.all(pending.map((item) => readDraftFile(id, owner, item.placeholder!)));
+      if (epoch !== attachmentEpoch || id !== draftId(attachmentsOwnerId.value)) return;
+      for (const [index, slot] of pending.entries()) {
+        const active = attachments.value.includes(slot);
+        const file = files[index];
+        delete slot.restoring;
+        if (!file) {
+          slot.unavailable = true;
+          slot.name = tr('附件不可用，请重新添加', 'Unavailable; attach again');
+          continue;
+        }
+        Object.assign(slot, file, { localUrl: active ? attachmentUrl(file) : '' });
+      }
+      storeAttachmentDrafts(owner, attachments.value, revokeAll);
+    } finally {
+      complete();
+    }
+  }
 
   function hasAttachmentSpace(kind: 'image' | 'file') {
     const isImage = kind === 'image';
@@ -318,9 +379,7 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
     revokeAll(attachments.value);
     attachments.value = items.map((item) => ({
       ...item,
-      localUrl: item.unavailable
-        ? ''
-        : URL.createObjectURL(item.previewBlob ?? new Blob([item.bytes], { type: item.mime })),
+      localUrl: attachmentUrl(item),
     }));
     saveAttachmentDrafts(attachmentsOwnerId.value, attachments.value);
   }
@@ -447,12 +506,8 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
     let restored = false;
     for (const [token, attachment] of deletedAttachments) {
       if (!previous.includes(token) && next.includes(token)) {
-        attachments.value.push({
-          ...attachment,
-          localUrl: attachment.unavailable
-            ? ''
-            : URL.createObjectURL(attachment.previewBlob ?? new Blob([attachment.bytes], { type: attachment.mime })),
-        });
+        if (!attachment.restoring) attachment.localUrl = attachmentUrl(attachment);
+        attachments.value.push(attachment);
         deletedAttachments.delete(token);
         restored = true;
       }
@@ -466,7 +521,7 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
       });
     }
     while (deletedAttachments.size > 100) deletedAttachments.delete(deletedAttachments.keys().next().value!);
-    saveAttachmentDrafts(attachmentsOwnerId.value, attachments.value);
+    if (restored) saveAttachmentDrafts(attachmentsOwnerId.value, attachments.value);
   }
 
   function removeAttachment(i: number) {
@@ -477,12 +532,11 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
   }
 
   watch(
-    sessionId,
-    (id) => {
+    [sessionId, getConnectionScope],
+    ([id]) => {
       deletedAttachments.clear();
       pastedTextNumber = 0;
       invalidateReads();
-      saveAttachmentDrafts(attachmentsOwnerId.value, attachments.value);
       attachmentsOwnerId.value = id;
       attachments.value = attachmentDraftsFor<Attachment>(id);
     },
@@ -499,6 +553,7 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
     readAttachments,
     onPaste,
     removeAttachment,
+    restoreDraftFiles,
     refillAttachments,
     referenceAttachment,
     replaceAttachments,

@@ -24,6 +24,10 @@ export interface ResponseCacheAdapter {
   clear(): Promise<void>;
 }
 
+export interface DraftFileAdapter extends ResponseCacheAdapter {
+  remove(key: string): Promise<void>;
+}
+
 export type NotifyPermission = NotificationPermission | 'unsupported';
 export interface NotifyOptions {
   title: string;
@@ -67,6 +71,7 @@ export interface AppAdapter {
 
 export interface PlatformAdapters {
   responseCache: ResponseCacheAdapter;
+  draftFiles: DraftFileAdapter;
   storage: StorageAdapter;
   notify: NotifyAdapter;
   fs: FsAdapter;

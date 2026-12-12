@@ -1,11 +1,13 @@
-import type { ResponseCacheAdapter } from '../index.ts';
+import type { DraftFileAdapter } from '../index.ts';
 
 const OPEN_TIMEOUT_MS = 2_000;
 const TRANSACTION_TIMEOUT_MS = 3_000;
 
 // Keep the existing database name so upgrades also clear the previous account's cache.
-export function createBrowserResponseCache(databaseName = 'wish-response-cache'): ResponseCacheAdapter {
-  const store = 'responses';
+export const createBrowserResponseCache = (databaseName = 'wish-response-cache') =>
+  createBrowserObjectStore(databaseName, 'responses');
+
+export function createBrowserObjectStore(databaseName: string, store: string): DraftFileAdapter {
   let database: Promise<IDBDatabase | null> | undefined;
   function open(): Promise<IDBDatabase | null> {
     if (database) return database;
@@ -78,7 +80,7 @@ export function createBrowserResponseCache(databaseName = 'wish-response-cache')
         } catch {
           /* already closed */
         }
-        fail(new Error('Response cache transaction timed out'));
+        fail(new Error('IndexedDB transaction timed out'));
       }, TRANSACTION_TIMEOUT_MS);
       try {
         const result = request(tx.objectStore(store));
@@ -86,7 +88,7 @@ export function createBrowserResponseCache(databaseName = 'wish-response-cache')
           clearTimeout(timer);
           resolve(result.result);
         };
-        tx.onabort = tx.onerror = () => fail(tx.error ?? new Error('Response cache transaction failed'));
+        tx.onabort = tx.onerror = () => fail(tx.error ?? new Error('IndexedDB transaction failed'));
       } catch (cause) {
         try {
           tx.abort();
@@ -100,7 +102,11 @@ export function createBrowserResponseCache(databaseName = 'wish-response-cache')
   return {
     read: (key) => transaction('readonly', (store) => store.get(key)),
     async write(key, value) {
-      await transaction('readwrite', (store) => store.put(value, key));
+      const saved = await transaction('readwrite', (store) => store.put(value, key));
+      if (saved !== key) throw new Error('Local storage unavailable');
+    },
+    async remove(key) {
+      await transaction('readwrite', (store) => store.delete(key));
     },
     async clear() {
       await transaction('readwrite', (store) => store.clear());

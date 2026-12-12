@@ -2,6 +2,7 @@ import type { ReplyReference } from './replyReferences.ts';
 import { attachmentDigest } from './attachmentDigest.ts';
 import * as api from './api/endpoints.ts';
 import { WebError } from './errors.ts';
+import { draftId, persistDraftFiles } from './attachmentDraftStorage.ts';
 import { cfg } from './config.ts';
 
 export interface StoredAttachmentReference {
@@ -18,6 +19,7 @@ export interface AttachmentInput {
   reply?: ReplyReference;
   size?: number;
   unavailable?: boolean;
+  restoring?: boolean;
   stored?: { owner: string; id: string };
   kind: 'image' | 'file';
   pastedText?: boolean;
@@ -62,50 +64,50 @@ export const attachmentLimits = (capabilities?: any): AttachmentLimits => ({
   fileCount: capabilities?.attachments?.max_attachments_per_message ?? cfg.composer.maxAttachments,
 });
 
-// Unsent composer attachments, mirrored per session for the page's lifetime
-// (memory only — nothing here survives a reload). The composer stores its
-// live list on every mutation and restores it when the user switches
-// conversations or returns to one, so an unsent image survives A → B → A.
-// Cleared by the composer when the draft is sent or emptied; object URLs of
-// stored items stay alive until that item leaves the store.
+// The in-memory LRU owns object URLs. Eviction releases those URLs but keeps
+// the corresponding draft files on disk for the next visit.
 const attachmentDrafts = new Map<string, AttachmentInput[]>();
 const DRAFT_BYTES = 64 * 1024 * 1024;
 const draftBytes = (items: readonly AttachmentInput[]) =>
   items.reduce((total, item) => total + item.bytes.byteLength + (item.previewBlob?.size ?? 0), 0);
 export function attachmentDraftsFor<T extends AttachmentInput = AttachmentInput>(sessionId: string): T[] {
-  const items = attachmentDrafts.get(sessionId);
+  const id = draftId(sessionId);
+  const items = attachmentDrafts.get(id);
   if (items) {
-    attachmentDrafts.delete(sessionId);
-    attachmentDrafts.set(sessionId, items);
+    attachmentDrafts.delete(id);
+    attachmentDrafts.set(id, items);
   }
   return (items ?? []) as T[];
 }
 export function discardAttachmentDrafts(sessionId: string) {
-  for (const item of attachmentDrafts.get(sessionId) ?? []) {
+  const id = draftId(sessionId);
+  void persistDraftFiles(id, []).catch(() => {});
+  for (const item of attachmentDrafts.get(id) ?? []) {
     if (item.localUrl) URL.revokeObjectURL(item.localUrl);
   }
-  attachmentDrafts.delete(sessionId);
+  attachmentDrafts.delete(id);
 }
 export function saveAttachmentDrafts<T extends AttachmentInput>(
   sessionId: string,
   attachments: readonly T[],
   releaseEvicted?: (items: T[]) => void,
 ) {
+  const id = draftId(sessionId);
   if (attachments.length) {
-    attachmentDrafts.delete(sessionId);
-    attachmentDrafts.set(sessionId, [...attachments]);
+    attachmentDrafts.delete(id);
+    attachmentDrafts.set(id, [...attachments]);
     let bytes = [...attachmentDrafts.values()].reduce((total, items) => total + draftBytes(items), 0);
     // Bound inactive drafts by bytes as well as count. Keep the active draft
     // even when it alone exceeds the cache budget; its attachment limits apply.
     while (attachmentDrafts.size > 32 || bytes > DRAFT_BYTES) {
       const oldest = attachmentDrafts.keys().next().value;
-      if (oldest === undefined || oldest === sessionId) break;
+      if (oldest === undefined || oldest === id) break;
       const evicted = attachmentDrafts.get(oldest) as T[];
       bytes -= draftBytes(evicted);
       releaseEvicted?.(evicted);
       attachmentDrafts.delete(oldest);
     }
-  } else attachmentDrafts.delete(sessionId);
+  } else attachmentDrafts.delete(id);
 }
 
 // Uploads attachments to the owning session's files.
@@ -141,7 +143,12 @@ export async function uploadAttachments(
     if (attachment.kind !== 'image' && attachment.kind !== 'file')
       throw new WebError('web.attachment_kind', 'Invalid attachment kind');
     let stored = attachment.stored?.owner === owner ? attachment.stored : undefined;
-    if (!stored && attachment.stored && (attachment.size !== undefined || attachment.reply) && !attachment.bytes.byteLength)
+    if (
+      !stored &&
+      attachment.stored &&
+      (attachment.size !== undefined || attachment.reply) &&
+      !attachment.bytes.byteLength
+    )
       throw new Error('Referenced file belongs to another conversation');
     if (stored) {
       try {

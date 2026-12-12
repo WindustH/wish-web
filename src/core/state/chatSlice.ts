@@ -11,6 +11,7 @@ import { createBoundedCache } from '../util/boundedCache.ts';
 import { createChatDeliveries } from './chatDeliveries.ts';
 import { createPendingMessages, type FirstAttempt, type MessageDraft } from './pendingMessages.ts';
 import { userInputRequestId } from '../api/userContent.ts';
+import { draftId } from '../attachmentDraftStorage.ts';
 import { discardAttachmentDrafts, type AttachmentInput } from '../attachments.ts';
 import { sessionNaming } from './sessionNaming.ts';
 import * as api from '../api/endpoints.ts';
@@ -145,7 +146,7 @@ ${id}`;
     remove: (key) => platform('storage').remove(key),
   });
   const draftModeRevision = shallowRef(0);
-  const deliveryKey = (id: string) => `draft.delivery.${JSON.stringify([getConnectionScope(), id])}`;
+  const deliveryKey = (id: string) => `draft.delivery.${draftId(id)}`;
   function draftInputMode(id: string): InputMode {
     void draftModeRevision.value;
     return platform('storage').get(deliveryKey(id)) === 'queue' ? 'queue' : 'steer';
@@ -156,7 +157,7 @@ ${id}`;
     const key = deliveryKey(id);
     if (mode === 'queue') {
       // Keep the mode with the draft on reload, rather than reviving its text as steer.
-      drafts.flush(id);
+      drafts.flush(draftId(id));
       store.set(key, 'queue');
     } else store.remove(key);
     draftModeRevision.value++;
@@ -383,7 +384,8 @@ ${id}`;
 
   function forgetConversation(id: string) {
     windows.remove(windowKey(id));
-    drafts.remove(id);
+    drafts.remove(draftId(id));
+    drafts.remove(id); // unscoped draft from an earlier release
     setDraftInputMode(id, 'steer');
     discardAttachmentDrafts(id);
     pending.forget(id);
@@ -690,16 +692,27 @@ ${id}`;
   }
 
   function getDraft(id: string | null = sessionId.value): string {
-    return id ? drafts.read(id) : '';
+    if (!id) return '';
+    const key = draftId(id);
+    // Adopt pre-scope text once. A later connection must not reuse this
+    // editor's text (particularly the shared 'new-session' owner).
+    const store = platform('storage');
+    const legacy = `draft.${id}`;
+    const old = store.get(legacy);
+    if (old !== null && !drafts.hasPending(key) && store.get(`draft.${key}`) === null) {
+      store.set(`draft.${key}`, old);
+      if (store.get(`draft.${key}`) === old) store.remove(legacy);
+    }
+    return drafts.read(key);
   }
 
   function setDraft(text: string, id: string | null = sessionId.value) {
-    if (id) drafts.write(id, text);
+    if (id) drafts.write(draftId(id), text);
   }
 
   /** Land waiting drafts now: a sent message, a session switch, a closing page. */
   function flushDrafts(id?: string) {
-    drafts.flush(id);
+    drafts.flush(id ? draftId(id) : undefined);
   }
 
   /** Shows a snapshot the server returned for a change made here, unless the open session is

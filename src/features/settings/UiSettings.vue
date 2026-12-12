@@ -8,7 +8,7 @@ import { SwitchRoot, SwitchThumb } from 'reka-ui';
 import { theme } from '../../core/theme/index.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { DEFAULT_BROWSER_HOMEPAGE, normalizeBrowserHomepage, prefs } from '../../core/state/prefsSlice.ts';
-import { platform } from '../../platform/index.ts';
+import { platform, tryPlatform } from '../../platform/index.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import { toast } from '../../ui/toast.ts';
 import { needRefresh, checkWebUpdate } from '../../ui/pwa.ts';
@@ -119,7 +119,7 @@ async function clearPreferences() {
     const restoreConnection = keepConnection();
     platform('storage').clear();
     restoreConnection();
-    await clearCached();
+    await Promise.all([clearCached(), tryPlatform('draftFiles')?.clear()]);
     clearOpen.value = false;
     toast(
       tr(

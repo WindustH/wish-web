@@ -244,6 +244,7 @@ const {
   attach,
   readAttachments,
   onPaste,
+  restoreDraftFiles,
   refillAttachments,
   referenceAttachment,
   replaceAttachments,
@@ -257,6 +258,7 @@ const {
 );
 
 const text = ref(chat.getDraft(props.owner));
+void restoreDraftFiles(text.value);
 type PromptDraft = { text: string; attachments: AttachmentInput[] } | HistoricalPrompt;
 type PromptHistoryState = {
   navigation: ReturnType<typeof createPromptHistory<PromptDraft>>;
@@ -319,7 +321,7 @@ onBeforeUnmount(() => {
 const openImage = useOpenImage();
 function openAttachmentPreview(token: string, anchor: HTMLElement) {
   const item = attachments.value.find((a) => a.placeholder === token);
-  if (!item) return;
+  if (!item || item.restoring) return;
   if (item.unavailable)
     return toast(tr('附件不可用，请移除或重新添加', 'Unavailable; remove or attach again'), { tone: 'warning' });
   if (item.reply) return replies?.locate(item.reply);
@@ -377,12 +379,16 @@ function openAttachmentPreview(token: string, anchor: HTMLElement) {
   );
 }
 watch(
-  () => props.owner,
-  (id, previous) => {
-    if (previous !== id) for (const request of textEdits.values()) request.abort();
+  [() => props.owner, getConnectionScope],
+  ([id, scope], [previous, oldScope]) => {
+    if (previous !== id || scope !== oldScope) for (const request of textEdits.values()) request.abort();
     // The drafts previously typed belong to the owner being left: land them before reading the next.
-    if (previous && previous !== id) chat.flushDrafts(previous);
+    if (scope !== oldScope) {
+      chat.flushDrafts();
+      promptHistories.clear();
+    } else if (previous && previous !== id) chat.flushDrafts(previous);
     text.value = chat.getDraft(id);
+    void restoreDraftFiles(text.value);
     switchPromptHistory(id);
   },
   { flush: 'sync' },
@@ -392,7 +398,7 @@ const running = computed(() => Boolean(stream.value?.active));
 const canSend = computed(
   () =>
     (text.value.trim().length > 0 || attachments.value.length > 0) &&
-    !attachments.value.some((item) => item.unavailable) &&
+    !attachments.value.some((item) => item.unavailable || item.restoring) &&
     !sending.value &&
     !readingAttachments.value &&
     !historyLoading.value &&
@@ -703,7 +709,7 @@ function onKeydown(e: KeyboardEvent) {
         </span>
         <InlineMessageEditor
           ref="ta"
-          :scope="owner"
+          :scope="submissionKey"
           :navigation="live || start"
           :attachments="attachments"
           @activate="openAttachmentPreview"

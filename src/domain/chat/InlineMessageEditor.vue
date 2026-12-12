@@ -455,7 +455,7 @@ watch(
   },
 );
 watch(
-  () => props.attachments.map((a) => a.placeholder).join('|'),
+  () => props.attachments.map((a) => `${a.placeholder}:${!!a.restoring}:${!!a.unavailable}`).join('|'),
   () => {
     tokenDrag.cancel();
     if (!composing.value) render(value, document.activeElement === el.value ? selection() : undefined);
