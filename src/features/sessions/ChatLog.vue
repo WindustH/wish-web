@@ -428,6 +428,10 @@ function captureOlderAnchor(valid: () => boolean) {
       // Only content strictly before the same keyed message can contribute.
       // Difference coordinates share one virtual origin (no viewport padding).
       el.scrollTop = top + next.start - start;
+      // Unpinning recalculates the window before the native scroll event. Give
+      // it the offset the browser accepted, or the old window unmounts the
+      // selected text and remounts it one frame later at the same coordinates.
+      instance.scrollOffset = el.scrollTop;
     },
     release() {
       if (pinnedOlderKey.value === key) pinnedOlderKey.value = undefined;
@@ -605,6 +609,19 @@ defineExpose({ navigate, captureReading, restoreReading, holdSheetReading });
 const measureElement = (el: unknown) => {
   if (el) virtualizer.value.measureElement(el as HTMLElement);
 };
+
+// During scrolling TanStack defers mount measurements to ResizeObserver. A
+// large underestimate can paint through the next several rows before then.
+// Measure only newly mounted rows above the visible range, once the entire
+// Vue patch is in the DOM but before paint. Leave later changes to the observer.
+function mountAboveViewport(index: number, node: unknown) {
+  const v = virtualizer.value;
+  if (!v.isScrolling || !v.range || index >= v.range.startIndex || pinnedOlderKey.value) return;
+  if (!(node instanceof HTMLElement) || !node.isConnected || !pageActive.value) return;
+  const item = v.measurementsCache[index];
+  if (!item || v.elementsCache.get(item.key) !== node) return;
+  v.resizeItem(index, measureChatElement(node, undefined, v));
+}
 
 // Reactive scroll & pagination management
 const {
@@ -858,6 +875,7 @@ watch(
               :key="String(v.key)"
               class="chat-virtual-row"
               :ref="measureElement"
+              @vue:mounted="mountAboveViewport(v.index, $event.el)"
               :data-index="v.index"
               :class="{
                 'history-target': holdsTarget(groups[v.index]),
