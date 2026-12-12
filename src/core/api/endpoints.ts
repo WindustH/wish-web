@@ -87,6 +87,7 @@ export {
 export type * from './types.ts';
 
 const path = (id: string) => `/sessions/${encodeURIComponent(id)}`;
+export const automation = (id: string, action: unknown) => post(path(id) + '/automation', action);
 // A change that must apply to the revision the caller read carries it as If-Match.
 const revisionOptions = (revision: number | null | undefined, opts?: EndpointOptions) => ({
   ...opts,

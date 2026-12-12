@@ -1,3 +1,4 @@
+import { tr } from '../i18n/tr.ts';
 import { shallowRef } from 'vue';
 import { readUpstreamRetry } from '../upstreamRetry.ts';
 import { operationFailure } from '../api/failures.ts';
@@ -88,6 +89,11 @@ export function createSync({
       const event = JSON.parse(frame.data);
       if (event.type === 'snapshot' || event.type === 'gap') {
         resetSnapshot();
+      } else if (event.type === 'automation_notice' && typeof event.id === 'string') {
+        emit(
+          'notice',
+          tr(`会话 ${event.id.slice(0, 8)} 的事件收件箱有新消息`, `New event for session ${event.id.slice(0, 8)}`),
+        );
       } else if (event.type === 'session_retry' && event.id) {
         const retry = readUpstreamRetry(event.retry);
         if (retry?.phase === 'waiting') emit('session.retry', { id: event.id, name: event.name, retry });

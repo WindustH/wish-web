@@ -26,6 +26,14 @@ const props = defineProps<{
 const tools = defineModel<ToolSwitches>({ required: true });
 const rows = computed(() => {
   const candidates: readonly ToolRow[] = props.extensionRows ?? [
+    {
+      key: 'event',
+      name: 'Event',
+      hint: tr(
+        '允许 Agent 管理自己的订阅。停用将移除它创建的订阅。',
+        'Let the agent manage its subscriptions. Turning off removes those subscriptions.',
+      ),
+    },
     { key: 'shell' as const, name: 'Shell', hint: i18n.t('tools.shell.hint') },
     {
       key: 'browser' as const,
@@ -50,6 +58,7 @@ const rows = computed(() => {
     },
   ];
   return candidates
+    .filter((row) => row.key !== 'event' || tools.value.event !== undefined)
     .filter((row) => !props.include || props.include.includes(row.key))
     .map((row) =>
       row.key === 'web_search' && props.searchAvailable === false
@@ -78,7 +87,16 @@ const taskChoices = computed(() =>
     : [{ value: 'off', label: i18n.t('tools.shellOff') }],
 );
 function setCapability(
-  key: 'image_generate' | 'browser' | 'ask_user' | 'web_fetch' | 'web_search' | 'blob' | 'history_search' | 'sessions',
+  key:
+    | 'image_generate'
+    | 'browser'
+    | 'ask_user'
+    | 'web_fetch'
+    | 'web_search'
+    | 'blob'
+    | 'history_search'
+    | 'sessions'
+    | 'event',
   value: string,
 ) {
   tools.value[key] = value !== 'off';
@@ -94,7 +112,8 @@ function deliveryKey(
     | 'web_search'
     | 'blob'
     | 'history_search'
-    | 'sessions',
+    | 'sessions'
+    | 'event',
 ) {
   return key === 'shell'
     ? ('task_delivery' as const)
@@ -106,7 +125,8 @@ function deliveryKey(
         | 'web_search_delivery'
         | 'blob_delivery'
         | 'history_search_delivery'
-        | 'sessions_delivery');
+        | 'sessions_delivery'
+        | 'event_delivery');
 }
 function delivery(
   key:
@@ -118,11 +138,14 @@ function delivery(
     | 'web_search'
     | 'blob'
     | 'history_search'
-    | 'sessions',
+    | 'sessions'
+    | 'event',
 ): ToolDelivery {
   return (
     tools.value[deliveryKey(key)] ??
-    (key === 'shell' || key === 'sessions' || key === 'browser' || key === 'blob' ? 'command' : 'tool')
+    (key === 'shell' || key === 'event' || key === 'sessions' || key === 'browser' || key === 'blob'
+      ? 'command'
+      : 'tool')
   );
 }
 function capabilityValue(key: Exclude<(typeof rows.value)[number]['key'], 'shell'>) {

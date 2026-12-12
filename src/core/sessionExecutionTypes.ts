@@ -35,6 +35,8 @@ export interface ToolSwitches {
   image_generate?: boolean;
   image_generate_delivery?: ToolDelivery;
   skills: boolean;
+  event?: boolean;
+  event_delivery?: ToolDelivery;
   sessions: boolean;
   sessions_delivery?: ToolDelivery;
 }

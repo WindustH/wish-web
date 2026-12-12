@@ -25,8 +25,9 @@ const page = ref<'builtin' | 'extensions' | 'script'>();
 const locked = computed(() => props.disabled || props.running);
 const builtinCount = computed(() => {
   const t = tools.value;
-  return [t.browser, t.blob !== false, t.history_search !== false, t.sessions, t.ask_user, t.shell].filter(Boolean)
-    .length;
+  return [t.browser, t.blob !== false, t.history_search !== false, t.sessions, t.event, t.ask_user, t.shell].filter(
+    Boolean,
+  ).length;
 });
 const extensionCount = computed(() => props.extensionRows.filter((row) => tools.value[row.key]).length);
 function count(n: number, total: number) {
@@ -78,7 +79,7 @@ const engineNote = computed(() =>
       data-setting="builtin"
       :title="tr('内置工具', 'Built-in tools')"
       icon="tool"
-      :summary="count(builtinCount, 6)"
+      :summary="count(builtinCount, tools.event === undefined ? 6 : 7)"
       :disabled="locked"
       @click="page = 'builtin'"
     />
