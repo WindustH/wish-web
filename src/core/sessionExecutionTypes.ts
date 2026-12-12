@@ -7,9 +7,11 @@ export interface ShellSettings {
   use_network_proxy?: boolean;
 }
 
-/** `mcp` adds no tool of its own: the model reaches MCP servers with `wish mcp` in the shell. */
 export type ToolDelivery = 'tool' | 'command';
 export interface ScriptPermissions {
+  /** Independent script grants. Absent on servers without this bridge. */
+  mcp?: boolean;
+  skills?: boolean;
   blobs: number;
   shell: number;
   workspace: number;

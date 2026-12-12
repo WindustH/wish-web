@@ -33,16 +33,31 @@ const extensionCount = computed(() => props.extensionRows.filter((row) => tools.
 function count(n: number, total: number) {
   return tr(`${n}/${total} 启用`, `${n}/${total} on`);
 }
-const engineNote = computed(() =>
-  tools.value.shell
-    ? tr('Shell 使用宿主机权限，不受脚本权限限制。', 'Shell uses host permissions, not script permissions.')
-    : tools.value.script_permissions
-      ? tr(
-          '使用 JavaScript。MCP、Skill 和 Task 需开启 Shell。',
-          'Commands run via JavaScript. MCP, Skills and Task require Shell.',
-        )
-      : tr('MCP、Skill 和 Task 需要 Shell。', 'MCP, Skills and Task require Shell.'),
-);
+// These switches control the active engine only. Replace the nested object so
+// a new-session override never mutates its inherited defaults.
+function serviceGrant(key: 'mcp' | 'skills') {
+  return computed({
+    get: () => (tools.value.shell ? tools.value[key] : !!tools.value.script_permissions?.[key]),
+    set: (enabled: boolean) => {
+      if (locked.value) return;
+      if (tools.value.shell) tools.value[key] = enabled;
+      else if (tools.value.script_permissions?.[key] !== undefined)
+        tools.value.script_permissions = { ...tools.value.script_permissions, [key]: enabled };
+    },
+  });
+}
+const mcp = serviceGrant('mcp');
+const skills = serviceGrant('skills');
+const engineNote = computed(() => {
+  if (tools.value.shell)
+    return tr('Shell 使用宿主机权限，不受脚本权限限制。', 'Shell uses host permissions, not script permissions.');
+  if (tools.value.script_permissions?.mcp !== undefined)
+    return tr(
+      '使用 JavaScript。MCP 和 Skill 与 Shell 分别授权。Task 需要 Shell。',
+      'JavaScript uses separate MCP and Skill permissions. Task requires Shell.',
+    );
+  return tr('当前服务器的 MCP、Skill 和 Task 需要 Shell。', 'This server requires Shell for MCP, Skills and Task.');
+});
 </script>
 <template>
   <SettingsGroup
@@ -96,18 +111,24 @@ const engineNote = computed(() =>
     <SwitchRow
       data-setting="mcp"
       icon="mcp"
-      :model-value="tools.shell && tools.mcp"
-      @update:model-value="tools.mcp = $event"
+      v-model="mcp"
+      :hint="
+        !tools.shell && tools.script_permissions?.mcp !== undefined
+          ? tr(
+              '可调用已启用的 MCP 服务。服务自身不受脚本文件权限限制。',
+              'Enabled MCP servers run with their own permissions, outside script file grants.',
+            )
+          : undefined
+      "
       name="MCP"
-      :disabled="locked || !tools.shell"
+      :disabled="locked || (!tools.shell && tools.script_permissions?.mcp === undefined)"
     />
     <SwitchRow
       data-setting="skills"
       icon="skill"
-      :model-value="tools.shell && tools.skills"
-      @update:model-value="tools.skills = $event"
+      v-model="skills"
       name="Skill"
-      :disabled="locked || !tools.shell"
+      :disabled="locked || (!tools.shell && tools.script_permissions?.skills === undefined)"
     />
   </SettingsGroup>
   <ScriptPermissionsDialog
