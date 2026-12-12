@@ -24,6 +24,7 @@ import {
   resetLabel,
   type AccountState,
 } from './accountState.ts';
+import { displayAccounts } from './accountDisplay.ts';
 import type { AccountRow } from './useAccountStates.ts';
 import { useProviderTitles } from '../../domain/providers/useProviderTitles.ts';
 
@@ -41,37 +42,39 @@ function locate(id: string) {
 }
 // Keep each member inside the service group, with an independent focus target for issue shortcuts.
 type Card = AccountRow & { title: string; cooldowns?: AccountState['cooldowns'] };
-const groups = computed<{ service: AccountRow; members: Card[] }[]>(() =>
-  props.rows.map((service) => ({
-    service,
-    members: service.state?.accounts?.length
-      ? service.state.accounts.map((a) => ({
-          id: JSON.stringify([service.id, a.account_id]),
-          title: a.name || a.account_id,
+const groups = computed(() => {
+  const result: { service: AccountRow; members: Card[] }[] = [];
+  for (const { service, member, name } of displayAccounts(props.rows)) {
+    // An intervening account from another service starts a new section.
+    if (result.at(-1)?.service !== service) result.push({ service, members: [] });
+    const card: Card = member
+      ? {
+          id: JSON.stringify([service.id, member.account_id]),
+          title: name,
           brand: service.brand,
           error:
-            a.error || a.error_code
+            member.error || member.error_code
               ? describeEmbeddedError(
-                  a.error_code,
-                  a.error,
-                  a.error_details,
+                  member.error_code,
+                  member.error,
+                  member.error_details,
                   tr('无法查询账户。', 'Could not read the account.'),
                 )
               : service.error,
-          state: a.state ?? undefined,
-          cooldowns: a.cooldowns,
+          state: member.state ?? undefined,
+          cooldowns: member.cooldowns,
           loading: service.loading,
-        }))
-      : [
-          {
-            ...service,
-            id: JSON.stringify([service.id]),
-            title: providerTitle(service.id),
-            cooldowns: service.state?.cooldowns,
-          },
-        ],
-  })),
-);
+        }
+      : {
+          ...service,
+          id: JSON.stringify([service.id]),
+          title: name || providerTitle(service.id),
+          cooldowns: service.state?.cooldowns,
+        };
+    result.at(-1)!.members.push(card);
+  }
+  return result;
+});
 const issues = computed(() =>
   groups.value
     .flatMap((g) => g.members)
@@ -138,7 +141,7 @@ const percentText = (value: number | null) => (value == null ? '' : `${Math.roun
     </nav>
     <div
       v-for="group in groups"
-      :key="group.service.id"
+      :key="group.members[0]!.id"
       :class="{ 'account-pool': group.service.state?.accounts?.length }"
     >
       <h3 v-if="group.service.state?.accounts?.length">{{ providerTitle(group.service.id) }}</h3>
@@ -153,6 +156,9 @@ const percentText = (value: number | null) => (value == null ? '' : `${Math.roun
           <span class="account-mark"><ProviderIcon :brand="row.brand ?? undefined" /></span>
           <div class="account-card-title">
             <strong>{{ row.title }}</strong>
+            <small v-if="!group.service.state?.accounts?.length && providerTitle(group.service.id) !== row.title">{{
+              providerTitle(group.service.id)
+            }}</small>
             <small v-if="row.state && availability(row.state)">{{ availability(row.state) }}</small>
           </div>
           <span v-if="row.state?.plan_type" class="account-plan">{{ plan(row.state.plan_type) }}</span>

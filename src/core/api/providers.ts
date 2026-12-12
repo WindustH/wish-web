@@ -6,9 +6,16 @@ import type { BrowserLogin, CopilotDeviceCode, CopilotLogin, EndpointOptions, Mo
 import { WebError } from '../errors.ts';
 
 // Providers.
-export const providerConfigs = async (opts?: EndpointOptions): Promise<{ providers: ProviderView[] }> => ({
-  providers: (await get('/providers', opts)).items.map(providerView),
-});
+export interface AccountLabel {
+  id: string;
+  name: string;
+}
+export const providerConfigs = async (
+  opts?: EndpointOptions,
+): Promise<{ providers: ProviderView[]; accounts?: AccountLabel[] }> => {
+  const { items, accounts } = await get('/providers', opts);
+  return { providers: items.map(providerView), accounts };
+};
 const catalogPage = (result: any) => ({
   ...result,
   models: result.items.map((m: any) => ({ ...m, display_name: m.name, allowed_for_provider: true })),

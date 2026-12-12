@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Account status as a page of its own, opened from the phone home screen.
-import { onActivated, onDeactivated, onMounted } from 'vue';
+import { bus } from '../../core/bus.ts';
+import { onActivated, onDeactivated, onMounted, onScopeDispose } from 'vue';
 import { useRouter } from 'vue-router';
 import { tr } from '../../core/i18n/tr.ts';
 import Icon from '../../ui/components/Icon.vue';
@@ -13,6 +14,11 @@ const router = useRouter();
 const leave = () => (window.history.state?.back ? router.back() : router.push('/sessions'));
 const { rows, loading, error, checkedAt, refresh, retry, cancel } = useAccountStates();
 let lastRefresh = 0;
+onScopeDispose(
+  bus.on('configuration.changed', () => {
+    lastRefresh = 0;
+  }),
+);
 const load = () => {
   lastRefresh = Date.now();
   void refresh();

@@ -10,6 +10,7 @@ import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
 import SignOutDialog from '../connection/SignOutDialog.vue';
+import AccountMini from '../account/AccountMini.vue';
 import { accountDialogOpen } from '../account/accountDialog.ts';
 import { serverName } from '../../core/connection.ts';
 import { i18n } from '../../core/i18n/index.ts';
@@ -53,13 +54,9 @@ function choose(key: string) {
     @select="choose"
   >
     <template #trigger>
-      <button
-        v-if="placement === 'sidebar'"
-        type="button"
-        class="app-menu-row"
-        :aria-label="tr(`菜单 · ${server}`, `Menu · ${server}`)"
-      >
-        <span class="app-menu-server">{{ server }}</span>
+      <button v-if="placement === 'sidebar'" type="button" class="app-menu-row">
+        <span class="visually-hidden">{{ tr(`菜单 · ${server}`, `Menu · ${server}`) }}</span>
+        <AccountMini />
         <Icon name="chevrons-up-down" class="app-menu-chevron" />
       </button>
       <button v-else type="button" class="btn ghost icon-only app-menu-button" :aria-label="tr('菜单', 'Menu')">
@@ -74,10 +71,10 @@ function choose(key: string) {
 .app-menu-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   width: 100%;
   height: var(--sl-menu-height);
-  padding: 0 14px;
+  padding: 0 10px;
   border: 1px solid color-mix(in srgb, var(--line-strong) 75%, transparent);
   border-radius: 16px;
   background-color: color-mix(in srgb, var(--bg-raised) 95%, transparent);
@@ -97,13 +94,6 @@ function choose(key: string) {
 .app-menu-row:focus-visible,
 .app-menu-row[data-state='open'] {
   background: var(--bg-hover);
-}
-.app-menu-server {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .app-menu-chevron {
   flex: none;

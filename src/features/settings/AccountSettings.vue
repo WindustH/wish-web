@@ -5,6 +5,9 @@ import { accountRemovalPlan, removeAccountAndServices } from './accountRemoval.t
 import AccountEditor from './AccountEditor.vue';
 import PickerDialog from '../../domain/providers/PickerDialog.vue';
 import { useAccountCatalog, type AccountPreset } from './useAccountCatalog.ts';
+import OrderedSettingsList from './OrderedSettingsList.vue';
+import SettingHint from '../../domain/settings/SettingHint.vue';
+import { serviceOrder } from './serviceOrder.ts';
 import SettingsItemCard from './SettingsItemCard.vue';
 import ProviderIcon from '../../domain/providers/ProviderIcon.vue';
 import Icon from '../../ui/components/Icon.vue';
@@ -14,6 +17,17 @@ import { uniqueId } from '../../core/util/uniqueId.ts';
 import { tr } from '../../core/i18n/tr.ts';
 const { draft, busy } = inject(configDraftKey)!;
 const accountCatalog = useAccountCatalog();
+const canOrder = computed(() => Array.isArray(draft.value.account_order));
+const order = computed<string[]>({
+  get: () => serviceOrder(draft.value.account_order ?? [], draft.value.accounts ?? {}),
+  set: (ids) => {
+    if (canOrder.value && !busy?.value) draft.value.account_order = ids;
+  },
+});
+function accountBrand(id: string) {
+  const preset = draft.value.accounts[id]?.preset;
+  return accountCatalog.value.find((p) => p.id === preset)?.brand || presetBrand(preset || '');
+}
 const accountChoices = computed(() =>
   accountCatalog.value.map((p) => ({
     key: p.id,
@@ -29,6 +43,7 @@ const editing = ref(''),
 function add(preset?: AccountPreset) {
   draft.value.accounts ??= {};
   const id = uniqueId(preset?.id || 'account', (id) => id in draft.value.accounts);
+  if (canOrder.value) draft.value.account_order = [...order.value, id];
   draft.value.accounts[id] = {
     name: preset ? preset.name : tr('新账户', 'New account'),
     preset: preset?.id || 'custom',
@@ -89,33 +104,49 @@ function confirmRemoval() {
 </script>
 <template>
   <section class="set-section" data-setting="accounts">
-    <header class="set-section-head">
+    <header class="set-section-head set-field-heading">
       <h3>{{ tr('登录与凭据', 'Sign-in and credentials') }}</h3>
+      <SettingHint
+        v-if="canOrder"
+        icon-only
+        :label="tr('账户顺序', 'Account order')"
+        :text="
+          tr(
+            '拖动调整账户状态和侧栏额度的显示顺序。侧栏优先显示首个有额度或余额的账户，不改变服务调用顺序。',
+            'Drag to reorder account status and the sidebar. The first account with quota or balance is shown. This does not change routing.',
+          )
+        "
+      />
     </header>
     <div class="settings-resource-list account-list">
       <p v-if="!Object.keys(draft.accounts ?? {}).length" class="provider-list-empty">
         {{ tr('还没有添加账户。', 'No accounts yet.') }}
       </p>
-      <SettingsItemCard
-        v-for="(account, id) in draft.accounts"
-        :key="id"
-        :title="account.name || String(id)"
-        :edit-hint="tr('编辑账户', 'Edit account')"
-        :remove-hint="tr('删除账户', 'Delete account')"
-        @open="editing = String(id)"
-        @remove="remove(String(id))"
+      <OrderedSettingsList
+        v-if="order.length"
+        v-model="order"
+        @open="editing = $event"
+        v-slot="{ id, index, open, grab, move }"
       >
-        <template v-if="serviceTags[id]?.length" #trailing>
-          <span class="account-service-tags"
-            ><span v-for="tag in serviceTags[id]" :key="tag">{{ tag }}</span></span
-          >
-        </template>
-        <template #mark
-          ><ProviderIcon
-            :brand="accountCatalog.find((p) => p.id === account.preset)?.brand || presetBrand(account.preset || '')"
-            fallback="key"
-        /></template>
-      </SettingsItemCard>
+        <SettingsItemCard
+          :draggable="canOrder && order.length > 1"
+          :position="canOrder && order.length > 1 ? Number(index) + 1 : undefined"
+          :title="draft.accounts[id]?.name || id"
+          :edit-hint="tr('编辑账户', 'Edit account')"
+          :remove-hint="tr('删除账户', 'Delete account')"
+          @open="open"
+          @grab="grab"
+          @move="move"
+          @remove="remove(id)"
+        >
+          <template v-if="serviceTags[id]?.length" #trailing>
+            <span class="account-service-tags"
+              ><span v-for="tag in serviceTags[id]" :key="tag">{{ tag }}</span></span
+            >
+          </template>
+          <template #mark><ProviderIcon :brand="accountBrand(id)" fallback="key" /></template>
+        </SettingsItemCard>
+      </OrderedSettingsList>
       <button type="button" class="provider-add" @click="adding = true">
         <span class="provider-add-icon"><Icon name="plus" /></span><span>{{ tr('添加账户', 'Add account') }}</span>
       </button>

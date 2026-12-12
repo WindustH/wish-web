@@ -150,7 +150,7 @@ const MINUTES: Record<string, number> = {
 };
 
 /** The window's length in minutes, when it is described as `{ duration, unit }`. */
-function windowMinutes(window: unknown): number | null {
+export function windowMinutes(window: unknown): number | null {
   if (!window || typeof window !== 'object') return null;
   const { duration, unit } = window as { duration?: unknown; unit?: unknown };
   const scale = typeof unit === 'string' ? MINUTES[unit.toLowerCase()] : undefined;

@@ -56,6 +56,7 @@ export interface SettingsConfig {
   allowed_hosts: string[];
   providers: Record<string, ProviderConfig>;
   accounts: Record<string, AccountConfig>;
+  account_order?: string[];
   proxy: { mode: 'environment' | 'manual' | 'direct'; url: string; username: string; password: string };
   browser_executable?: string;
   shell: ShellSettings;

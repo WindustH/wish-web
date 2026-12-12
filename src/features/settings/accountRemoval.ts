@@ -63,4 +63,5 @@ export function removeAccountAndServices(config: any, accountId: string) {
     config.defaults.model = '';
   }
   delete config.accounts[accountId];
+  if (config.account_order) config.account_order = config.account_order.filter((id: string) => id !== accountId);
 }
