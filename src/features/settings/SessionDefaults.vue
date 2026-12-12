@@ -3,6 +3,7 @@
 // instructions, and how its context is compacted. A phone edits them in MobileSessionSettings.
 import { inject } from 'vue';
 import DefaultModelPicker from './DefaultModelPicker.vue';
+import WorkingDirectoryField from '../../domain/settings/WorkingDirectoryField.vue';
 import CompactionRows from '../../domain/settings/CompactionRows.vue';
 import { configDraftKey } from './useConfigDraft.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -31,14 +32,18 @@ const { draft, busy, providerOptions, effortOptions } = inject(configDraftKey)!;
             ><small>{{ tr('新会话使用的模型和思考强度', 'Model and reasoning effort for new sessions') }}</small></span
           ><DefaultModelPicker class="set-end" :config="draft" :providers="providerOptions" :efforts="effortOptions" />
         </div>
-        <label class="set-row"
-          ><span class="set-label"
-            ><span>{{ tr('工作目录', 'Working directory') }}</span
-            ><small>{{
-              tr('命令执行的起始目录，需要绝对路径', 'Where commands start. Use an absolute path.')
-            }}</small></span
-          ><input class="input" v-model="draft.defaults.cwd" autocomplete="off" autocapitalize="off" spellcheck="false"
-        /></label>
+        <div class="set-row">
+          <span class="set-label">
+            <span>{{ tr('工作目录', 'Working directory') }}</span>
+            <small>{{
+              tr(
+                '自动为每个新会话分配独立目录，或指定绝对路径。',
+                'Use a private directory per session or enter an absolute path.',
+              )
+            }}</small>
+          </span>
+          <WorkingDirectoryField v-model="draft.defaults.cwd" />
+        </div>
         <label class="set-row stacked"
           ><span class="set-label"
             ><span>{{ tr('固定提示词', 'Instructions') }}</span

@@ -109,8 +109,8 @@ const kinds = computed(() => ({
     <p v-if="preview">
       {{
         tr(
-          `下级 ${preview.included_sessions - 1} 个，含所选会话共 ${preview.included_sessions} 个。所有记录将永久删除，不生成归档，无法恢复。`,
-          `Descendants: ${preview.included_sessions - 1}. Total including this session: ${preview.included_sessions}. Records are permanently deleted without an archive. This cannot be undone.`,
+          `下级 ${preview.included_sessions - 1} 个，含所选会话共 ${preview.included_sessions} 个。所有记录和自动分配的工作区将永久删除，不生成归档，无法恢复。`,
+          `Descendants: ${preview.included_sessions - 1}. Total including this session: ${preview.included_sessions}. Records and automatic workspaces are permanently deleted without an archive. This cannot be undone.`,
         )
       }}
     </p>

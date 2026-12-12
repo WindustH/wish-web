@@ -19,6 +19,7 @@ const props = withDefaults(
   defineProps<{
     modelValue: string;
     disabled?: boolean;
+    allowAuto?: boolean;
     title?: string;
     side?: 'top' | 'bottom';
     mode?: 'directory' | 'file' | 'entry';
@@ -39,6 +40,8 @@ const label = computed(
 const emit = defineEmits<{ 'update:modelValue': [path: string]; 'select-paths': [paths: string[]] }>();
 const selection = ref<string[]>([]);
 type DirectoryListing = Awaited<ReturnType<typeof directoriesList>>;
+const automatic = computed(() => props.allowAuto && props.mode === 'directory' && props.modelValue === 'auto');
+const autoHint = computed(() => tr('为此会话分配专属工作目录', 'Use a private workspace for this session'));
 const folderName = computed(
   () => props.modelValue.split(/[\\/]/).filter(Boolean).at(-1) || (props.modelValue.startsWith('/') ? '/' : ''),
 );
@@ -49,6 +52,7 @@ function childPath(parent: string, name: string) {
   return parent.replace(/[\\/]+$/, '') + separator + name;
 }
 function initialPath() {
+  if (automatic.value) return '~';
   if (props.mode === 'directory') return props.modelValue || '/';
   const value = props.modelValue;
   const index = Math.max(value.lastIndexOf('/'), value.lastIndexOf('\\'));
@@ -180,6 +184,10 @@ watch(open, (value) => {
 watch(active, (value) => {
   if (!value) open.value = false;
 });
+function selectAuto() {
+  emit('update:modelValue', 'auto');
+  open.value = false;
+}
 function select() {
   if (!listing.value || pending.value || error.value || path.value !== listing.value.path) return;
   emit('update:modelValue', listing.value.path);
@@ -194,11 +202,11 @@ function select() {
       v-else
       class="cwd-trigger"
       :disabled="disabled"
-      :data-hint="label + ': ' + modelValue"
+      :data-hint="automatic ? autoHint : label + ': ' + modelValue"
       :aria-label="label"
     >
       <Icon :name="mode === 'file' ? 'paperclip' : 'folder'" />
-      <span>{{ folderName || label }}</span>
+      <span>{{ automatic ? tr('自动', 'Auto') : folderName || label }}</span>
       <Icon name="chevron-down" />
     </PopoverTrigger>
     <PopoverPortal>
@@ -341,6 +349,16 @@ function select() {
                 : tr('显示隐藏目录', 'Show hidden directories')
             }}</label
           >
+          <button
+            v-if="allowAuto && mode === 'directory'"
+            type="button"
+            class="btn ghost sm directory-auto"
+            :aria-pressed="automatic"
+            :data-hint="autoHint"
+            @click="selectAuto"
+          >
+            {{ tr('自动', 'Auto') }}
+          </button>
           <button
             v-if="mode === 'directory'"
             class="btn primary icon-only"
@@ -579,6 +597,13 @@ function select() {
   padding: 5px 10px 6px 13px;
   background: var(--directory-chrome);
   border-radius: 0 0 13px 13px;
+}
+.directory-auto {
+  margin-inline-start: auto;
+}
+.directory-auto[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 .directory-footer .btn.icon-only {
   width: 28px;

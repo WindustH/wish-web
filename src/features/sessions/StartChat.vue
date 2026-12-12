@@ -486,6 +486,7 @@ onScopeDispose(() => {
         <template #footer-start
           ><span class="cwd-hold" :class="{ unread: !defaultsKnown && !manuallySetCwd }"
             ><DirectoryPicker
+              allow-auto
               :model-value="cwd"
               :disabled="busy"
               @update:model-value="

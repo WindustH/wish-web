@@ -119,8 +119,8 @@ async function submit() {
       <p>
         {{
           tr(
-            '将完整记录、附件与命令输出保存到「存储 → 已归档」，然后移出活跃会话。链接的本地原文件会保留。',
-            'Save records, attachments and command output to Storage → Archived, then remove the active session. Linked originals are kept.',
+            '完整记录、附件、命令输出和自动分配的工作区将保存到「存储 → 已归档」。手动指定的目录和链接的原文件不会被打包或删除。',
+            'Archive records, attachments, command output and automatic workspaces in Storage → Archived. Manual directories and linked originals stay in place and are not included.',
           )
         }}
       </p>

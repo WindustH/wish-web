@@ -14,6 +14,7 @@ import Icon from '../../ui/components/Icon.vue';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import { toast } from '../../ui/toast.ts';
+import WorkingDirectoryField from '../../domain/settings/WorkingDirectoryField.vue';
 import CompactionRows from '../../domain/settings/CompactionRows.vue';
 import type { ShellSettings, ToolSwitches } from '../../core/sessionExecutionTypes.ts';
 import ServerShellSettings from '../../domain/settings/ServerShellSettings.vue';
@@ -450,19 +451,13 @@ async function act(kind: 'compact' | 'clear') {
         </p>
       </header>
       <div class="set-card">
-        <label class="set-row">
-          <span class="set-label"
-            ><span>{{ tr('工作目录', 'Working directory') }}</span></span
-          >
-          <input
-            id="session-working-directory"
-            v-model="cwd"
-            class="input"
-            :disabled="busy"
-            autocapitalize="off"
-            spellcheck="false"
-          />
-        </label>
+        <div class="set-row">
+          <label class="set-label" for="session-working-directory">
+            <span>{{ tr('工作目录', 'Working directory') }}</span>
+            <small>{{ tr('自动使用本会话的专属目录，文件会随会话归档。', 'Auto uses a private workspace archived with this session.') }}</small>
+          </label>
+          <WorkingDirectoryField v-model="cwd" input-id="session-working-directory" :disabled="busy" />
+        </div>
         <ServerShellSettings
           v-model:following="followGlobal"
           :follow="tr('跟随全局设置', 'Follow the global setting')"

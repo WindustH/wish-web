@@ -442,6 +442,7 @@ export interface StorageSnapshot {
     session_data: number;
     blobs: number;
     executions: number;
+    workspaces?: number;
     service_data: number;
     archives?: number;
     total: number;

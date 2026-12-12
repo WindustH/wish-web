@@ -50,6 +50,12 @@ const parts = computed(() =>
       bytes: props.storage.bytes.executions,
     },
     {
+      key: 'workspaces',
+      name: tr('会话工作区', 'Session workspaces'),
+      what: tr('自动分配的专属目录中的文件', 'Files in automatically allocated workspaces'),
+      bytes: props.storage.bytes.workspaces ?? 0,
+    },
+    {
       key: 'service_data',
       name: tr('服务数据', 'Service data'),
       what: tr('会话列表和用量记录', 'The session list and usage records'),

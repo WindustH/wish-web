@@ -84,12 +84,12 @@ async function submit() {
       {{
         archiving
           ? tr(
-              '将整个目录结构以及所有会话的历史、附件和命令输出保存到「存储 → 已归档」，然后从会话列表移除。',
-              'Save the folder tree and all session history, attachments and command output to Storage → Archived, then remove it from the session list.',
+              '将整个目录结构以及所有会话的历史、附件、命令输出和自动分配的工作区保存到「存储 → 已归档」，然后从会话列表移除。',
+              'Save the folder tree and all session history, attachments, command output and automatic workspaces to Storage → Archived, then remove it from the session list.',
             )
           : tr(
-              '将永久删除此文件夹及其所有子文件夹和会话，包括历史、附件与命令输出。此操作无法撤销。',
-              'Permanently delete this folder, all nested folders and sessions, including history, attachments and command output. This cannot be undone.',
+              '将永久删除此文件夹及其所有子文件夹和会话，包括历史、附件、命令输出和自动分配的工作区。此操作无法撤销。',
+              'Permanently delete this folder, all nested folders and sessions, including history, attachments, command output and automatic workspaces. This cannot be undone.',
             )
       }}
     </p>

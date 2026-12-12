@@ -7,6 +7,13 @@ const signInFailed = ['登录未完成，请重试。', 'Sign-in did not complet
 
 // Wish-owned wire codes. Text may change independently of the UI copy.
 const labels = new Map<string, readonly [zh: string, en: string]>([
+  [
+    'archive.workspace_unsupported',
+    [
+      '工作区中有符号链接或特殊文件。为避免丢失文件，已停止归档。请先移走这些条目。',
+      'Archive stopped to avoid data loss. Move symlinks or special files out of the workspace first.',
+    ],
+  ],
   ['input.delivery_consumed', ['这条输入已不在队列中。', 'This input is no longer queued.']],
   [
     'request.conflict',
@@ -440,7 +447,7 @@ const fields = new Map<string, readonly [zh: string, en: string]>([
     'defaults.provider/not_found',
     ['默认模型的提供商不存在，请重新选择。', 'Choose a default model from an existing provider.'],
   ],
-  ['defaults.cwd/absolute_path', ['默认工作目录必须是绝对路径。', 'Enter an absolute default working directory.']],
+  ['defaults.cwd/absolute_path', ['请选择自动，或填写绝对路径。', 'Choose Auto or enter an absolute path.']],
   ['shell.program/absolute_path', ['Shell 程序必须填写绝对路径。', 'Enter an absolute shell path.']],
   ['shell.program/not_executable', ['所选的 Shell 程序不可执行。', 'The selected shell program is not executable.']],
   [

@@ -41,12 +41,12 @@ const title = computed(() =>
       {{
         bytes != null
           ? tr(
-              `这些会话连同历史、附件和命令输出会被永久删除（共 ${fmtBytes(bytes)}），无法恢复。`,
-              `These sessions and their history, attachments and command output (${fmtBytes(bytes)}) are deleted for good. This cannot be undone.`,
+              `这些会话连同历史、附件、命令输出和自动分配的工作区会被永久删除（共 ${fmtBytes(bytes)}），无法恢复。`,
+              `These sessions and their history, attachments, command output and automatic workspaces (${fmtBytes(bytes)}) are deleted for good. This cannot be undone.`,
             )
           : tr(
-              '这些会话连同历史、附件和命令输出会被永久删除，无法恢复。',
-              'These sessions and their history, attachments and command output are deleted for good. This cannot be undone.',
+              '这些会话连同历史、附件、命令输出和自动分配的工作区会被永久删除，无法恢复。',
+              'These sessions and their history, attachments, command output and automatic workspaces are deleted for good. This cannot be undone.',
             )
       }}
     </p>

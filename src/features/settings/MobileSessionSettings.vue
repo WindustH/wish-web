@@ -6,6 +6,7 @@ import Icon from '../../ui/components/Icon.vue';
 import type { SelectOption } from '../../domain/providers/types.ts';
 import { useSettingsReturn } from './settingsReturn.ts';
 import { tr } from '../../core/i18n/tr.ts';
+import WorkingDirectoryField from '../../domain/settings/WorkingDirectoryField.vue';
 import CompactionRows from '../../domain/settings/CompactionRows.vue';
 const props = defineProps<{ config: any; providers: SelectOption[]; efforts: SelectOption[] }>();
 const page = ref('');
@@ -33,7 +34,9 @@ const returns = useSettingsReturn(
         <span>{{ titles.model }}</span><DefaultModelPicker :config="config" :providers="providers" :efforts="efforts" />
       </div>
       <button class="mobile-settings-row" @click="page = 'cwd'">
-        <span>{{ titles.cwd }}</span><small>{{ defaults.cwd || tr('未设置', 'Not set') }}</small
+        <span>{{ titles.cwd }}</span><small>{{
+          defaults.cwd === 'auto' ? tr('自动', 'Auto') : defaults.cwd || tr('未设置', 'Not set')
+        }}</small
         ><Icon name="chevron-right" />
       </button>
       <button class="mobile-settings-row" @click="page = 'instructions'">
@@ -76,12 +79,18 @@ const returns = useSettingsReturn(
       </template>
       <template v-if="page === 'cwd'"
         ><div class="set-card">
-          <label class="set-row"
-            ><span class="set-label"
-              ><span>{{ tr('绝对路径', 'Absolute path') }}</span
-              ><small>{{ tr('Shell 执行命令时的起始目录', 'Where shell commands start') }}</small></span
-            ><input class="input" v-model="defaults.cwd" autocomplete="off" autocapitalize="off" spellcheck="false"
-          /></label></div
+          <div class="set-row">
+            <span class="set-label">
+              <span>{{ tr('工作目录', 'Working directory') }}</span>
+              <small>{{
+                tr(
+                  '自动为每个新会话分配独立目录，或指定绝对路径。',
+                  'Use a private directory per session or enter an absolute path.',
+                )
+              }}</small>
+            </span>
+            <WorkingDirectoryField v-model="defaults.cwd" />
+          </div></div
       ></template>
     </Modal>
   </div>

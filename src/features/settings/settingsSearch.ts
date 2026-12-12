@@ -3,7 +3,7 @@ export const settingTerms: Record<string, string[]> = {
   service: [
     '默认模型 Default model',
     '提示词 Instructions System prompt',
-    '工作目录 Working directory cwd',
+    '工作目录 自动 专属工作区 Working directory auto workspace cwd',
     '上下文自动压缩 Context compaction',
     '推理强度 Reasoning effort',
   ],
