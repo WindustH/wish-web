@@ -11,6 +11,7 @@ import {
   playTabStripDiff,
   prefersReducedMotion,
 } from '../sessions/sidebarTabAnimations.ts';
+import CloseTabsDialog from '../sessions/CloseTabsDialog.vue';
 import { useTabSwitcher } from '../sessions/useTabSwitcher.ts';
 import { useSwitcherReorder, useTabStrip } from '../sessions/useTabStrip.ts';
 
@@ -192,22 +193,15 @@ const stripRef = ref<HTMLElement>();
 const newBtnRef = ref<HTMLElement>();
 const countBoxRef = ref<HTMLElement>();
 
-const {
-  switcherListRef,
-  switcherOpen,
-  switcherActive,
-  morphing,
-  resetMorph,
-  toggleSwitcher,
-  closeSwitcherTo,
-} = useTabSwitcher(
-  () => isMobile.value,
-  activeId,
-  (id) => {
-    activeId.value = id;
-    breadcrumbMenuOpen.value = false;
-  },
-);
+const { switcherListRef, switcherOpen, switcherActive, morphing, resetMorph, toggleSwitcher, closeSwitcherTo } =
+  useTabSwitcher(
+    () => isMobile.value,
+    activeId,
+    (id) => {
+      activeId.value = id;
+      breadcrumbMenuOpen.value = false;
+    },
+  );
 
 watch(
   () => props.mode,
@@ -337,7 +331,13 @@ function closeTab(id: string) {
   }
 }
 
+const confirmCloseAll = ref(false);
+watch([switcherOpen, () => tabIds.value.join('|'), isMobile, () => props.mode], () => {
+  confirmCloseAll.value = false;
+});
 function closeAllFromSwitcher() {
+  if (!confirmCloseAll.value) return;
+  confirmCloseAll.value = false;
   tabs.value = [{ id: 'launcher', kind: 'launcher', label: tr('新标签页', 'New Tab'), icon: 'plus' }];
   activeId.value = 'launcher';
   launcherQuery.value = '';
@@ -594,10 +594,21 @@ function isFileKind(kind: MockTab['kind']) {
       </template>
 
       <template v-else>
+        <button
+          v-if="switcherOpen"
+          type="button"
+          class="btn ghost danger icon-only sm stp-switcher-clear"
+          data-sheet-drag-ignore
+          :disabled="!!morphing || (tabs.length === 1 && activeTab.kind === 'launcher')"
+          :aria-label="tr('关闭全部标签页', 'Close all tabs')"
+          aria-haspopup="dialog"
+          @click="confirmCloseAll = true"
+        >
+          <Icon name="trash-2" :size="18" />
+        </button>
         <button type="button" class="stp-mobile-title" @click="toggleSwitcher">
           <template v-if="switcherOpen">
-            <Icon name="chevron-left" :size="16" />
-            <span class="stp-mobile-label">{{ tr(`标签页（${tabs.length}）`, `Tabs (${tabs.length})`) }}</span>
+            <span class="stp-mobile-label">{{ tr('标签页', 'Tabs') }}</span>
           </template>
           <template v-else>
             <FileTypeIcon
@@ -640,18 +651,7 @@ function isFileKind(kind: MockTab['kind']) {
           <Icon name="plus" :size="17" />
         </button>
         <button
-          v-if="switcherOpen"
-          type="button"
-          class="btn ghost icon-only sm stp-switcher-clear"
-          data-sheet-drag-ignore
-          :disabled="!!morphing || (tabs.length === 1 && activeTab.kind === 'launcher')"
-          :aria-label="tr('关闭全部标签页', 'Close all tabs')"
-          @click="closeAllFromSwitcher"
-        >
-          <Icon name="trash-2" :size="18" />
-        </button>
-        <button
-          v-else
+          :aria-pressed="switcherOpen"
           type="button"
           class="btn ghost icon-only sm stp-count-btn"
           :aria-label="tr('所有标签页', 'All tabs')"
@@ -665,6 +665,12 @@ function isFileKind(kind: MockTab['kind']) {
       </template>
     </header>
 
+    <CloseTabsDialog
+      :open="confirmCloseAll"
+      :count="tabs.length"
+      @close="confirmCloseAll = false"
+      @confirm="closeAllFromSwitcher"
+    />
     <div class="stp-stage">
       <!-- Mobile Tab Switcher Overlay -->
       <section :inert="!!morphing" v-if="isMobile && switcherOpen" ref="switcherRef" class="stp-switcher">
@@ -1339,6 +1345,15 @@ function isFileKind(kind: MockTab['kind']) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.stp-switcher-clear.btn.ghost {
+  color: var(--danger);
+  margin-right: 8px;
+}
+.stp-count-btn[aria-pressed='true'] .stp-count-box {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
 }
 .stp-count-box {
   display: inline-flex;

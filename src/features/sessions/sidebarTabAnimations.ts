@@ -209,7 +209,7 @@ export function animateTabFrame(
   const stage = frame.getBoundingClientRect();
   const target = card?.getBoundingClientRect();
   const direction = opening ? 'normal' : 'reverse';
-  const play = (el: HTMLElement, keys: Keyframe[], duration = 460) =>
+  const play = (el: HTMLElement, keys: Keyframe[], duration = 300) =>
     el.animate(keys, { duration, direction, fill: 'both' });
   if (
     !card ||

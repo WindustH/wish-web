@@ -34,6 +34,7 @@ import {
   playTabStripDiff,
   prefersReducedMotion,
 } from './sidebarTabAnimations.ts';
+import CloseTabsDialog from './CloseTabsDialog.vue';
 import { useTabSwitcher } from './useTabSwitcher.ts';
 import { useSwitcherReorder, useTabStrip } from './useTabStrip.ts';
 import type { LibraryTarget } from './libraryTarget.ts';
@@ -96,15 +97,8 @@ const tasksRef = ref<InstanceType<typeof SessionTasks>>();
 
 const pageActive = usePageActivity();
 
-const {
-  switcherListRef,
-  switcherOpen,
-  switcherActive,
-  morphing,
-  resetMorph,
-  toggleSwitcher,
-  closeSwitcherTo,
-} = useTabSwitcher(() => props.mobile, activeId, tabStore.activate);
+const { switcherListRef, switcherOpen, switcherActive, morphing, resetMorph, toggleSwitcher, closeSwitcherTo } =
+  useTabSwitcher(() => props.mobile, activeId, tabStore.activate);
 
 watch(
   () => props.open,
@@ -204,7 +198,13 @@ watch(
   { flush: 'pre' },
 );
 
+const confirmCloseAll = ref(false);
+watch([switcherOpen, () => tabIds.value.join('|'), () => props.session, () => props.mobile, () => props.open], () => {
+  confirmCloseAll.value = false;
+});
 function closeAllFromSwitcher() {
+  if (!confirmCloseAll.value) return;
+  confirmCloseAll.value = false;
   browserNavigation.value = undefined;
   tabStore.closeAllTabs();
   void closeSwitcherTo(undefined, true);
@@ -368,7 +368,7 @@ function tabContextMenu(tab: SidebarTab): MenuItem[] {
       label: tr('关闭右侧标签页', 'Close tabs to right'),
       disabled: idx < 0 || idx >= tabs.value.length - 1,
     },
-    { key: 'close-all', icon: 'trash-2', label: tr('关闭全部标签页', 'Close all tabs') },
+    { key: 'close-all', icon: 'trash-2', danger: true, label: tr('关闭全部标签页', 'Close all tabs') },
   ];
 }
 
@@ -383,8 +383,7 @@ function onTabContextAction(key: string, tabId: string) {
     if (idx >= 0 && browserIdx > idx) browserNavigation.value = undefined;
     tabStore.closeTabsToRight(tabId);
   } else if (key === 'close-all') {
-    browserNavigation.value = undefined;
-    tabStore.closeAllTabs();
+    confirmCloseAll.value = true;
   }
 }
 
@@ -517,6 +516,20 @@ defineExpose({
     @close="emit('close')"
     @back="handleSidebarBack"
   >
+    <template #leading>
+      <button
+        v-if="mobile && switcherOpen"
+        type="button"
+        class="btn ghost danger icon-only sp-mobile-btn sp-switcher-clear"
+        data-sheet-drag-ignore
+        :disabled="!!morphing || (tabs.length === 1 && activeTab.kind === 'launcher')"
+        :aria-label="tr('关闭全部标签页', 'Close all tabs')"
+        aria-haspopup="dialog"
+        @click="confirmCloseAll = true"
+      >
+        <Icon name="trash-2" :size="18" />
+      </button>
+    </template>
     <template #title>
       <!-- Desktop / Tablet: Antigravity-style horizontal tab strip -->
       <div v-if="!mobile" ref="desktopBarRef" class="sp-desktop-bar" data-sheet-drag-ignore @keydown="onPaneKeydown">
@@ -598,8 +611,7 @@ defineExpose({
           :style="swipeOffset && !switcherOpen ? { transform: `translateX(${swipeOffset}px)` } : undefined"
         >
           <template v-if="switcherOpen">
-            <Icon name="chevron-left" :size="16" />
-            <span class="sp-mobile-label">{{ tr(`标签页（${tabs.length}）`, `Tabs (${tabs.length})`) }}</span>
+            <span class="sp-mobile-label">{{ tr('标签页', 'Tabs') }}</span>
           </template>
           <template v-else>
             <FileTypeIcon
@@ -629,18 +641,7 @@ defineExpose({
           <Icon name="plus" :size="18" />
         </button>
         <button
-          v-if="switcherOpen"
-          type="button"
-          class="btn ghost icon-only sp-mobile-btn sp-switcher-clear"
-          data-sheet-drag-ignore
-          :disabled="!!morphing || (tabs.length === 1 && activeTab.kind === 'launcher')"
-          :aria-label="tr('关闭全部标签页', 'Close all tabs')"
-          @click="closeAllFromSwitcher"
-        >
-          <Icon name="trash-2" :size="18" />
-        </button>
-        <button
-          v-else
+          :aria-pressed="switcherOpen"
           type="button"
           class="btn ghost icon-only sp-mobile-btn sp-count-btn"
           data-sheet-drag-ignore
@@ -652,6 +653,12 @@ defineExpose({
       </template>
     </template>
 
+    <CloseTabsDialog
+      :open="confirmCloseAll"
+      :count="tabs.length"
+      @close="confirmCloseAll = false"
+      @confirm="closeAllFromSwitcher"
+    />
     <div class="sp-stage" @keydown="onPaneKeydown">
       <!-- Mobile Tab Switcher Overlay (Chrome mobile style; header lives in IslandSidebar top bar) -->
       <section
@@ -1093,6 +1100,15 @@ defineExpose({
 .sp-mobile-btn :deep(.icon) {
   width: 18px;
   height: 18px;
+}
+.sp-switcher-clear.btn.ghost {
+  color: var(--danger);
+  margin-right: 8px;
+}
+.sp-count-btn[aria-pressed='true'] .sp-count-box {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
 }
 .sp-count-box {
   display: inline-flex;
