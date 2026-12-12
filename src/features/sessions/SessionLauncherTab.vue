@@ -30,6 +30,7 @@ const emit = defineEmits<{
 }>();
 
 const query = ref('');
+defineExpose({ query });
 const inputRef = ref<HTMLInputElement>();
 const tasks = ref<BackgroundTask[]>([]);
 const blobs = ref<LibraryBlob[]>([]);

@@ -141,10 +141,10 @@ const tabStrip = useTabStrip({
 });
 
 // Vertical mobile tab switcher drag-to-reorder
+const launcherRef = useTemplateRef<InstanceType<typeof SessionLauncherTab>>('launcherRef');
 const closeNotice = useTemplateRef<InstanceType<typeof TabCloseNotice>>('closeNotice');
 const switcherReorder = useSwitcherReorder({
   onDismiss: closeEntry,
-  canDismiss: () => tabs.value.length > 1 || activeTab.value.kind !== 'launcher',
   listRef: switcherListRef,
   itemCount: () => tabs.value.length,
   onMove: (tabId, toIndex) => tabStore.moveTab(tabId, toIndex),
@@ -314,15 +314,19 @@ function closeEntry(id: string) {
   if (!tab) return false;
   const last = tabs.value.length === 1;
   const selected = activeId.value === id;
+  const query = selected && tab.kind === 'launcher' ? launcherRef.value?.query : undefined;
   const nav = fileNavigations.value[id];
   const session = props.session;
   handleCloseTab(id);
-  if (last && tab.kind === 'launcher') return false;
   const fallback = last ? activeId.value : undefined;
   closeNotice.value?.show(tabMeta(tab).label, () => {
     if (props.session !== session || tabs.value.some((t) => t.id === id)) return;
     tabStore.restoreClosed(tab, index, selected, fallback);
     if (nav) fileNavigations.value[id] = nav;
+    if (query)
+      void nextTick(() => {
+        if (activeId.value === id && launcherRef.value) launcherRef.value.query = query;
+      });
   });
   return true;
 }
@@ -330,12 +334,7 @@ function closeEntry(id: string) {
 function handleCloseTab(tabId: string) {
   focusLauncherOnMount.value = false;
   if (browserTab.value?.id === tabId) browserNavigation.value = undefined;
-  const shouldClosePane = tabStore.closeTab(tabId);
-  if (shouldClosePane) {
-    resetMorph();
-    switcherOpen.value = false;
-    emit('close');
-  }
+  tabStore.closeTab(tabId);
 }
 
 function handleOpenLauncher() {
@@ -485,6 +484,7 @@ function handleKeyboardBack() {
   if (activeTab.value.kind === 'context' && infoRef.value?.goBack()) return;
   if (activeTab.value.kind === 'library' && libraryRef.value?.goBack()) return;
   if (isTaskTab.value && tasksRef.value?.goBack()) return;
+  if (tabs.value.length === 1 && activeTab.value.kind === 'launcher') return emit('close');
   handleCloseTab(activeTab.value.id);
   if (props.open) {
     void nextTick(() => {
@@ -546,7 +546,7 @@ defineExpose({
         type="button"
         class="btn ghost danger icon-only sp-mobile-btn sp-switcher-clear"
         data-sheet-drag-ignore
-        :disabled="!!morphing || (tabs.length === 1 && activeTab.kind === 'launcher')"
+        :disabled="!!morphing"
         :aria-label="tr('关闭全部标签页', 'Close all tabs')"
         aria-haspopup="dialog"
         @click="confirmCloseAll = true"
@@ -739,8 +739,9 @@ defineExpose({
         :class="{ 'is-morphing': morphing !== null }"
       >
         <div class="tab-page-content">
-          <div v-if="activeTab.kind === 'launcher'" class="sp-panel-slot">
+          <div v-if="activeTab.kind === 'launcher'" :key="activeTab.id" class="sp-panel-slot">
             <SessionLauncherTab
+              ref="launcherRef"
               :session="session"
               :snapshot="snapshot"
               :mobile="mobile"

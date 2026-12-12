@@ -365,7 +365,6 @@ export function useTabStrip(options: TabStripOptions) {
 export interface SwitcherReorderOptions {
   listRef: Ref<HTMLElement | undefined>;
   itemCount: () => number;
-  canDismiss: () => boolean;
   onDismiss: (tabId: string) => boolean;
   onMove: (tabId: string, toIndex: number) => void;
 }
@@ -580,7 +579,7 @@ export function useSwitcherReorder(options: SwitcherReorderOptions) {
       const touch = drag.pointerType === 'touch';
       if (!drag.swipe) {
         if (Math.hypot(dx, dy) < (touch ? TOUCH_CANCEL_DIST : DRAG_THRESHOLD)) return;
-        if (dx > Math.abs(dy) * 1.4 && options.canDismiss()) {
+        if (dx > Math.abs(dy) * 1.4) {
           clearTimeout(drag.holdTimer);
           drag.el.setPointerCapture(event.pointerId);
           drag.el.dataset.swiping = '';
@@ -627,7 +626,6 @@ export function useSwitcherReorder(options: SwitcherReorderOptions) {
         event.type === 'pointerup' &&
         (dx >= swipe.width * 0.34 || flick) &&
         el.parentElement === options.listRef.value &&
-        options.canDismiss() &&
         options.onDismiss(finished.tabId)
       ) {
         // The list FLIP snapshot picks up this exact position and opacity before removal.
@@ -652,7 +650,6 @@ export function useSwitcherReorder(options: SwitcherReorderOptions) {
   function onCardPointerDown(event: PointerEvent, tabId: string) {
     if (!event.isPrimary || event.button !== 0) return;
     suppressClick = false;
-    if (options.itemCount() <= 1 && !options.canDismiss()) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest('button')) return;
     const el = event.currentTarget as HTMLElement | null;

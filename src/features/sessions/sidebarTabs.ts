@@ -285,32 +285,21 @@ export function useSidebarTabs(sessionId: Readonly<Ref<string>>) {
     commit(list, activeId.value);
   }
 
-  /** Returns `true` if closing this tab means the sidebar itself should close (closed the lone launcher). */
-  function closeTab(tabId: string): boolean {
+  // Closing a tab never dismisses the pane. Even a lone launcher is replaced
+  // with a fresh identity so that its search and scroll state are discarded.
+  function closeTab(tabId: string) {
     const list = [...tabs.value];
     const index = list.findIndex((t) => t.id === tabId);
-    if (index < 0) return false;
-    if (list.length === 1 && list[0].kind === 'launcher') {
-      return true;
-    }
+    if (index < 0) return;
     list.splice(index, 1);
-    if (!list.length) {
-      const launcher = makeLauncherTab();
-      commit([launcher], launcher.id);
-      return false;
-    }
-    let nextActive = activeId.value;
-    if (activeId.value === tabId) {
-      const fallback = list[Math.min(index, list.length - 1)] ?? list[0];
-      nextActive = fallback.id;
-    }
-    commit(list, nextActive);
-    return false;
+    if (!list.length) return closeAllTabs();
+    const next = activeId.value === tabId ? list[Math.min(index, list.length - 1)].id : activeId.value;
+    commit(list, next);
   }
 
   function restoreClosed(tab: SidebarTab, index: number, wasActive: boolean, fallbackLauncher?: string) {
     if (tabs.value.some((item) => item.id === tab.id)) return;
-    // Remove only the placeholder created by closing the last content tab.
+    // Remove only the placeholder created by closing the last tab.
     const list = tabs.value.filter((item) => item.id !== fallbackLauncher);
     list.splice(index, 0, tab);
     commit(list, wasActive ? tab.id : activeId.value);

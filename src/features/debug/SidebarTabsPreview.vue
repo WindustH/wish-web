@@ -251,7 +251,6 @@ const tabStrip = useTabStrip({
 const closeNotice = useTemplateRef<InstanceType<typeof TabCloseNotice>>('closeNotice');
 const switcherReorder = useSwitcherReorder({
   onDismiss: closeEntry,
-  canDismiss: () => tabs.value.length > 1,
   listRef: switcherListRef,
   itemCount: () => tabs.value.length,
   onMove: movePreviewTab,
@@ -328,20 +327,32 @@ function activate(id: string) {
 function closeEntry(id: string) {
   const index = tabs.value.findIndex((t) => t.id === id);
   const tab = tabs.value[index];
-  if (!tab || tabs.value.length <= 1 || morphing.value || confirmCloseAll.value) return false;
+  if (!tab || morphing.value || confirmCloseAll.value) return false;
   const selected = id === activeId.value;
+  const last = tabs.value.length === 1;
+  const query = launcherQuery.value;
   closeTab(id);
+  const fallback = last ? activeId.value : undefined;
   closeNotice.value?.show(tab.label, () => {
     if (tabs.value.some((t) => t.id === id)) return;
+    if (fallback) tabs.value = tabs.value.filter((t) => t.id !== fallback);
+    if (tab.kind === 'launcher') launcherQuery.value = query;
     tabs.value.splice(index, 0, tab);
     if (selected) activeId.value = id;
   });
   return true;
 }
+let nextLauncher = 0;
+function resetLauncher() {
+  const id = `new-${++nextLauncher}`;
+  tabs.value = [{ id, kind: 'launcher', label: tr('新标签页', 'New Tab'), icon: 'plus' }];
+  activeId.value = id;
+  launcherQuery.value = '';
+}
 function closeTab(id: string) {
-  if (tabs.value.length <= 1) return;
   const idx = tabs.value.findIndex((t) => t.id === id);
   if (idx < 0) return;
+  if (tabs.value.length === 1) return resetLauncher();
   tabs.value = tabs.value.filter((t) => t.id !== id);
   if (activeId.value === id) {
     activeId.value = tabs.value[Math.min(idx, tabs.value.length - 1)].id;
@@ -355,9 +366,7 @@ watch([switcherOpen, () => tabIds.value.join('|'), isMobile, () => props.mode], 
 function closeAllFromSwitcher() {
   if (!confirmCloseAll.value) return;
   confirmCloseAll.value = false;
-  tabs.value = [{ id: 'launcher', kind: 'launcher', label: tr('新标签页', 'New Tab'), icon: 'plus' }];
-  activeId.value = 'launcher';
-  launcherQuery.value = '';
+  resetLauncher();
   void closeSwitcherTo(undefined, true);
 }
 function openLauncher() {
@@ -569,7 +578,6 @@ function isFileKind(kind: MockTab['kind']) {
               <Icon v-else :name="tab.icon" :size="14" class="stp-icon" />
               <span class="stp-tab-label">{{ tab.label }}</span>
               <button
-                v-if="tabs.length > 1"
                 type="button"
                 class="stp-tab-close"
                 :aria-label="tr('关闭标签页', 'Close tab')"
@@ -616,7 +624,7 @@ function isFileKind(kind: MockTab['kind']) {
           type="button"
           class="btn ghost danger icon-only sm stp-switcher-clear"
           data-sheet-drag-ignore
-          :disabled="!!morphing || (tabs.length === 1 && activeTab.kind === 'launcher')"
+          :disabled="!!morphing"
           :aria-label="tr('关闭全部标签页', 'Close all tabs')"
           aria-haspopup="dialog"
           @click="confirmCloseAll = true"
@@ -708,12 +716,7 @@ function isFileKind(kind: MockTab['kind']) {
               <span>{{ tab.label }}</span>
               <small v-if="tab.sub">{{ tab.sub }}</small>
             </div>
-            <button
-              v-if="tabs.length > 1"
-              type="button"
-              class="btn ghost icon-only sm"
-              @click.stop="closeEntry(tab.id)"
-            >
+            <button type="button" class="btn ghost icon-only sm" @click.stop="closeEntry(tab.id)">
               <Icon name="x" :size="15" />
             </button>
           </div>
