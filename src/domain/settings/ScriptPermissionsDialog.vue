@@ -59,8 +59,8 @@ const actions = computed(() => [
   tr('修改', 'Edit'),
   tr('删除', 'Delete'),
 ]);
-const roots = ['blobs', 'shell', 'workspace'] as const;
-type Target = (typeof roots)[number] | 'memory' | number;
+const roots = ['blobs', 'shell', 'workspace', 'memory'] as const;
+type Target = (typeof roots)[number] | number;
 const rootHelp = computed(() => ({
   blobs: tr(
     '会话中的附件和工具生成的文件。脚本只能读取，不能改写。',
@@ -75,13 +75,16 @@ const rootHelp = computed(() => ({
     'Private to this session, separate from the custom working directory.',
   ),
   memory: tr(
-    '共享记忆可供其他获授权的会话使用，删除会话不会清除它。勾选权限占用一个白名单名额，全部取消即可撤销授权。',
-    'Shared notes persist after session deletion and are available to other authorized sessions. Granting access uses one allowlist slot. Clear all permissions to revoke it.',
+    '脚本通过 $WISH_MEMORY 访问共享记忆。删除会话不会清除它。授权占用一个白名单名额，全部取消即可撤销。',
+    'Scripts access shared notes via $WISH_MEMORY. Notes persist after session deletion. Access uses one allowlist slot. Clear all permissions to revoke it.',
   ),
 }));
 const rows = computed(() => [
-  ...roots.map((key) => ({ key, label: `/${key}`, mask: model.value[key] })),
-  { key: 'memory' as const, label: '$WISH_MEMORY', mask: model.value.directories[memoryIndex.value]?.permissions ?? 0 },
+  ...roots.map((key) => ({
+    key,
+    label: `/${key}`,
+    mask: key === 'memory' ? (model.value.directories[memoryIndex.value]?.permissions ?? 0) : model.value[key],
+  })),
   ...model.value.directories.flatMap((dir, key) =>
     key === memoryIndex.value ? [] : [{ key, label: dir.path, mask: dir.permissions }],
   ),
@@ -238,7 +241,7 @@ function add() {
             {{ tr('添加', 'Add') }}
           </button>
         </div>
-        <p v-if="normalized === memoryPath">{{ tr('请在上方的 $WISH_MEMORY 中设置。', 'Use $WISH_MEMORY above.') }}</p>
+        <p v-if="normalized === memoryPath">{{ tr('请在上方的 /memory 中设置。', 'Use /memory above.') }}</p>
         <p v-else-if="path && !valid">
           {{ tr('请输入不与已有目录重叠的绝对路径。', 'Enter a non-overlapping absolute directory path.') }}
         </p>

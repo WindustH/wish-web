@@ -398,7 +398,7 @@ onBeforeUnmount(() => {
         data-keyboard-boundary
         class="menu-pop popup-palette"
         :class="[contentClass, { 'action-strip': horizontal }]"
-        :aria-orientation="horizontal ? 'horizontal' : 'vertical'"
+        as-child
         @keydown="navigateStrip"
         :reference="context ? reference : undefined"
         :side="context ? 'bottom' : side"
@@ -408,56 +408,58 @@ onBeforeUnmount(() => {
         @copy="copySelected"
         @close-auto-focus="context && $event.preventDefault()"
       >
-        <DropdownMenuLabel v-if="heading" class="menu-heading">{{ heading }}</DropdownMenuLabel>
-        <MenuItems v-slot="{ item }" :items="shown" :horizontal="horizontal">
-          <DropdownMenuSeparator v-if="item.separator && !horizontal" class="menu-separator" />
-          <DropdownMenuSub v-if="item.children">
-            <DropdownMenuSubTrigger class="menu-item" :disabled="item.disabled">
-              <Icon v-if="item.icon" :name="item.icon" />
-              <span class="menu-item-label">{{ item.label }}</span>
-              <Icon name="chevron-right" class="menu-chevron" />
-            </DropdownMenuSubTrigger>
-            <DropdownMenuPortal :to="portalTarget ?? 'body'">
-              <DropdownMenuSubContent
-                data-navigation-submenu
-                class="menu-pop popup-palette"
-                :side-offset="4"
-                :collision-padding="8"
-                data-keyboard-boundary
-              >
-                <template v-for="child in item.children" :key="child.key">
-                  <DropdownMenuSeparator v-if="child.separator" class="menu-separator" />
-                  <DropdownMenuItem
-                    class="menu-item"
-                    :class="{ 'menu-danger': child.danger }"
-                    :role="child.role ?? 'menuitem'"
-                    :aria-checked="child.role ? child.checked : undefined"
-                    :disabled="child.disabled"
-                    @select="emit('select', child.key, selected ?? undefined)"
-                  >
-                    <Icon v-if="child.icon" :name="child.icon" />
-                    <span class="menu-item-label">{{ child.label }}</span>
-                    <Icon v-if="child.checked" name="check" class="menu-check" />
-                  </DropdownMenuItem>
-                </template>
-              </DropdownMenuSubContent>
-            </DropdownMenuPortal>
-          </DropdownMenuSub>
-          <DropdownMenuItem
-            v-else
-            class="menu-item"
-            :class="{ 'menu-danger': item.danger }"
-            :role="item.role ?? 'menuitem'"
-            :aria-checked="item.role ? item.checked : undefined"
-            :disabled="item.disabled"
-            @select="emit('select', item.key, selected ?? undefined)"
-          >
-            <Icon v-if="item.icon" :name="item.icon" /><span class="menu-item-label"
-              ><slot name="label" :item="item">{{ item.label }}</slot></span
-            ><kbd v-if="item.shortcut" class="menu-shortcut">{{ item.shortcut }}</kbd
-            ><Icon v-if="item.checked" name="check" class="menu-check" />
-          </DropdownMenuItem>
-        </MenuItems>
+        <div :aria-orientation="horizontal ? 'horizontal' : 'vertical'">
+          <DropdownMenuLabel v-if="heading" class="menu-heading">{{ heading }}</DropdownMenuLabel>
+          <MenuItems v-slot="{ item }" :items="shown" :horizontal="horizontal">
+            <DropdownMenuSeparator v-if="item.separator && !horizontal" class="menu-separator" />
+            <DropdownMenuSub v-if="item.children">
+              <DropdownMenuSubTrigger class="menu-item" :disabled="item.disabled">
+                <Icon v-if="item.icon" :name="item.icon" />
+                <span class="menu-item-label">{{ item.label }}</span>
+                <Icon name="chevron-right" class="menu-chevron" />
+              </DropdownMenuSubTrigger>
+              <DropdownMenuPortal :to="portalTarget ?? 'body'">
+                <DropdownMenuSubContent
+                  data-navigation-submenu
+                  class="menu-pop popup-palette"
+                  :side-offset="4"
+                  :collision-padding="8"
+                  data-keyboard-boundary
+                >
+                  <template v-for="child in item.children" :key="child.key">
+                    <DropdownMenuSeparator v-if="child.separator" class="menu-separator" />
+                    <DropdownMenuItem
+                      class="menu-item"
+                      :class="{ 'menu-danger': child.danger }"
+                      :role="child.role ?? 'menuitem'"
+                      :aria-checked="child.role ? child.checked : undefined"
+                      :disabled="child.disabled"
+                      @select="emit('select', child.key, selected ?? undefined)"
+                    >
+                      <Icon v-if="child.icon" :name="child.icon" />
+                      <span class="menu-item-label">{{ child.label }}</span>
+                      <Icon v-if="child.checked" name="check" class="menu-check" />
+                    </DropdownMenuItem>
+                  </template>
+                </DropdownMenuSubContent>
+              </DropdownMenuPortal>
+            </DropdownMenuSub>
+            <DropdownMenuItem
+              v-else
+              class="menu-item"
+              :class="{ 'menu-danger': item.danger }"
+              :role="item.role ?? 'menuitem'"
+              :aria-checked="item.role ? item.checked : undefined"
+              :disabled="item.disabled"
+              @select="emit('select', item.key, selected ?? undefined)"
+            >
+              <Icon v-if="item.icon" :name="item.icon" /><span class="menu-item-label"
+                ><slot name="label" :item="item">{{ item.label }}</slot></span
+              ><kbd v-if="item.shortcut" class="menu-shortcut">{{ item.shortcut }}</kbd
+              ><Icon v-if="item.checked" name="check" class="menu-check" />
+            </DropdownMenuItem>
+          </MenuItems>
+        </div>
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>
