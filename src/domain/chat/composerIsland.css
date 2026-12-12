@@ -79,8 +79,9 @@ div.chat-pane > .composer.mobile:focus-within {
 /* Browsers without masks keep the old hard edge; the island itself needs no fallback, since 90%
    of --bg-raised over --bg stays legible either way. */
 
-/* Keep the editor and controls in the same grid row while its clearance grows.
-   Animating padding/min-height preserves the editable node and the text selection. */
+/* A scrollable contenteditable must end above the toolbar. Bottom padding
+   scrolls away with the text and does not constrain native IME caret reveal.
+   Only an empty, unfocused field shares a row with its controls. */
 div.chat-pane > .composer.mobile:not(.composer-start) {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr) 34px;
@@ -104,10 +105,13 @@ div.chat-pane > .composer.mobile:not(.composer-start) .composer-field {
   grid-row: 3;
 }
 div.chat-pane > .composer.mobile:not(.composer-start) .composer-input {
-  min-height: 104px;
+  /* Together with the 36px action row this retains the 104px opening. */
+  min-height: 68px;
   font-size: 15px;
   line-height: 1.5;
-  padding: 6.75px 4px 44px;
+  padding: 6.75px 4px 8px;
+  scroll-padding-block: 6px;
+  overscroll-behavior-y: contain;
   transition:
     min-height 220ms var(--ease-out),
     padding 220ms var(--ease-out);
@@ -115,7 +119,7 @@ div.chat-pane > .composer.mobile:not(.composer-start) .composer-input {
 div.chat-pane > .composer.mobile:not(.composer-start) .composer-mobile-actions {
   grid-column: 1 / -2;
   min-width: 0;
-  grid-row: 3;
+  grid-row: 4;
   align-self: end;
   z-index: 1;
   height: 36px;
@@ -128,7 +132,7 @@ div.chat-pane > .composer.mobile:not(.composer-start) .composer-menu {
 }
 div.chat-pane > .composer.mobile:not(.composer-start) .send-btn {
   grid-column: -2;
-  grid-row: 3;
+  grid-row: 4;
   align-self: end;
   margin-bottom: 1px;
   z-index: 1;
@@ -154,6 +158,10 @@ div.chat-pane
       .has-delivery-chip
     )
   ) {
+  & .composer-mobile-actions,
+  & .send-btn {
+    grid-row: 3;
+  }
   & .composer-mobile-actions {
     grid-column: 1;
   }
