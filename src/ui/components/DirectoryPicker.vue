@@ -354,10 +354,11 @@ function select() {
             type="button"
             class="btn ghost sm directory-auto"
             :aria-pressed="automatic"
+            :aria-label="tr('自动分配', 'Automatic')"
             :data-hint="autoHint"
             @click="selectAuto"
           >
-            {{ tr('自动分配', 'Automatic') }}
+            AUTO
           </button>
           <button
             v-if="mode === 'directory'"
@@ -605,8 +606,14 @@ function select() {
   background: var(--directory-chrome);
   border-radius: 0 0 13px 13px;
 }
-.directory-auto {
+.btn.directory-auto {
   margin-inline-start: auto;
+  font-weight: var(--weight-latin-bold);
+  letter-spacing: 0.04em;
+}
+.directory-auto[aria-pressed='false'] {
+  color: var(--fg-subtle);
+  background: transparent;
 }
 .directory-auto[aria-pressed='true'] {
   color: var(--accent);

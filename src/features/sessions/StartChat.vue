@@ -33,7 +33,6 @@ import type { ModelSelection } from './useSessionSelection.ts';
 import SessionCommands from './SessionCommands.vue';
 import RecentSessions from './RecentSessions.vue';
 import Composer from '../../domain/chat/Composer.vue';
-import DirectoryPicker from '../../ui/components/DirectoryPicker.vue';
 import ModelSettings from './ModelSettings.vue';
 import ReasoningSettings from './ReasoningSettings.vue';
 import Icon from '../../ui/components/Icon.vue';
@@ -99,14 +98,12 @@ function applySettings(value: StartOverrides) {
 
 const defaultModel = ref<ModelSelection>();
 const defaultReady = ref(false);
-// Whether the defaults have been read once: until then the model and the folder say nothing,
+// Whether the defaults have been read once: until then the model says nothing,
 // rather than a placeholder for a moment. Reading them again on a return keeps what is shown.
 const defaultsKnown = ref(false);
 const defaultError = ref<unknown>();
 const manuallySelected = ref(false);
-const cwd = ref('');
-const defaultCwd = ref('');
-const manuallySetCwd = ref(false);
+const cwd = computed(() => settings.value.cwd ?? baseSettings.value?.defaults.cwd ?? '');
 let defaultGeneration = 0;
 async function readDefaultModel() {
   const generation = ++defaultGeneration;
@@ -123,8 +120,6 @@ async function readDefaultModel() {
           reasoning_effort: config.defaults.reasoning?.effort,
         }
       : undefined;
-    defaultCwd.value = config.defaults.cwd || '';
-    if (!manuallySetCwd.value) cwd.value = defaultCwd.value;
     defaultReady.value = true;
     defaultsKnown.value = true;
   } catch (error) {
@@ -222,7 +217,6 @@ async function send(text: string, attachments: AttachmentInput[], draft: Message
       model,
       reasoning_effort: reasoning_effort ?? effectiveEffort.value,
       name,
-      cwd: cwd.value.trim(),
       folder: folder.value,
     },
     customName: Boolean(customName),
@@ -250,7 +244,6 @@ async function createEmpty() {
       model,
       reasoning_effort: reasoning_effort ?? effectiveEffort.value,
       name: settings.value.name?.trim() || '',
-      cwd: cwd.value.trim(),
       folder: folder.value,
     };
     const prepared = await api.prepareSessionCreate(request);
@@ -270,8 +263,6 @@ async function createEmpty() {
       });
     settings.value = {};
     manuallySelected.value = false;
-    manuallySetCwd.value = false;
-    cwd.value = defaultCwd.value;
     if (visible.value && route.fullPath === originRoute) {
       try {
         await router.replace('/s/' + session.id);
@@ -348,8 +339,6 @@ async function finishSession(
     });
   settings.value = {};
   manuallySelected.value = false;
-  manuallySetCwd.value = false;
-  cwd.value = defaultCwd.value;
   if (visible.value && route.fullPath === owner.route) {
     if (session.first_input_entry != null) chat.acceptInitialMessage(id, message.draft, session.first_input_entry);
     try {
@@ -487,18 +476,6 @@ onScopeDispose(() => {
             >
           </div>
         </template>
-        <!-- The picker renders no element of its own to take a class; this one holds its place. -->
-        <template #footer-start
-          ><span class="cwd-hold" :class="{ unread: !defaultsKnown && !manuallySetCwd }"
-            ><DirectoryPicker
-              allow-auto
-              :model-value="cwd"
-              :disabled="busy"
-              @update:model-value="
-                cwd = $event;
-                manuallySetCwd = true;
-              " /></span
-        ></template>
       </Composer>
       <p v-if="folder && folderName" class="start-folder">
         <Icon name="folder" /><span>{{
@@ -516,7 +493,7 @@ onScopeDispose(() => {
         ></Hint>
       </p>
       <p v-if="defaultReady && !cwd.trim()" class="hint" role="status">
-        {{ tr('请填写工作目录后发送。', 'Enter a working directory before sending.') }}
+        {{ tr('请在新会话设置中选择工作目录。', 'Choose a working directory in the new session settings.') }}
       </p>
       <div v-if="defaultError" class="load-error" role="alert">
         {{ errorText(defaultError) }}
@@ -608,9 +585,6 @@ onScopeDispose(() => {
 .start-wordmark {
   height: 36px;
   color: var(--fg);
-}
-.cwd-hold {
-  display: contents;
 }
 .start-model-controls {
   display: inline-flex;

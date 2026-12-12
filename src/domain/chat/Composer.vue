@@ -834,7 +834,6 @@ function onKeydown(e: KeyboardEvent) {
       />
     </div>
     <div v-if="start" class="composer-footer">
-      <div v-if="$slots['footer-start']" class="composer-footer-start"><slot name="footer-start" /></div>
       <VoiceRecorder v-if="showVoice" :key="submissionKey" @recorded="recorded" />
       <ComposerSendButtons
         v-else
@@ -900,11 +899,5 @@ function onKeydown(e: KeyboardEvent) {
   font-weight: var(--weight-latin-semibold);
   color: var(--fg-muted);
   text-transform: uppercase;
-}
-
-.composer-footer-start {
-  margin-right: auto;
-  min-width: 0;
-  max-width: calc(100% - 52px);
 }
 </style>

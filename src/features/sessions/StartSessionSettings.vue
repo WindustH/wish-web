@@ -6,6 +6,7 @@ import type { ToolSwitches } from '../../core/sessionExecutionTypes.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { searchProviders } from '../../core/api/endpoints.ts';
 import Modal from '../../ui/components/Modal.vue';
+import WorkingDirectoryField from '../../domain/settings/WorkingDirectoryField.vue';
 import BuiltinToolSettings from '../../domain/settings/BuiltinToolSettings.vue';
 import SwitchRow from '../../domain/settings/SwitchRow.vue';
 import CompactionRows from '../../domain/settings/CompactionRows.vue';
@@ -21,6 +22,7 @@ const modal = ref<InstanceType<typeof Modal>>();
 const title = computed(() => tr('设置', 'Settings'));
 const sessionNameTitle = computed(() => tr('会话名称', 'Session title'));
 const sessionName = ref(props.value.name ?? '');
+const cwd = ref(props.value.cwd ?? props.base.defaults.cwd);
 const instructionTitle = computed(() => tr('附加系统提示词', 'Additional system instructions'));
 const overriding = ref(props.value.custom_instructions !== undefined);
 const instructions = ref(props.value.custom_instructions ?? props.base.defaults.instructions ?? '');
@@ -65,7 +67,7 @@ const invalidCompaction = computed(() => {
 });
 const hasChanges = computed(() => {
   if (Object.keys(props.value).length > 0) return true;
-  if (sessionName.value.trim()) return true;
+  if (sessionName.value.trim() || cwd.value !== props.base.defaults.cwd) return true;
   if (overriding.value) return true;
   if (
     Object.entries(tools.value).some(
@@ -79,6 +81,7 @@ const hasChanges = computed(() => {
 });
 function resetDefaults() {
   sessionName.value = '';
+  cwd.value = props.base.defaults.cwd;
   useDefaultInstructions();
   tools.value = { ...baseTools };
   execution.value = props.base.session_config?.run?.tools ?? 'Parallel';
@@ -101,6 +104,7 @@ function apply() {
   const trimmedName = sessionName.value.trim();
   emit('apply', {
     ...(trimmedName ? { name: trimmedName } : {}),
+    ...(cwd.value !== props.base.defaults.cwd ? { cwd: cwd.value } : {}),
     ...(overriding.value ? { custom_instructions: instructions.value } : {}),
     ...(Object.keys(changes).length ? { tools: changes } : {}),
     ...(Object.keys(run).length ? { run } : {}),
@@ -138,6 +142,9 @@ function apply() {
         :placeholder="tr('留空则根据首条消息自动命名', 'Leave blank to name from the first message')"
         maxlength="120"
       />
+      <div class="set-card start-workdir">
+        <WorkingDirectoryField v-model="cwd" />
+      </div>
     </section>
     <section class="set-section">
       <header class="set-section-head">
@@ -219,6 +226,9 @@ function apply() {
   line-height: 1.5;
   margin: 0 0 12px;
   font-size: 13px;
+}
+.start-workdir {
+  margin-top: 12px;
 }
 .start-settings-name {
   display: block;
