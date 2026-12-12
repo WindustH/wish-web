@@ -206,7 +206,7 @@ function select() {
       :aria-label="label"
     >
       <Icon :name="mode === 'file' ? 'paperclip' : 'folder'" />
-      <span>{{ automatic ? tr('自动', 'Auto') : folderName || label }}</span>
+      <span>{{ automatic ? tr('自动分配', 'Automatic') : folderName || label }}</span>
       <Icon name="chevron-down" />
     </PopoverTrigger>
     <PopoverPortal>
@@ -357,7 +357,7 @@ function select() {
             :data-hint="autoHint"
             @click="selectAuto"
           >
-            {{ tr('自动', 'Auto') }}
+            {{ tr('自动分配', 'Automatic') }}
           </button>
           <button
             v-if="mode === 'directory'"

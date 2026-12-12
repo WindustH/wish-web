@@ -4,60 +4,61 @@ import DirectoryPicker from '../../ui/components/DirectoryPicker.vue';
 import Icon from '../../ui/components/Icon.vue';
 
 const cwd = defineModel<string>({ required: true });
-defineProps<{ inputId?: string; disabled?: boolean }>();
+defineProps<{ mobileRow?: boolean; disabled?: boolean }>();
 </script>
 
 <template>
-  <div class="workdir-field">
-    <input
-      :id="inputId"
-      v-model="cwd"
-      class="input"
-      :aria-label="tr('工作目录', 'Working directory')"
-      :placeholder="tr('绝对路径', 'Absolute path')"
-      :disabled="disabled"
-      autocomplete="off"
-      autocapitalize="off"
-      spellcheck="false"
-      @focus="cwd === 'auto' && ($event.target as HTMLInputElement).select()"
-    />
-    <DirectoryPicker v-model="cwd" allow-auto :disabled="disabled">
-      <template #trigger>
-        <button
-          type="button"
-          class="btn ghost icon-only"
-          :disabled="disabled"
-          :aria-label="tr('选择工作目录', 'Choose working directory')"
+  <DirectoryPicker v-model="cwd" allow-auto :disabled="disabled">
+    <template #trigger>
+      <button
+        type="button"
+        class="workdir-field"
+        :class="mobileRow ? 'mobile-settings-row' : 'set-row'"
+        data-setting="cwd"
+        :disabled="disabled"
+      >
+        <span>{{ tr('工作目录', 'Working directory') }}</span>
+        <small v-if="cwd === 'auto'">{{ tr('自动分配', 'Automatic') }}</small>
+        <small v-else dir="rtl" :title="cwd"
+          ><bdi dir="ltr">{{ cwd || tr('选择文件夹', 'Choose folder') }}</bdi></small
         >
-          <Icon name="folder" />
-        </button>
-      </template>
-    </DirectoryPicker>
-    <button
-      type="button"
-      class="btn ghost sm"
-      :disabled="disabled"
-      :aria-pressed="cwd === 'auto'"
-      @click="cwd = 'auto'"
-    >
-      {{ tr('自动', 'Auto') }}
-    </button>
-  </div>
+        <Icon name="chevron-right" :size="16" />
+      </button>
+    </template>
+  </DirectoryPicker>
 </template>
 
 <style scoped>
-.workdir-field {
+.workdir-field.set-row {
   display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 4px;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: 500 var(--settings-row-font)/1.45 var(--font);
+  text-align: start;
+  cursor: pointer;
 }
-.workdir-field .input {
-  flex: 1;
-  min-width: 0;
+.workdir-field.set-row > span {
+  flex: none;
+  margin-inline-end: auto;
 }
-.workdir-field .btn[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
+.workdir-field.set-row small {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--fg-muted);
+  font: 400 13px/1.5 var(--font);
+}
+.workdir-field .icon {
+  flex: none;
+  color: var(--fg-subtle);
+}
+@media (hover: hover) {
+  .workdir-field:not(:disabled):hover {
+    background-color: var(--bg-hover);
+  }
 }
 </style>

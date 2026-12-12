@@ -13,7 +13,6 @@ const page = ref('');
 const titles = computed<Record<string, string>>(() => ({
   model: tr('默认模型', 'Default model'),
   instructions: tr('固定提示词', 'Instructions'),
-  cwd: tr('工作目录', 'Working directory'),
 }));
 const defaults = computed(() => props.config.defaults);
 const instructionsPreview = computed(
@@ -33,12 +32,7 @@ const returns = useSettingsReturn(
       <div class="mobile-settings-row default-model-row" data-setting="model">
         <span>{{ titles.model }}</span><DefaultModelPicker :config="config" :providers="providers" :efforts="efforts" />
       </div>
-      <button class="mobile-settings-row" data-setting="cwd" @click="page = 'cwd'">
-        <span>{{ titles.cwd }}</span><small>{{
-          defaults.cwd === 'auto' ? tr('自动', 'Auto') : defaults.cwd || tr('未设置', 'Not set')
-        }}</small
-        ><Icon name="chevron-right" />
-      </button>
+      <WorkingDirectoryField v-model="defaults.cwd" mobile-row />
       <button class="mobile-settings-row" data-setting="instructions" @click="page = 'instructions'">
         <span>{{ titles.instructions }}</span><small>{{ instructionsPreview }}</small
         ><Icon name="chevron-right" />
@@ -77,21 +71,6 @@ const returns = useSettingsReturn(
           v-model="defaults.instructions"
         />
       </template>
-      <template v-if="page === 'cwd'"
-        ><div class="set-card">
-          <div class="set-row">
-            <span class="set-label">
-              <span>{{ tr('工作目录', 'Working directory') }}</span>
-              <small>{{
-                tr(
-                  '自动为每个新会话分配独立目录，或指定绝对路径。',
-                  'Use a private directory per session or enter an absolute path.',
-                )
-              }}</small>
-            </span>
-            <WorkingDirectoryField v-model="defaults.cwd" />
-          </div></div
-      ></template>
     </Modal>
   </div>
 </template>

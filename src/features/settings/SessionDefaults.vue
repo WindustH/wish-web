@@ -32,18 +32,7 @@ const { draft, busy, providerOptions, effortOptions } = inject(configDraftKey)!;
             ><small>{{ tr('新会话使用的模型和思考强度', 'Model and reasoning effort for new sessions') }}</small></span
           ><DefaultModelPicker class="set-end" :config="draft" :providers="providerOptions" :efforts="effortOptions" />
         </div>
-        <div class="set-row" data-setting="cwd">
-          <span class="set-label">
-            <span>{{ tr('工作目录', 'Working directory') }}</span>
-            <small>{{
-              tr(
-                '自动为每个新会话分配独立目录，或指定绝对路径。',
-                'Use a private directory per session or enter an absolute path.',
-              )
-            }}</small>
-          </span>
-          <WorkingDirectoryField v-model="draft.defaults.cwd" />
-        </div>
+        <WorkingDirectoryField v-model="draft.defaults.cwd" :disabled="busy" />
         <label class="set-row stacked" data-setting="instructions"
           ><span class="set-label"
             ><span>{{ tr('固定提示词', 'Instructions') }}</span

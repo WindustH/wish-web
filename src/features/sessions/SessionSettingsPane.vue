@@ -430,18 +430,7 @@ async function act(kind: 'compact' | 'clear') {
         </p>
       </header>
       <div class="set-card">
-        <div class="set-row">
-          <label class="set-label" for="session-working-directory">
-            <span>{{ tr('工作目录', 'Working directory') }}</span>
-            <small>{{
-              tr(
-                '自动使用本会话的专属目录，文件会随会话归档。',
-                'Auto uses a private workspace archived with this session.',
-              )
-            }}</small>
-          </label>
-          <WorkingDirectoryField v-model="cwd" input-id="session-working-directory" :disabled="busy" />
-        </div>
+        <WorkingDirectoryField v-model="cwd" :disabled="busy" />
         <ServerShellSettings
           v-model:following="followGlobal"
           :follow="tr('跟随全局设置', 'Follow the global setting')"
