@@ -441,6 +441,8 @@ const shown = computed(() => virtualizer.value.getVirtualItems().map((v) => ({ v
 // The scrollbar hides at rest: every scroll shows it again, and it fades once
 // the list has been still for a moment (the CSS owns the fade itself).
 const scrolling = ref(false);
+const fadeDepth = (offset: number) => Math.min(20, Math.max(0, offset));
+const topFade = ref(fadeDepth(props.initialOffset ?? 0));
 let scrollbarTimer: ReturnType<typeof setTimeout>;
 function showScrollbar() {
   scrolling.value = true;
@@ -452,6 +454,7 @@ function showScrollbar() {
 function onListScroll() {
   const el = listEl.value;
   if (!el) return;
+  topFade.value = fadeDepth(el.scrollTop);
   showScrollbar();
   const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
   if (fromBottom < 400 && sessions.hasMore.value && !sessions.loadingMore.value) sessions.loadMore();
@@ -567,9 +570,11 @@ onMounted(sessions.reopen);
     <div
       ref="listEl"
       class="sl-scroll"
+      :style="{ '--sl-top-fade': `${topFade}px` }"
       :class="{
         scrolling,
         docked: selecting,
+        'with-menu': !selecting && !isMobile,
         'sl-range-selecting': touchSelection.dragging.value,
         'sl-drop-here': drag.dragging.value && drag.over.value === here,
       }"
@@ -861,9 +866,31 @@ onMounted(sessions.reopen);
   width: 22px;
   height: 22px;
 }
+/* Let rows pass under the menu, but leave the last row and keyboard focus clear of it. */
+.sessions-pane {
+  --sl-menu-height: max(44px, 2.25rem);
+}
+.sl-scroll {
+  scroll-padding-top: 20px;
+  --sl-mask: linear-gradient(
+    transparent,
+    #000 var(--sl-top-fade),
+    #000 calc(100% - var(--sl-end-fade, 0px)),
+    transparent
+  );
+  -webkit-mask-image: var(--sl-mask);
+  mask-image: var(--sl-mask);
+}
+.sl-scroll.with-menu {
+  --sl-end-fade: 28px;
+  --sl-clearance: calc(var(--sl-menu-height) + 22px);
+  padding-bottom: var(--sl-clearance);
+  scroll-padding-bottom: var(--sl-clearance);
+}
 .sl-foot {
-  flex: none;
-  padding: 10px 12px 12px;
+  position: absolute;
+  z-index: 2;
+  inset: auto 12px 12px;
 }
 /* Choosing several: in place of the app menu, what is chosen and what can be done with it. */
 /* Choosing several: a dock floating over the foot of the list, which scrolls its last rows clear

@@ -76,24 +76,25 @@ function choose(key: string) {
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 44px;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
+  height: var(--sl-menu-height);
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 75%, transparent);
   border-radius: 16px;
-  background: var(--bg-raised);
-  box-shadow: var(--shadow-menu);
+  background-color: color-mix(in srgb, var(--bg-raised) 95%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
   color: var(--fg);
   font: inherit;
   font-size: 13.5px;
   text-align: left;
   cursor: pointer;
-  transition: background var(--dur-fast);
+  transition: background-color var(--dur-fast);
 }
 @media (hover: hover) {
   .app-menu-row:hover {
     background: var(--bg-hover);
   }
 }
+.app-menu-row:focus-visible,
 .app-menu-row[data-state='open'] {
   background: var(--bg-hover);
 }
