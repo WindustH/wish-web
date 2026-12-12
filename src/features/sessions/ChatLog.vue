@@ -286,6 +286,15 @@ const standbyPreparing = computed(() => {
 const { liveMarkdown } = useLiveMarkdown(streamText);
 const liveTextEl = ref<HTMLElement | null>(null);
 const handoffMeasure = ref<{ key: string; height: number }>();
+// operation_finished, the committed text and the last_run projection travel
+// separately. Keep one status slot across that gap; a stale completed status
+// must not create a second footer below a still-visible streaming answer.
+const tailStatus = computed(() => (workIndicator.value === 'run' ? workStatus.value : footerStatus.value));
+const settlingText = computed(
+  () =>
+    !!streamText.value ||
+    (!!handoffMeasure.value && groups.value.at(-1)?.key === handoffMeasure.value.key && !runFailure.value),
+);
 function estimateChatRow(row: ChatRow, width: number, measure = handoffMeasure.value) {
   if (row.type === 'entry' && row.entry.kind === 'assistant_message' && measure?.key === row.key) {
     const mentions = rowBlobMentions(row);
@@ -426,32 +435,51 @@ function captureOlderAnchor(valid: () => boolean) {
   };
 }
 
-// Otherwise only shift scrollTop for items completely above the viewport's top edge.
-// An item spanning the top edge (such as a newly committed streaming reply whose tail
-// grew below the reader) keeps its top anchored where it already is; compensating by its
-// bottom growth delta would yank the text the reader is viewing right off screen.
+// Decide against the geometry *before* the change. An overscan row can grow
+// past the old viewport by thousands of pixels; that does not make it the row
+// we were reading. Conversely, a row already spanning the top keeps its origin.
+let retryAfterLayout = false;
 watch(
   virtualizer,
   (instance) => {
     instance.shouldAdjustScrollPositionOnItemSizeChange = (item, delta, current) => {
+      const view = current.scrollElement;
+      const inner = innerEl.value;
+      if (!view || !inner || scrollbarHeld.value) return false;
+      const offset = current.scrollOffset ?? view.scrollTop;
+      let beforeReader: boolean | undefined;
       if (prependAnchor) {
         const anchor = prependAnchor;
-        if (anchor.valid() && anchor.width === innerEl.value?.clientWidth) {
+        if (anchor.valid() && anchor.width === inner.clientWidth) {
           if (current.measurementsCache[anchor.index]?.key !== anchor.key)
             anchor.index = current.measurementsCache.findIndex((entry) => entry.key === anchor.key);
-          if (anchor.index >= 0) return item.index < anchor.index;
+          if (anchor.index >= 0) beforeReader = item.index < anchor.index;
         }
-        prependAnchor = undefined;
+        if (beforeReader === undefined) prependAnchor = undefined;
       }
-      const padTop = innerEl.value?.offsetTop ?? 0;
-      const scrollOffsetWithAdj = (current.scrollOffset ?? scrollEl.value?.scrollTop ?? 0) + current.scrollAdjustments;
-      const itemBottom = padTop + item.start + Math.max(item.size, item.size + delta);
-      if (itemBottom > scrollOffsetWithAdj) return false;
-      const isFirstMeasure = !current.itemSizeCache.has(item.key);
-      return isFirstMeasure || current.scrollDirection !== 'backward';
+      if (beforeReader === undefined) {
+        // offsetTop is relative to .chatlog-content and misses the scrollport's padding.
+        const origin = inner.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop;
+        beforeReader = origin + item.end <= offset + 0.5;
+      }
+      if (beforeReader && delta > 0 && offset + delta > view.scrollHeight - view.clientHeight + 0.5)
+        retryAfterLayout = true;
+      return beforeReader;
     };
   },
   { immediate: true },
+);
+// The adapter runs _willUpdate when options change, but not after a pure
+// measurement. Let the virtualizer retry its own clamped correction once the
+// larger sizer exists, before paint. Never queue our own stale scroll target.
+watch(
+  virtualizer,
+  (instance) => {
+    if (!retryAfterLayout) return;
+    retryAfterLayout = false;
+    if (pageActive.value && !scrollbarHeld.value) instance._willUpdate();
+  },
+  { flush: 'post' },
 );
 
 function navigate(direction: -1 | 1, message = false) {
@@ -867,7 +895,11 @@ watch(
               </RunFailureCard>
             </div>
           </div>
-          <div v-if="workIndicator === 'run' || streamText" :key="sessionId" class="live-row">
+          <div
+            v-if="streamText || (workIndicator === 'run' && streamReasoning)"
+            :key="`live:${sessionId}`"
+            class="live-row"
+          >
             <div v-if="streamText" ref="liveTextEl" class="live-text">
               <Markdown data-selectable-text :text="liveMarkdown" streaming />
             </div>
@@ -877,17 +909,16 @@ watch(
               :text="streamReasoning"
               :tool="streamState?.currentTool"
             />
-            <Transition name="live-work">
-              <WorkStatus
-                v-if="workIndicator === 'run' && !retries.length"
-                :activity="workStatus"
-                :note="standbyPreparing ? i18n.t('chat.standbyPreparing') : undefined"
-              />
-            </Transition>
           </div>
           <RetryStatus v-if="retries.length" class="live-row" :retries="retries" />
-          <div v-if="footerStatus" :key="sessionId" class="live-row">
-            <WorkStatus :activity="footerStatus" />
+          <div v-else-if="tailStatus || settlingText" :key="`status:${sessionId}`" class="live-row tail-status">
+            <Transition name="live-work">
+              <WorkStatus
+                v-if="tailStatus"
+                :activity="tailStatus"
+                :note="workIndicator === 'run' && standbyPreparing ? i18n.t('chat.standbyPreparing') : undefined"
+              />
+            </Transition>
           </div>
           <!-- Font-instance warmup: instantiates variable font styles once to prevent frame drops -->
           <div class="font-warmup" aria-hidden="true">
@@ -1004,6 +1035,10 @@ watch(
   white-space: normal;
 }
 
+/* A single-line WorkStatus (24px glyph + 2 × 7px) plus .live-row padding. */
+.tail-status {
+  min-height: 58px;
+}
 .chat-virtual-row {
   display: flow-root;
 }
