@@ -142,6 +142,9 @@ export function captureSwitcherListSnapshot(
       const clone = node.cloneNode(true) as HTMLElement;
       clone.removeAttribute('data-tab-id');
       clone.style.position = 'absolute';
+      // The measured left already includes the finger's displacement.
+      clone.style.translate = '';
+      clone.inert = true;
       clone.style.left = `${rect.left - listRect.left + listEl.scrollLeft}px`;
       clone.style.top = `${rect.top - listRect.top + listEl.scrollTop}px`;
       clone.style.width = `${rect.width}px`;
@@ -161,12 +164,16 @@ export function playSwitcherListDiff(listEl: HTMLElement | undefined, snap: Swit
 
   for (const clone of snap.leaving) {
     listEl.append(clone);
+    const swiped = clone.hasAttribute('data-swiping');
+    const exit = swiped
+      ? `translateX(${Math.max(0, listEl.clientWidth - clone.offsetLeft)}px)`
+      : 'translateX(28px) scale(0.95)';
     const anim = clone.animate(
       [
-        { opacity: 0.92, transform: 'translateX(0) scale(1)' },
-        { opacity: 0, transform: 'translateX(28px) scale(0.95)' },
+        { opacity: swiped ? Number(clone.style.opacity) : 0.92, transform: 'none' },
+        { opacity: 0, transform: exit },
       ],
-      { duration: 190, easing: EASE_STD, fill: 'forwards' },
+      { duration: swiped ? 135 : 190, easing: EASE_STD, fill: 'forwards' },
     );
     anim.onfinish = () => clone.remove();
     anim.oncancel = () => clone.remove();
@@ -209,7 +216,7 @@ export function animateTabFrame(
   const stage = frame.getBoundingClientRect();
   const target = card?.getBoundingClientRect();
   const direction = opening ? 'normal' : 'reverse';
-  const play = (el: HTMLElement, keys: Keyframe[], duration = 300) =>
+  const play = (el: HTMLElement, keys: Keyframe[], duration = 200) =>
     el.animate(keys, { duration, direction, fill: 'both' });
   if (
     !card ||

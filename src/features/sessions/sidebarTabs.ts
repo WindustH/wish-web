@@ -308,6 +308,14 @@ export function useSidebarTabs(sessionId: Readonly<Ref<string>>) {
     return false;
   }
 
+  function restoreClosed(tab: SidebarTab, index: number, wasActive: boolean, fallbackLauncher?: string) {
+    if (tabs.value.some((item) => item.id === tab.id)) return;
+    // Remove only the placeholder created by closing the last content tab.
+    const list = tabs.value.filter((item) => item.id !== fallbackLauncher);
+    list.splice(index, 0, tab);
+    commit(list, wasActive ? tab.id : activeId.value);
+  }
+
   function closeOtherTabs(keepId: string) {
     const keep = tabs.value.find((t) => t.id === keepId);
     if (!keep) return;
@@ -361,6 +369,7 @@ export function useSidebarTabs(sessionId: Readonly<Ref<string>>) {
     openFile,
     updateTab,
     closeTab,
+    restoreClosed,
     closeOtherTabs,
     closeTabsToRight,
     closeAllTabs,

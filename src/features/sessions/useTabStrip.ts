@@ -81,11 +81,7 @@ export function useTabStrip(options: TabStripOptions) {
     void nextTick(updateOverflow);
   }
 
-  watch(
-    [options.stripRef, () => options.barRef?.value],
-    () => observeStrip(),
-    { immediate: true, flush: 'post' },
-  );
+  watch([options.stripRef, () => options.barRef?.value], () => observeStrip(), { immediate: true, flush: 'post' });
 
   watch(
     options.watchKey,
@@ -369,11 +365,13 @@ export function useTabStrip(options: TabStripOptions) {
 export interface SwitcherReorderOptions {
   listRef: Ref<HTMLElement | undefined>;
   itemCount: () => number;
+  canDismiss: () => boolean;
+  onDismiss: (tabId: string) => boolean;
   onMove: (tabId: string, toIndex: number) => void;
 }
 
 /**
- * Vertical drag-to-reorder for the mobile tab switcher card list.
+ * Right swipes dismiss a row. A stationary hold reserves the gesture for sorting.
  * Uses a brief long-press on touch so native vertical scrolling stays untouched,
  * and immediate vertical drag after 5px on mouse.
  */
@@ -396,6 +394,7 @@ export function useSwitcherReorder(options: SwitcherReorderOptions) {
     startScrollTop: number;
     lastClientY: number;
     grabOffset: number;
+    swipe?: { width: number; distance: number; time: number; velocity: number };
     active: boolean;
     swapping: boolean;
     holdTimer?: ReturnType<typeof setTimeout>;
@@ -535,6 +534,7 @@ export function useSwitcherReorder(options: SwitcherReorderOptions) {
   }
 
   function cleanupListeners() {
+    window.removeEventListener('blur', abort);
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointerup', onPointerEnd);
     window.removeEventListener('pointercancel', onPointerEnd);
@@ -551,7 +551,24 @@ export function useSwitcherReorder(options: SwitcherReorderOptions) {
   }
 
   function onTouchMove(event: TouchEvent) {
-    if (drag?.active) event.preventDefault();
+    if (event.touches.length > 1) return abort();
+    if ((drag?.active || drag?.swipe) && event.cancelable) event.preventDefault();
+  }
+
+  function abort() {
+    if (!drag) return;
+    cleanupListeners();
+    if (drag.swipe) clearSwipe(drag.el);
+    drag = null;
+    draggingId.value = null;
+    dragOffsetY.value = 0;
+  }
+  watch(options.listRef, abort);
+
+  function clearSwipe(el: HTMLElement) {
+    delete el.dataset.swiping;
+    el.style.translate = '';
+    el.style.opacity = '';
   }
 
   function onPointerMove(event: PointerEvent) {
@@ -560,15 +577,30 @@ export function useSwitcherReorder(options: SwitcherReorderOptions) {
     if (!drag.active) {
       const dx = event.clientX - drag.startClientX;
       const dy = event.clientY - drag.startClientY;
-      if (drag.pointerType === 'touch') {
-        if (Math.hypot(dx, dy) > TOUCH_CANCEL_DIST) {
-          cleanupListeners();
-          drag = null;
-        }
+      const touch = drag.pointerType === 'touch';
+      if (!drag.swipe) {
+        if (Math.hypot(dx, dy) < (touch ? TOUCH_CANCEL_DIST : DRAG_THRESHOLD)) return;
+        if (dx > Math.abs(dy) * 1.4 && options.canDismiss()) {
+          clearTimeout(drag.holdTimer);
+          drag.el.setPointerCapture(event.pointerId);
+          drag.el.dataset.swiping = '';
+          drag.swipe = { width: drag.el.offsetWidth, distance: 0, time: event.timeStamp, velocity: 0 };
+        } else if (touch || Math.abs(dx) > Math.abs(dy) || options.itemCount() < 2) {
+          // Once the finger chooses vertical scrolling it cannot become a close.
+          abort();
+          return;
+        } else activateDrag(drag);
+      }
+      const swipe = drag.swipe;
+      if (swipe) {
+        const dt = event.timeStamp - swipe.time;
+        if (dt > 0) swipe.velocity = (dx - swipe.distance) / dt;
+        swipe.time = event.timeStamp;
+        swipe.distance = Math.max(0, dx);
+        drag.el.style.translate = `${swipe.distance}px 0`;
+        drag.el.style.opacity = String(Math.max(0, 1 - swipe.distance / swipe.width));
         return;
       }
-      if (Math.abs(dy) < DRAG_THRESHOLD) return;
-      activateDrag(drag);
     }
     event.preventDefault();
     updateVisualAndSwap();
@@ -581,33 +613,52 @@ export function useSwitcherReorder(options: SwitcherReorderOptions) {
     const residual = dragOffsetY.value;
     cleanupListeners();
     drag = null;
-
-    if (finished.active) {
-      draggingId.value = null;
-      dragOffsetY.value = 0;
-      suppressClick = true;
-      clearTimeout(suppressTimer);
-      suppressTimer = setTimeout(() => {
-        suppressClick = false;
-      }, 60);
-
-      if (Math.abs(residual) > 0.5 && !prefersReducedMotion()) {
-        finished.el.animate([{ transform: `translateY(${residual}px)` }, { transform: 'translateY(0)' }], {
-          duration: 160,
-          easing: REORDER_EASE,
-        });
+    if (!finished.active && !finished.swipe) return;
+    suppressClick = true;
+    clearTimeout(suppressTimer);
+    suppressTimer = setTimeout(() => {
+      suppressClick = false;
+    }, 400);
+    const { swipe, el } = finished;
+    if (swipe) {
+      const dx = event.clientX - finished.startClientX;
+      const flick = dx >= swipe.width * 0.16 && swipe.velocity > 0.7 && event.timeStamp - swipe.time < 80;
+      if (
+        event.type === 'pointerup' &&
+        (dx >= swipe.width * 0.34 || flick) &&
+        el.parentElement === options.listRef.value &&
+        options.canDismiss() &&
+        options.onDismiss(finished.tabId)
+      ) {
+        // The list FLIP snapshot picks up this exact position and opacity before removal.
+        return;
       }
+      const from = { translate: el.style.translate, opacity: el.style.opacity };
+      clearSwipe(el);
+      if (!prefersReducedMotion())
+        el.animate([from, { translate: '0px', opacity: 1 }], { duration: 160, easing: REORDER_EASE });
+      return;
+    }
+    draggingId.value = null;
+    dragOffsetY.value = 0;
+    if (Math.abs(residual) > 0.5 && !prefersReducedMotion()) {
+      el.animate([{ transform: `translateY(${residual}px)` }, { transform: 'translateY(0)' }], {
+        duration: 160,
+        easing: REORDER_EASE,
+      });
     }
   }
 
   function onCardPointerDown(event: PointerEvent, tabId: string) {
-    if (!event.isPrimary || event.button !== 0 || options.itemCount() <= 1) return;
+    if (!event.isPrimary || event.button !== 0) return;
+    suppressClick = false;
+    if (options.itemCount() <= 1 && !options.canDismiss()) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest('button')) return;
     const el = event.currentTarget as HTMLElement | null;
     if (!el) return;
 
-    cleanupListeners();
+    abort();
     const state: VerticalDrag = {
       pointerId: event.pointerId,
       pointerType: event.pointerType,
@@ -624,12 +675,14 @@ export function useSwitcherReorder(options: SwitcherReorderOptions) {
     drag = state;
 
     if (event.pointerType === 'touch') {
-      state.holdTimer = setTimeout(() => {
-        if (drag === state && !state.active) activateDrag(state);
-      }, TOUCH_HOLD_MS);
+      if (options.itemCount() > 1)
+        state.holdTimer = setTimeout(() => {
+          if (drag === state && !state.active) activateDrag(state);
+        }, TOUCH_HOLD_MS);
       window.addEventListener('touchmove', onTouchMove, { passive: false });
     }
 
+    window.addEventListener('blur', abort);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerEnd);
     window.addEventListener('pointercancel', onPointerEnd);
@@ -650,8 +703,7 @@ export function useSwitcherReorder(options: SwitcherReorderOptions) {
   }
 
   onBeforeUnmount(() => {
-    cleanupListeners();
-    drag = null;
+    abort();
     clearTimeout(suppressTimer);
   });
 

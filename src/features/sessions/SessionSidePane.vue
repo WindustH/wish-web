@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, provide, defineAsyncComponent, nextTick, ref, watch } from 'vue';
+import { useTemplateRef, computed, provide, defineAsyncComponent, nextTick, ref, watch } from 'vue';
 import type { EntryView, SessionView } from '../../core/api/projections.ts';
 import type { StoredAttachmentReference } from '../../core/attachments.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -34,6 +34,7 @@ import {
   playTabStripDiff,
   prefersReducedMotion,
 } from './sidebarTabAnimations.ts';
+import TabCloseNotice from './TabCloseNotice.vue';
 import CloseTabsDialog from './CloseTabsDialog.vue';
 import { useTabSwitcher } from './useTabSwitcher.ts';
 import { useSwitcherReorder, useTabStrip } from './useTabStrip.ts';
@@ -140,7 +141,10 @@ const tabStrip = useTabStrip({
 });
 
 // Vertical mobile tab switcher drag-to-reorder
+const closeNotice = useTemplateRef<InstanceType<typeof TabCloseNotice>>('closeNotice');
 const switcherReorder = useSwitcherReorder({
+  onDismiss: closeEntry,
+  canDismiss: () => tabs.value.length > 1 || activeTab.value.kind !== 'launcher',
   listRef: switcherListRef,
   itemCount: () => tabs.value.length,
   onMove: (tabId, toIndex) => tabStore.moveTab(tabId, toIndex),
@@ -160,7 +164,7 @@ watch(
 );
 
 // Animate desktop tab strip & mobile switcher list whenever tabs are added or removed
-let tabAnimSession = '';
+let tabAnimSession = props.session;
 watch(
   tabIds,
   (nextIds, prevIds) => {
@@ -301,6 +305,26 @@ function handleOpenFile(file: SidebarFileData, nav?: FileTabNavigation, options?
   if (nav) {
     fileNavigations.value = { ...fileNavigations.value, [tab.id]: nav };
   }
+}
+
+function closeEntry(id: string) {
+  if (!switcherOpen.value || morphing.value || confirmCloseAll.value) return false;
+  const index = tabs.value.findIndex((t) => t.id === id);
+  const tab = tabs.value[index];
+  if (!tab) return false;
+  const last = tabs.value.length === 1;
+  const selected = activeId.value === id;
+  const nav = fileNavigations.value[id];
+  const session = props.session;
+  handleCloseTab(id);
+  if (last && tab.kind === 'launcher') return false;
+  const fallback = last ? activeId.value : undefined;
+  closeNotice.value?.show(tabMeta(tab).label, () => {
+    if (props.session !== session || tabs.value.some((t) => t.id === id)) return;
+    tabStore.restoreClosed(tab, index, selected, fallback);
+    if (nav) fileNavigations.value[id] = nav;
+  });
+  return true;
 }
 
 function handleCloseTab(tabId: string) {
@@ -697,12 +721,13 @@ defineExpose({
               type="button"
               class="btn ghost icon-only sm sp-switcher-close"
               :aria-label="tr('关闭标签页', 'Close tab')"
-              @click.stop="handleCloseTab(tab.id)"
+              @click.stop="closeEntry(tab.id)"
             >
               <Icon name="x" :size="16" />
             </button>
           </div>
         </div>
+        <TabCloseNotice ref="closeNotice" />
       </section>
 
       <!-- Active Tab Views wrapped in single-root .sp-active-layer for shared-element morphs -->

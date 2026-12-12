@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { useTemplateRef, computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
 import Icon from '../../ui/components/Icon.vue';
 import FileTypeIcon from '../../ui/components/FileTypeIcon.vue';
@@ -11,6 +11,7 @@ import {
   playTabStripDiff,
   prefersReducedMotion,
 } from '../sessions/sidebarTabAnimations.ts';
+import TabCloseNotice from '../sessions/TabCloseNotice.vue';
 import CloseTabsDialog from '../sessions/CloseTabsDialog.vue';
 import { useTabSwitcher } from '../sessions/useTabSwitcher.ts';
 import { useSwitcherReorder, useTabStrip } from '../sessions/useTabStrip.ts';
@@ -247,7 +248,10 @@ const tabStrip = useTabStrip({
   },
 });
 
+const closeNotice = useTemplateRef<InstanceType<typeof TabCloseNotice>>('closeNotice');
 const switcherReorder = useSwitcherReorder({
+  onDismiss: closeEntry,
+  canDismiss: () => tabs.value.length > 1,
   listRef: switcherListRef,
   itemCount: () => tabs.value.length,
   onMove: movePreviewTab,
@@ -321,6 +325,19 @@ function activate(id: string) {
   breadcrumbMenuOpen.value = false;
 }
 
+function closeEntry(id: string) {
+  const index = tabs.value.findIndex((t) => t.id === id);
+  const tab = tabs.value[index];
+  if (!tab || tabs.value.length <= 1 || morphing.value || confirmCloseAll.value) return false;
+  const selected = id === activeId.value;
+  closeTab(id);
+  closeNotice.value?.show(tab.label, () => {
+    if (tabs.value.some((t) => t.id === id)) return;
+    tabs.value.splice(index, 0, tab);
+    if (selected) activeId.value = id;
+  });
+  return true;
+}
 function closeTab(id: string) {
   if (tabs.value.length <= 1) return;
   const idx = tabs.value.findIndex((t) => t.id === id);
@@ -691,11 +708,17 @@ function isFileKind(kind: MockTab['kind']) {
               <span>{{ tab.label }}</span>
               <small v-if="tab.sub">{{ tab.sub }}</small>
             </div>
-            <button v-if="tabs.length > 1" type="button" class="btn ghost icon-only sm" @click.stop="closeTab(tab.id)">
+            <button
+              v-if="tabs.length > 1"
+              type="button"
+              class="btn ghost icon-only sm"
+              @click.stop="closeEntry(tab.id)"
+            >
               <Icon name="x" :size="15" />
             </button>
           </div>
         </div>
+        <TabCloseNotice ref="closeNotice" />
       </section>
 
       <!-- Main Tab Body -->
