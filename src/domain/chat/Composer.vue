@@ -546,9 +546,10 @@ async function submit() {
   }
 }
 
-// Refresh whichever editor currently owns this draft, not the one that happened to send it.
-watch(sending, (pending, wasPending) => {
-  if (wasPending && !pending) {
+// Remounted editors follow the same submission. Switching owners can also
+// turn `sending` off, but the new owner's files may still be loading from disk.
+watch([sending, submissionKey], ([pending, key], [wasPending, previous]) => {
+  if (wasPending && !pending && key === previous) {
     text.value = chat.getDraft(props.owner);
     attachments.value = attachmentDraftsFor<Attachment>(props.owner);
   }
