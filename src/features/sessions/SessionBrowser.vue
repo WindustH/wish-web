@@ -100,6 +100,8 @@ watch([pageTitle, address], ([title, url]) => {
 let handledNavSeq = 0;
 let autoEnableTriedSeq = 0;
 const autoLoadedHomepage = ref(false);
+// The immediate navigation watcher reads this while auto-enabling the browser.
+const enabling = ref(false);
 
 const pendingExternalUrl = computed(() =>
   props.navigation && props.navigation.seq > handledNavSeq ? props.navigation.url : '',
@@ -141,7 +143,6 @@ watch(
   { immediate: true },
 );
 
-const enabling = ref(false);
 async function enableBrowser() {
   const id = props.session;
   enabling.value = true;

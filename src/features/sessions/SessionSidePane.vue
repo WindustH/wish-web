@@ -145,8 +145,20 @@ const switcherReorder = useSwitcherReorder({
   onMove: (tabId, toIndex) => tabStore.moveTab(tabId, toIndex),
 });
 
-// Animate desktop tab strip & mobile switcher list whenever tabs are added or removed
 const tabIds = computed(() => tabs.value.map((t) => t.id));
+watch(
+  tabIds,
+  (ids) => {
+    // File IDs are reused. A bulk close followed by a reopen must not replay a jump.
+    const open = new Set(ids);
+    for (const id of Object.keys(fileNavigations.value)) {
+      if (!open.has(id)) delete fileNavigations.value[id];
+    }
+  },
+  { flush: 'sync' },
+);
+
+// Animate desktop tab strip & mobile switcher list whenever tabs are added or removed
 let tabAnimSession = '';
 watch(
   tabIds,
@@ -407,11 +419,6 @@ function handleCloseTab(tabId: string) {
   focusLauncherOnMount.value = false;
   if (browserTab.value?.id === tabId) browserNavigation.value = undefined;
   const shouldClosePane = tabStore.closeTab(tabId);
-  if (fileNavigations.value[tabId]) {
-    const next = { ...fileNavigations.value };
-    delete next[tabId];
-    fileNavigations.value = next;
-  }
   if (shouldClosePane) {
     resetMorph();
     switcherOpen.value = false;
