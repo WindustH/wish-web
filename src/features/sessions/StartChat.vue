@@ -180,6 +180,10 @@ const effectiveEffort = computed(() => {
     group.provider.reasoning_efforts,
   );
 });
+const inputModalities = computed(() =>
+  catalog.groups.value.find((group) => group.provider.id === selection.value.provider)
+    ?.models.find((model) => model.id === selection.value.model)?.input_modalities,
+);
 const modelLabel = computed(() => formatModelLabel(selection.value.model));
 const preview = ref<PendingMessage>();
 const previewContent = computed(() =>
@@ -438,6 +442,7 @@ onScopeDispose(() => {
         :mobile="mobile"
         start
         :send-message="send"
+        :input-modalities="inputModalities"
         :create-session="hasCustomSettings ? createEmpty : undefined"
         :mobile-actions="mobileActions"
         @mobile-action="$event === 'start-settings' && openSettings()"

@@ -3,13 +3,13 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { LibraryBlob } from '../../core/api/types.ts';
 import { blobUrl } from '../../core/api/endpoints.ts';
 import { previewCache } from '../../core/util/previewCache.ts';
-import { thumbnail, thumbnailKey } from '../../domain/media/thumbnail.ts';
-import { textThumbnail, textThumbnailKey } from '../../domain/media/textThumbnail.ts';
+import { thumbnail, thumbnailKey } from './thumbnail.ts';
+import { textThumbnail, textThumbnailKey } from './textThumbnail.ts';
 import LibraryDocumentThumbnail from './LibraryDocumentThumbnail.vue';
 import LibraryWebsiteThumbnail from './LibraryWebsiteThumbnail.vue';
-import BlobImage from '../../domain/media/BlobImage.vue';
+import BlobImage from './BlobImage.vue';
 import Icon from '../../ui/components/Icon.vue';
-import { blobIcon, blobKind } from './libraryFiles.ts';
+import { blobIcon, blobKind } from './fileKind.ts';
 
 const props = defineProps<{ session: string; blob: LibraryBlob }>();
 const kind = computed(() => blobKind(props.blob));

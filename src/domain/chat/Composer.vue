@@ -45,6 +45,9 @@ import Icon from '../../ui/components/Icon.vue';
 import { useComposerAttachments, type Attachment } from './useComposerAttachments.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { isSendKey } from '../../ui/sendKey.ts';
+import VoiceRecorder from './VoiceRecorder.vue';
+import { canRecordVoice } from './voiceRecording.ts';
+import AudioClip from '../media/AudioClip.vue';
 import ComposerSendButtons from './ComposerSendButtons.vue';
 import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
@@ -60,6 +63,7 @@ const props = defineProps<{
   owner: string;
   mobile: boolean;
   mobileActions?: MenuItem[];
+  inputModalities?: string[] | null;
   /** The start page's composer, laid out larger with its send button in a footer. */
   start?: boolean;
   disabled?: boolean;
@@ -218,6 +222,7 @@ const {
   readingAttachments,
   attachmentsOwnerId,
   attach,
+  readAttachments,
   onPaste,
   removeAttachment: discardAttachment,
   refillAttachments,
@@ -374,6 +379,7 @@ const canSend = computed(
   () =>
     (text.value.trim().length > 0 || attachments.value.length > 0) &&
     !attachments.value.some((item) => item.unavailable) &&
+    !audioUnavailable.value &&
     !sending.value &&
     !readingAttachments.value &&
     !historyLoading.value &&
@@ -390,6 +396,28 @@ const canCreate = computed(
     !props.disabled,
 );
 const queueable = computed(() => running.value && (text.value.trim().length > 0 || attachments.value.length > 0));
+
+const showVoice = computed(() =>
+  activePage.value && !running.value && !sending.value && !props.disabled && !canCreate.value &&
+  !readingAttachments.value && !historyLoading.value && !text.value.trim() && !attachments.value.length && canRecordVoice(),
+);
+const audioUnavailable = computed(() => {
+  const modes = live.value ? capsData.value?.input_modalities : props.inputModalities;
+  return Array.isArray(modes) && !modes.includes('audio') &&
+    attachments.value.some((item) => item.perceive && item.mime.startsWith('audio/'));
+});
+async function recorded(bytes: ArrayBuffer) {
+  if (!showVoice.value) return;
+  const insertion = ta.value?.createInsertion();
+  try {
+    await readAttachments([{
+      name: `Voice-${new Date().toISOString().slice(0,19).replace(/:/g,'-')}.wav`,
+      kind: 'file', mime: 'audio/wav', size: bytes.byteLength, perceive: true, read: async () => bytes,
+    }], token => insertion?.insert(token));
+  } finally {
+    insertion?.dispose();
+  }
+}
 
 // The field grows with its text; the start page's larger one on a desktop keeps its height.
 useAutoGrow(() => ta.value?.el, [editorText, deliveryMode, () => props.mobile], {
@@ -646,7 +674,10 @@ function onKeydown(e: KeyboardEvent) {
         class="attach-thumb"
         :class="{ 'with-perception': canPerceive(img) }"
       >
-        <button v-if="img.reply" class="attachment-file reply-card" @click="replies?.locate(img.reply)">
+        <div v-if="img.mime.startsWith('audio/') && img.localUrl && !img.unavailable" class="attachment-file draft-audio">
+          <AudioClip :local="img.localUrl" :name="img.name || tr('语音', 'Voice message')" />
+        </div>
+        <button v-else-if="img.reply" class="attachment-file reply-card" @click="replies?.locate(img.reply)">
           <img v-if="img.kind === 'image' && img.localUrl" :src="img.localUrl" alt="" /><Icon
             v-else
             name="quote"
@@ -700,7 +731,10 @@ function onKeydown(e: KeyboardEvent) {
         </button>
       </div>
     </ComposerAttachmentTray>
-    <div v-if="capsFailed" class="caps-error">
+    <div v-if="audioUnavailable" class="caps-error" role="status">
+      {{ tr('当前模型未启用音频输入。请切换模型，或改为仅引用文件。', 'Audio input is disabled for this model. Switch models or send a file reference.') }}
+    </div>
+    <div v-else-if="capsFailed" class="caps-error">
       <span>{{ i18n.t('chat.capError') }}</span>
       <button class="btn ghost sm" @click="() => chat.reloadCapabilities()">{{ i18n.t('common.retry') }}</button>
     </div>
@@ -756,8 +790,9 @@ function onKeydown(e: KeyboardEvent) {
           @paste="onEditorPaste"
         />
       </div>
+      <VoiceRecorder v-if="!start && showVoice" :key="submissionKey" @recorded="recorded" />
       <ComposerSendButtons
-        v-if="!start"
+        v-else-if="!start"
         :running="running"
         :sending="sending"
         :can-send="canSend"
@@ -769,7 +804,9 @@ function onKeydown(e: KeyboardEvent) {
     </div>
     <div v-if="start" class="composer-footer">
       <div v-if="$slots['footer-start']" class="composer-footer-start"><slot name="footer-start" /></div>
+      <VoiceRecorder v-if="showVoice" :key="submissionKey" @recorded="recorded" />
       <ComposerSendButtons
+        v-else
         :running="running"
         :sending="sending"
         :can-send="canSend"
@@ -784,6 +821,13 @@ function onKeydown(e: KeyboardEvent) {
   </div>
 </template>
 <style scoped>
+.attachment-file.draft-audio {
+  width: min(320px, calc(100vw - 84px));
+  border-radius: 12px;
+}
+.draft-audio .audio-clip {
+  flex: 1;
+}
 .composer-recovery {
   max-height: 12rem;
   overflow: auto;

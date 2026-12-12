@@ -29,6 +29,7 @@ export interface AttachmentInput {
   previewBlob?: Blob;
 }
 export interface PickedAttachment {
+  perceive?: boolean;
   kind: 'image' | 'file';
   pastedText?: boolean;
   name?: string;

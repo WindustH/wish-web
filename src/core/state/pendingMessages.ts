@@ -72,6 +72,7 @@ export function pendingUserContent(owner: string, draft: MessageDraft): ContentB
       : {
           type: item.kind,
           filename: item.name,
+          mime_type: item.mime,
           byte_count: item.size ?? item.bytes.byteLength,
           ...(item.stored?.owner === owner ? { blob_id: `${owner}/${item.stored.id}` } : {}),
           ...(item.kind === 'image' && item.previewBlob ? { localPreview: item.previewBlob } : {}),

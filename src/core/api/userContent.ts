@@ -49,6 +49,7 @@ export function orderedUserContent(message: any, sessionId: string, fallback: Co
             image_id: file.id,
             dimensions: file.dimensions,
             byte_count: file.byte_count,
+            ...(file.mime_type ? { mime_type: file.mime_type } : {}),
             placeholder: file.placeholder,
           },
         ]
