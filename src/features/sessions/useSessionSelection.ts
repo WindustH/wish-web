@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, ref, shallowReactive, shallowRef, watch, type Ref } from 'vue';
+import { computed, onScopeDispose, ref, shallowReactive, shallowRef, watch, watchEffect, type Ref } from 'vue';
 import { isApiError } from '../../core/api/client.ts';
 import * as api from '../../core/api/endpoints.ts';
 import { chat } from '../../core/state/chatSlice.ts';
@@ -120,15 +120,14 @@ export function useSessionSelection(
     }
   }
   watch(() => [sessionId.value, local?.value], reload, { immediate: true });
-  watch(
-    () => chat.snapshot.value,
-    (next) => {
-      if (local?.value || saving.value || loading.value || !next || next.id !== sessionId.value) return;
-      if (snapshot.value && next.revision > snapshot.value.revision) {
-        snapshot.value = next;
-      }
-    },
-  );
+  // Reconcile when a read or save settles, even if the live update arrived while busy.
+  watchEffect(() => {
+    if (local?.value || saving.value || loading.value || !snapshot.value) return;
+    const next = chat.snapshot.value;
+    if (next && next.id === sessionId.value && next.revision > snapshot.value.revision) {
+      snapshot.value = next;
+    }
+  });
   onScopeDispose(() => {
     generation++;
     controller.abort();

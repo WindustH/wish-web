@@ -340,14 +340,14 @@ function onKeydown(event: KeyboardEvent) {
 // Highlight current model when catalog finishes loading and keep index valid when filtering
 let initializedHighlight = false;
 watch(
-  [filtered, currentModelKey],
-  ([list, cur]) => {
+  [filtered, currentModelKey, loading],
+  ([list, cur, reading]) => {
     closeFlyout();
     if (!list.length) {
       highlightedIndex.value = 0;
       return;
     }
-    if (!initializedHighlight && cur) {
+    if (!initializedHighlight && !reading && cur && !query.value) {
       const idx = list.findIndex((item) => item.key === cur);
       if (idx >= 0) {
         highlightedIndex.value = idx;
@@ -371,19 +371,21 @@ onBeforeUnmount(clearFlyoutTimer);
 
 <template>
   <CommandPanel ref="panel" :title="i18n.t('model.title')" @close="emit('close')">
-    <div class="mp-root" :class="{ unread: !providerTitlesRead }" @keydown="onKeydown">
+    <div class="mp-root" :class="{ unread: !providerTitlesRead }">
       <div class="mp-search">
         <Icon name="search" :size="15" aria-hidden="true" />
         <input
           ref="searchInput"
           v-model="query"
+          type="search"
           data-initial-focus
           role="combobox"
           aria-autocomplete="list"
           :aria-expanded="filtered.length > 0"
           :placeholder="i18n.t('model.search')"
           :aria-label="i18n.t('model.search')"
-          :disabled="(saving && !closing) || loading"
+          :disabled="saving && !closing"
+          @keydown="onKeydown"
           autocomplete="off"
           spellcheck="false"
         />
