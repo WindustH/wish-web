@@ -95,9 +95,7 @@ function outside(event: Event) {
   padding: 10px;
   border: 1px solid color-mix(in srgb, var(--line-strong) 65%, transparent);
   border-radius: 14px;
-  background: color-mix(in srgb, var(--bg-raised) 78%, transparent);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: color-mix(in srgb, var(--bg-raised) 95%, transparent);
   box-shadow: 0 2px 8px rgb(0 0 0 / 5%);
   pointer-events: auto;
 }
