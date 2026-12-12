@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ModelInfo } from '../../core/provider-catalog.ts';
 import type { SettingsConfig } from '../../core/configTypes.ts';
-import { computed, effectScope, onScopeDispose, ref, shallowRef, watch, type EffectScope } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { modelLabel } from '../../domain/providers/modelLabel.ts';
 import ModelEffortChip from '../../domain/providers/ModelEffortChip.vue';
 import CommandPanel from '../../ui/components/CommandPanel.vue';
@@ -19,24 +19,16 @@ const effortQuery = ref('');
 const open = ref<'model' | 'effort' | ''>('');
 const defaults = computed(() => props.config.defaults);
 const selected = computed(() => JSON.stringify([defaults.value.provider, defaults.value.model]));
-// The same catalog the session picker offers: each provider's configured models, then what its
-// upstream lists. It is read the first time the list opens; providers only in the unsaved draft
-// offer their configured models.
-let scope: EffectScope | undefined;
-const catalog = shallowRef<ReturnType<typeof useModelCatalog>>();
-watch(
-  () => open.value === 'model',
-  (shown) => {
-    if (!shown || catalog.value) return;
-    scope = effectScope();
-    catalog.value = scope.run(useModelCatalog);
-  },
-);
-onScopeDispose(() => scope?.stop());
+// Saved models come from the shared catalog; providers in an unsaved draft
+// still contribute their configured models locally.
+const catalog = useModelCatalog(false);
+watch(open, (picker) => {
+  if (picker === 'model') void catalog.reload();
+});
 const choices = computed(() =>
   props.providers.flatMap((provider) => {
     const configured: Record<string, Partial<ModelInfo>> = props.config.providers[provider.value]?.models ?? {};
-    const upstream = catalog.value?.groups.value.find((group) => group.provider.id === provider.value)?.models ?? [];
+    const upstream = catalog.groups.value.find((group) => group.provider.id === provider.value)?.models ?? [];
     const models = new Map<string, Partial<ModelInfo>>(
       Object.entries(configured).map(([id, meta]) => [id, { ...upstream.find((model) => model.id === id), ...meta }]),
     );
@@ -106,19 +98,19 @@ function selectEffort(value: string) {
             ><Icon name="image" :size="13" :aria-label="tr('视觉', 'Vision')" /></Hint
         ></template>
         <template #status>
-          <div v-if="catalog?.error.value" class="command-status load-error" role="alert">
+          <div v-if="catalog.error.value" class="command-status load-error" role="alert">
             {{ errorText(catalog.error.value)
             }}<button class="btn ghost sm" @click="catalog.reload">{{ tr('重试', 'Retry') }}</button>
           </div>
-          <p v-if="catalog?.pending.value" class="command-status hint" role="status">
+          <p v-if="!choices.length && catalog.pending.value" class="command-status hint" role="status">
             <Spinner /> {{ tr('正在读取上游模型…', 'Loading upstream models…') }}
           </p>
         </template>
         <template #after>
-          <template v-for="group in catalog?.groups.value ?? []" :key="group.provider.id">
+          <template v-for="group in catalog.groups.value" :key="group.provider.id">
             <div v-if="group.error" class="load-error" role="alert">
               {{ group.provider.id }}: {{ errorText(group.error)
-              }}<button class="btn ghost sm" :disabled="group.loading" @click="catalog?.loadGroup(group.provider.id)">
+              }}<button class="btn ghost sm" :disabled="group.loading" @click="catalog.reload">
                 {{ tr('重试', 'Retry') }}
               </button>
             </div>
