@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { configSnapshot } from '../../core/api/endpoints.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import type { ScriptPermissions } from '../../core/sessionExecutionTypes.ts';
+import SettingHint from './SettingHint.vue';
 import ToolSettingsDialog from './ToolSettingsDialog.vue';
 
 const props = defineProps<{ open: boolean; shell: boolean; dataDir?: string; disabled?: boolean }>();
@@ -60,6 +61,24 @@ const actions = computed(() => [
 ]);
 const roots = ['blobs', 'shell', 'workspace'] as const;
 type Target = (typeof roots)[number] | 'memory' | number;
+const rootHelp = computed(() => ({
+  blobs: tr(
+    '会话中的附件和工具生成的文件。脚本只能读取，不能改写。',
+    'Attachments and generated files in this session. Scripts cannot change them.',
+  ),
+  shell: tr(
+    '存放命令输出的目录。这里控制脚本能否查看输出，不限制 Shell 执行命令。',
+    'Command output files. These permissions control script access to the files, not Shell execution.',
+  ),
+  workspace: tr(
+    '当前会话的专属目录，与自定义工作目录不同。',
+    'Private to this session, separate from the custom working directory.',
+  ),
+  memory: tr(
+    '共享记忆可供其他获授权的会话使用，删除会话不会清除它。勾选权限占用一个白名单名额，全部取消即可撤销授权。',
+    'Shared notes persist after session deletion and are available to other authorized sessions. Granting access uses one allowlist slot. Clear all permissions to revoke it.',
+  ),
+}));
 const rows = computed(() => [
   ...roots.map((key) => ({ key, label: `/${key}`, mask: model.value[key] })),
   { key: 'memory' as const, label: '$WISH_MEMORY', mask: model.value.directories[memoryIndex.value]?.permissions ?? 0 },
@@ -122,37 +141,36 @@ function add() {
     @close="emit('close')"
   >
     <div class="permissions">
-      <p>
-        {{
+      <div class="engine-status set-field-heading">
+        <span>{{
           shell
-            ? tr(
-                'Shell 已开启，不受以下限制。关闭后使用 JavaScript。',
-                'Shell is on and is not restricted by these settings. Turn it off to enable JavaScript.',
-              )
-            : tr(
-                'Shell 已关闭。命令通过 JavaScript 调用，工具仍可直接调用。',
-                'Shell is off. Commands run through JavaScript; tools remain directly callable.',
-              )
-        }}
-      </p>
-      <p>
-        {{
-          tr(
-            'workspace 仅限当前会话。搜索内容需读取，递归搜索还需列出。',
-            'Workspace is private to the session, not a custom working directory. Content search needs Read, plus List for recursive search.',
-          )
-        }}
-      </p>
+            ? tr('Shell 已开启，不受以下限制', 'Shell is on and unrestricted by these rules')
+            : tr('以下权限适用于 JavaScript', 'These permissions apply to JavaScript')
+        }}</span>
+        <SettingHint
+          icon-only
+          :label="tr('脚本权限说明', 'About script permissions')"
+          :text="
+            tr(
+              '关闭 Shell 后，命令通过 JavaScript 调用，工具仍可直接调用。搜索文件内容需同时勾选「搜索」和「读取」，递归搜索还需「列出」。',
+              'Turning off Shell runs commands through JavaScript. Direct tool calls remain available. Content search needs Find and Read, plus List for recursive search.',
+            )
+          "
+        />
+      </div>
       <section v-for="row in rows" :key="row.key" class="grant" :data-root="row.label">
         <header>
-          <code>{{ row.label }}</code><button
-            v-if="typeof row.key === 'number'"
-            type="button"
-            class="btn"
-            @click="remove(row.key)"
-          >
-            {{ tr('移除', 'Remove') }}</button
-          ><button
+          <div class="set-field-heading">
+            <code>{{ row.label }}</code>
+            <SettingHint
+              v-if="typeof row.key !== 'number'"
+              icon-only
+              :label="tr(`${row.label} 说明`, `About ${row.label}`)"
+              :text="rootHelp[row.key]"
+            />
+          </div>
+          <button v-if="typeof row.key === 'number'" type="button" class="btn" @click="remove(row.key)">
+            {{ tr('移除', 'Remove') }}</button><button
             v-else-if="row.key === 'memory' && memoryIndex >= 0 && !row.mask"
             type="button"
             class="btn"
@@ -194,16 +212,21 @@ function add() {
       </section>
       <section class="grant">
         <header>
-          {{ tr('目录白名单', 'Allowed directories') }}<small>{{ model.directories.length }} / 32</small>
+          <div class="set-field-heading">
+            {{ tr('目录白名单', 'Allowed directories') }}
+            <SettingHint
+              icon-only
+              :label="tr('目录白名单说明', 'About allowed directories')"
+              :text="
+                tr(
+                  '仅添加可信的宿主机目录，新增默认只读。脚本不跟随符号链接。除共享记忆外，不能授权 Wish 数据目录或系统特殊目录。',
+                  'Only add trusted host directories. New grants are read-only. Scripts do not follow symlinks. Other than shared memory, Wish data and special system directories are excluded.',
+                )
+              "
+            />
+          </div>
+          <small>{{ model.directories.length }} / 32</small>
         </header>
-        <p>
-          {{
-            tr(
-              '仅添加可信目录，默认只读，不跟随符号链接。授权共享记忆占一个名额。其他 Wish 数据和系统特殊目录不可授权。',
-              'Only add trusted directories. Grants start read-only. Shared memory uses one slot. Symlinks, other Wish data and special system paths are excluded.',
-            )
-          }}
-        </p>
         <div class="add">
           <input
             v-model="path"
@@ -225,7 +248,7 @@ function add() {
 </template>
 <style scoped>
 .permissions {
-  padding: 10px 14px;
+  padding: 6px 14px 10px;
   min-width: 0;
   font-size: 14px;
 }
@@ -236,9 +259,26 @@ small {
   line-height: 1.55;
   margin: 4px 0 8px;
 }
+.engine-status {
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  padding-bottom: 5px;
+}
+.set-field-heading {
+  min-width: 0;
+}
+.set-field-heading :deep(.setting-help-icon) {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
 .grant {
   border-top: 1px solid var(--line);
-  padding: 8px 0 4px;
+  padding: 4px 0;
+}
+.add {
+  margin-top: 4px;
 }
 header,
 .add {
