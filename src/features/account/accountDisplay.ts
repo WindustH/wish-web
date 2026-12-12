@@ -1,14 +1,13 @@
 import type { AccountRow } from './useAccountStates.ts';
-import type { PooledAccountState, AccountState } from './accountState.ts';
+import type { PooledAccountState } from './accountState.ts';
 import {
   quotaRemainingPercent,
   quotaAmounts,
   formatAmount,
   quotaLevel,
   quotaTitle,
-  windowMinutes,
+  quotaShortLabel,
 } from './accountState.ts';
-import { tr } from '../../core/i18n/tr.ts';
 
 export interface DisplayAccount {
   service: AccountRow;
@@ -41,43 +40,29 @@ export function firstRank(row: AccountRow) {
   return Math.min(...(row.bindings ?? []).map((b) => b.rank));
 }
 
-function meters(state: AccountState) {
-  const quotas = (state.quotas ?? []).filter((q) => quotaRemainingPercent(q) != null);
-  return quotas.slice(0, 2).map((q) => {
-    const minutes = windowMinutes(q.window);
-    const label =
-      minutes === 10080
-        ? tr('每周', 'Week')
-        : minutes && minutes % 1440 === 0
-          ? `${minutes / 1440}d`
-          : minutes && minutes % 60 === 0
-            ? `${minutes / 60}h`
-            : minutes
-              ? `${minutes}m`
-              : q.name || q.id;
-    return {
-      label,
-      title: quotaTitle(q, state.protocol),
-      remaining: Math.round(quotaRemainingPercent(q)!),
-      level: quotaLevel(q),
-    };
-  });
-}
 export function firstReading(rows: AccountRow[]) {
   for (const { service, member, name, rank } of displayAccounts(rows)) {
     const state = member ? member.state : service.state;
     if (!state || service.error || member?.error || member?.error_code || state.failure) continue;
-    const bars = meters(state);
+    const meters = (state.quotas ?? [])
+      .filter((q) => quotaRemainingPercent(q) != null)
+      .slice(0, 2)
+      .map((q) => ({
+        label: quotaShortLabel(q),
+        title: quotaTitle(q, state.protocol),
+        remaining: Math.round(quotaRemainingPercent(q)!),
+        level: quotaLevel(q),
+      }));
     const balance = state.balances?.find((b) => b.available != null || b.total != null);
     const amount =
       (balance && formatAmount(balance.available ?? balance.total, balance.currency, balance.minor_unit)) ||
       state.quotas?.map(quotaAmounts).find(Boolean);
-    if (bars.length || amount)
+    if (meters.length || amount)
       return {
         rank,
         name: name || service.label || service.id,
         brand: service.brand,
-        bars,
+        meters,
         amount,
         checkedAt: service.checkedAt,
       };

@@ -150,7 +150,7 @@ const MINUTES: Record<string, number> = {
 };
 
 /** The window's length in minutes, when it is described as `{ duration, unit }`. */
-export function windowMinutes(window: unknown): number | null {
+function windowMinutes(window: unknown): number | null {
   if (!window || typeof window !== 'object') return null;
   const { duration, unit } = window as { duration?: unknown; unit?: unknown };
   const scale = typeof unit === 'string' ? MINUTES[unit.toLowerCase()] : undefined;
@@ -167,16 +167,27 @@ function windowLabel(minutes: number): string {
 }
 
 /** "5 hours", "Weekly", "Monthly": how long a window lasts, when it says. */
-function windowText(window: unknown): string | null {
+function windowText(window: unknown, compact = false): string | null {
   if (window && typeof window === 'object') {
     // A calendar month has no fixed length, so it arrives in months rather than minutes.
     const { duration, unit } = window as { duration?: unknown; unit?: unknown };
     if (typeof duration === 'number' && typeof unit === 'string' && /^months?$/i.test(unit)) {
-      return duration === 1 ? tr('每月', 'Monthly') : tr(`${duration} 个月`, `${duration} months`);
+      if (duration === 1) return tr(compact ? '月额度' : '每月', 'Monthly');
+      return tr(`${duration} 个月`, `${duration} months`);
     }
   }
   const minutes = windowMinutes(window);
-  return minutes == null ? null : windowLabel(minutes);
+  if (!minutes) return null;
+  if (!compact) return windowLabel(minutes);
+  if (minutes === 10080) return tr('周额度', 'Weekly');
+  if (minutes === 1440) return tr('日额度', 'Daily');
+  const period = minutes % 1440 === 0 ? `${minutes / 1440}d` : minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes}m`;
+  return tr(`${period} 额度`, `${period} quota`);
+}
+
+/** Short period labels for the sidebar; the tooltip retains the full unit and period. */
+export function quotaShortLabel(quota: QuotaWindow): string {
+  return windowText(quota.window, true) || quota.name || tr('剩余额度', 'Remaining');
 }
 
 const UNIT_NOUNS: Record<string, [string, string]> = {

@@ -5,6 +5,7 @@ import { getConnectionScope } from '../../core/connectionScope.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { prefs } from '../../core/state/prefsSlice.ts';
 import { fmtDateTime } from '../../core/util/fmt.ts';
+import QuotaRing from './QuotaRing.vue';
 import ProviderIcon from '../../domain/providers/ProviderIcon.vue';
 import Icon from '../../ui/components/Icon.vue';
 import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
@@ -50,7 +51,7 @@ const hint = computed(() => {
   if (!r) return '';
   return [
     r.name,
-    ...(r.bars.length ? r.bars.map((b) => `${b.title}: ${b.remaining}%`) : [r.amount]),
+    ...(r.meters.length ? r.meters.map((b) => `${b.title}: ${b.remaining}%`) : [r.amount]),
     r.checkedAt && fmtDateTime(r.checkedAt),
   ]
     .filter(Boolean)
@@ -61,13 +62,13 @@ const hint = computed(() => {
 <template>
   <span v-if="reading" class="account-mini" :title="hint">
     <ProviderIcon :brand="reading.brand ?? undefined" fallback="account" />
-    <span class="mini-name">{{ reading.name }}</span>
-    <span v-if="reading.bars.length" class="mini-meters">
-      <span class="visually-hidden">{{ tr('剩余额度', 'Remaining quota') }}</span>
-      <span v-for="(bar, index) in reading.bars" :key="index" class="mini-row" :class="bar.level">
-        <span>{{ bar.label }}</span>
-        <i aria-hidden="true"><i :style="{ width: `${bar.remaining}%` }" /></i>
-        <b>{{ bar.remaining }}%</b>
+    <span class="visually-hidden">{{ reading.name }}</span>
+    <span v-if="reading.meters.length" class="visually-hidden">{{ tr('剩余额度', 'Remaining quota') }}</span>
+    <span v-if="reading.meters.length" class="mini-meters">
+      <span v-for="(meter, index) in reading.meters" :key="index" class="mini-row" :class="meter.level">
+        <span>{{ meter.label }}</span>
+        <b>{{ meter.remaining }}%</b>
+        <QuotaRing :remaining="meter.remaining" />
       </span>
     </span>
     <b v-else class="mini-amount">{{ reading.amount }}</b>
@@ -85,8 +86,7 @@ const hint = computed(() => {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 7px;
-  container-type: inline-size;
+  gap: 10px;
   font-variant-numeric: tabular-nums;
 }
 .account-mini :deep(.provider-icon),
@@ -108,18 +108,21 @@ const hint = computed(() => {
 .mini-meters {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  width: clamp(102px, 55%, 150px);
-  gap: 3px;
-  font-size: 11px;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  font-size: 11.5px;
   line-height: 1.25;
 }
 .mini-row {
-  --level: var(--ok);
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(0, 1fr) minmax(24px, 1.3fr) 3em;
-  gap: 4px;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
   color: var(--fg-muted);
+}
+.mini-row:only-child {
+  font-size: 13px;
 }
 .mini-row.mid {
   --level: var(--warn);
@@ -132,31 +135,9 @@ const hint = computed(() => {
   color: var(--fg);
   font-weight: 500;
 }
-.mini-row > i {
-  height: 4px;
-  background: var(--line);
-  border-radius: 2px;
-}
-.mini-row > i > i {
-  display: block;
-  height: 100%;
-  background: var(--level);
-  border-radius: inherit;
-}
 .mini-amount {
-  max-width: 60%;
+  flex: 1;
   font-size: 13px;
   font-weight: 500;
-}
-@container (max-width: 174px) {
-  .mini-meters {
-    width: 78px;
-  }
-  .mini-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .mini-row > i {
-    display: none;
-  }
 }
 </style>
