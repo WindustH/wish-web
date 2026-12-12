@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scrimSurface } from '../androidScrim.ts';
 import { DialogRoot, DialogContent, DialogOverlay, DialogTitle } from 'reka-ui';
 import { computed, onMounted, onBeforeUnmount, provide, ref, watch } from 'vue';
 import { drawerWorkspaceWidth, sidebarResizingKey } from '../composables/useSidebarResize.ts';
@@ -148,6 +149,8 @@ onBeforeUnmount(() => {
     @update:open="!$event && emit('close')"
   >
     <DialogOverlay
+      :as="scrimSurface"
+      data-surface="sheet"
       v-if="overlay"
       class="island-scrim"
       :class="{ 'island-sheet-scrim': overlay }"

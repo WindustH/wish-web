@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scrimSurface } from '../../ui/androidScrim.ts';
 import { ref, computed, inject, onActivated, onScopeDispose, provide, watch, defineAsyncComponent } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { DialogRoot, DialogPortal, DialogOverlay, DialogContent, DialogTitle } from 'reka-ui';
@@ -307,7 +308,7 @@ onActivated(() => {
     "
   >
     <DialogPortal :disabled="isMobile">
-      <DialogOverlay v-if="!isMobile" class="settings-overlay" />
+      <DialogOverlay :as="scrimSurface" v-if="!isMobile" class="settings-overlay" />
       <DialogContent
         :disable-outside-pointer-events="false"
         as-child

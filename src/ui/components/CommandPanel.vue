@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scrimSurface } from '../androidScrim.ts';
 import Icon from './Icon.vue';
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { usePageActivity } from '../composables/usePageActivity.ts';
@@ -68,7 +69,7 @@ defineExpose({ close, layer });
     "
   >
     <DialogPortal v-if="pageActive">
-      <DialogOverlay class="modal-overlay" :style="{ zIndex: layer }" />
+      <DialogOverlay :as="scrimSurface" class="modal-overlay" :style="{ zIndex: layer }" />
       <!-- The fixed overlay owns pointer isolation. Avoid a document-wide pointer lock:
            cached routes can outlive a picker and must remain independently interactive. -->
       <DialogContent

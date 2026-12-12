@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scrimSurface } from '../androidScrim.ts';
 // A window over the app on a desktop and a page of its own on a phone - the frame of the
 // statistics and data views. Its heading holds the title, what the `tools` slot adds, and the way
 // out; the default slot is the scrolling page, and `overlay` floats over the window.
@@ -32,7 +33,7 @@ const close = inject(closeOverlayKey)!;
     "
   >
     <DialogPortal :disabled="isMobile">
-      <DialogOverlay v-if="!isMobile" class="overlay-window-scrim" @click.self="close" />
+      <DialogOverlay :as="scrimSurface" v-if="!isMobile" class="overlay-window-scrim" @click.self="close" />
       <DialogContent
         :disable-outside-pointer-events="false"
         as-child

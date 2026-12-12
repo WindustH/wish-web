@@ -28,7 +28,8 @@ import { createUnhandledRejectionReporter } from './ui/unhandledErrors.ts';
 import { showError } from './ui/errorDialog.ts';
 import { tr } from './core/i18n/tr.ts';
 import { router } from './router.ts';
-import { installExternalLinks, isNativeApp, setAndroidSurfaceColor } from './platform/native.ts';
+import { installExternalLinks, isNativeApp } from './platform/native.ts';
+import { setAndroidSurfaceColor } from './ui/androidScrim.ts';
 import { beginPairing, pairing } from './core/api/pairing.ts';
 import { installConnectionLifecycle } from './features/connection/connectionLifecycle.ts';
 

@@ -1,6 +1,9 @@
 package io.github.windusth.wish
 
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -66,18 +69,31 @@ class MainActivity : TauriActivity() {
     packageDownloads.install(webView)
     ExternalBrowser(this).install(webView)
     browser = DeviceBrowser(this, webView).also { it.install(); it.resetOnHostReload() }
+    val content = findViewById<View>(android.R.id.content)
+    val navigation = Paint()
+    val surface = object : ColorDrawable() {
+      override fun draw(canvas: Canvas) {
+        super.draw(canvas)
+        val bottom = bounds.bottom.toFloat()
+        canvas.drawRect(0f, bottom - content.paddingBottom, bounds.right.toFloat(), bottom, navigation)
+      }
+    }
+    val colors = Regex("#[0-9a-fA-F]{6},#[0-9a-fA-F]{6}")
     WebViewCompat.addWebMessageListener(
       webView, "wishSystemBars", setOf("http://tauri.localhost", "https://tauri.localhost")
     ) { _, message, _, mainFrame, _ ->
       if (!mainFrame) return@addWebMessageListener
-      val hex = message.data ?: return@addWebMessageListener
-      if (!hex.matches(Regex("#[0-9a-fA-F]{6}"))) return@addWebMessageListener
-      val color = Color.parseColor(hex)
-      findViewById<View>(android.R.id.content).setBackgroundColor(color)
+      val messageColors = message.data ?: return@addWebMessageListener
+      if (!colors.matches(messageColors)) return@addWebMessageListener
+      val top = Color.parseColor(messageColors.substringBefore(','))
+      val bottom = Color.parseColor(messageColors.substringAfter(','))
+      surface.color = top
+      navigation.color = bottom
+      if (content.background !== surface) content.background = surface
+      content.invalidate()
       val bars = WindowCompat.getInsetsController(window, window.decorView)
-      val light = ColorUtils.calculateLuminance(color) > 0.5
-      bars.isAppearanceLightStatusBars = light
-      bars.isAppearanceLightNavigationBars = light
+      bars.isAppearanceLightStatusBars = ColorUtils.calculateLuminance(top) > 0.5
+      bars.isAppearanceLightNavigationBars = ColorUtils.calculateLuminance(bottom) > 0.5
     }
   }
 }

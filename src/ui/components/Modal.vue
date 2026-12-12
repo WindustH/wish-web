@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scrimSurface } from '../androidScrim.ts';
 import { inject, provide, computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { usePageActivity } from '../composables/usePageActivity.ts';
 // Responsive confirm/content modal on Reka primitives (title/description
@@ -244,6 +245,8 @@ defineExpose({ close: requestClose });
     <!-- Once our close finishes, unmount the owned layer even if a browser stalls its CSS exit. -->
     <DialogPortal v-if="mounted">
       <DialogOverlay
+        :as="scrimSurface"
+        :data-surface="page ? 'page' : bottomSheet ? 'sheet' : undefined"
         v-if="!bubble"
         class="modal-overlay"
         :class="{ 'gesture-driven': !!reveal, 'gesture-opened': openedByGesture }"

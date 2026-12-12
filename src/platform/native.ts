@@ -152,9 +152,8 @@ export function installExternalLinks(onError: (error: unknown) => void) {
   return () => document.removeEventListener('click', click);
 }
 
-export function setAndroidSurfaceColor(color: string) {
-  const host = window as Window & { wishSystemBars?: { postMessage(color: string): void } };
-  host.wishSystemBars?.postMessage(color);
+export function androidSystemBars() {
+  return (globalThis as typeof globalThis & { wishSystemBars?: { postMessage(colors: string): void } }).wishSystemBars;
 }
 
 export async function listenAndroidBack(back: () => void) {
