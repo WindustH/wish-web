@@ -42,7 +42,9 @@ const rows = computed(
 const keys = computed(() => filtered.value.map((item) => item.key));
 const estimate = (index: number) => {
   const row = rows.value.get(keys.value[index]!)!;
-  return (row.annotation ? 54 : 38) + (row.heading ? 26 : 0);
+  // The name occupies 20px. Each secondary line adds 16px plus a 2px gap.
+  // Keep identical breathing room for single- and multi-line choices.
+  return 38 + (row.description ? 18 : 0) + (row.annotation ? 18 : 0) + (row.heading ? 26 : 0);
 };
 const listHeight = computed(() =>
   keys.value.length ? keys.value.reduce((height, _, index) => height + estimate(index), 0) : 80,
@@ -82,7 +84,7 @@ const listFingerprint = computed(() => pickerFingerprint(filtered.value));
               <div v-if="rows.get(option)!.heading" class="picker-group">
                 <ProviderIcon :brand="rows.get(option)!.brand" />{{ rows.get(option)!.group }}
               </div>
-              <div class="picker-row" :class="{ annotated: rows.get(option)!.annotation }">
+              <div class="picker-row">
                 <ProviderIcon
                   v-if="!rows.get(option)!.group && icons !== false"
                   :brand="rows.get(option)!.brand"
@@ -173,6 +175,10 @@ const listFingerprint = computed(() => pickerFingerprint(filtered.value));
   overscroll-behavior: contain;
 }
 .picker-option {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 2px;
+  box-sizing: border-box;
   width: 100%;
   outline: none;
   cursor: pointer;
@@ -185,7 +191,7 @@ const listFingerprint = computed(() => pickerFingerprint(filtered.value));
   display: flex;
   align-items: center;
   gap: 7px;
-  height: 26px;
+  flex: 0 0 26px;
   font-size: 11.5px;
   color: var(--fg-subtle);
   padding-inline: 10px;
@@ -195,16 +201,15 @@ const listFingerprint = computed(() => pickerFingerprint(filtered.value));
   height: 14px;
 }
 .picker-row {
-  height: 36px;
+  flex: 1;
+  min-height: 0;
   display: flex;
   align-items: center;
   gap: 9px;
   padding: 0 10px;
   border-radius: 7px;
-  font-size: 13.5px;
-}
-.picker-row.annotated {
-  height: 52px;
+  font-size: 14px;
+  line-height: 20px;
 }
 .picker-label .picker-annotation {
   color: var(--fg-muted);
@@ -230,7 +235,8 @@ const listFingerprint = computed(() => pickerFingerprint(filtered.value));
   white-space: nowrap;
 }
 .picker-label small {
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--fg-subtle);
 }
 .picker-check {

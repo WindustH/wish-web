@@ -3,6 +3,7 @@ export interface PickerGroupItem {
   key: string;
   group?: string;
   groupKey?: string;
+  description?: string;
   annotation?: string;
 }
 export function pickerHeading(item: PickerGroupItem, previous?: PickerGroupItem): boolean {
@@ -12,6 +13,11 @@ export function pickerHeading(item: PickerGroupItem, previous?: PickerGroupItem)
  * positions require a fresh virtualizer. Display-name changes do not. */
 export function pickerFingerprint(items: readonly PickerGroupItem[]): string {
   return JSON.stringify(
-    items.map((item, index) => [item.key, pickerHeading(item, items[index - 1]), !!item.annotation]),
+    items.map((item, index) => [
+      item.key,
+      pickerHeading(item, items[index - 1]),
+      !!item.description,
+      !!item.annotation,
+    ]),
   );
 }
