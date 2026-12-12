@@ -48,6 +48,7 @@ const props = withDefaults(
     mobile: boolean;
     embedded?: boolean;
     standalone?: boolean;
+    retainChildren?: boolean;
     headerActions?: HTMLElement;
     showHeaderActions?: boolean;
   }>(),
@@ -60,6 +61,7 @@ const emit = defineEmits<{
   openingChild: [id: string];
   navigate: [view: SessionPanel, options?: { taskId: string }];
   count: [count: number];
+  listActive: [active: boolean];
 }>();
 const parentActive = usePageActivity();
 const visible = useDocumentVisible();
@@ -73,30 +75,6 @@ const saved = props.standalone
       () => props.snapshot?.children,
       () => runningCount.value,
     ).saved;
-const {
-  filter,
-  query,
-  rendered,
-  setScroll,
-  measure,
-  space,
-  total,
-  runningCount,
-  matched,
-  matchedRunning,
-  loaded,
-  loading,
-  error,
-} = useTaskPages(
-  () => props.session,
-  () => active.value && saved.value.tab === 'background' && !saved.value.selected && !props.standalone,
-  () => revision.value,
-);
-const finishedCount = computed(() => total.value - runningCount.value);
-const showGroups = computed(() => matchedRunning.value > 0 && matchedRunning.value < matched.value);
-const current = ref<BackgroundTask>();
-const currentError = ref('');
-watch(runningCount, (count) => emit('count', count));
 const ReadOnlyTranscript = defineAsyncComponent(() => import('./ReadOnlyTranscript.vue'));
 const childPreview = ref<ChildRow>();
 const showingChildren = computed(() => props.open && parentActive.value && saved.value.tab === 'subagents');
@@ -137,6 +115,37 @@ watch(
   },
   { immediate: true },
 );
+// Only start the list after commandTab and selectedTaskId have overridden the saved view.
+const listActive = computed(
+  () => active.value && saved.value.tab === 'background' && !saved.value.selected && !props.standalone,
+);
+watch(listActive, (enabled) => emit('listActive', enabled), { immediate: true });
+const {
+  filter,
+  query,
+  rendered,
+  setScroll,
+  measure,
+  space,
+  total,
+  runningCount,
+  matched,
+  matchedRunning,
+  loaded,
+  loading,
+  error,
+} = useTaskPages(
+  () => props.session,
+  () => listActive.value,
+  () => revision.value,
+);
+const finishedCount = computed(() => total.value - runningCount.value);
+const showGroups = computed(() => matchedRunning.value > 0 && matchedRunning.value < matched.value);
+const current = ref<BackgroundTask>();
+const currentError = ref('');
+watch([listActive, runningCount, loaded], ([enabled, count, ready]) => {
+  if (enabled && ready) emit('count', count);
+});
 const launchCommand = ref('');
 const launchInput = ref<HTMLInputElement>();
 const launching = ref(false);
@@ -434,7 +443,12 @@ watch(
 watch(
   [active, () => props.session, () => saved.value.tab, () => saved.value.selected, revision],
   async ([enabled, session, tab, id], _, cleanup) => {
-    if (current.value?.task_id !== id) current.value = undefined;
+    if (current.value?.task_id !== id) {
+      current.value = undefined;
+      output.value = '';
+      outputBytes.value = 0;
+      windowStart.value = 0;
+    }
     currentError.value = '';
     if (!enabled || tab !== 'background' || !id) return;
     const controller = new AbortController();
@@ -454,7 +468,15 @@ watch(
   { immediate: true },
 );
 watch(
-  [active, () => props.session, () => saved.value.tab, () => saved.value.selected, revision, outputLimit],
+  [
+    active,
+    () => props.session,
+    () => saved.value.tab,
+    () => saved.value.selected,
+    () => current.value?.task_id,
+    revision,
+    outputLimit,
+  ],
   (_, __, cleanup) => {
     outputError.value = '';
     if (!saved.value.selected) {
@@ -464,7 +486,7 @@ watch(
       loadingEarlier.value = false;
       return;
     }
-    if (!active.value || saved.value.tab !== 'background') {
+    if (!active.value || saved.value.tab !== 'background' || current.value?.task_id !== saved.value.selected) {
       loadingEarlier.value = false;
       return;
     }
@@ -614,8 +636,9 @@ const usesHostHeaderActions = computed(
       </div>
     </div>
     <SessionSubagents
-      v-if="showingChildren"
-      v-show="!childPreview"
+      v-if="showingChildren || (retainChildren && parentActive)"
+      v-show="showingChildren && !childPreview"
+      :active="showingChildren && !childPreview"
       @preview="childPreview = $event"
       :session="session"
       @opening="emit('openingChild', $event)"

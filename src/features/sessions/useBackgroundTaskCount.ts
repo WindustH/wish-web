@@ -23,8 +23,7 @@ export function useBackgroundTaskCount(session: Readonly<Ref<string>>, panelOpen
       async function refresh() {
         try {
           const result = await backgroundCount(id, controller.signal);
-          if (!controller.signal.aborted)
-            count.value = result.running;
+          if (!controller.signal.aborted) count.value = result.running;
         } catch {
           // A transient network failure must not make running tasks appear completed.
         } finally {

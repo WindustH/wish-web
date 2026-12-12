@@ -245,10 +245,6 @@ function detailKey(event: KeyboardEvent) {
   font-size: 12px;
   padding: 4px 8px;
 }
-.generation-detail-meta {
-  max-height: 23%;
-  overflow: auto;
-}
 .generation-tool-name {
   overflow-wrap: anywhere;
 }
@@ -256,6 +252,8 @@ function detailKey(event: KeyboardEvent) {
   margin-bottom: 12px;
 }
 .generation-detail-meta {
+  max-height: 23%;
+  overflow: auto;
   display: flex;
   flex-wrap: wrap;
   gap: 6px 12px;

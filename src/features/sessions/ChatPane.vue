@@ -531,7 +531,7 @@ watch([id, sidebarOpen], ([session, open], [previousSession]) => {
 watch(
   [sidebarOpen, activeSidebarPanel],
   ([open, kind]) => {
-    taskPanelOpen.value = open && kind === 'background';
+    if (!open || kind !== 'background') taskPanelOpen.value = false;
   },
   { immediate: true },
 );
@@ -776,6 +776,7 @@ watch(
         :selection-busy="!!changingSelection || !shownSelection"
         @close="dismissSidebar"
         @opening-child="openingChild"
+        @task-list-active="taskPanelOpen = $event"
         @task-count="backgroundTaskCount = $event"
         @mention="mentionBlobs"
         @active-panel-change="activeSidebarPanel = $event"

@@ -59,6 +59,7 @@ const emit = defineEmits<{
   close: [];
   openingChild: [id: string];
   taskCount: [count: number];
+  taskListActive: [active: boolean];
   mention: [files: StoredAttachmentReference[]];
   targetHandled: [request: number];
   activePanelChange: [panel: string];
@@ -932,6 +933,8 @@ defineExpose({
             :show-header-actions="open && activeTab.kind === 'background' && !switcherOpen"
             :snapshot="snapshot?.id === session ? snapshot : null"
             :command-tab="taskCommandTab"
+            :retain-children="target?.panel === 'subagents' && tabStore.hasKind('subagents')"
+            @list-active="emit('taskListActive', $event)"
             :selected-task-id="activeTaskId"
             :session="session"
             :open="open && isTaskTab && (!switcherOpen || morphing === 'from-switcher')"

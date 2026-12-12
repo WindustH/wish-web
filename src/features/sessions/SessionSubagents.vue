@@ -23,7 +23,7 @@ import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
 const SessionListAction = defineAsyncComponent(() => import('./SessionListAction.vue'));
 const deleting = ref<ChildRow>();
-const props = defineProps<{ session: string }>();
+const props = defineProps<{ session: string; active?: boolean }>();
 const emit = defineEmits<{ opening: [id: string]; preview: [row: ChildRow] }>();
 const router = useRouter();
 const { page, loading, error } = childLists;
@@ -41,7 +41,7 @@ watch(
 onScopeDispose(childLists.detach);
 const now = ref(Date.now());
 watch(
-  () => page.value.rows.some((row) => row.running),
+  () => props.active !== false && page.value.rows.some((row) => row.running),
   (running, _, cleanup) => {
     if (running) {
       now.value = Date.now();
