@@ -191,7 +191,6 @@ export function quotaShortLabel(quota: QuotaWindow): string {
 }
 
 const UNIT_NOUNS: Record<string, [string, string]> = {
-  tokens: ['Token', 'Tokens'],
   requests: ['调用次数', 'Calls'],
   credits: ['额度', 'Credits'],
   time: ['时长', 'Time'],
@@ -212,10 +211,13 @@ const WINDOW_NOUNS: Record<string, [string, string]> = {
 export function quotaTitle(quota: QuotaWindow, protocol?: string): string {
   const window = windowText(quota.window);
   const noun = WINDOW_NOUNS[`${protocol}:${quota.name}`] ?? UNIT_NOUNS[quota.unit];
-  const unit = noun ? tr(noun[0], noun[1]) : quota.unit !== 'unknown' ? quota.unit : null;
-  const what = unit ? tr(`剩余${unit}`, `${unit} remaining`) : tr('剩余额度', 'Remaining quota');
-  if (window) return `${what} · ${window}`;
-  return noun || quota.unit !== 'unknown' ? what : (quota.name ?? quota.id);
+  if (!window && !noun && quota.unit === 'unknown') return quota.name ?? quota.id;
+  const unit = noun ? tr(noun[0], noun[1]) : quota.unit;
+  const what =
+    !noun && (unit === 'tokens' || unit === 'unknown')
+      ? tr('剩余额度', 'Remaining quota')
+      : tr(`剩余${unit}`, `${unit} remaining`);
+  return window ? `${what} · ${window}` : what;
 }
 
 /** Reset times arrive as Unix seconds, Unix milliseconds or a date string. */
