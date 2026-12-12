@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, provide, ref, shallowReactive, shallowRef, watch } from 'vue';
+import { type Ref, computed, nextTick, onBeforeUnmount, provide, ref, shallowReactive, shallowRef, watch } from 'vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { directoriesList, linkSessionFile } from '../../core/api/endpoints.ts';
 import type { DirectoryListing } from '../../core/api/types.ts';
@@ -89,8 +89,8 @@ const fileActions = computed(() => [
 ]);
 
 // Keep only the visible slice of each column mounted, including its context menus.
-function column(rows: Readonly<{ value: Row[] }>) {
-  const element = ref<HTMLElement>();
+function column(rows: Readonly<{ value: Row[] }>, element: Ref<HTMLElement | undefined>) {
+
   const virtual = useVirtualizer(
     computed(() => {
       const list = rows.value;
@@ -128,10 +128,12 @@ function column(rows: Readonly<{ value: Row[] }>) {
       element.value?.querySelector<HTMLElement>(`[data-index="${next}"] .explore-item`)?.focus({ preventScroll: true }),
     );
   }
-  return { element, visible, height: computed(() => virtual.value.getTotalSize() + 'px'), reveal, move };
+  return { visible, height: computed(() => virtual.value.getTotalSize() + 'px'), reveal, move };
 }
-const { element: treeEl, visible: treeRows, height: treeHeight, reveal, move: moveTree } = column(tree);
-const { element: listEl, visible: fileRows, height: listHeight, move: moveList } = column(entries);
+const treeEl = ref<HTMLElement>();
+const listEl = ref<HTMLElement>();
+const { visible: treeRows, height: treeHeight, reveal, move: moveTree } = column(tree, treeEl);
+const { visible: fileRows, height: listHeight, move: moveList } = column(entries, listEl);
 watch(query, () => {
   if (listEl.value) listEl.value.scrollTop = 0;
 });
