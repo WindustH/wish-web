@@ -13,6 +13,7 @@ export interface StoredAttachmentReference {
 }
 
 export interface AttachmentInput {
+  perceive?: boolean;
   reply?: ReplyReference;
   size?: number;
   unavailable?: boolean;
@@ -42,6 +43,7 @@ export interface AttachmentLimits {
   fileCount: number;
 }
 export interface UploadedAttachmentBlock {
+  perceive?: boolean;
   type: 'image' | 'file';
   blob_id: string;
   byte_count: number;
@@ -161,6 +163,7 @@ export async function uploadAttachments(
     if (attachment.reply) continue;
     const block = {
       type: attachment.kind,
+      ...(attachment.perceive ? { perceive: true } : {}),
       blob_id: blob.sha256,
       byte_count: blob.byte_count,
       ...(attachment.placeholder ? { placeholder: attachment.placeholder } : {}),
@@ -184,6 +187,7 @@ export async function initialInput(
     attachments: await Promise.all(
       attachments.map(async (item) => ({
         kind: item.kind,
+        ...(item.perceive ? { perceive: true } : {}),
         name: item.name,
         placeholder: item.placeholder,
         id: await attachmentDigest(item.bytes),

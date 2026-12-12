@@ -24,7 +24,7 @@ use tokio::{net::TcpListener, sync::{Mutex as AsyncMutex, mpsc}, task::JoinHandl
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
-const API_CONTRACT: u32 = 4;
+const API_CONTRACT: u32 = 5;
 const CONTRACT_HEADER: &str = "X-Wish-Api-Contract";
 const CALLBACK: &str = "/auth/callback";
 const LIFETIME: Duration = Duration::from_secs(600);
@@ -560,7 +560,7 @@ mod tests {
       "/api/providers/account:work%2Fqa/chatgpt-login/complete"
     );
     assert_eq!(recorded[0].1, "Bearer fixture");
-    assert_eq!(recorded[0].2, "4");
+    assert_eq!(recorded[0].2, "5");
     assert_eq!(recorded[0].3["callback_url"], callback);
 
     // A transient 503 during background wake retries once and still succeeds.

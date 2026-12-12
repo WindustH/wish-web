@@ -75,7 +75,7 @@ export interface ConversationsPage {
 export interface InitialInput {
   request_id: string;
   text: string;
-  attachments: { kind: 'image' | 'file'; name?: string; placeholder?: string; id: string }[];
+  attachments: { kind: 'image' | 'file'; perceive?: boolean; name?: string; placeholder?: string; id: string }[];
 }
 export interface CreateSessionBody {
   first_input?: InitialInput;
@@ -108,6 +108,7 @@ export interface HistoryQuery {
 // Input and the queue.
 export type InputMode = 'steer' | 'queue';
 export interface MessageBlock {
+  perceive?: boolean;
   type: string;
   blob_id: string;
   filename?: string | null;
@@ -116,6 +117,7 @@ export interface MessageBlock {
 }
 // An attachment reference carried by a queued delivery (blob ids are session-qualified).
 export interface QueuedAttachment {
+  perceive?: boolean;
   kind: string;
   mime_type?: string;
   blob_id: string;

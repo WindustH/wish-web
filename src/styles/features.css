@@ -1609,6 +1609,31 @@ button.sl-row {
   border-radius: 6px;
   border: 1px solid var(--line);
 }
+.attach-thumb.with-perception .attachment-file {
+  padding-right: 78px;
+}
+.attach-thumb .perception-mode {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 7px;
+  font: inherit;
+  font-size: 12px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--fg-muted);
+  background: var(--bg-hover);
+  cursor: pointer;
+}
+.attach-thumb .perception-mode[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+}
 .attach-thumb .rm {
   position: absolute;
   top: -6px;

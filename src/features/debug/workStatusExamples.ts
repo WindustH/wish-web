@@ -27,7 +27,7 @@ export function workStatusExamples() {
     history: call('history_read'),
     question: call('ask_user'),
     waiting: state({}, true),
-    inspect: call('view_image'),
+    inspect: call('perceive'),
     task: call('task'),
     file: call('blob'),
     session: call('session'),

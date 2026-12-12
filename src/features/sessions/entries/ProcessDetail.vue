@@ -40,7 +40,7 @@ const fullText = computed(() => {
     :sheet="isMobile"
     compact
     wide
-    :content-class="`process-detail${diffOnly || name === 'view_image' ? ' process-detail-visual' : ''}`"
+    :content-class="`process-detail${diffOnly || name === 'view_image' || name === 'perceive' ? ' process-detail-visual' : ''}`"
     :title="title"
     @close="emit('close')"
   >
@@ -61,7 +61,7 @@ const fullText = computed(() => {
   <section
     v-else
     class="process-detail process-detail-inline"
-    :class="{ 'process-detail-visual': diffOnly || name === 'view_image' }"
+    :class="{ 'process-detail-visual': diffOnly || name === 'view_image' || name === 'perceive' }"
     :aria-label="title"
   >
     <ProcessDetailHeading

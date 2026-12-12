@@ -90,9 +90,15 @@ function edit(id = '', seed: Record<string, any> = {}) {
   editSource.value = JSON.stringify([modelId.value, draft.value]);
   editing.value = true;
 }
-function setImageInput(enabled: boolean) {
-  const others = (draft.value.input_modalities ?? ['text']).filter((kind: string) => kind !== 'image');
-  draft.value.input_modalities = enabled ? [...others, 'image'] : others;
+const inputOptions = computed(() => [
+  { key: 'image', label: tr('图片输入', 'Image input') },
+  { key: 'document', label: tr('PDF 文档输入', 'PDF input') },
+  { key: 'audio', label: tr('音频输入', 'Audio input') },
+  { key: 'video', label: tr('视频输入', 'Video input') },
+]);
+function setInput(key: string, enabled: boolean) {
+  const others = (draft.value.input_modalities ?? ['text', 'image']).filter((kind: string) => kind !== key);
+  draft.value.input_modalities = enabled ? [...others, key] : others;
 }
 function apply(close = true) {
   try {
@@ -166,6 +172,7 @@ function importModel(id: string) {
   props.value.models[id] = withNewModelDefaults({
     context_window_tokens: model.context_window,
     max_output_tokens: model.max_output_tokens ?? props.preset?.max_output_tokens,
+    ...(model.input_modalities ? { input_modalities: model.input_modalities } : {}),
     supports_reasoning: model.supports_reasoning,
     default_reasoning_effort: model.default_reasoning_effort,
     reasoning_efforts: model.reasoning_efforts,
@@ -368,15 +375,16 @@ const choices = computed(() =>
             v-model="draft.default_reasoning_effort"
             :placeholder="tr('上游默认', 'Upstream default')"
         /></label>
-        <div class="model-toggle">
-          <span>{{ tr('支持图片输入', 'Supports image input') }}</span><SwitchRoot
-            :model-value="!!draft.input_modalities?.includes('image')"
+        <div v-for="input in inputOptions" :key="input.key" class="model-toggle">
+          <span>{{ input.label }}</span><SwitchRoot
+            :model-value="(draft.input_modalities ?? ['image']).includes(input.key)"
             class="cfg-switch"
-            :aria-label="tr('支持图片输入', 'Supports image input')"
-            @update:model-value="setImageInput"
+            :aria-label="input.label"
+            @update:model-value="setInput(input.key, $event)"
             ><SwitchThumb class="cfg-switch-thumb"
           /></SwitchRoot>
         </div>
+        <small class="muted">{{ tr('仅开启当前模型和接口均支持的格式。文件默认只发送引用，可在附件上选择随消息感知。', 'Enable only formats supported by both the model and endpoint. Files are references until you choose native input.') }}</small>
         <details
           @toggle="
             ($event.target as HTMLDetailsElement).open &&

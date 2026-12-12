@@ -244,6 +244,7 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
             if (!hasAttachmentSpace('file')) continue;
             attachments.value.push({
               kind: 'file',
+              perceive: item.perceive,
               name: item.filename ?? undefined,
               placeholder: item.placeholder,
               size: item.byte_count,

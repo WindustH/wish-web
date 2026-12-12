@@ -385,6 +385,7 @@ const inputAttachments = (blocks: readonly MessageBlock[] = []) =>
   blocks.map((b) => ({
     id: b.blob_id,
     kind: b.type,
+    ...(b.perceive ? { perceive: true } : {}),
     name: b.filename ?? null,
     ...(b.byte_count != null ? { byte_count: b.byte_count } : {}),
     ...(b.placeholder ? { placeholder: b.placeholder } : {}),
@@ -474,6 +475,7 @@ export async function deliveriesList(
     const attachments: QueuedAttachment[] = [
       ...(message.metadata?.attachments ?? []).map((a: any) => ({
         kind: a.kind,
+        perceive: a.perceive,
         blob_id: `${id}/${a.id}`,
         filename: a.name,
         byte_count: a.byte_count,

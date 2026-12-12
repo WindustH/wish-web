@@ -38,7 +38,7 @@ function toolAction(name: string): Action {
   if (name.startsWith('history_')) return 'history';
   return (
     (
-      { ask_user: 'question', view_image: 'inspect', task: 'task', blob: 'file', session: 'session' } as Record<
+      { ask_user: 'question', view_image: 'inspect', perceive: 'inspect', task: 'task', blob: 'file', session: 'session' } as Record<
         string,
         Action
       >

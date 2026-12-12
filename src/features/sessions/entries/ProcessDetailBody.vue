@@ -173,7 +173,13 @@ const fieldName = (key: string) =>
       </template>
       <BlobMentionCard v-else-if="blobMention" :mention="blobMention" />
       <component v-else-if="extensionResult" :is="extensionResult.component" v-bind="extensionResult.props" />
-      <template v-else-if="name === 'view_image' && result?.status === 'success'">
+      <template v-else-if="name === 'perceive' && output?.summary && result?.status === 'success'">
+        <p>{{ tr('已准备原生输入', 'Prepared native input') }} · {{ output.summary }}</p>
+        <p class="detail-muted">{{ output.path }}</p>
+        <audio v-if="output.kind === 'audio' && imageSrc" controls preload="none" :src="imageSrc" style="max-width:100%" />
+        <video v-else-if="output.kind === 'video' && imageSrc" controls preload="none" :src="imageSrc" style="max-width:100%;max-height:55vh" />
+      </template>
+      <template v-else-if="(name === 'view_image' || name === 'perceive') && result?.status === 'success'">
         <ToolImage v-if="imageSrc" :src="imageSrc" :mime="output?.mime_type" :path="output?.path" />
         <p v-else class="detail-muted">
           {{ tr('此结果没有已保存的图片引用。', 'No saved image reference is available for this result.') }}

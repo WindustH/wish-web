@@ -60,6 +60,7 @@ const TOOL_TITLES: Record<string, string> = {
   history_read: 'Read History',
   history_query: 'Query History',
   view_image: 'View Image',
+  perceive: 'Perceive',
   ask_user: 'Ask User',
   web_search: 'Web Search',
   web_fetch: 'Web Fetch',
@@ -75,6 +76,7 @@ export function toolIcon(name?: string): string {
   if (name === 'blob') return 'library';
   if (name === 'session') return 'users';
   if (name?.startsWith('shell')) return 'terminal';
+  if (name === 'perceive') return 'eye';
   if (name === 'view_image') return 'image';
   if (name === 'history_search') return 'history-search';
   if (name === 'history_read') return 'history-read';
@@ -135,6 +137,8 @@ export function summarizeSteps(steps: any[], zh: boolean): string {
   if (count('task')) parts.push(zh ? '管理了命令任务' : 'managed command tasks');
   if (count('history_search', 'history_read', 'history_query'))
     parts.push(zh ? '查阅了会话历史' : 'looked through the history');
+  const perceived = count('perceive');
+  if (perceived) parts.push(zh ? `感知了 ${perceived} 次` : `requested ${plural(perceived, 'media input')}`);
   const images = count('view_image');
   if (images) parts.push(zh ? `查看了 ${images} 张图片` : `viewed ${plural(images, 'image')}`);
   const generated = count('image_generate');
@@ -149,7 +153,7 @@ export function summarizeSteps(steps: any[], zh: boolean): string {
     if (
       name.startsWith('shell') ||
       name.startsWith('history_') ||
-      ['image_generate', 'web_search', 'web_fetch', 'task', 'session', 'blob', 'view_image', 'ask_user'].includes(name)
+      ['image_generate', 'web_search', 'web_fetch', 'task', 'session', 'blob', 'view_image', 'perceive', 'ask_user'].includes(name)
     )
       continue;
     parts.push(zh ? `调用了 ${toolTitle(name)}` : `used ${toolTitle(name)}`);

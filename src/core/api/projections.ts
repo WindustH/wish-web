@@ -359,6 +359,9 @@ export function entryView(item: any, sessionId: string): EntryView {
     (content ?? []).map((block) =>
       block.Text
         ? { type: 'text', text: block.Text.text }
+        : block.MediaRef
+          ? { type: 'file', blob_id: `${sessionId}/${block.MediaRef.blob_id}`, filename: block.MediaRef.label,
+              byte_count: block.MediaRef.byte_count, mime_type: block.MediaRef.mime_type }
         : block.ImageRef
           ? {
               type: 'image',

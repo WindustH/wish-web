@@ -293,6 +293,14 @@ onBeforeUnmount(() => {
   for (const request of textEdits.values()) request.abort();
 });
 const openImage = useOpenImage();
+function canPerceive(item: Attachment) {
+  if (item.kind !== 'file' || item.reply || item.unavailable || item.pastedText) return false;
+  return item.perceive || /^(application\/pdf$|audio\/|video\/)/i.test(item.mime) || /\.(pdf|wav|mp3|ogg|flac|m4a|mp4|mov|webm|mkv|avi)$/i.test(item.name ?? '');
+}
+function togglePerception(item: Attachment) {
+  item.perceive = !item.perceive;
+  saveAttachmentDrafts(attachmentsOwnerId.value, attachments.value);
+}
 function openAttachmentPreview(item: Attachment, event: Event) {
   const owner = attachmentsOwnerId.value;
   const anchor = event.currentTarget;
@@ -636,6 +644,7 @@ function onKeydown(e: KeyboardEvent) {
         v-for="(img, i) in attachments"
         :key="img.localUrl || img.placeholder || img.stored?.id"
         class="attach-thumb"
+        :class="{ 'with-perception': canPerceive(img) }"
       >
         <button v-if="img.reply" class="attachment-file reply-card" @click="replies?.locate(img.reply)">
           <img v-if="img.kind === 'image' && img.localUrl" :src="img.localUrl" alt="" /><Icon
@@ -680,6 +689,12 @@ function onKeydown(e: KeyboardEvent) {
             }}</small>
           </div>
         </div>
+        <Hint v-if="canPerceive(img)" :text="img.perceive ? tr('随消息发送内容给模型，点击改为仅引用', 'Send contents to the model. Click to send a reference instead.') : tr('只发送文件引用，点击随消息感知', 'Reference only. Click to send contents to the model.')">
+          <button type="button" class="perception-mode" :aria-pressed="!!img.perceive" @click="togglePerception(img)">
+            <Icon :name="img.perceive ? 'eye' : 'at-sign'" :size="14" />
+            {{ img.perceive ? tr('感知', 'Native') : tr('引用', 'Ref') }}
+          </button>
+        </Hint>
         <button class="rm" :aria-label="i18n.t('common.remove')" @click="removeAttachment(i)">
           <Icon name="x" class="sm" />
         </button>
