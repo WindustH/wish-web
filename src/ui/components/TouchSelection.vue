@@ -29,7 +29,7 @@ const range = shallowRef<Range | null>(null);
 const marks = ref<Box[]>([]);
 const start = ref<Edge>();
 const end = ref<Edge>();
-const bar = ref<{ x: number; y: number; below: boolean }>();
+const bar = ref<{ x: number; y: number; width: number }>();
 const barOpen = ref(false);
 const host = shallowRef<HTMLElement>();
 const layer = ref<HTMLElement>();
@@ -38,6 +38,12 @@ const ownerActions = shallowRef<SelectionActions>();
 const actions = computed(
   () => ownerActions.value?.items() ?? [{ key: 'copy', icon: 'copy', label: tr('复制', 'Copy') }],
 );
+// Keep four actions balanced (2 + 2, not 3 + 1) if the phone or the text size
+// leaves too little room for a single row. Smaller menus wrap individual actions.
+const groups = computed(() => {
+  const items = actions.value;
+  return items.length === 4 ? [items.slice(0, 2), items.slice(2)] : items.map((item) => [item]);
+});
 let root: Element | null = null;
 let relativeHost: HTMLElement | undefined;
 
@@ -153,18 +159,45 @@ function placeToolbar() {
   if (!current || !root) return;
   const whole = current.getBoundingClientRect();
   const view = (root.closest('[data-selection-viewport]') ?? document.documentElement).getBoundingClientRect();
-  const below = whole.top - 56 < view.top;
-  const halfWidth = (toolbar.value?.offsetWidth ?? 200) / 2 + 8;
-  bar.value =
-    whole.bottom > view.top && whole.top < view.bottom
-      ? {
-          x: Math.min(Math.max((whole.left + whole.right) / 2, halfWidth), innerWidth - halfWidth),
-          y: below ? whole.bottom + 28 : whole.top - 12,
-          below,
-        }
-      : undefined;
+  const screen = window.visualViewport;
+  const left = screen?.offsetLeft ?? 0;
+  const top = Math.max(view.top, screen?.offsetTop ?? 0);
+  const bottom = Math.min(view.bottom, (screen?.offsetTop ?? 0) + (screen?.height ?? innerHeight));
+  if (whole.bottom <= top || whole.top >= bottom || bottom <= top) {
+    bar.value = undefined;
+    return;
+  }
+  const width = screen?.width ?? innerWidth;
+  const half = (toolbar.value?.offsetWidth ?? 200) / 2 + 8;
+  const height = toolbar.value?.offsetHeight ?? 50;
+  const above = whole.top - top - 16;
+  const under = bottom - whole.bottom - 20;
+  const below = above < height && under > above;
+  const y = below ? whole.bottom + 20 : whole.top - 16 - height;
+  bar.value = {
+    x: Math.max(left + half, Math.min((whole.left + whole.right) / 2, left + width - half)),
+    y: Math.max(top, Math.min(y, bottom - height)),
+    width: Math.max(0, width - 16),
+  };
 }
-watch([toolbar, actions], placeToolbar, { flush: 'post' });
+watch(
+  toolbar,
+  (element, _, cleanup) => {
+    if (!element) return;
+    // Re-anchor when wrapping, font loading or a changing label changes the bar's size.
+    const resize = new ResizeObserver(placeToolbar);
+    resize.observe(element);
+    window.visualViewport?.addEventListener('resize', placeToolbar);
+    window.visualViewport?.addEventListener('scroll', placeToolbar);
+    cleanup(() => {
+      resize.disconnect();
+      window.visualViewport?.removeEventListener('resize', placeToolbar);
+      window.visualViewport?.removeEventListener('scroll', placeToolbar);
+    });
+    placeToolbar();
+  },
+  { flush: 'post' },
+);
 let frame = 0;
 let measurePending = false;
 const placeSoon = (event: Event) => {
@@ -397,27 +430,28 @@ onBeforeUnmount(() => {
       v-if="range && bar && barOpen"
       ref="toolbar"
       class="touch-selection-ui ts-bar popup-palette"
-      :class="{ below: bar.below }"
       role="toolbar"
       :aria-label="tr('选中的文字', 'Selected text')"
-      :style="{ left: `${bar.x}px`, top: `${bar.y}px` }"
+      :style="{ left: `${bar.x}px`, top: `${bar.y}px`, maxWidth: `${bar.width}px` }"
       @mousedown.prevent
     >
-      <button
-        v-for="action in actions"
-        :key="action.key"
-        type="button"
-        class="ts-action"
-        :data-selection-action="action.key"
-        :disabled="action.disabled"
-        @click="actionTouch.acceptsClick($event) && choose(action.key)"
-        @touchstart.passive="actionTouch.start"
-        @touchmove.passive="actionTouch.move"
-        @touchend="actionTouch.end"
-        @touchcancel="actionTouch.cancel"
-      >
-        <Icon v-if="action.icon" :name="action.icon" /><span>{{ action.label }}</span>
-      </button>
+      <div v-for="group in groups" :key="group[0]!.key" class="ts-group">
+        <button
+          v-for="action in group"
+          :key="action.key"
+          type="button"
+          class="ts-action"
+          :data-selection-action="action.key"
+          :disabled="action.disabled"
+          @click="actionTouch.acceptsClick($event) && choose(action.key)"
+          @touchstart.passive="actionTouch.start"
+          @touchmove.passive="actionTouch.move"
+          @touchend="actionTouch.end"
+          @touchcancel="actionTouch.cancel"
+        >
+          <Icon v-if="action.icon" :name="action.icon" /><span>{{ action.label }}</span>
+        </button>
+      </div>
     </div>
   </Teleport>
 </template>
@@ -473,43 +507,51 @@ onBeforeUnmount(() => {
 .ts-handle.end .ts-knob {
   bottom: -11px;
 }
-/* The bar: the same surface as a menu, laid out in a row like a phone's own. */
+/* Prefer one compact row; wrap whole actions rather than clipping the last label. */
 .ts-bar {
   position: fixed;
   z-index: 67;
   display: flex;
   width: max-content;
-  max-width: calc(100vw - 16px);
-  white-space: nowrap;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 4px;
-  transform: translate(-50%, -100%);
+  transform: translateX(-50%);
   background: var(--bg-overlay);
   border: 1px solid var(--line);
   border-radius: 12px;
   box-shadow: var(--shadow-menu);
   animation: fade-in var(--dur-fast) var(--ease-out);
 }
-.ts-bar.below {
-  transform: translate(-50%, 0);
+.ts-group {
+  display: flex;
+  flex: 1 0 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 2px;
 }
 .ts-action {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 14px;
+  flex: 1 0 auto;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 4px 6px;
+  overflow-wrap: anywhere;
   border: 0;
   border-radius: 8px;
   background: none;
   color: var(--fg);
-  font: 500 14px/1 var(--font);
+  font: 500 14px/1.25 var(--font);
   -webkit-tap-highlight-color: transparent;
 }
 .ts-action:active {
   background: var(--bg-hover);
 }
 .ts-action .icon {
+  flex: none;
   width: 16px;
   height: 16px;
   color: var(--fg-muted);
