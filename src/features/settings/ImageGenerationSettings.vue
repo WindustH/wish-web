@@ -24,7 +24,9 @@ import {
   selectImageModel,
 } from '../../domain/settings/generationServices.ts';
 const { draft, imageCatalog } = inject(configDraftKey)!;
-const config = computed(() => (draft.value.image_generation ??= { order: [], providers: {} }));
+const config = computed<NonNullable<typeof draft.value.image_generation>>(
+  () => draft.value.image_generation ?? { order: [], providers: {} },
+);
 const order = computed<string[]>({
   get: () => serviceOrder(config.value.order, config.value.providers),
   set: (ids) => {
@@ -54,6 +56,7 @@ watch(editing, (id) => {
 function add(id: string) {
   const preset = services.value.find((group) => group.id === id)?.defaultPreset;
   if (!preset) return;
+  draft.value.image_generation ??= { order: [], providers: {} };
   const key = uniqueId(id, (key) => key in config.value.providers);
   config.value.providers[key] = {
     preset: preset.id,

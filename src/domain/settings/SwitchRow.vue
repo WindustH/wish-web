@@ -8,7 +8,7 @@ const on = defineModel<boolean>({ required: true });
 </script>
 
 <template>
-  <div class="set-row inline toggle-row">
+  <div class="set-row inline toggle-row" :class="{ inactive: disabled }">
     <ToolRowLabel :title="name" :icon="icon" :hint="hint" />
     <span class="switch-controls"
       ><slot />
@@ -19,6 +19,12 @@ const on = defineModel<boolean>({ required: true });
 </template>
 
 <style scoped>
+.inactive {
+  opacity: 0.55;
+}
+.inactive .cfg-switch {
+  cursor: default;
+}
 .switch-controls {
   display: flex;
   align-items: center;

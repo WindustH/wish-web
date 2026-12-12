@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { extensionSwitchRows } from '../../extensions/settings.ts';
 // Settings that belong to this session alone: context compaction, its optional tools and its shell.
 // New sessions keep taking the defaults from Settings.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
@@ -387,6 +388,7 @@ async function act(kind: 'compact' | 'clear') {
     </section>
 
     <BuiltinToolSettings
+      :extension-rows="extensionSwitchRows"
       v-model="tools"
       v-model:execution="execution"
       :search-available="searchAvailable"

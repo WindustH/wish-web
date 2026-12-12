@@ -32,7 +32,7 @@ import { showError } from '../../ui/errorDialog.ts';
 import { toast } from '../../ui/toast.ts';
 const props = defineProps<{ save: () => Promise<boolean> }>();
 const { draft, fetchCatalog: catalog } = inject(configDraftKey)!;
-const config = computed(() => (draft.value.fetch ??= { order: [], providers: {} }));
+const config = computed<NonNullable<typeof draft.value.fetch>>(() => draft.value.fetch ?? { order: [], providers: {} });
 const order = computed<string[]>({
   get: () => serviceOrder(config.value.order, config.value.providers),
   set: (ids) => {
@@ -84,6 +84,7 @@ function add(key: string) {
   const choice = choices.value.find((item) => item.key === key);
   if (!choice || choice.disabled) return;
   const { preset, account } = choice;
+  draft.value.fetch ??= { order: [], providers: {} };
   const id = uniqueId(preset, (id) => id in config.value.providers);
   config.value.providers[id] = { preset, enabled: true, credential_id: account ?? null, proxy_enabled: true };
   config.value.order.push(id);

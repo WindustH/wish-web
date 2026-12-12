@@ -48,6 +48,9 @@ onUnmounted(() => {
         </p>
       </header>
       <div class="settings-resource-list provider-list">
+        <p v-if="!Object.keys(draft.providers).length" class="provider-list-empty">
+          {{ tr('还没有添加模型服务。', 'No model providers yet.') }}
+        </p>
         <PresetProvider
           v-for="(provider, id) in draft.providers"
           :key="id"

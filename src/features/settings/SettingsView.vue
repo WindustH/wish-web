@@ -359,8 +359,8 @@ onActivated(() => {
                   <input
                     v-model="searchQuery"
                     type="search"
-                    :aria-label="tr('搜索配置', 'Search settings')"
-                    :placeholder="tr('搜索配置…', 'Search settings…')"
+                    :aria-label="tr('搜索设置', 'Search settings')"
+                    :placeholder="tr('搜索设置…', 'Search settings…')"
                     autocomplete="off"
                     @keydown.enter.prevent="openFirstResult"
                     @keydown.esc.stop.prevent="searchQuery = ''"
@@ -375,7 +375,7 @@ onActivated(() => {
                   </button>
                 </div>
                 <p v-if="searchQuery.trim() && !visibleSections.length" class="settings-search-empty" role="status">
-                  {{ tr('没有匹配的配置', 'No matching settings') }}
+                  {{ tr('没有匹配的设置', 'No matching settings') }}
                 </p>
                 <nav :aria-label="tr('设置分类', 'Settings categories')">
                   <section
@@ -897,7 +897,7 @@ onActivated(() => {
     grid-template-columns: clamp(226px, 23vw, 255px) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
     width: min(1030px, 94vw);
-    height: min(820px, 90dvh);
+    height: min(860px, 92dvh);
     max-width: none;
     margin: 0;
     padding: 0;
@@ -961,6 +961,38 @@ onActivated(() => {
   }
 }
 
+/* Keep all four groups visible at common laptop heights; shorter windows scroll. */
+@media (min-width: 900px) and (max-height: 940px) {
+  .native-settings {
+    height: min(850px, 94dvh);
+  }
+  .settings-section {
+    padding-block: 2px;
+  }
+  .settings-nav-group + .settings-nav-group {
+    margin-top: 8px;
+  }
+  .settings-nav-group h3 {
+    margin-bottom: 3px;
+  }
+  .settings-search {
+    margin-bottom: 10px;
+  }
+  .settings-sidebar {
+    padding-block: 16px 10px;
+  }
+  .settings-home-heading {
+    padding-bottom: 12px;
+  }
+  .settings-brand {
+    padding-top: 8px;
+  }
+}
+@media (min-width: 900px) and (max-height: 810px) {
+  .settings-brand {
+    display: none;
+  }
+}
 @media (max-width: 899px) {
   .native-settings {
     background: var(--bg-sunken);

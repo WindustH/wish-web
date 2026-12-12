@@ -33,16 +33,8 @@ const emit = defineEmits<{ checked: [] }>();
 const isMobile = useIsMobile();
 
 type Search = { order: string[]; providers: Record<string, SearchProviderConfig> };
-const search = computed<Search>(() => (props.config.search ??= { order: [], providers: {} }));
-// Every provider has a place in the order; the page keeps them together.
-watch(
-  () => Object.keys(search.value.providers),
-  (ids) => {
-    const order = search.value.order.filter((id) => ids.includes(id));
-    search.value.order = [...order, ...ids.filter((id) => !order.includes(id))];
-  },
-  { immediate: true },
-);
+const search = computed<Search>(() => props.config.search ?? { order: [], providers: {} });
+// Opening a settings page must not change the draft. Normalize order on edits only.
 const order = computed({
   get: () => serviceOrder(search.value.order, search.value.providers),
   set: (ids: string[]) => {
@@ -82,14 +74,17 @@ function add({ preset, lender }: SearchChoice) {
     codingPlan ? preset.id : preset.id.replace(/_search$/, ''),
     (taken) => taken in search.value.providers,
   );
+  props.config.search ??= { order: [], providers: {} };
   search.value.providers[id] = lender
     ? { preset: preset.id, enabled: true, credential_id: lender, proxy_enabled: true }
     : { preset: preset.id, enabled: true, proxy_enabled: true, api_key: null, base_url: null };
+  search.value.order = order.value;
   if ((!lender && preset.key !== 'none') || preset.base_url_required) opened.value = id;
   adding.value = false;
 }
 function remove(id: string) {
   delete search.value.providers[id];
+  search.value.order = order.value;
 }
 // A desktop drags a provider by its header; a phone by the grip at the end of its row, so the
 // rest of the row still scrolls the page and opens the provider.

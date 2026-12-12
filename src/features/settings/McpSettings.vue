@@ -20,7 +20,7 @@ const props = defineProps<{
   revision: string;
 }>();
 
-const servers = computed<Record<string, McpServerConfig>>(() => (props.config.mcp ??= { servers: {} }).servers);
+const servers = computed<Record<string, McpServerConfig>>(() => props.config.mcp?.servers ?? {});
 // A save may close instances or change servers, so they are read again after one.
 const { statuses, known, refresh } = useStatuses(
   mcpServers,
@@ -56,6 +56,7 @@ function add() {
   const name = newName.value.trim();
   if (!name || nameProblem.value) return;
   const common = { enabled: true, proxy_enabled: true, scope: 'session' as const, idle_timeout: 1800, timeout: 300 };
+  props.config.mcp ??= { servers: {} };
   servers.value[name] =
     newTransport.value === 'stdio'
       ? { ...common, transport: 'stdio', command: '', args: [], env: {} }

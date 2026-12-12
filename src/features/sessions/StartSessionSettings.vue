@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { extensionSwitchRows } from '../../extensions/settings.ts';
 import { computed, onMounted, ref } from 'vue';
 import type { EffectiveConfig, StartOverrides } from '../../core/api/types.ts';
 import type { ToolSwitches } from '../../core/sessionExecutionTypes.ts';
@@ -194,6 +195,7 @@ function apply() {
       </p>
     </section>
     <BuiltinToolSettings
+      :extension-rows="extensionSwitchRows"
       v-model="tools"
       v-model:execution="execution"
       :search-available="searchAvailable"

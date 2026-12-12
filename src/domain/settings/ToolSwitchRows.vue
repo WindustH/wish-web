@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { i18n } from '../../core/i18n/index.ts';
 // The switches of a session's built-in tools, or of new sessions'. MCP servers and skills are
-// switched on their own pages and sections: they are not tools in the model's list.
+// shell-only switches alongside the engine: they are not tools in the model's list.
 import { computed } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
 import type { ToolDelivery, ToolSwitches } from '../../core/sessionExecutionTypes.ts';
