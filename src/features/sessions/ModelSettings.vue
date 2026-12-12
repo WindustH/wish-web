@@ -390,7 +390,6 @@ onBeforeUnmount(clearFlyoutTimer);
       </div>
 
       <SelectionStatus
-        :running="snapshot?.running"
         :error="error"
         :conflict="conflict"
         :loading="loading"

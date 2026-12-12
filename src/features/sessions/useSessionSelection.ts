@@ -13,7 +13,6 @@ export interface ModelSelection {
 }
 interface SelectionSnapshot extends ModelSelection {
   revision: number;
-  running?: boolean;
 }
 const changes = shallowReactive(new Map<string, ModelSelection>());
 export const sessionSelectionChange = (id: string | undefined) => (id ? changes.get(id) : undefined);

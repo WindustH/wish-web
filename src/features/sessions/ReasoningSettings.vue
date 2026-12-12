@@ -131,7 +131,6 @@ async function apply(value: string) {
     >
       <template #status>
         <SelectionStatus
-          :running="snapshot?.running"
           :error="error"
           :conflict="conflict"
           :loading="loading"
