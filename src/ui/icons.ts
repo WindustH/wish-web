@@ -16,6 +16,7 @@ const DOCUMENT = 'M14 3H7a2.5 2.5 0 0 0-2.5 2.5v13A2.5 2.5 0 0 0 7 21h10a2.5 2.5
 const documentIcon = (content = '') => `${wash(DOCUMENT)}<path d="${DOCUMENT}M14 3v5.5h5.5"/>${content}`;
 const FOLDER = 'M3.5 17.5v-12a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v9.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z';
 const folderIcon = `${wash('M3.5 10h17v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z')}<path d="${FOLDER}M3.5 10h17"/>`;
+const globeIcon = `<circle cx="12" cy="12" r="9" ${SOFT}/><path d="M3 12h18M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9c-2.4-2.5-3.6-5.5-3.6-9S9.6 5.5 12 3Z"/>`;
 const EYE = 'M2.5 12C4.7 7.7 8 5.5 12 5.5s7.3 2.2 9.5 6.5c-2.2 4.3-5.5 6.5-9.5 6.5S4.7 16.3 2.5 12Z';
 const TRASH = 'm6 7 .9 11.6a2 2 0 0 0 2 1.9h6.2a2 2 0 0 0 2-1.9L18 7Z';
 // The shared conversation bubble, with a continuous round body and a short open tail.
@@ -127,7 +128,7 @@ export const ICONS: Record<string, string> = {
   'file-diff': documentIcon('<path d="M9.5 12.5h5M12 10.5v4m-2.5 3.5h5"/>'),
   'command-palette': '<path d="m4.5 6.5 6 5.5-6 5.5m8 0h7"/>',
   terminal: `<rect x="3" y="4" width="18" height="16" rx="3.5" ${SOFT}/><path d="m7 9.5 3 2.5-3 2.5m6 .5h4"/>`,
-  globe: `<circle cx="12" cy="12" r="9" ${SOFT}/><path d="M3 12h18M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9c-2.4-2.5-3.6-5.5-3.6-9S9.6 5.5 12 3Z"/>`,
+  globe: globeIcon,
   // A chunky six-tooth gear.
   settings: `<path d="M9.6 5.32 9.59 3.02h4.82l0 2.3 2.17 1.26 2-1.16 2.4 4.17-1.99 1.15v2.52l1.99 1.15-2.4 4.17-2-1.16-2.17 1.26v2.3H9.59l.01-2.3-2.18-1.26-2 1.16-2.4-4.17 1.99-1.15v-2.52L3.02 9.59l2.4-4.17 2 1.16Z" ${SOFT}/><circle cx="12" cy="12" r="3"/>`,
   // A session's own settings: sliders.
@@ -170,14 +171,14 @@ export const ICONS: Record<string, string> = {
   eraser: `<path d="M7.8 19.5 3.9 15.6a2 2 0 0 1 0-2.8l8.9-8.9a2 2 0 0 1 2.8 0l4.5 4.5a2 2 0 0 1 0 2.8l-8.3 8.3" ${SOFT}/><path d="m8 10 6.5 6.5M7.8 19.5h12.7"/>`,
   // Account status uses the profile silhouette.
   account: `<circle cx="12" cy="12" r="9" ${SOFT}/><circle cx="12" cy="9" r="2.8"/><path d="M5.8 18.3a6.9 6.9 0 0 1 12.4 0"/>`,
-  // An open orbit sweeps past the glint; the detached point keeps its direction clear at rail size.
-  thinking: `<path class="thought-trail" d="M20.2 9.3c.4 2.8-3.1 6.7-7.9 9.2-4.1 2.1-8 2.4-9.1.5-.8-1.3.2-3.5 2-5.3" stroke-width="1.7" stroke-opacity=".78"/><circle class="thought-point" cx="19.4" cy="5.6" r="1.3" ${SOLID}/><path class="thought-glint" d="M11.5 2.3q.22-.55.42.04c.42 3.85 1.77 5.63 5.41 6.8q.6.2-.04.39c-3.94.54-5.54 2.16-7.05 6.12q-.22.53-.4-.04c-.27-3.97-1.73-5.7-5.55-6.99q-.56-.2.03-.37c4.14-.52 5.96-2.15 7.18-5.95Z" ${SOLID}/>`,
+  // The open orbit leaves room for the point that travels along it during reasoning.
+  thinking: `<path class="thought-trail" d="M20.2 9.3c.4 2.8-3.1 6.7-7.9 9.2-4.1 2.1-8 2.4-9.1.5-.6-1-.2-2.5.9-4.1"/><circle class="thought-point" cx="19.4" cy="5.6" r="1.5" ${SOLID}/><path class="thought-glint" d="M10 2.5c1.1 3.7 2.8 5.4 6.5 6.5-3.7 1.1-5.4 2.8-6.5 6.5C8.9 11.8 7.2 10.1 3.5 9 7.2 7.9 8.9 6.2 10 2.5Z" ${SOFT}/>`,
   // A dial sets effort; it is not the activity of thinking itself.
   effort: `<path d="M4 17.5a9 9 0 1 1 16 0"/><path d="M6.5 18.5h11"/><path d="m12 13 3.8-4.8"/><circle cx="12" cy="13" r="1.7" ${SOLID}/>`,
   // A summary page, a stack of context sheets, and sheets being condensed.
   context: `<rect x="7.5" y="3" width="13" height="14.5" rx="2.5" ${SOFT}/><path d="M4 7.5v11a2.5 2.5 0 0 0 2.5 2.5H16m-5-13h6m-6 4h4"/>`,
   compact: `<path d="M12 2.5v5m-3-3 3 3 3-3M12 21.5v-5m-3 3 3-3 3 3"/><rect x="3" y="10.5" width="18" height="3" rx="1.5" ${SOFT}/>`,
-  browser: `<circle cx="12" cy="12" r="9" ${SOFT}/><ellipse cx="12" cy="12" rx="4.5" ry="9" stroke-width="1.7"/><path d="M12 3v18M3 12h18M4.9 6.5q7.1 2.2 14.2 0M4.9 17.5q7.1-2.2 14.2 0" stroke-width="1.7"/>`,
+  browser: globeIcon,
   // A tool call.
   tool: `<path d="M14.7 3.5a5 5 0 0 0-4.6 6.9l-6.2 6.2a2.1 2.1 0 0 0 3 3l6.2-6.2a5 5 0 0 0 6.9-4.6l-3.3 1.6-2.6-.6-.6-2.6Z" ${SOFT}/>`,
   // A run's work: steps climbed.
