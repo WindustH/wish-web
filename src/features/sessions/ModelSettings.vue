@@ -358,7 +358,7 @@ watch(
     }
     if (highlightedIndex.value >= list.length) highlightedIndex.value = 0;
   },
-  { immediate: true },
+  { immediate: true, flush: 'post' },
 );
 
 watch(query, () => {
