@@ -193,8 +193,6 @@ const newBtnRef = ref<HTMLElement>();
 const countBoxRef = ref<HTMLElement>();
 
 const {
-  frameRef,
-  switcherRef,
   switcherListRef,
   switcherOpen,
   switcherActive,

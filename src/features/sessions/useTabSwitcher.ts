@@ -1,12 +1,12 @@
-import { computed, nextTick, onBeforeUnmount, ref, type Ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, type Ref } from 'vue';
 import { animateTabFrame, prefersReducedMotion } from './sidebarTabAnimations.ts';
 import './tabSwitcher.css';
 
 export function useTabSwitcher(mobile: () => boolean, activeId: Readonly<Ref<string>>, activate: (id: string) => void) {
   const switcherOpen = ref(false);
   const morphing = ref<'to-switcher' | 'from-switcher' | null>(null);
-  const frameRef = ref<HTMLElement>();
-  const switcherRef = ref<HTMLElement>();
+  const frameRef = useTemplateRef<HTMLElement>('frameRef');
+  const switcherRef = useTemplateRef<HTMLElement>('switcherRef');
   const switcherListRef = ref<HTMLElement>();
   // Keep the old highlight while the tapped row expands, even for an inactive tab.
   const previous = ref('');
@@ -72,8 +72,6 @@ export function useTabSwitcher(mobile: () => boolean, activeId: Readonly<Ref<str
     return transition(false, id, fresh);
   }
   return {
-    frameRef,
-    switcherRef,
     switcherListRef,
     switcherOpen,
     switcherActive,

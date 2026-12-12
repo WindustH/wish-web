@@ -97,8 +97,6 @@ const tasksRef = ref<InstanceType<typeof SessionTasks>>();
 const pageActive = usePageActivity();
 
 const {
-  frameRef,
-  switcherRef,
   switcherListRef,
   switcherOpen,
   switcherActive,
