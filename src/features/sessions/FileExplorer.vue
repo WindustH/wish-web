@@ -81,10 +81,10 @@ const entries = computed(() => {
 });
 const pathActions = computed(() => [
   { key: 'copy', label: tr('复制路径', 'Copy path'), icon: 'copy' },
-  { key: 'mention', label: tr('提及到输入框', 'Mention in input'), icon: 'at-sign' },
+  { key: 'mention', label: tr('提及', 'Mention'), icon: 'at-sign' },
 ]);
 const fileActions = computed(() => [
-  { key: 'background', label: tr('在后台标签页打开', 'Open in background tab'), icon: 'plus' },
+  { key: 'background', label: tr('打开', 'Open'), icon: 'plus' },
   ...pathActions.value,
 ]);
 
