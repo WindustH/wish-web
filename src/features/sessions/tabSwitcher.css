@@ -33,3 +33,28 @@
   user-select: none;
   -webkit-touch-callout: none;
 }
+.tab-switcher-add {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 58px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: 500 14px/1.3 var(--font);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.tab-switcher-add:active,
+.tab-switcher-add:focus-visible {
+  background: var(--bg-hover);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+/* Keep the last action reachable behind the transient Undo notice. */
+:is(.sp-switcher-list, .stp-switcher-list):has(+ .tab-close-notice) .tab-switcher-add {
+  margin-bottom: 68px;
+}

@@ -719,6 +719,10 @@ function isFileKind(kind: MockTab['kind']) {
               <Icon name="x" :size="15" />
             </button>
           </div>
+          <button type="button" class="tab-switcher-add" @click="openLauncher">
+            <Icon name="plus" :size="18" />
+            <span>{{ tr('新标签页', 'New tab') }}</span>
+          </button>
         </div>
         <TabCloseNotice ref="closeNotice" />
       </section>

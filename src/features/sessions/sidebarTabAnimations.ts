@@ -119,6 +119,7 @@ export interface SwitcherListSnapshot {
   rects: Map<string, DOMRect>;
   leaving: HTMLElement[];
   prevIds: Set<string>;
+  addTop?: number;
 }
 
 export function captureSwitcherListSnapshot(
@@ -156,7 +157,8 @@ export function captureSwitcherListSnapshot(
     }
   }
 
-  return { rects, leaving, prevIds: new Set(prevIds) };
+  const addTop = listEl.querySelector('.tab-switcher-add')?.getBoundingClientRect().top;
+  return { rects, leaving, prevIds: new Set(prevIds), addTop };
 }
 
 export function playSwitcherListDiff(listEl: HTMLElement | undefined, snap: SwitcherListSnapshot | null) {
@@ -179,20 +181,19 @@ export function playSwitcherListDiff(listEl: HTMLElement | undefined, snap: Swit
     anim.oncancel = () => clone.remove();
   }
 
-  for (const node of listEl.querySelectorAll<HTMLElement>('[data-tab-id]')) {
+  // Move the add button with the rows, without treating it as a tab in the store or gesture handlers.
+  for (const node of listEl.querySelectorAll<HTMLElement>('[data-tab-id], .tab-switcher-add')) {
     const id = node.dataset.tabId;
-    if (!id) continue;
-    const old = snap.rects.get(id);
-    if (old) {
-      const now = node.getBoundingClientRect();
-      const dy = old.top - now.top;
+    const oldTop = id ? snap.rects.get(id)?.top : snap.addTop;
+    if (oldTop !== undefined) {
+      const dy = oldTop - node.getBoundingClientRect().top;
       if (Math.abs(dy) > 0.5) {
         node.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], {
           duration: 230,
           easing: EASE_STD,
         });
       }
-    } else if (!snap.prevIds.has(id)) {
+    } else if (id && !snap.prevIds.has(id)) {
       node.animate(
         [
           { opacity: 0, transform: 'scale(0.94) translateY(8px)' },
