@@ -307,6 +307,7 @@ const {
   lastScrollIntent,
   showJump,
   measureScroll,
+  preserveReadingOnShrink,
   ensureHistoryScrollable,
   scrollIntent,
   onWheel,
@@ -558,6 +559,7 @@ watch(
   ([wrap, inner, scroll, content, active], _, cleanup) => {
     if (!wrap || !inner || !scroll || !content || !active) return;
     let layoutFrame = 0;
+    let lastBox: DOMRectReadOnly | undefined;
     const observer = new ResizeObserver((entries) => {
       if (!scroll.clientWidth || !scroll.clientHeight) return;
       // Updating responsive rail classes can itself change the column width.
@@ -569,7 +571,23 @@ watch(
           columnWidth.value = inner.clientWidth;
         });
       }
-      if (entries.some((entry) => entry.target === scroll)) flow.measure();
+      const box = entries.find((entry) => entry.target === scroll)?.contentRect;
+      if (box) {
+        // The content box excludes the floating composer's bottom padding, so
+        // this also catches its focus expansion just before the keyboard rises.
+        if (
+          lastBox &&
+          box.width === lastBox.width &&
+          box.height < lastBox.height &&
+          scroll.closest('.chat-pane')?.querySelector(':scope > .composer.mobile') &&
+          (document.documentElement.classList.contains('ime-resized') ||
+            document.activeElement?.matches('input, textarea, [contenteditable=true]'))
+        ) {
+          preserveReadingOnShrink();
+        }
+        lastBox = box;
+        flow.measure();
+      }
       if (
         stick.value &&
         !scrollbarHeld.value &&

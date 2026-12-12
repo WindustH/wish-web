@@ -6,6 +6,9 @@ export function installViewport(): () => void {
   if (!viewport) return () => {};
   const root = document.documentElement;
   const touch = matchMedia('(any-pointer: coarse)');
+  const phone = matchMedia('(max-width: 899px)');
+  let restingWidth = 0,
+    restingHeight = 0;
   let frame = 0;
   let timer = 0;
   let until = 0;
@@ -24,6 +27,25 @@ export function installViewport(): () => void {
     const editing = document.activeElement?.matches(
       'input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), textarea, [contenteditable]:not([contenteditable=false])',
     );
+    // Android can resize the layout itself (hidden stays zero), whereas a browser
+    // may only shorten the visual viewport. Remember the unoccluded size across
+    // focus changes and the closing animation, never across a rotation.
+    const width = root.clientWidth;
+    const mobile = phone.matches || touch.matches;
+    if (
+      !mobile ||
+      width !== restingWidth ||
+      height >= restingHeight ||
+      (!editing && !root.classList.contains('ime-resized'))
+    ) {
+      restingHeight = height;
+      restingWidth = width;
+    }
+    const reduction = Math.max(0, restingHeight - height);
+    root.classList.toggle('ime-resized', reduction > 1);
+    root.classList.toggle('ime-tall-page', reduction > 1 && restingHeight > 500);
+    root.style.setProperty('--ime-reduction', `${reduction}px`);
+    root.style.setProperty('--resting-height', `${restingHeight}px`);
     // Blur is not dismissal: the keyboard can still be sliding out. Retain the
     // measured insets until it has actually closed, even if focus is now on body.
     const wasOpen = root.classList.contains('keyboard-open');
@@ -56,7 +78,10 @@ export function installViewport(): () => void {
     clearTimeout(timer);
     frame = 0;
     for (const name of ['--viewport-height', '--viewport-top', '--viewport-bottom']) root.style.removeProperty(name);
-    root.classList.remove('keyboard-open');
+    root.classList.remove('keyboard-open', 'ime-resized', 'ime-tall-page');
+    root.style.removeProperty('--ime-reduction');
+    root.style.removeProperty('--resting-height');
+    restingWidth = restingHeight = 0;
   }
   function visibility() {
     if (document.hidden) reset();

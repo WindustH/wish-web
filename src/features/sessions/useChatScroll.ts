@@ -81,6 +81,17 @@ export function useChatScroll(options: UseChatScrollOptions) {
   // beyond this rendered segment even if its local bottom is close.
   const showJump = computed(() => farUp.value || chat.hasMoreAfter.value || !!options.hasLocalTail?.());
 
+  // Losing visible space isn't a request to drag the transcript to its end.
+  // Resume normal following on reaching the end again (including IME dismissal),
+  // or on an explicit send/jump. Do not change a reader's existing history intent.
+  function preserveReadingOnShrink() {
+    const el = scrollEl.value;
+    if (!el || !stick.value || el.scrollHeight - el.clientHeight - el.scrollTop <= 2) return;
+    cancelGlide();
+    direction = 'latest';
+    stick.value = false;
+  }
+
   function scrollIntent(toward: 'history' | 'latest') {
     markIntent();
     direction = toward;
@@ -409,6 +420,7 @@ export function useChatScroll(options: UseChatScrollOptions) {
     lastScrollIntent,
     showJump,
     measureScroll,
+    preserveReadingOnShrink,
     ensureHistoryScrollable,
     scrollIntent,
     onWheel,

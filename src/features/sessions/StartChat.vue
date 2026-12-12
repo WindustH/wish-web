@@ -642,13 +642,30 @@ onScopeDispose(() => {
 }
 @media (max-width: 899px) {
   .start-chat {
+    align-items: flex-start;
     padding: 48px 16px 16px;
+    overflow-anchor: none;
   }
+  /* Keep the original centering space when the IME cuts off the bottom of the
+     scrollport. Only the input sticks to its visible edge, and only on overlap. */
   .start-surface {
     max-width: var(--mobile-content-width);
-    padding-block: 16px 8vh;
+    min-height: calc(100% + var(--ime-reduction, 0px));
+    padding-block: 16px calc(var(--resting-height, 100dvh) * 0.08);
+    display: flex;
+    flex-direction: column;
+    justify-content: safe center;
+  }
+  .start-surface > * {
+    flex-shrink: 0;
+  }
+  :global(html.ime-resized .start-chat .composer-start.mobile) {
+    position: sticky;
+    bottom: 10px;
+    z-index: 1;
   }
   .mobile-home {
+    align-items: center;
     flex-direction: column;
     justify-content: flex-start;
     padding: 52px 16px 24px;
@@ -694,10 +711,10 @@ onScopeDispose(() => {
   }
 }
 @media (max-height: 500px) {
-  .start-surface {
+  :global(html:not(.ime-tall-page) .start-chat .start-surface) {
     padding-block: 8px;
   }
-  .start-brand {
+  :global(html:not(.ime-tall-page) .start-chat .start-brand) {
     display: none;
   }
 }
