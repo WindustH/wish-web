@@ -13,6 +13,7 @@ export interface StoredAttachmentReference {
 }
 
 export interface AttachmentInput {
+  autoPerceive?: boolean;
   perceive?: boolean;
   reply?: ReplyReference;
   size?: number;
@@ -29,7 +30,6 @@ export interface AttachmentInput {
   previewBlob?: Blob;
 }
 export interface PickedAttachment {
-  perceive?: boolean;
   kind: 'image' | 'file';
   pastedText?: boolean;
   name?: string;
@@ -44,6 +44,7 @@ export interface AttachmentLimits {
   fileCount: number;
 }
 export interface UploadedAttachmentBlock {
+  auto_perceive?: boolean;
   perceive?: boolean;
   type: 'image' | 'file';
   blob_id: string;
@@ -164,6 +165,7 @@ export async function uploadAttachments(
     if (attachment.reply) continue;
     const block = {
       type: attachment.kind,
+      ...(attachment.autoPerceive ? { auto_perceive: true } : {}),
       ...(attachment.perceive ? { perceive: true } : {}),
       blob_id: blob.sha256,
       byte_count: blob.byte_count,
@@ -188,6 +190,7 @@ export async function initialInput(
     attachments: await Promise.all(
       attachments.map(async (item) => ({
         kind: item.kind,
+        ...(item.autoPerceive ? { auto_perceive: true } : {}),
         ...(item.perceive ? { perceive: true } : {}),
         name: item.name,
         placeholder: item.placeholder,

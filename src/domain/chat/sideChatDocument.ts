@@ -1,6 +1,7 @@
 import { tr } from '../../core/i18n/tr.ts';
 
-export const sideChatMime = 'application/vnd.wish.side-chat+json';
+import { sideChatMime } from '../media/fileKind.ts';
+export { sideChatMime };
 export const sideChatLimit = 8 * 1024 * 1024;
 const format = 'wish.side-chat/1';
 export interface Exchange {

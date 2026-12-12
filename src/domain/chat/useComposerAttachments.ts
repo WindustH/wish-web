@@ -419,7 +419,6 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
             placeholder,
             kind,
             pastedText: file.pastedText,
-            perceive: file.perceive,
             name: file.name,
             mime,
             bytes,

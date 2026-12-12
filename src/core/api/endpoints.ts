@@ -9,6 +9,7 @@ export {
   type TaskProcess,
   type TaskOutput,
 } from './tasks.ts';
+import { mediaNegotiated, pairedSignal, rememberAutomaticMedia } from './pairing.ts';
 import { createAbortScope } from '../util/abortScope.ts';
 // One function per server endpoint, grouped by what they act on. Most are thin; the few that
 // combine requests say so. The shapes they take and return are in types.ts.
@@ -91,6 +92,16 @@ const revisionOptions = (revision: number | null | undefined, opts?: EndpointOpt
   ...opts,
   headers: { ...opts?.headers, ...(revision != null ? { 'if-match': String(revision) } : {}) },
 });
+
+// Older contract-5 servers reject unrecognized attachment fields. Check the
+// active server, not a cached model catalog, before opting into best effort.
+export async function supportsAutomaticMedia(): Promise<boolean> {
+  if (mediaNegotiated()) return true;
+  const signal = pairedSignal();
+  const supported = (await get('/version')).auto_perceive === true;
+  if (supported && signal) rememberAutomaticMedia(signal);
+  return supported;
+}
 
 // Sessions.
 export const sessionGet = async (id: string, opts?: EndpointOptions) => sessionView(await get(path(id), opts));
@@ -385,6 +396,7 @@ const inputAttachments = (blocks: readonly MessageBlock[] = []) =>
   blocks.map((b) => ({
     id: b.blob_id,
     kind: b.type,
+    ...(b.auto_perceive ? { auto_perceive: true } : {}),
     ...(b.perceive ? { perceive: true } : {}),
     name: b.filename ?? null,
     ...(b.byte_count != null ? { byte_count: b.byte_count } : {}),

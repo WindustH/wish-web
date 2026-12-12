@@ -39,6 +39,14 @@ export class PairingError extends Error {
   }
 }
 
+// Optional additions are scoped to the authenticated connection, not a global server version.
+const automaticMedia = new WeakSet<AbortSignal>();
+export function mediaNegotiated() {
+  return automaticMedia.has(generation.signal);
+}
+export function rememberAutomaticMedia(signal: AbortSignal) {
+  automaticMedia.add(signal);
+}
 export async function probePairing(base: string, token: string, signal?: AbortSignal) {
   const scope = createAbortScope(signal ? [signal] : [], 10_000);
   try {
@@ -62,6 +70,7 @@ export async function probePairing(base: string, token: string, signal?: AbortSi
       throw new PairingError('mismatch', parsedContract(value) ?? parsedContract(identity.error?.details?.expected));
     if (!response.ok || identity?.name !== 'wish') throw new PairingError('identity');
     if (value !== API_CONTRACT) throw new PairingError('mismatch', parsedContract(value));
+    if (signal && identity.auto_perceive === true) rememberAutomaticMedia(signal);
     return identity;
   } catch (error) {
     if (signal?.aborted) throw signal.reason;

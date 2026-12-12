@@ -1,7 +1,7 @@
 import type { LibraryBlob } from '../../core/api/types.ts';
-import { sideChatMime } from '../chat/sideChatDocument.ts';
 import { codeLanguage } from '../../ui/codeLanguage.ts';
 
+export const sideChatMime = 'application/vnd.wish.side-chat+json';
 export type BlobKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'website' | 'side-chat' | 'file';
 /** Linked directory listings provide filenames without opening files to sniff their contents. */
 export function linkedFileKind(name: string): BlobKind {

@@ -75,7 +75,7 @@ export interface ConversationsPage {
 export interface InitialInput {
   request_id: string;
   text: string;
-  attachments: { kind: 'image' | 'file'; perceive?: boolean; name?: string; placeholder?: string; id: string }[];
+  attachments: { kind: 'image' | 'file'; perceive?: boolean; auto_perceive?: boolean; name?: string; placeholder?: string; id: string }[];
 }
 export interface CreateSessionBody {
   first_input?: InitialInput;
@@ -108,6 +108,7 @@ export interface HistoryQuery {
 // Input and the queue.
 export type InputMode = 'steer' | 'queue';
 export interface MessageBlock {
+  auto_perceive?: boolean;
   perceive?: boolean;
   type: string;
   blob_id: string;

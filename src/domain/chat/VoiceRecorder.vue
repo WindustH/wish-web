@@ -152,15 +152,19 @@ async function start() {
 .voice-wave {
   stroke-width: 2.5;
 }
+/* Keep the composer's border, radius and shadow. Its content still determines
+   the height; the recorder replaces the controls without painting a second panel. */
+:global(.composer:has(.voice-strip) > *) {
+  visibility: hidden;
+}
 .voice-strip {
+  visibility: visible;
   position: absolute;
   inset: 1px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 11px;
-  background: var(--bg-raised);
-  border-radius: inherit;
   z-index: 5;
   font-size: 13px;
 }

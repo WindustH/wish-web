@@ -11,7 +11,7 @@ import type { InputMode, QueuedAttachment } from '../../core/api/types.ts';
 import { replyContextKey } from '../references/context.ts';
 import type { ReplyReference } from '../../core/replyReferences.ts';
 import { interruptReply } from './interruptReply.ts';
-import { historyPage, blobUrl } from '../../core/api/endpoints.ts';
+import { historyPage, blobUrl, supportsAutomaticMedia } from '../../core/api/endpoints.ts';
 import { cfg } from '../../core/config.ts';
 import { getConnectionScope } from '../../core/api/client.ts';
 import {
@@ -298,14 +298,6 @@ onBeforeUnmount(() => {
   for (const request of textEdits.values()) request.abort();
 });
 const openImage = useOpenImage();
-function canPerceive(item: Attachment) {
-  if (item.kind !== 'file' || item.reply || item.unavailable || item.pastedText) return false;
-  return item.perceive || /^(application\/pdf$|audio\/|video\/)/i.test(item.mime) || /\.(pdf|wav|mp3|ogg|flac|m4a|mp4|mov|webm|mkv|avi)$/i.test(item.name ?? '');
-}
-function togglePerception(item: Attachment) {
-  item.perceive = !item.perceive;
-  saveAttachmentDrafts(attachmentsOwnerId.value, attachments.value);
-}
 function openAttachmentPreview(item: Attachment, event: Event) {
   const owner = attachmentsOwnerId.value;
   const anchor = event.currentTarget;
@@ -379,7 +371,6 @@ const canSend = computed(
   () =>
     (text.value.trim().length > 0 || attachments.value.length > 0) &&
     !attachments.value.some((item) => item.unavailable) &&
-    !audioUnavailable.value &&
     !sending.value &&
     !readingAttachments.value &&
     !historyLoading.value &&
@@ -397,23 +388,35 @@ const canCreate = computed(
 );
 const queueable = computed(() => running.value && (text.value.trim().length > 0 || attachments.value.length > 0));
 
-const showVoice = computed(() =>
-  activePage.value && !running.value && !sending.value && !props.disabled && !canCreate.value &&
-  !readingAttachments.value && !historyLoading.value && !text.value.trim() && !attachments.value.length && canRecordVoice(),
+const showVoice = computed(
+  () =>
+    activePage.value &&
+    !running.value &&
+    !sending.value &&
+    !props.disabled &&
+    !canCreate.value &&
+    !readingAttachments.value &&
+    !historyLoading.value &&
+    !text.value.trim() &&
+    !attachments.value.length &&
+    canRecordVoice(),
 );
-const audioUnavailable = computed(() => {
-  const modes = live.value ? capsData.value?.input_modalities : props.inputModalities;
-  return Array.isArray(modes) && !modes.includes('audio') &&
-    attachments.value.some((item) => item.perceive && item.mime.startsWith('audio/'));
-});
 async function recorded(bytes: ArrayBuffer) {
   if (!showVoice.value) return;
   const insertion = ta.value?.createInsertion();
   try {
-    await readAttachments([{
-      name: `Voice-${new Date().toISOString().slice(0,19).replace(/:/g,'-')}.wav`,
-      kind: 'file', mime: 'audio/wav', size: bytes.byteLength, perceive: true, read: async () => bytes,
-    }], token => insertion?.insert(token));
+    await readAttachments(
+      [
+        {
+          name: `${tr('语音', 'Voice')}-${new Date().toTimeString().slice(0, 8).replace(/:/g, '-')}.wav`,
+          kind: 'file',
+          mime: 'audio/wav',
+          size: bytes.byteLength,
+          read: async () => bytes,
+        },
+      ],
+      (token) => insertion?.insert(token),
+    );
   } finally {
     insertion?.dispose();
   }
@@ -424,6 +427,14 @@ useAutoGrow(() => ta.value?.el, [editorText, deliveryMode, () => props.mobile], 
   mobile: () => props.mobile,
   fixed: () => props.start && !props.mobile,
 });
+
+function mediaMode(item: AttachmentInput) {
+  if (item.kind !== 'file' || item.reply || item.pastedText) return;
+  const name = item.name || '';
+  if (item.mime === 'application/pdf' || /\.pdf$/i.test(name)) return 'document';
+  if (item.mime.startsWith('audio/') || /\.(wav|mp3|ogg|flac|m4a|aac|opus)$/i.test(name)) return 'audio';
+  if (item.mime.startsWith('video/') || /\.(mp4|mov|webm|mkv|avi|m4v)$/i.test(name)) return 'video';
+}
 
 async function submit() {
   if (sending.value || !canSend.value) return;
@@ -460,6 +471,20 @@ async function submit() {
   const key = submissionKey.value;
   submittingDrafts.add(key);
   try {
+    if (sent.attachments.some(mediaMode)) {
+      // Decide at send time, not when the draft was recorded or restored. Only
+      // negotiate the optional field with servers that understand it.
+      const automatic = await supportsAutomaticMedia();
+      if (getConnectionScope() !== scope || props.owner !== owner) return;
+      if (!automatic && live.value && !capsData.value?.input_modalities) await chat.reloadCapabilities();
+      if (getConnectionScope() !== scope || props.owner !== owner) return;
+      const modes = live.value ? capsData.value?.input_modalities : props.inputModalities;
+      sent.attachments = sent.attachments.map((item) => {
+        const mode = mediaMode(item);
+        if (!mode) return item;
+        return { ...item, autoPerceive: automatic, perceive: !automatic && !!modes?.includes(mode) };
+      });
+    }
     const receipt = props.sendMessage
       ? await props.sendMessage(sent.text, sent.attachments, { text: payload, attachments: chosen })
       : await chat.submitDraft(
@@ -672,9 +697,11 @@ function onKeydown(e: KeyboardEvent) {
         v-for="(img, i) in attachments"
         :key="img.localUrl || img.placeholder || img.stored?.id"
         class="attach-thumb"
-        :class="{ 'with-perception': canPerceive(img) }"
       >
-        <div v-if="img.mime.startsWith('audio/') && img.localUrl && !img.unavailable" class="attachment-file draft-audio">
+        <div
+          v-if="img.mime.startsWith('audio/') && img.localUrl && !img.unavailable"
+          class="attachment-file draft-audio"
+        >
           <AudioClip :local="img.localUrl" :name="img.name || tr('语音', 'Voice message')" />
         </div>
         <button v-else-if="img.reply" class="attachment-file reply-card" @click="replies?.locate(img.reply)">
@@ -713,28 +740,21 @@ function onKeydown(e: KeyboardEvent) {
           @keydown.enter.prevent="openAttachmentPreview(img, $event)"
           @keydown.space.prevent="openAttachmentPreview(img, $event)"
         >
-          <Icon :name="img.stored ? 'at-sign' : img.pastedText ? 'clipboard' : img.kind === 'image' ? 'image' : 'paperclip'" />
+          <Icon
+            :name="img.stored ? 'at-sign' : img.pastedText ? 'clipboard' : img.kind === 'image' ? 'image' : 'paperclip'"
+          />
           <div class="attachment-file-label">
             <span>{{ img.name || i18n.t('chat.attachment') }}</span><small>{{
               fmtBytes(img.size ?? img.bytes.byteLength)
             }}</small>
           </div>
         </div>
-        <Hint v-if="canPerceive(img)" :text="img.perceive ? tr('随消息发送内容给模型，点击改为仅引用', 'Send contents to the model. Click to send a reference instead.') : tr('只发送文件引用，点击随消息感知', 'Reference only. Click to send contents to the model.')">
-          <button type="button" class="perception-mode" :aria-pressed="!!img.perceive" @click="togglePerception(img)">
-            <Icon :name="img.perceive ? 'eye' : 'at-sign'" :size="14" />
-            {{ img.perceive ? tr('感知', 'Native') : tr('引用', 'Ref') }}
-          </button>
-        </Hint>
         <button class="rm" :aria-label="i18n.t('common.remove')" @click="removeAttachment(i)">
           <Icon name="x" class="sm" />
         </button>
       </div>
     </ComposerAttachmentTray>
-    <div v-if="audioUnavailable" class="caps-error" role="status">
-      {{ tr('当前模型未启用音频输入。请切换模型，或改为仅引用文件。', 'Audio input is disabled for this model. Switch models or send a file reference.') }}
-    </div>
-    <div v-else-if="capsFailed" class="caps-error">
+    <div v-if="capsFailed" class="caps-error">
       <span>{{ i18n.t('chat.capError') }}</span>
       <button class="btn ghost sm" @click="() => chat.reloadCapabilities()">{{ i18n.t('common.retry') }}</button>
     </div>
