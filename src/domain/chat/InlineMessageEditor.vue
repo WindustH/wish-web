@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import '../../styles/inlineAttachmentToken.css';
+import { tr } from '../../core/i18n/tr.ts';
 import { keyBinding, navigationAction } from '../../core/shortcuts.ts';
 import { onMounted, ref, watch } from 'vue';
 import { handledShortcut } from '../../ui/shortcutEvents.ts';
@@ -21,7 +22,7 @@ const emit = defineEmits<{
   'update:text': [text: string];
   keydown: [event: KeyboardEvent];
   paste: [event: ClipboardEvent];
-  reference: [token: string];
+  activate: [token: string, anchor: HTMLElement];
 }>();
 const el = ref<HTMLDivElement | null>(null);
 const composing = ref(false);
@@ -134,7 +135,18 @@ function render(text: string, restore?: Selection) {
         for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, value);
         icon.append(shape);
       }
-      chip.append(icon, document.createTextNode(label));
+      chip.tabIndex = 0;
+      chip.setAttribute('role', 'button');
+      const remove = document.createElement('span');
+      remove.dataset.tokenRemove = '';
+      remove.setAttribute('role', 'button');
+      remove.setAttribute('aria-label', tr('移除附件', 'Remove attachment'));
+      chip.append(icon, document.createTextNode(label), remove);
+      if (part.attachment.unavailable) {
+        chip.classList.add('unavailable');
+        chip.prepend('⚠ ');
+        chip.setAttribute('aria-invalid', 'true');
+      }
       chip.dataset.hint = part.attachment?.name || label;
       chip.setAttribute('aria-label', label);
       fragment.append(chip);
@@ -313,6 +325,15 @@ function navigationKey(event: KeyboardEvent) {
   return true;
 }
 function keydown(event: KeyboardEvent) {
+  if (event.target instanceof HTMLElement && event.target.dataset.attachmentToken) {
+    if (event.key === 'Tab') return;
+    if (['Enter', ' ', 'Delete', 'Backspace'].includes(event.key)) {
+      event.preventDefault();
+      if (event.key === 'Enter' || event.key === ' ') event.target.click();
+      else removeToken(event.target);
+      return;
+    }
+  }
   if (navigationKey(event)) return;
   if (!composing.value) rememberSelection();
   if (tokenDrag.isActive()) {
@@ -368,19 +389,38 @@ function copy(event: ClipboardEvent, cut = false) {
   event.clipboardData?.setData('text/plain', value.slice(selected.start, selected.end));
   if (cut) replace('', selected);
 }
-const tokenDrag = useAttachmentTokenDrag(
-  el,
-  (text, caret) => {
-    update(text);
-    render(text);
-    el.value?.focus();
-    setSelection(caret);
-  },
-  () => render(value),
-  (token) => {
-    if (props.attachments.some((a) => a.placeholder === token && a.reply)) emit('reference', token);
-  },
-);
+function tokenStart(chip: HTMLElement) {
+  const parent = chip.parentNode!;
+  return position(parent, Array.prototype.indexOf.call(parent.childNodes, chip));
+}
+function removeToken(chip: HTMLElement) {
+  const start = tokenStart(chip);
+  replace('', { start, end: start + chip.dataset.attachmentToken!.length });
+}
+function clickToken(event: MouseEvent) {
+  if (!(event.target instanceof Element)) return;
+  const chip = event.target.closest<HTMLElement>('[data-attachment-token]');
+  if (!chip) return;
+  event.preventDefault();
+  if (event.detail && tokenDrag.suppressClick()) return;
+  if (event.target.closest('[data-token-remove]')) removeToken(chip);
+  else emit('activate', chip.dataset.attachmentToken!, chip);
+}
+const tokenDrag = useAttachmentTokenDrag(el, (chip, node, offset) => {
+  const token = chip.dataset.attachmentToken!;
+  const start = tokenStart(chip),
+    target = position(node, offset);
+  if (target >= start && target <= start + token.length) return;
+  const without = value.slice(0, start) + value.slice(start + token.length);
+  const at = target > start ? target - token.length : target;
+  const text = without.slice(0, at) + token + without.slice(at);
+  const caret = at + token.length;
+  rememberSelection();
+  update(text, true, { start: caret, end: caret });
+  render(text);
+  if (document.activeElement === el.value) setSelection(caret);
+  else lastSelection = { start: caret, end: caret };
+});
 function createInsertion() {
   const mark = { ...selection() },
     scope = props.scope;
@@ -483,6 +523,9 @@ defineExpose({
     @copy="copy($event)"
     @cut="copy($event, true)"
     @selectstart="preventTokenSelection"
+    @contextmenu="preventTokenSelection"
+    @click="clickToken"
+    @touchmove="tokenDrag.touchMove"
     @dragstart.prevent
     @pointerdown="tokenDrag.down"
     @pointermove="tokenDrag.move"
@@ -522,8 +565,38 @@ defineExpose({
 }
 .composer-input :deep(.inline-attachment-token) {
   -webkit-touch-callout: none;
-  cursor: grab;
-  touch-action: none;
+  position: relative;
+  padding-right: 24px;
+  cursor: pointer;
+  touch-action: pan-y pinch-zoom;
+}
+.composer-input :deep(.unavailable) {
+  color: var(--warn);
+}
+.composer-input :deep([data-token-remove]) {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 22px;
+  display: grid;
+  place-items: center;
+  color: var(--fg-muted);
+}
+.composer-input :deep([data-token-remove]::before) {
+  content: '×';
+  font-size: 16px;
+  line-height: 1;
+}
+.composer-input :deep([data-token-remove]:hover) {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+.composer-input.dragging-token,
+.composer-input.dragging-token :deep(.inline-attachment-token) {
+  caret-color: transparent;
+  cursor: text;
+}
+.composer-input :deep(.token-drag-source) {
+  opacity: 0.4;
 }
 </style>
 

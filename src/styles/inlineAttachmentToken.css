@@ -16,3 +16,13 @@
   user-select: none;
   -webkit-user-select: none;
 }
+.token-drop-caret {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 10000;
+}

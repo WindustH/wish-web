@@ -63,7 +63,7 @@ const entries = computed(() => [
   { id: 'sidebar-file-binary', category: 'sidebar', title: tr('文件查看 · 托管二进制文件', 'File tab · Binary file') },
   { id: 'composer-single', category: 'composer', title: tr('单张图片', 'Single image') },
   { id: 'composer-mixed', category: 'composer', title: tr('图片与文件', 'Images and files') },
-  { id: 'composer-stack', category: 'composer', title: tr('多附件堆叠', 'Attachment stack') },
+  { id: 'composer-stack', category: 'composer', title: tr('多个附件', 'Multiple attachments') },
   ...samples.map((s) => ({ id: s.id, category: s.category, title: tr(s.zh, s.en) })),
 ]);
 const selected = computed(() => entries.value.find((e) => e.id === selectedId.value));
@@ -159,6 +159,7 @@ provide(openActivityKey, (value) => {
           :placement="device"
         />
         <ComposerAttachmentPreview
+          :key="selected.id"
           v-else-if="selected.category === 'composer'"
           :count="selected.id === 'composer-stack' ? 7 : selected.id === 'composer-mixed' ? 3 : 1"
           :mixed="selected.id !== 'composer-single'"

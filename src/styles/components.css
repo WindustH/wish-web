@@ -827,9 +827,6 @@ select.input {
     transform: translate(-50%, -50%);
   }
 }
-.attach-thumb {
-  animation: menu-in var(--dur) ease-out;
-}
 @media (max-width: 899px) {
   .window-surface {
     --window-action: 36px;
@@ -1105,7 +1102,6 @@ select.input {
     transform: none;
   }
   .menu-pop:not([data-state='closed']),
-  .attach-thumb,
   .modal-overlay:not([data-state='closed']):not(.gesture-opened),
   .modal-card:not([data-state='closed']):not(.gesture-opened) {
     animation: fade-in var(--dur-reduced) var(--ease-out);

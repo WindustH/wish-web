@@ -3,6 +3,7 @@ import { useKeyboardScope } from '../composables/useKeyboardScope.ts';
 import { ref, watch, onBeforeUnmount, nextTick } from 'vue';
 import { attachmentPreview } from '../attachmentPreview.ts';
 import { apiFetch } from '../../core/api/client.ts';
+import AudioClip from '../../domain/media/AudioClip.vue';
 import BubbleSurface from './BubbleSurface.vue';
 import { tr } from '../../core/i18n/tr.ts';
 import { useBackLayer } from '../composables/useBackLayer.ts';
@@ -118,6 +119,7 @@ watch(attachmentPreview, async (item) => {
   text.value = '';
   error.value = '';
   loading.value = false;
+  if (item.audioReference || (item.localUrl && item.mime?.startsWith('audio/'))) return;
   const request = new AbortController();
   controller = request;
   loading.value = true;
@@ -175,7 +177,17 @@ onBeforeUnmount(() => {
         />
         <header id="attachment-preview-title">{{ title }}</header>
         <div class="attachment-preview-content">
-          <p v-if="loading" role="status">{{ tr('正在加载…', 'Loading…') }}</p>
+          <AudioClip
+            v-if="
+              attachmentPreview.audioReference ||
+              (attachmentPreview.localUrl && attachmentPreview.mime?.startsWith('audio/'))
+            "
+            :key="attachmentPreview.audioReference || attachmentPreview.localUrl"
+            :reference="attachmentPreview.audioReference"
+            :local="attachmentPreview.audioReference ? undefined : attachmentPreview.localUrl"
+            :name="title"
+          />
+          <p v-else-if="loading" role="status">{{ tr('正在加载…', 'Loading…') }}</p>
           <p v-else-if="error" role="alert">{{ error }}</p>
           <div v-else-if="attachmentPreview.pastedText && attachmentPreview.editText" class="pasted-text-editor">
             <pre aria-hidden="true">{{ text + '\n' }}</pre>
@@ -226,6 +238,9 @@ onBeforeUnmount(() => {
   min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
+}
+.attachment-preview-content .audio-clip {
+  width: min(300px, calc(100vw - 64px));
 }
 .attachment-preview-content pre {
   margin: 0;

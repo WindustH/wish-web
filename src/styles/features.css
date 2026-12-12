@@ -1582,46 +1582,6 @@ button.sl-row {
   color: var(--warn);
   padding: 4px 0;
 }
-.attach-strip {
-  display: flex;
-  gap: 8px;
-  padding: 8px;
-  overflow-x: auto;
-}
-.attach-thumb {
-  position: relative;
-  flex: none;
-}
-.attach-thumb [role='button'] {
-  cursor: pointer;
-}
-
-.attach-thumb img {
-  width: 48px;
-  height: 48px;
-  object-fit: cover;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-}
-.attach-thumb .rm {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--fg);
-  color: var(--bg);
-  border: 0;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.attach-thumb .rm .icon {
-  width: 12px;
-  height: 12px;
-}
 /* Supporting information uses rules and alignment instead of more cards. */
 .search-row {
   display: flex;
@@ -2171,15 +2131,4 @@ button.sl-row {
 }
 .sl-scroll.sl-range-selecting .sl-row {
   cursor: crosshair;
-}
-
-/* Keep the last message and start-page heading clear of floating draft attachments. */
-.chat-pane:has(.composer-attachment-tray) .chatlog {
-  padding-bottom: calc(var(--composer-height, 96px) + 92px);
-}
-.chat-pane:has(.composer-attachment-tray) .jump-latest {
-  bottom: calc(var(--composer-height, 96px) + 94px);
-}
-.composer-start:has(.composer-attachment-tray) {
-  margin-top: 80px;
 }

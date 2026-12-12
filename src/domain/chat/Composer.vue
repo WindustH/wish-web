@@ -27,14 +27,12 @@ import { attachmentDigest } from '../../core/attachmentDigest.ts';
 import { expandPastedText } from '../../core/pastedText.ts';
 import InlineMessageEditor from './InlineMessageEditor.vue';
 import { attachmentsForMessage } from '../../core/attachmentPlaceholders.ts';
-import Hint from '../../ui/components/Hint.vue';
 import {
   attachmentDraftsFor,
   attachmentLimits,
   type StoredAttachmentReference,
   type AttachmentInput,
 } from '../../core/attachments.ts';
-import { fmtBytes } from '../../core/util/fmt.ts';
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { i18n } from '../../core/i18n/index.ts';
 import { chat } from '../../core/state/chatSlice.ts';
@@ -47,11 +45,9 @@ import { tr } from '../../core/i18n/tr.ts';
 import { isSendKey } from '../../ui/sendKey.ts';
 import VoiceRecorder from './VoiceRecorder.vue';
 import { canRecordVoice } from './voiceRecording.ts';
-import AudioClip from '../media/AudioClip.vue';
 import ComposerSendButtons from './ComposerSendButtons.vue';
 import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
-import ComposerAttachmentTray from './ComposerAttachmentTray.vue';
 import { useSendNotices } from './useSendNotices.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import PendingMessageCard from './PendingMessageCard.vue';
@@ -131,9 +127,21 @@ function focusComposerBlank(event: MouseEvent) {
 function fill(v: string, attachmentsToFill?: QueuedAttachment[], mode: InputMode = 'steer') {
   if (live.value) chat.setDraftInputMode(props.owner, mode);
   resetPromptHistory();
-  setTextOwned(v);
+  void restoreQueued(v, attachmentsToFill ?? []);
   void nextTick(() => ta.value?.focus());
-  void refillAttachments(attachmentsToFill ?? []);
+}
+
+// Older messages and queue entries may store attachments outside the authored text.
+function restoreQueued(value: string, items: QueuedAttachment[]) {
+  const inline = items.map((item) => {
+    const placeholder =
+      item.placeholder ||
+      (item.reply ? `<reply-${item.reply.id}>` : `<${item.kind}-${item.blob_id.split('/').at(-1)}>`);
+    if (!value.includes(placeholder)) value += placeholder;
+    return { ...item, placeholder };
+  });
+  setTextOwned(value);
+  return refillAttachments(inline);
 }
 
 // A directory is a path reference, not an attachment: never enumerate or upload
@@ -198,10 +206,6 @@ async function reference(reference: ReplyReference, image?: Blob) {
   insertion?.dispose();
   ta.value?.focus();
 }
-function locateReference(token: string) {
-  const ref = attachments.value.find((a) => a.placeholder === token)?.reply;
-  if (ref) replies?.locate(ref);
-}
 function restoreDraft(draft: MessageDraft) {
   if (live.value && draft.mode) chat.setDraftInputMode(props.owner, draft.mode);
   const textToRestore = [draft.text, text.value].filter(Boolean).join('\n\n');
@@ -240,7 +244,6 @@ const {
   attach,
   readAttachments,
   onPaste,
-  removeAttachment: discardAttachment,
   refillAttachments,
   referenceAttachment,
   replaceAttachments,
@@ -314,9 +317,13 @@ onBeforeUnmount(() => {
   for (const request of textEdits.values()) request.abort();
 });
 const openImage = useOpenImage();
-function openAttachmentPreview(item: Attachment, event: Event) {
+function openAttachmentPreview(token: string, anchor: HTMLElement) {
+  const item = attachments.value.find((a) => a.placeholder === token);
+  if (!item) return;
+  if (item.unavailable)
+    return toast(tr('附件不可用，请移除或重新添加', 'Unavailable; remove or attach again'), { tone: 'warning' });
+  if (item.reply) return replies?.locate(item.reply);
   const owner = attachmentsOwnerId.value;
-  const anchor = event.currentTarget;
   if (item.kind === 'image') {
     const url = item.stored ? blobUrl(`${item.stored.owner}/${item.stored.id}`) : item.localUrl || '';
     const bytes = !item.stored && item.bytes.byteLength ? new Blob([item.bytes], { type: item.mime }) : undefined;
@@ -325,6 +332,8 @@ function openAttachmentPreview(item: Attachment, event: Event) {
   previewAttachment(
     {
       ...item,
+      audioReference:
+        item.stored && item.mime.startsWith('audio/') ? `${item.stored.owner}/${item.stored.id}` : undefined,
       ...(item.stored && !item.bytes.byteLength
         ? { bytes: undefined, url: blobUrl(`${item.stored.owner}/${item.stored.id}`) }
         : {}),
@@ -343,10 +352,15 @@ function openAttachmentPreview(item: Attachment, event: Event) {
               item.bytes = bytes;
               delete item.stored;
               item.placeholder = token;
-              // The text block uses bytes; retain its URL as the attachment row's stable key.
               setTextOwned(text.value.split(previous).join(token));
               saveAttachmentDrafts(owner, attachments.value);
-              if (attachmentPreview.value?.anchor === anchor) attachmentPreview.value.bytes = bytes;
+              // Editing changes the digest and replaces the inline anchor.
+              await nextTick();
+              if (attachmentPreview.value?.anchor === anchor) {
+                anchor = composerEl.value?.querySelector<HTMLElement>(`[data-attachment-token="${token}"]`) ?? anchor;
+                attachmentPreview.value.anchor = anchor;
+                attachmentPreview.value.bytes = bytes;
+              }
             })().catch((error) => {
               if (!request.signal.aborted) toast(errorDetail(error), { tone: 'error' });
             });
@@ -359,16 +373,8 @@ function openAttachmentPreview(item: Attachment, event: Event) {
           }
         : undefined,
     },
-    event,
+    anchor,
   );
-}
-
-function removeAttachment(index: number) {
-  const item = attachments.value[index];
-  if (item) textEdits.get(item)?.abort();
-  const token = attachments.value[index]?.placeholder;
-  if (token) setTextOwned(text.value.split(token).join(''));
-  discardAttachment(index);
 }
 watch(
   () => props.owner,
@@ -609,10 +615,12 @@ async function browsePromptHistory(direction: -1 | 1) {
     if (prompt === undefined) return;
     if (attachmentPreview.value?.anchor && composerEl.value?.contains(attachmentPreview.value.anchor))
       attachmentPreview.value = null;
-    setTextOwned(prompt.text);
     if (prompt.attachments.every((item): item is HistoricalAttachment => 'blob_id' in item))
-      await refillAttachments(prompt.attachments);
-    else replaceAttachments(prompt.attachments as AttachmentInput[]);
+      await restoreQueued(prompt.text, prompt.attachments);
+    else {
+      setTextOwned(prompt.text);
+      replaceAttachments(prompt.attachments as AttachmentInput[]);
+    }
     await nextTick();
     if (!signal.aborted && owner === props.owner) ta.value?.moveCaretToEnd();
   } catch (error) {
@@ -674,68 +682,6 @@ function onKeydown(e: KeyboardEvent) {
         @check="chat.checkPendingMessage"
       />
     </div>
-    <ComposerAttachmentTray v-if="attachments.length > 0" :items="attachments">
-      <div
-        v-for="(img, i) in attachments"
-        :key="img.localUrl || img.placeholder || img.stored?.id"
-        class="attach-thumb"
-      >
-        <div
-          v-if="img.mime.startsWith('audio/') && img.localUrl && !img.unavailable"
-          class="attachment-file draft-audio"
-        >
-          <AudioClip :local="img.localUrl" :name="img.name || tr('语音', 'Voice message')" />
-        </div>
-        <button v-else-if="img.reply" class="attachment-file reply-card" @click="replies?.locate(img.reply)">
-          <img v-if="img.kind === 'image' && img.localUrl" :src="img.localUrl" alt="" /><Icon
-            v-else
-            name="quote"
-          /><span>{{ img.reply.label }}</span>
-        </button>
-        <div v-else-if="img.unavailable" class="attachment-file" role="status">
-          <Icon name="triangle-alert" /><span
-            >{{ img.name }} · {{ tr('附件不可用，请移除或重新添加', 'Unavailable; remove or attach again') }}</span
-          >
-        </div>
-        <Hint v-else-if="img.kind === 'image' && (img.mime !== 'image/tiff' || !!img.stored)" :text="img.name"
-          ><img
-            role="button"
-            tabindex="0"
-            aria-haspopup="dialog"
-            :aria-label="img.name || i18n.t('chat.image')"
-            @click="openAttachmentPreview(img, $event)"
-            @keydown.enter.prevent="openAttachmentPreview(img, $event)"
-            @keydown.space.prevent="openAttachmentPreview(img, $event)"
-            :src="img.localUrl"
-            :alt="img.name || i18n.t('chat.image')"
-        /></Hint>
-        <div
-          v-else
-          class="attachment-file"
-          :class="{ 'mention-card': !!img.stored }"
-          role="button"
-          tabindex="0"
-          aria-haspopup="dialog"
-          :aria-expanded="attachmentPreview?.localUrl === img.localUrl"
-          aria-controls="attachment-preview"
-          @click="openAttachmentPreview(img, $event)"
-          @keydown.enter.prevent="openAttachmentPreview(img, $event)"
-          @keydown.space.prevent="openAttachmentPreview(img, $event)"
-        >
-          <Icon
-            :name="img.stored ? 'at-sign' : img.pastedText ? 'clipboard' : img.kind === 'image' ? 'image' : 'paperclip'"
-          />
-          <div class="attachment-file-label">
-            <span>{{ img.name || i18n.t('chat.attachment') }}</span><small>{{
-              fmtBytes(img.size ?? img.bytes.byteLength)
-            }}</small>
-          </div>
-        </div>
-        <button class="rm" :aria-label="i18n.t('common.remove')" @click="removeAttachment(i)">
-          <Icon name="x" class="sm" />
-        </button>
-      </div>
-    </ComposerAttachmentTray>
     <div v-if="capsFailed" class="caps-error">
       <span>{{ i18n.t('chat.capError') }}</span>
       <button class="btn ghost sm" @click="() => chat.reloadCapabilities()">{{ i18n.t('common.retry') }}</button>
@@ -760,7 +706,7 @@ function onKeydown(e: KeyboardEvent) {
           :scope="owner"
           :navigation="live || start"
           :attachments="attachments"
-          @reference="locateReference"
+          @activate="openAttachmentPreview"
           :placeholder="
             start
               ? 'Wish your dreams come true ...'
@@ -809,47 +755,9 @@ function onKeydown(e: KeyboardEvent) {
   </div>
 </template>
 <style scoped>
-.attachment-file.draft-audio {
-  width: min(320px, calc(100vw - 84px));
-  border-radius: 12px;
-}
-.draft-audio .audio-clip {
-  flex: 1;
-}
 .composer-recovery {
   max-height: 12rem;
   overflow: auto;
   overscroll-behavior: contain;
-}
-.reply-card {
-  font: inherit;
-  font-size: 12px;
-  color: var(--fg);
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
-  border-radius: 8px;
-  padding: 8px 10px;
-  max-width: 240px;
-  cursor: pointer;
-  text-align: left;
-}
-.reply-card > .icon,
-.mention-card > .icon {
-  color: var(--accent);
-}
-.reply-card > img {
-  width: 36px;
-  height: 36px;
-  object-fit: cover;
-  border-radius: 4px;
-}
-.reply-card > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.reply-card:hover {
-  background: var(--bg-hover);
 }
 </style>
