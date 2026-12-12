@@ -673,15 +673,16 @@ onScopeDispose(() => {
   }
   .start-chat::-webkit-scrollbar {
     display: none;
+    width: 0;
+    height: 0;
   }
   .start-brand.covered {
     visibility: hidden;
   }
-  /* Keep the original centering space when the IME cuts off the bottom of the
-     scrollport. Only the input sticks to its visible edge, and only on overlap. */
+  /* Only real content may overflow the visible page. */
   .start-surface {
     max-width: var(--mobile-content-width);
-    min-height: calc(100% + var(--ime-reduction, 0px));
+    min-height: 100%;
     padding-block: 16px calc(var(--resting-height, 100dvh) * 0.08);
     display: flex;
     flex-direction: column;
@@ -689,6 +690,14 @@ onScopeDispose(() => {
   }
   .start-surface > * {
     flex-shrink: 0;
+  }
+  /* Credit the IME height to flex centering, not the scrollable box. A zero-size
+     final item with a negative margin keeps the original top gap without adding
+     a keyboard-sized blank tail after the last recent conversation. */
+  .start-surface::after {
+    content: '';
+    flex: none;
+    margin-top: calc(-1 * var(--ime-reduction, 0px));
   }
   :global(html.ime-resized .start-chat .composer-start.mobile) {
     position: sticky;
