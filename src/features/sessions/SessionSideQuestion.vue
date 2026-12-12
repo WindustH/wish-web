@@ -52,7 +52,7 @@ function onLinkClick(event: MouseEvent) {
 
 <template>
   <section class="side-question-pane" @click="onLinkClick">
-    <AskContext ref="askRef" :session-id="session" />
+    <AskContext ref="askRef" :session-id="session" :mobile="mobile" :active="active" />
   </section>
 </template>
 

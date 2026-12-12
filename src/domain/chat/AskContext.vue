@@ -1,55 +1,75 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, provide, ref, watch } from 'vue';
 import { prefs } from '../../core/state/prefsSlice.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Markdown from '../references/ReferenceMarkdown.vue';
+import { replyContextKey } from '../references/context.ts';
 import MessageContext from './entries/MessageContext.vue';
-import { askBtw, btwSession, clearBtw, stopBtw, saveBtw } from './btwSessions.ts';
+import { askBtw, btwSession, clearBtw, stopBtw, saveBtw, type BtwTurn } from './btwSessions.ts';
+import type { Exchange } from './sideChatDocument.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { isSendKey } from '../../ui/sendKey.ts';
-const props = defineProps<{ sessionId: string; hidden?: boolean; externalInput?: boolean }>();
-const state = computed(() => btwSession(props.sessionId));
-const turns = computed(() => state.value.turns);
-const busy = computed(() => state.value.busy);
-const canClear = computed(
-  () => turns.value.length > 0 && !busy.value && !turns.value.some((turn) => turn.saving || turn.saveError),
-);
-const question = ref('');
-const log = ref<HTMLElement | null>(null);
-const inputRef = ref<HTMLTextAreaElement | null>(null);
+import { useAutoGrow } from './useAutoGrow.ts';
 
+const props = defineProps<{ sessionId: string; recorded?: Exchange[]; mobile?: boolean; active?: boolean }>();
+// A temporary conversation isn't a source of durable main-chat message coordinates.
+provide(replyContextKey, undefined);
+const state = computed(() => btwSession(props.sessionId));
+const turns = computed<BtwTurn[]>(
+  () =>
+    props.recorded?.map((t) => ({
+      ...t,
+      busy: false,
+      saved: true,
+      saving: false,
+      error: '',
+      saveError: '',
+    })) ?? state.value.turns,
+);
+const busy = computed(() => !props.recorded && state.value.busy);
+const canClear = computed(() => !busy.value && !turns.value.some((t) => t.saving || t.saveError));
+const log = ref<HTMLElement>();
+const inputRef = ref<HTMLTextAreaElement>();
+useAutoGrow(() => inputRef.value, [() => !props.recorded && state.value.draft, () => props.active], {
+  mobile: () => !!props.mobile,
+  fixed: () => false,
+});
 function scrollToBottom(force = false) {
   const el = log.value;
-  if (!el) return;
+  if (!el || props.recorded) return;
   const follow = force || el.scrollHeight - el.scrollTop - el.clientHeight < 80;
   void nextTick(() => {
     if (follow && log.value === el) el.scrollTop = el.scrollHeight;
   });
 }
-
-onMounted(() => {
-  if (turns.value.length) scrollToBottom(true);
-});
+onMounted(() => scrollToBottom(true));
 watch(
   () => turns.value.length,
-  (len, prev) => {
-    if (len > (prev ?? 0)) scrollToBottom(true);
-  },
+  () => scrollToBottom(true),
 );
 watch(
   () => turns.value.at(-1)?.answer,
-  () => scrollToBottom(false),
+  () => scrollToBottom(),
 );
-function submitQuestion(value?: string) {
-  const accepted = askBtw(props.sessionId, value ?? question.value);
-  if (accepted) question.value = '';
-  return accepted;
-}
-function stopAnswer() {
-  stopBtw(props.sessionId);
-}
-function clearContext() {
-  if (canClear.value) clearBtw(props.sessionId);
+watch(
+  () => props.active,
+  (active) => {
+    if (active) scrollToBottom(true);
+  },
+);
+watch(
+  () => !props.recorded && state.value.quote,
+  (quote) => {
+    if (quote) void nextTick(focus);
+  },
+);
+function submitQuestion() {
+  const current = state.value;
+  if (askBtw(props.sessionId, current.draft, current.quote || undefined)) {
+    current.draft = '';
+    current.quote = '';
+    focus();
+  }
 }
 function focus() {
   inputRef.value?.focus({ preventScroll: true });
@@ -59,41 +79,33 @@ function onKeydown(event: KeyboardEvent) {
   event.preventDefault();
   submitQuestion();
 }
-defineExpose({ submitQuestion, stopAnswer, focus, busy });
+defineExpose({ focus });
 </script>
 
 <template>
-  <section class="ask-context" :class="{ 'external-input': externalInput }">
-    <div ref="log" class="ask-log chatlog" role="log" :aria-label="tr('临时对话', 'Side Question conversation')">
+  <section class="ask-context">
+    <div ref="log" class="ask-log chatlog" role="log" :aria-label="tr('临时对话', 'Side chat')">
       <div v-if="!turns.length" class="ask-empty">
-        <span class="ask-empty-icon"><Icon name="side-question" :size="22" /></span>
-        <h3>{{ tr('临时对话', 'Side Question') }}</h3>
-        <p>
-          {{
-            tr(
-              '基于当前会话上下文临时提问，不打断主对话；也可在命令面板输入 btw 随时呼出，回答完成后自动保存到文件库。',
-              'Ask a quick question using this session’s context without interrupting the main chat. You can also run `btw` anytime; completed answers are saved to Library.',
-            )
-          }}
-        </p>
+        <Icon name="side-question" :size="30" />
+        <h3>{{ tr('临时对话', 'Side chat') }}</h3>
       </div>
       <div v-for="turn in turns" :key="turn.id" class="ask-turn">
         <MessageContext :text="turn.question" kind="user">
           <div class="entry user">
-            <div data-selectable-text class="bubble">{{ turn.question }}</div>
+            <div class="bubble">
+              <blockquote v-if="turn.quote" class="ask-quote">{{ turn.quote }}</blockquote>
+              <span data-selectable-text>{{ turn.question }}</span>
+            </div>
           </div>
         </MessageContext>
         <MessageContext :text="turn.answer" kind="assistant">
           <div class="entry assistant">
             <div class="body">
               <Markdown data-selectable-text v-if="turn.answer" :text="turn.answer" :streaming="turn.busy" />
-              <span v-else-if="turn.busy" class="ask-thinking"
-                ><Icon name="loader-circle" class="spin" />{{ tr('正在回答…', 'Answering…') }}</span
-              >
+              <span v-else-if="turn.busy" class="ask-thinking">
+                <Icon name="loader-circle" class="spin" />{{ tr('正在回答…', 'Answering…') }}
+              </span>
               <p v-if="turn.error" class="ask-error" role="alert">{{ turn.error }}</p>
-              <p v-if="turn.saving || turn.saved" class="ask-save" role="status">
-                {{ turn.saving ? tr('正在保存到库…', 'Saving to library…') : tr('已保存到库', 'Saved to library') }}
-              </p>
               <p v-if="turn.saveError" class="ask-error" role="alert">
                 {{ turn.saveError }}
                 <button class="btn ghost" @click="saveBtw(sessionId, turn)">{{ tr('重试保存', 'Retry save') }}</button>
@@ -103,38 +115,54 @@ defineExpose({ submitQuestion, stopAnswer, focus, busy });
         </MessageContext>
       </div>
     </div>
-    <form v-if="!externalInput" class="ask-composer" @submit.prevent="submitQuestion()">
-      <textarea
-        ref="inputRef"
-        v-model="question"
-        data-initial-focus
-        data-focus-input
-        rows="2"
-        :aria-label="tr('输入临时对话问题', 'Enter a side question')"
-        :placeholder="tr('顺便问一下…', 'Ask a side question…')"
-        @keydown="onKeydown"
-      />
-      <div class="ask-actions">
+    <form v-if="!recorded" class="composer ask-composer" @submit.prevent="submitQuestion">
+      <div v-if="state.quote" class="ask-pending">
+        <Icon name="quote" :size="15" />
+        <span :title="state.quote">{{ state.quote }}</span>
+        <button
+          type="button"
+          class="btn ghost icon-only sm"
+          :aria-label="tr('移除引用', 'Remove quote')"
+          @click="
+            state.quote = '';
+            focus();
+          "
+        >
+          <Icon name="x" :size="14" />
+        </button>
+      </div>
+      <div class="composer-editor">
         <button
           v-if="turns.length"
           type="button"
-          class="btn ghost icon-only sm ask-clear-btn"
+          class="btn ghost icon-only ask-new"
           :disabled="!canClear"
-          :title="tr('清除临时对话上下文', 'Clear Side Question context')"
-          :aria-label="tr('清除临时对话上下文', 'Clear Side Question context')"
-          @click="clearContext"
+          :title="tr('新建临时对话', 'New side chat')"
+          :aria-label="tr('新建临时对话', 'New side chat')"
+          @click="
+            clearBtw(sessionId);
+            focus();
+          "
         >
-          <Icon name="trash-2" :size="15" />
+          <Icon name="new-session" :size="18" />
         </button>
-        <span class="ask-hint">{{
-          tr('切换或关闭标签页不中断生成，完成后自动保存到库', 'Keeps answering in background; saves to Library')
-        }}</span>
+        <textarea
+          ref="inputRef"
+          v-model="state.draft"
+          class="composer-input"
+          data-initial-focus
+          data-focus-input
+          rows="1"
+          :aria-label="tr('输入临时对话问题', 'Enter a side question')"
+          :placeholder="tr('顺便问一下…', 'Ask a side question…')"
+          @keydown="onKeydown"
+        />
         <button
           v-if="busy"
           type="button"
           class="send-btn stop"
           :aria-label="tr('停止回答', 'Stop answering')"
-          @click="stopAnswer"
+          @click="stopBtw(sessionId)"
         >
           <Icon name="square" />
         </button>
@@ -142,7 +170,7 @@ defineExpose({ submitQuestion, stopAnswer, focus, busy });
           v-else
           type="submit"
           class="send-btn"
-          :disabled="!question.trim()"
+          :disabled="!state.draft.trim()"
           :aria-label="tr('发送问题', 'Send question')"
         >
           <Icon name="send" />
@@ -158,61 +186,56 @@ defineExpose({ submitQuestion, stopAnswer, focus, busy });
   flex-direction: column;
   flex: 1;
   min-height: 0;
-}
-.ask-log {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 12px 18px 16px;
+  min-width: 0;
   background: var(--bg);
 }
+.ask-log {
+  padding: 18px clamp(12px, 4%, 24px) 4px;
+  min-width: 0;
+}
 .ask-empty {
-  margin: auto;
-  max-width: 300px;
-  padding: 24px 8px;
+  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  text-align: center;
-  gap: 8px;
-}
-.ask-empty-icon {
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  color: var(--fg-muted);
-}
-.ask-empty h3 {
-  margin: 4px 0 0;
-  font-size: 14.5px;
-  font-weight: 600;
-  color: var(--fg);
-}
-.ask-empty p {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.6;
+  gap: 10px;
   color: var(--fg-subtle);
 }
-.ask-turn + .ask-turn {
-  margin-top: 2px;
+.ask-empty h3 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--fg-muted);
+  font-weight: 500;
 }
-.ask-turn .entry {
-  padding-bottom: 14px;
-}
-.ask-turn .entry.user .bubble {
-  max-width: 100%;
-}
-.ask-turn .entry.assistant .body {
+.ask-turn .body {
   min-width: 0;
+}
+.ask-quote,
+.ask-pending {
+  margin: 0 0 8px;
+  border-left: 2px solid var(--accent);
+  padding-left: 9px;
+  color: var(--fg-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ask-quote {
+  max-height: 9em;
+  overflow: auto;
+}
+.ask-pending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ask-pending span {
+  flex: 1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 .ask-thinking {
   display: inline-flex;
@@ -221,76 +244,33 @@ defineExpose({ submitQuestion, stopAnswer, focus, busy });
   color: var(--fg-subtle);
   font-size: 13px;
 }
-.ask-thinking .icon {
-  width: 14px;
-  height: 14px;
-}
-.ask-save {
-  color: var(--fg-subtle);
-  font-size: 12px;
-}
 .ask-error {
   margin: 8px 0 0;
   color: var(--err);
   font-size: 13px;
-  line-height: 1.6;
 }
 .ask-composer {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  border-top: 1px solid var(--line);
-  background: var(--bg-raised);
-  padding: 10px 14px 8px;
+  margin: 6px 12px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  box-shadow: 0 5px 20px rgb(0 0 0 / 12%);
 }
 .ask-composer:focus-within {
-  border-top-color: var(--accent);
+  border-color: var(--accent);
 }
-.ask-composer textarea {
-  width: 100%;
-  min-height: 48px;
-  max-height: 120px;
-  resize: none;
-  overflow-y: auto;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  padding: 2px 0 4px;
-  font-size: 14.5px;
-  line-height: 1.55;
-}
-.ask-actions {
+.ask-composer .composer-editor {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-end;
+}
+.ask-composer .ask-new {
+  width: 34px;
+  height: 34px;
   min-height: 34px;
+  color: var(--fg-muted);
 }
-.ask-clear-btn {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  min-height: 30px;
-  padding: 0;
-  color: var(--fg-subtle);
-}
-.ask-clear-btn:hover:not(:disabled) {
+.ask-composer .composer-editor textarea.composer-input {
+  padding-block: 7px;
   color: var(--fg);
-}
-.ask-hint {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  color: var(--fg-subtle);
-}
-@media (max-width: 899px) {
-  .ask-log {
-    padding: 12px 16px 16px;
-  }
-  .ask-turn .entry {
-    padding-bottom: 12px;
-  }
 }
 </style>

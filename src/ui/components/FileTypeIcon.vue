@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from './Icon.vue';
 import { computed } from 'vue';
 import { nerdFileIcon, nerdFolderIcon } from '../nerdFileIcons.ts';
 
@@ -35,7 +36,8 @@ const style = computed(() => {
 </script>
 
 <template>
-  <i class="nf-file-icon" :style="style" aria-hidden="true">{{ spec.glyph }}</i>
+  <Icon v-if="!folder && (mime === 'application/vnd.wish.side-chat+json' || (!mime && name.endsWith('.wishchat')))" name="side-question" :size="size" />
+  <i v-else class="nf-file-icon" :style="style" aria-hidden="true">{{ spec.glyph }}</i>
 </template>
 
 <style scoped>

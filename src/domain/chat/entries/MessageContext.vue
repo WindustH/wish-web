@@ -63,6 +63,9 @@ const canReply = ref(false);
 const selectionItems = computed<MenuItem[]>(() => [
   { key: 'copy-selection', icon: 'copy', label: tr('复制', 'Copy') },
   ...(replies && canReply.value ? [{ key: 'reply', icon: 'quote', label: tr('引用', 'Quote') }] : []),
+  ...(replies?.sideQuestion && canReply.value
+    ? [{ key: 'side-question', icon: 'side-question', label: tr('临时对话', 'Side chat') }]
+    : []),
   ...(replies?.bookmark && canReply.value
     ? [
         {
@@ -135,6 +138,10 @@ async function choose(key: string, selection?: string) {
     } finally {
       savingBookmark.value = false;
     }
+  } else if (key === 'side-question') {
+    if (!selection?.trim() || selectedReferences.some((r) => r.session !== replies?.session.value)) return;
+    replies?.sideQuestion?.(selection);
+    window.getSelection()?.removeAllRanges();
   } else if (key === 'reply') {
     if (!selectedReferences.length) {
       toast(tr('请选择同一消息中的文本', 'Select text within one message'), { tone: 'warning' });

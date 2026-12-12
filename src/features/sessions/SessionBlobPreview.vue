@@ -8,7 +8,9 @@ import type { BlobMetadata, LibraryBlob } from '../../core/api/types.ts';
 import { blobMetadata, blobUrl } from '../../core/api/endpoints.ts';
 import WebsitePreview from '../../domain/media/WebsitePreview.vue';
 import { previewSubdomainBase } from '../../domain/media/previewOrigin.ts';
-import { grantUrl } from '../../core/api/client.ts';
+import AskContext from '../../domain/chat/AskContext.vue';
+import { readSideChat, sideChatLimit, sideChatMime, type Exchange } from '../../domain/chat/sideChatDocument.ts';
+import { apiFetch, grantUrl } from '../../core/api/client.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
@@ -68,12 +70,15 @@ const metadata = shallowRef<BlobMetadata>();
 const sourceMode = ref<string>();
 let modeBeforeLine: string | undefined;
 const sourcePreview = ref<InstanceType<typeof SourcePreview>>();
+const recorded = shallowRef<Exchange[]>();
 const kind = computed(() =>
-  (metadata.value?.mime_type ?? props.blob.mime_type) === 'application/vnd.wish.website'
-    ? 'website'
-    : sourcePreviewKind(props.blob.name || props.name, metadata.value?.mime_type ?? props.blob.mime_type)
-      ? 'text'
-      : blobKind({ ...props.blob, ...metadata.value }),
+  (metadata.value?.mime_type ?? props.blob.mime_type) === sideChatMime
+    ? 'side-chat'
+    : (metadata.value?.mime_type ?? props.blob.mime_type) === 'application/vnd.wish.website'
+      ? 'website'
+      : sourcePreviewKind(props.blob.name || props.name, metadata.value?.mime_type ?? props.blob.mime_type)
+        ? 'text'
+        : blobKind({ ...props.blob, ...metadata.value }),
 );
 const imageIdentity = computed(() => blobUrl(`${props.session}/${props.blob.id}`));
 const imageSizeIdentity = computed<ImageSizeIdentity | undefined>(() => {
@@ -150,6 +155,7 @@ watch(
     loadController = controller;
     checking = false;
     metadata.value = undefined;
+    recorded.value = undefined;
     onCleanup(() => controller.abort());
     source.value = '';
     text.value = '';
@@ -161,7 +167,18 @@ watch(
       if (controller.signal.aborted) return;
       metadata.value = info;
       emit('metadata', info);
-      if (kind.value === 'text') {
+      if (kind.value === 'side-chat') {
+        if (!info.byte_count || info.byte_count > sideChatLimit)
+          throw new Error(tr('临时对话大小无效', 'Invalid side chat size'));
+        const response = await apiFetch(blobUrl(`${owner}/${id}`), {
+          signal: controller.signal,
+          headers: { Range: `bytes=0-${info.byte_count - 1}` },
+        });
+        if (!response.ok || Number(response.headers.get('Content-Length')) > sideChatLimit)
+          throw new Error(tr('无法打开临时对话', 'Could not open side chat'));
+        const content = await response.text();
+        if (!controller.signal.aborted) recorded.value = readSideChat(content);
+      } else if (kind.value === 'text') {
         if (metadata.value.byte_count === 0) return;
         const url = blobUrl(`${props.session}/${props.blob.id}`);
         const document = new SourcePages(url, info.byte_count, info.version, controller.signal);
@@ -284,6 +301,12 @@ async function handleLoadFailure(cause?: unknown) {
       <div v-if="lineAnchor && kind !== 'text'" class="library-state" role="status">
         <p>{{ tr('只有文本文件支持行定位。', 'Line links are only supported for text files.') }}</p>
       </div>
+      <AskContext
+        v-else-if="kind === 'side-chat' && recorded"
+        :key="blob.id"
+        :session-id="session"
+        :recorded="recorded"
+      />
       <WebsitePreview
         v-else-if="kind === 'website'"
         :key="revision"
@@ -309,16 +332,16 @@ async function handleLoadFailure(cause?: unknown) {
         @error="handleLoadFailure"
       />
       <div v-else-if="kind === 'audio' && source" class="audio-preview">
-        <Icon name="audio" :size="64" /><audio
-          ref="player"
+        <VideoPlayer
+          audio
           :key="source"
           :src="source"
-          controls
+          :label="name"
+          @ready="player = $event"
           @loadedmetadata="restorePlayback"
           @timeupdate="rememberPlayback"
           @pause="savePlayback"
           @seeked="savePlayback"
-          preload="metadata"
           @error="handleLoadFailure"
         />
       </div>
@@ -371,6 +394,7 @@ async function handleLoadFailure(cause?: unknown) {
   overflow: auto;
   padding: 0;
 }
+.blob-preview-side-chat,
 .blob-preview-pdf,
 .blob-preview-website,
 .blob-preview-text,
@@ -400,13 +424,9 @@ async function handleLoadFailure(cause?: unknown) {
   width: 100%;
   margin: auto;
   padding: 16px;
-  display: grid;
-  justify-items: center;
-  gap: 32px;
-  color: var(--fg-subtle);
-}
-audio {
-  width: 100%;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
 }
 .library-state {
   margin: auto;

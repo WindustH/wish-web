@@ -2,6 +2,7 @@
 import { sessionPackageActions } from './sessionPackages.ts';
 import { drawerWorkspaceWidth } from '../../ui/composables/useSidebarResize.ts';
 import { hasDeviceBrowser, sidebarViews, type SessionPanel } from './sidebarViews.ts';
+import { btwSession } from '../../domain/chat/btwSessions.ts';
 import { replyContextKey } from '../../domain/references/context.ts';
 import { validReference, type ReplyReference, type ReplyLink } from '../../core/replyReferences.ts';
 import { replyLinks, replyMessage, sessionEnvironment } from '../../core/api/endpoints.ts';
@@ -366,6 +367,16 @@ provide(replyContextKey, {
     if (reference.session !== id.value) return;
     if (isMobile.value) sidebarOpen.value = false;
     await composerRef.value?.reference(reference, image);
+  },
+  sideQuestion(text) {
+    const state = btwSession(id.value);
+    const quote = [state.quote, text.trim()].filter(Boolean).join('\n\n');
+    if (quote.length > 16000) {
+      toast(tr('引用过长，请缩短选区或移除现有引用。', 'Shorten the selection or remove the current quote.'), { tone: 'warning' });
+      return;
+    }
+    state.quote = quote;
+    openSidebar('side-question');
   },
   async bookmark(target) {
     const session = id.value;

@@ -1299,7 +1299,7 @@ function restoreGrid() {
   }
 }
 watch(gridViewport, restoreGrid, { flush: 'post' });
-const filters = ['all', 'bookmarks', 'image', 'video', 'audio', 'pdf', 'text', 'website', 'file'] as const;
+const filters = ['all', 'bookmarks', 'image', 'video', 'audio', 'pdf', 'text', 'side-chat', 'website', 'file'] as const;
 const filterOptions = computed(() =>
   filters.map((kind) => ({
     value: kind,
@@ -1624,7 +1624,7 @@ watch(
         :title="`${filename(selected)} · ${selected.mime_type} · ${fmtBytes(selected.byte_count)}`"
       >
         <span>{{ filename(selected) }}</span>
-        <small v-if="selected.mime_type !== 'application/pdf'"
+        <small v-if="selected.mime_type !== 'application/pdf' && blobKind(selected) !== 'side-chat'"
           >{{ selected.mime_type }} · {{ fmtBytes(selected.byte_count) }}</small
         >
       </span>
@@ -1976,11 +1976,11 @@ watch(
                   /></span>
                   <span class="library-filename" :title="filename(blob)">{{ filename(blob) }}</span>
                   <span v-if="view === 'details'" class="library-file-details"
-                    >{{ blob.mime_type }} · {{ fmtDateTime(blob.modified_at) }}</span
+                    >{{ blobKind(blob) === 'side-chat' ? i18n.t('library.kind.side-chat') : blob.mime_type }} · {{ fmtDateTime(blob.modified_at) }}</span
                   >
                   <span class="library-filesize"
                     ><Icon v-if="blob.linked" name="link" :size="12" />{{
-                      blobKind(blob) === 'website'
+                      blobKind(blob) === 'side-chat' ? i18n.t('library.kind.side-chat') : blobKind(blob) === 'website'
                         ? tr('本地网站', 'Local website')
                         : blob.available === false
                           ? i18n.t('library.unavailable')

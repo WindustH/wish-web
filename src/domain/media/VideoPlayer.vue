@@ -10,12 +10,13 @@ import { tr } from '../../core/i18n/tr.ts';
 
 const props = defineProps<{
   src: string;
+  audio?: boolean;
   label: string;
   reference?: { session: string; blob: string };
   focus?: ReplyReference;
 }>();
 const emit = defineEmits<{
-  ready: [element: HTMLVideoElement | null];
+  ready: [element: HTMLMediaElement | null];
   loadedmetadata: [];
   loadeddata: [];
   playing: [];
@@ -25,7 +26,8 @@ const emit = defineEmits<{
   error: [];
 }>();
 const surface = ref<HTMLElement>(),
-  video = ref<HTMLVideoElement>();
+  video = ref<HTMLMediaElement>();
+const frame = computed(() => (video.value instanceof HTMLVideoElement ? video.value : undefined));
 const context = inject(replyContextKey, undefined);
 const active = usePageActivity();
 const quoting = ref(false),
@@ -33,7 +35,9 @@ const quoting = ref(false),
   quoteTime = ref(0);
 const focused = shallowRef<ReplyReference>();
 const portalTarget = shallowRef<HTMLElement>();
-const canQuote = computed(() => !!props.reference && context?.session.value === props.reference.session);
+const canQuote = computed(
+  () => !props.audio && !!props.reference && context?.session.value === props.reference.session,
+);
 const speeds = computed(() =>
   [0.5, 1, 1.25, 1.5, 2].map((value) => ({ key: String(value), label: `${value}×`, checked: rate.value === value })),
 );
@@ -77,6 +81,7 @@ watch(
 );
 watch([active, canQuote], ([visible, allowed]) => {
   if (!visible || !allowed) endQuote();
+  if (!visible) video.value?.pause();
 });
 function restoreReference() {
   const el = video.value,
@@ -127,7 +132,7 @@ function sync() {
   volume.value = el.volume;
   muted.value = el.muted;
   rate.value = el.playbackRate;
-  frameReady.value = el.readyState >= 2 && !el.seeking && !!el.videoWidth && !!el.videoHeight;
+  frameReady.value = el.readyState >= 2 && !el.seeking && !!frame.value?.videoWidth && !!frame.value?.videoHeight;
   buffered.value =
     duration.value && el.buffered.length ? (el.buffered.end(el.buffered.length - 1) / duration.value) * 100 : 0;
 }
@@ -199,7 +204,7 @@ function keyboard(event: KeyboardEvent) {
     event.preventDefault();
     focused.value = undefined;
     seekTo(time.value + (event.key === 'ArrowLeft' ? -5 : 5));
-  } else if (event.key === 'f') {
+  } else if (!props.audio && event.key === 'f') {
     event.preventDefault();
     void fullscreen();
   }
@@ -216,13 +221,18 @@ onBeforeUnmount(() => {
 <template>
   <div
     ref="surface"
-    class="wish-video"
-    :class="{ 'video-quoting': quoting }"
+    class="wish-player"
+    :class="{ 'wish-video': !audio, 'wish-audio': audio, 'video-quoting': quoting }"
     tabindex="0"
     :aria-label="label"
     @keydown="keyboard"
   >
-    <video
+    <div v-if="audio" class="audio-heading">
+      <span class="audio-art"><Icon name="audio" :size="25" /></span>
+      <span class="audio-label" :title="label">{{ label }}</span>
+    </div>
+    <component
+      :is="audio ? 'audio' : 'video'"
       ref="video"
       :src="props.src"
       crossorigin="anonymous"
@@ -266,8 +276,8 @@ onBeforeUnmount(() => {
       @error="emit('error')"
     />
     <RegionSelection
-      v-if="reference"
-      :target="video"
+      v-if="reference && !audio"
+      :target="frame"
       :session="reference.session"
       :blob="reference.blob"
       :name="label"
@@ -351,6 +361,7 @@ onBeforeUnmount(() => {
           <Icon :name="quoting ? 'x' : 'quote'" />
         </button>
         <button
+          v-if="!audio"
           class="btn ghost icon-only"
           :disabled="quoting"
           :aria-label="tr('切换全屏', 'Toggle fullscreen')"
@@ -369,7 +380,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.wish-video {
+.wish-player {
   width: 100%;
   max-height: 100%;
   min-height: 0;
@@ -380,6 +391,45 @@ onBeforeUnmount(() => {
   overflow: hidden;
   background: var(--bg-raised);
   container-type: inline-size;
+}
+.wish-audio {
+  max-width: 480px;
+  border-radius: 16px;
+  border-color: var(--line-strong);
+  box-shadow: 0 5px 20px rgb(0 0 0 / 9%);
+}
+.wish-audio audio {
+  display: none;
+}
+.audio-heading {
+  display: flex;
+  align-items: center;
+  padding: 16px 16px 6px;
+  gap: 12px;
+}
+.audio-art {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.audio-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  font-size: 14px;
+}
+.wish-audio .video-controls {
+  padding: 4px 16px 12px;
+  border: none;
+}
+.wish-audio .video-play {
+  margin-left: -6px;
 }
 .wish-video video {
   display: block;

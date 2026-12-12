@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import VideoPlayer from '../../../domain/media/VideoPlayer.vue';
+import { mediaPlayback } from '../../../domain/media/requests.ts';
+import { grantUrl } from '../../../core/api/client.ts';
 import Markdown from '../../../domain/references/ReferenceMarkdown.vue';
 import { blobUrl } from '../../../core/api/endpoints.ts';
 import { fmtBytes } from '../../../core/util/fmt.ts';
@@ -59,6 +62,29 @@ const imageSrc = computed(() => {
     .at(-1);
   return props.session && hash && /^[a-f0-9]{64}$/.test(hash) ? blobUrl(`${props.session}/${hash}`) : '';
 });
+const mediaSrc = ref('');
+const mediaError = ref(false);
+watch(
+  [() => props.session, output],
+  async ([owner, item], _, cleanup) => {
+    mediaSrc.value = '';
+    mediaError.value = false;
+    if (!owner || name.value !== 'perceive' || !['video', 'audio'].includes(item?.kind)) return;
+    const hash = String(item?.session_path ?? '')
+      .split(/[\\/]/)
+      .at(-1);
+    if (!hash || !/^[a-f0-9]{64}$/.test(hash)) return;
+    const controller = new AbortController();
+    cleanup(() => controller.abort());
+    try {
+      const playback = await mediaPlayback(owner, hash, { signal: controller.signal });
+      if (!controller.signal.aborted) mediaSrc.value = grantUrl(playback.path);
+    } catch {
+      if (!controller.signal.aborted) mediaError.value = true;
+    }
+  },
+  { immediate: true },
+);
 const extensionContext = computed(() => ({
   tool: name.value ?? '',
   session: props.session,
@@ -176,8 +202,16 @@ const fieldName = (key: string) =>
       <template v-else-if="name === 'perceive' && output?.summary && result?.status === 'success'">
         <p>{{ tr('已准备原生输入', 'Prepared native input') }} · {{ output.summary }}</p>
         <p class="detail-muted">{{ output.path }}</p>
-        <audio v-if="output.kind === 'audio' && imageSrc" controls preload="none" :src="imageSrc" style="max-width:100%" />
-        <video v-else-if="output.kind === 'video' && imageSrc" controls preload="none" :src="imageSrc" style="max-width:100%;max-height:55vh" />
+        <p v-if="mediaError" class="detail-muted">{{ tr('无法播放此文件', 'Could not play this file') }}</p>
+        <VideoPlayer
+          v-else-if="mediaSrc"
+          :key="mediaSrc"
+          :src="mediaSrc"
+          :audio="output.kind === 'audio'"
+          :label="String(output.path).split(/[\\/]/).at(-1) || output.mime_type"
+          style="max-height: 55vh"
+          @error="mediaError = true"
+        />
       </template>
       <template v-else-if="(name === 'view_image' || name === 'perceive') && result?.status === 'success'">
         <ToolImage v-if="imageSrc" :src="imageSrc" :mime="output?.mime_type" :path="output?.path" />

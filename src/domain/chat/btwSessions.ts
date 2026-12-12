@@ -1,5 +1,5 @@
 import { reactive } from 'vue';
-import { absUrl, apiFetch } from '../../core/api/client.ts';
+import { absUrl, apiFetch, getConnectionScope } from '../../core/api/client.ts';
 import { uploadSessionBlob } from '../../core/api/endpoints.ts';
 import { bus } from '../../core/bus.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
@@ -7,75 +7,110 @@ import { tr } from '../../core/i18n/tr.ts';
 import { randomUuid } from '../../platform/uuid.ts';
 import { readAskResponse } from './readAskResponse.ts';
 import { streamingText } from '../../ui/streamingText.ts';
-export interface BtwTurn {
-  id: string;
-  question: string;
-  answer: string;
+import { sideChatDocument, type Exchange } from './sideChatDocument.ts';
+export interface BtwTurn extends Exchange {
   error: string;
   busy: boolean;
   saving: boolean;
   saved: boolean;
   saveError: string;
-  created: string;
 }
 export interface BtwSession {
+  id: string;
+  scope: string;
+  previous?: string;
+  quote: string;
+  draft: string;
   turns: BtwTurn[];
   busy: boolean;
 }
-// UI lifetime is independent of requests: dismissing or navigating away does not abort a response.
+// Closing a tab never aborts a question or transfers a draft to a different account.
 const sessions = new Map<string, BtwSession>();
-const controllers = new Map<string, AbortController>();
+const controllers = new WeakMap<BtwSession, AbortController>();
+const saves = new WeakMap<BtwSession, Promise<void>>();
+function fresh(): BtwSession {
+  return { id: randomUuid(), scope: getConnectionScope(), turns: [], quote: '', draft: '', busy: false };
+}
 export function btwSession(id: string): BtwSession {
-  let state = sessions.get(id);
+  const key = JSON.stringify([getConnectionScope(), id]);
+  let state = sessions.get(key);
   if (!state) {
-    state = reactive({ turns: [], busy: false });
-    sessions.set(id, state);
+    state = reactive(fresh());
+    sessions.set(key, state);
   }
-  // Saved answers live in the library. Keep only a small number of inactive windows in memory.
-  for (const [key, candidate] of sessions) {
+  for (const [other, candidate] of sessions) {
     if (sessions.size <= 16) break;
-    if (key !== id && !candidate.busy && candidate.turns.every((t) => t.saved)) sessions.delete(key);
+    if (
+      other !== key &&
+      !candidate.busy &&
+      !candidate.quote &&
+      !candidate.draft &&
+      candidate.turns.every((t) => t.saved || t.error)
+    )
+      sessions.delete(other);
   }
   return state;
 }
 export function stopBtw(id: string) {
-  controllers.get(id)?.abort();
+  controllers.get(btwSession(id))?.abort();
 }
 export function clearBtw(id: string) {
   const state = btwSession(id);
-  if (!state.busy && !state.turns.some((t) => t.saving)) state.turns = [];
+  if (!state.busy && !state.turns.some((t) => t.saving || t.saveError))
+    Object.assign(state, fresh(), { previous: undefined });
 }
-export async function saveBtw(id: string, turn: BtwTurn) {
+function questionText(turn: Pick<Exchange, 'question' | 'quote'>) {
+  return turn.quote ? `${turn.quote.replace(/^/gm, '> ')}\n\n${turn.question}` : turn.question;
+}
+export async function saveBtw(owner: string, turn: BtwTurn, state = btwSession(owner)) {
   if (turn.saving || turn.saved || turn.busy || turn.error || !turn.answer.trim()) return;
   turn.saving = true;
   turn.saveError = '';
-  try {
-    const markdown = `# ${tr('临时对话', 'Side Question')}\n\n${turn.created}\n\n## ${tr('问题', 'Question')}\n\n${turn.question}\n\n## ${tr('回答', 'Answer')}\n\n${turn.answer}\n`;
-    await uploadSessionBlob(id, new Blob([markdown], { type: 'text/markdown' }), {
-      query: { name: `Side-Question-${turn.created.replace(/[:.]/g, '-')}.md` },
-    });
-    turn.saved = true;
-    bus.emit('library.files.changed', { session: id });
-  } catch (error) {
-    turn.saveError = describeError(error).message;
-  } finally {
-    turn.saving = false;
-  }
+  // A later response can finish before the previous upload. Serialize revisions and
+  // retry the full latest snapshot so an earlier failure cannot roll back the thread.
+  const write = async () => {
+    try {
+      if (turn.saved) return;
+      if (state.scope !== getConnectionScope()) throw new Error(tr('账户已切换', 'Account changed'));
+      const turns = state.turns.filter((t) => !t.busy && !t.error && t.answer.trim());
+      const title = [...turns[0].question.replace(/[\\/:*?"<>|\s]+/g, ' ').trim()].slice(0, 48).join('');
+      const saved = await uploadSessionBlob(owner, sideChatDocument(state.id, turns), {
+        query: {
+          name: `${title || tr('临时对话', 'Side chat')}.wishchat`,
+          ...(state.previous ? { previous_chat: state.previous } : {}),
+        },
+      });
+      state.previous = saved.sha256;
+      for (const t of turns) {
+        t.saved = true;
+        t.saveError = '';
+      }
+      if (state.scope === getConnectionScope()) bus.emit('library.files.changed', { session: owner });
+    } catch (error) {
+      turn.saveError = describeError(error).message;
+    } finally {
+      turn.saving = false;
+    }
+  };
+  const pending = (saves.get(state) ?? Promise.resolve()).then(write);
+  saves.set(state, pending);
+  await pending;
 }
-export function askBtw(id: string, question: string): boolean {
+export function askBtw(id: string, question: string, quote?: string): boolean {
   const state = btwSession(id);
   question = question.trim();
   if (!question || state.busy) return false;
   const history = state.turns
     .filter((t) => !t.busy && !t.error && t.answer.trim())
     .slice(-32)
-    .map((t) => ({ question: t.question, answer: t.answer }));
+    .map((t) => ({ question: questionText(t), answer: t.answer }));
   const encoder = new TextEncoder();
   while (history.length && encoder.encode(JSON.stringify(history)).length > 120_000) history.shift();
   const turn = reactive<BtwTurn>({
     id: randomUuid(),
     created: new Date().toISOString(),
     question,
+    quote,
     answer: '',
     error: '',
     busy: true,
@@ -83,18 +118,10 @@ export function askBtw(id: string, question: string): boolean {
     saved: false,
     saveError: '',
   });
-  // Bound retained results while keeping any answer whose save needs retrying.
-  const retained = new Set(
-    state.turns
-      .filter((t) => t.saved)
-      .slice(-7)
-      .map((t) => t.id),
-  );
-  state.turns = state.turns.filter((t) => !t.saved || retained.has(t.id));
   state.turns.push(turn);
   state.busy = true;
   const controller = new AbortController();
-  controllers.set(id, controller);
+  controllers.set(state, controller);
   void (async () => {
     let timedOut = false;
     const timeout = setTimeout(() => {
@@ -109,7 +136,7 @@ export function askBtw(id: string, question: string): boolean {
       const response = await apiFetch(absUrl(`/sessions/${encodeURIComponent(id)}/ask`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: question, stream: true, history }),
+        body: JSON.stringify({ text: questionText(turn), stream: true, history }),
         signal: controller.signal,
       });
       await readAskResponse(response, (delta) => {
@@ -125,15 +152,15 @@ export function askBtw(id: string, question: string): boolean {
     } finally {
       display.flush();
       clearTimeout(timeout);
-      controllers.delete(id);
+      controllers.delete(state);
       turn.busy = false;
       state.busy = false;
-      await saveBtw(id, turn);
+      await saveBtw(id, turn, state);
     }
   })();
   return true;
 }
 if (import.meta.hot)
   import.meta.hot.dispose(() => {
-    for (const controller of controllers.values()) controller.abort();
+    for (const state of sessions.values()) controllers.get(state)?.abort();
   });

@@ -104,6 +104,7 @@ export function usePaletteFiles(
   });
 
   const kindLabels = computed(() => ({
+    'side-chat': tr('临时对话 btw', 'side chat btw'),
     website: tr('网页 website', 'website'),
     image: tr('图片 image', 'image'),
     video: tr('视频 video', 'video'),
