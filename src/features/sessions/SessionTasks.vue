@@ -1055,7 +1055,7 @@ const usesHostHeaderActions = computed(
 .task-cmd {
   font-family: var(--mono);
 }
-.task-state-text {
+.task-detail .task-state-text {
   font-weight: 500;
   color: var(--fg-muted);
 }

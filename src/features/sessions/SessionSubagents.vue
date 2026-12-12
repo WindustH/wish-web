@@ -137,7 +137,7 @@ async function stop(r: ChildRow) {
         :placeholder="
           page.next == null
             ? tr('筛选名称或模型…', 'Filter name or model…')
-            : tr('筛选已加载的子代理…', 'Filter loaded subagents…')
+            : tr('筛选已加载项…', 'Filter loaded…')
         "
       />
       <button

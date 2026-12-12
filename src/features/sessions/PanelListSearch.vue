@@ -14,8 +14,8 @@ defineProps<{ label: string; placeholder: string }>();
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 1 1 120px;
-  min-width: 110px;
+  flex: 1 1 150px;
+  min-width: min(150px, 100%);
   height: 32px;
   min-height: 32px;
   padding: 0 9px;
@@ -36,6 +36,7 @@ defineProps<{ label: string; placeholder: string }>();
   background: transparent;
   color: var(--fg);
   font-size: 12.5px;
+  text-overflow: ellipsis;
   outline: none;
 }
 @media (max-width: 899px) {
