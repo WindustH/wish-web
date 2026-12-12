@@ -268,7 +268,10 @@ export function animateTabFrame(
     ]),
     play(frame, [
       { offset: 0, outlineColor: 'transparent', backgroundColor: base, opacity: 1 },
-      { offset: 0.24, outlineColor: color, backgroundColor: base },
+      // Leave the rim invisible until it has cleared the sheet edges, even
+      // for the first and last rows. This never pauses the frame motion.
+      { offset: 0.25, outlineColor: 'transparent', backgroundColor: base, easing: 'ease-in-out' },
+      { offset: 0.45, outlineColor: color },
       { offset: landed, outlineColor: color, backgroundColor: surface, opacity: 1 },
       { offset: 1, outlineColor: color, backgroundColor: surface, opacity: 0 },
     ]),
