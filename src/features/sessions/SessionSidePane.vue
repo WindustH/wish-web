@@ -996,6 +996,10 @@ defineExpose({
   user-select: none;
   transition: background var(--dur-fast), color var(--dur-fast);
 }
+.sp-strip > .sp-tab:only-child {
+  flex-shrink: 1;
+  min-width: 0;
+}
 .sp-strip > .sp-tab + .sp-tab::before,
 .sp-strip > .sp-tab:last-of-type::after {
   content: '';

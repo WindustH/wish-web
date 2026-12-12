@@ -51,18 +51,16 @@ export function useTabStrip(options: TabStripOptions) {
 
   function updateOverflow() {
     const el = options.stripRef.value;
-    if (!el) {
+    const last = el?.lastElementChild;
+    if (!el || !(last instanceof HTMLElement) || options.itemCount() < 2) {
       fadeLeft.value = false;
       fadeRight.value = false;
       return;
     }
-    const maxScroll = el.scrollWidth - el.clientWidth;
-    if (maxScroll <= 1) {
-      fadeLeft.value = false;
-      fadeRight.value = false;
-      return;
-    }
-    fadeLeft.value = el.scrollLeft > 1;
+    // FLIP translations temporarily inflate scrollWidth without a resize when
+    // they finish. Only fade for tabs actually outside the layout viewport.
+    const maxScroll = last.offsetLeft + last.offsetWidth - el.clientWidth;
+    fadeLeft.value = maxScroll > 1 && el.scrollLeft > 1;
     fadeRight.value = el.scrollLeft < maxScroll - 1;
   }
 
