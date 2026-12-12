@@ -87,6 +87,13 @@
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   color-scheme: light;
 }
+/* Android resizes the WebView itself for the IME. Anchor search panels to the
+   visible top and let only their results shrink when the keyboard opens. */
+@media (max-width: 899px), (pointer: coarse) {
+  :root {
+    --palette-top: max(48px, calc(env(safe-area-inset-top, 0px) + 8px));
+  }
+}
 html[data-theme='dark'] {
   --bg: #1c1c1c;
   --bg-raised: #222222;
