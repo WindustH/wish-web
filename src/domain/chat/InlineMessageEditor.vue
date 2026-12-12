@@ -92,9 +92,13 @@ function render(text: string, restore?: Selection) {
             ? `Image ${props.attachments.filter((a) => a.kind === 'image' && !a.stored && !a.reply).indexOf(part.attachment!) + 1}`
             : part.attachment!.name || 'File';
       const chip = document.createElement('span');
-      chip.contentEditable = 'false';
-      chip.draggable = false;
-      chip.dataset.attachmentToken = part.text;
+      // Chromium paints a caret at the boundary of a non-editable inline box,
+      // ignoring its outside margin. Reserve space *inside* that atomic boundary.
+      const token = document.createElement('span');
+      token.className = 'editor-token';
+      token.contentEditable = 'false';
+      token.draggable = false;
+      token.dataset.attachmentToken = part.text;
       chip.className = 'inline-attachment-token';
       if (part.attachment?.reply) chip.classList.add('reply-reference-token');
       else if (isMention) chip.classList.add('file-mention-token');
@@ -135,8 +139,8 @@ function render(text: string, restore?: Selection) {
         for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, value);
         icon.append(shape);
       }
-      chip.tabIndex = 0;
-      chip.setAttribute('role', 'button');
+      token.tabIndex = 0;
+      token.setAttribute('role', 'button');
       const remove = document.createElement('span');
       remove.dataset.tokenRemove = '';
       remove.setAttribute('role', 'button');
@@ -145,11 +149,12 @@ function render(text: string, restore?: Selection) {
       if (part.attachment.unavailable) {
         chip.classList.add('unavailable');
         chip.prepend('⚠ ');
-        chip.setAttribute('aria-invalid', 'true');
+        token.setAttribute('aria-invalid', 'true');
       }
       chip.dataset.hint = part.attachment?.name || label;
-      chip.setAttribute('aria-label', label);
-      fragment.append(chip);
+      token.setAttribute('aria-label', label);
+      token.append(chip);
+      fragment.append(token);
     }
   }
   if (text.endsWith('\n')) {
@@ -524,6 +529,8 @@ defineExpose({
     @cut="copy($event, true)"
     @selectstart="preventTokenSelection"
     @contextmenu="preventTokenSelection"
+    @mousedown="preventTokenSelection"
+    @touchstart="tokenDrag.touchStart"
     @click="clickToken"
     @touchmove="tokenDrag.touchMove"
     @dragstart.prevent
@@ -563,12 +570,26 @@ defineExpose({
   color: var(--fg-placeholder);
   pointer-events: none;
 }
-.composer-input :deep(.inline-attachment-token) {
+.composer-input :deep(.editor-token) {
+  display: inline-block;
+  max-width: 100%;
+  padding-inline: 4px;
+  box-sizing: border-box;
+  vertical-align: middle;
+  user-select: none;
+  -webkit-user-select: none;
   -webkit-touch-callout: none;
-  position: relative;
-  padding-right: 24px;
   cursor: pointer;
   touch-action: pan-y pinch-zoom;
+}
+.composer-input :deep(.editor-token:has(.reply-reference-token, .file-mention-token)) {
+  max-width: min(288px, 85%);
+}
+.composer-input :deep(.inline-attachment-token) {
+  display: block;
+  margin: 0;
+  position: relative;
+  padding-right: 24px;
 }
 .composer-input :deep(.unavailable) {
   color: var(--warn);
@@ -602,7 +623,6 @@ defineExpose({
 
 <style scoped>
 .composer-input :deep(.reply-reference-token) {
-  max-width: min(280px, 85%);
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: bottom;
@@ -612,7 +632,6 @@ defineExpose({
   background: color-mix(in srgb, var(--accent) 9%, var(--bg));
 }
 .composer-input :deep(.file-mention-token) {
-  max-width: min(280px, 85%);
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: bottom;

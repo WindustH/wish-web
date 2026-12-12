@@ -11,6 +11,9 @@ type Gesture = {
   x: number;
   y: number;
   caret?: HTMLElement;
+  ownsTouch?: boolean;
+  scrolling?: boolean;
+  scrollTop: number;
 };
 
 // Hit-test the original editable DOM. Never split characters into spans or move a gap:
@@ -128,11 +131,12 @@ export function useAttachmentTokenDrag(
     const source = event.target.closest<HTMLElement>('[data-attachment-token]');
     if (!source || !root.value?.contains(source)) return;
     const touch = event.pointerType === 'touch';
-    if (!touch) event.preventDefault();
+    event.preventDefault();
     active = {
       pointer: event.pointerId,
       source,
       touch,
+      scrollTop: root.value.scrollTop,
       startX: event.clientX,
       startY: event.clientY,
       x: event.clientX,
@@ -143,6 +147,14 @@ export function useAttachmentTokenDrag(
     window.addEventListener('keydown', escape, true);
     window.addEventListener('blur', cancel);
   }
+  function touchStart(event: TouchEvent) {
+    if (event.touches.length !== 1) return cancel();
+    // Android WebView can dismiss the IME on native long-press *before* the
+    // contextmenu event. Claim only token touches, never focus/blur the editor.
+    if (!active?.touch || !event.cancelable) return;
+    event.preventDefault();
+    active.ownsTouch = true;
+  }
   function move(event: PointerEvent) {
     const drag = active;
     if (!drag || drag.pointer !== event.pointerId) return;
@@ -150,11 +162,15 @@ export function useAttachmentTokenDrag(
     drag.y = event.clientY;
     if (drag.caret) {
       if (!frame) frame = requestAnimationFrame(tick);
-    } else if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= (drag.touch ? 7 : 4)) {
+    } else if (drag.scrolling || Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= (drag.touch ? 7 : 4)) {
       if (!drag.touch) return begin();
-      // A swipe belongs to the native scroller, even if the finger pauses later.
+      // A swipe permanently cancels the hold. If we suppressed native long-press,
+      // the scroller also needs its motion forwarded for this finger only.
       suppressClick = true;
-      cancel();
+      if (!drag.ownsTouch || !root.value) return cancel();
+      clearTimeout(timer);
+      drag.scrolling = true;
+      root.value.scrollTop = drag.scrollTop + drag.startY - drag.y;
     }
   }
   function touchMove(event: TouchEvent) {
@@ -167,8 +183,19 @@ export function useAttachmentTokenDrag(
     if (!drag || drag.pointer !== event.pointerId) return;
     const slot = drag.caret && editor && insertion(editor, event.clientX, event.clientY);
     cancel();
-    if (slot && editor?.contains(drag.source)) commit(drag.source, slot.node, slot.offset);
+    if (!editor?.contains(drag.source)) return;
+    if (slot) commit(drag.source, slot.node, slot.offset);
+    else if (drag.ownsTouch && !suppressClick) drag.source.click();
   }
   onBeforeUnmount(cancel);
-  return { down, move, up, cancel, touchMove, isActive: () => !!active, suppressClick: () => suppressClick };
+  return {
+    down,
+    move,
+    up,
+    cancel,
+    touchStart,
+    touchMove,
+    isActive: () => !!active,
+    suppressClick: () => suppressClick,
+  };
 }
