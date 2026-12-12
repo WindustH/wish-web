@@ -102,7 +102,7 @@ export function useSessionSelection(
       if (owns(gen, id)) snapshot.value = next;
       if (chat.sessionId.value === id) {
         chat.adoptSnapshot(id, next);
-        if (body.model) await chat.reloadCapabilities();
+        if (body.model) await chat.reloadCapabilities(verifiedChoice(next.provider, next.model)?.provider);
       }
     } catch (cause) {
       toast(describeError(cause).message, { tone: 'error' });

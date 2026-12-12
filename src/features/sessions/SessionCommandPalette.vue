@@ -343,7 +343,7 @@ async function execute() {
         );
         if (chat.sessionId.value === owner) {
           chat.adoptSnapshot(owner, next);
-          await chat.reloadCapabilities();
+          if (name === 'model') await chat.reloadCapabilities(verifiedChoice(next.provider, next.model)?.provider);
         }
         toast(tr('已更新会话模型设置', 'Session model settings updated'));
       } else {

@@ -340,8 +340,9 @@ export const sessionClearContext = (id: string) => post(`${path(id)}/context/cle
 export async function sessionCapabilities(
   id: string,
   opts?: EndpointOptions,
+  snapshot?: SessionView,
 ): Promise<{ input_modalities: string[] | null }> {
-  const session = await sessionGet(id, opts);
+  const session = snapshot?.id === id ? snapshot : await sessionGet(id, opts);
   const provider = await get(`/providers/${encodeURIComponent(session.provider)}`, opts);
   return { input_modalities: provider.models?.[session.model]?.input_modalities ?? null };
 }

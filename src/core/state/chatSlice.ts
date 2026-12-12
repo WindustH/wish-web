@@ -1,6 +1,7 @@
 // Session-owned execution. Live deltas are transient; paged history is authoritative.
 import { shallowRef, watch } from 'vue';
 import { cfg } from '../config.ts';
+import type { ProviderInfo } from '../provider-catalog.ts';
 import { bus } from '../bus.ts';
 import { platform } from '../../platform/index.ts';
 import { createSse, type SseConnection } from '../api/sse.ts';
@@ -713,15 +714,25 @@ ${id}`;
         : next;
   }
 
-  async function reloadCapabilities(): Promise<void> {
+  let capabilityRead = 0;
+  async function reloadCapabilities(provider?: ProviderInfo): Promise<void> {
     const own = epoch;
     const id = sessionId.value;
     if (!id) return;
+    const read = ++capabilityRead;
+    const session = snapshot.value?.id === id ? snapshot.value : undefined;
+    // The picker already has the provider description and the PATCH returned
+    // the effective model. Do not make the composer wait for both reads again.
+    if (session && provider?.id === session.provider) {
+      const input_modalities = provider.models[session.model]?.input_modalities ?? null;
+      capabilities.value = { status: 'ok', data: { input_modalities } };
+      return;
+    }
     try {
-      const data = await requests.sessionCapabilities(id, options());
-      if (current(own)) capabilities.value = { status: 'ok', data };
+      const data = await requests.sessionCapabilities(id, options(), session);
+      if (current(own) && read === capabilityRead) capabilities.value = { status: 'ok', data };
     } catch (cause) {
-      if (current(own)) capabilities.value = { status: 'error', error: cause };
+      if (current(own) && read === capabilityRead) capabilities.value = { status: 'error', error: cause };
     }
   }
 
