@@ -7,7 +7,6 @@ import { tr } from '../../core/i18n/tr.ts';
 import Hint from '../../ui/components/Hint.vue';
 import { fmtDateTime } from '../../core/util/fmt.ts';
 import Icon from '../../ui/components/Icon.vue';
-import QuotaRing from './QuotaRing.vue';
 import ProviderIcon from '../../domain/providers/ProviderIcon.vue';
 import Spinner from '../../ui/components/Spinner.vue';
 import {
@@ -217,25 +216,24 @@ const percentText = (value: number | null) => (value == null ? '' : `${Math.roun
           <div v-for="quota in row.state.quotas" :key="quota.id" class="account-quota" :class="quotaLevel(quota)">
             <div class="account-quota-head">
               <span>{{ quotaTitle(quota, row.state.protocol) }}</span>
-              <b v-if="quota.unlimited">{{ tr('不限量', 'Unlimited') }}</b>
-              <b
-                v-else-if="quotaRemainingPercent(quota) != null"
-                class="account-meter"
-                role="meter"
-                aria-valuemin="0"
-                aria-valuemax="100"
-                :aria-label="quotaTitle(quota, row.state.protocol)"
-                :aria-valuenow="Math.round(quotaRemainingPercent(quota)!)"
-                :aria-valuetext="
-                  tr(
-                    `剩余 ${percentText(quotaRemainingPercent(quota))}`,
-                    `${percentText(quotaRemainingPercent(quota))} remaining`,
-                  )
-                "
-              >
-                {{ percentText(quotaRemainingPercent(quota))
-                }}<QuotaRing :remaining="Math.round(quotaRemainingPercent(quota)!)" />
-              </b>
+              <b>{{ quota.unlimited ? tr('不限量', 'Unlimited') : percentText(quotaRemainingPercent(quota)) }}</b>
+            </div>
+            <div
+              v-if="quotaRemainingPercent(quota) != null"
+              class="account-meter"
+              role="meter"
+              :aria-valuenow="Math.round(quotaRemainingPercent(quota)!)"
+              :aria-valuetext="
+                tr(
+                  `剩余 ${percentText(quotaRemainingPercent(quota))}`,
+                  `${percentText(quotaRemainingPercent(quota))} remaining`,
+                )
+              "
+              aria-valuemin="0"
+              aria-valuemax="100"
+              :aria-label="quotaTitle(quota, row.state.protocol)"
+            >
+              <i :style="{ width: `${quotaRemainingPercent(quota)}%` }" />
             </div>
             <small class="quota-note"
               ><span v-if="quotaAmounts(quota)">{{ quotaAmounts(quota) }}</span>
@@ -399,19 +397,30 @@ const percentText = (value: number | null) => (value == null ? '' : `${Math.roun
 }
 .account-quota-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
   font-size: 13px;
   color: var(--fg);
 }
 .account-quota-head b {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--level);
   font-variant-numeric: tabular-nums;
+}
+.account-meter {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--bg-sunken);
+}
+.account-meter i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 3px;
+  background: var(--level);
+  transition: width var(--dur) var(--ease-out);
 }
 .account-quota small {
   font-size: 12px;
@@ -515,5 +524,11 @@ const percentText = (value: number | null) => (value == null ? '' : `${Math.roun
 .quota-parts {
   color: var(--fg-subtle);
   font-size: 11.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-meter i {
+    transition: none;
+  }
 }
 </style>

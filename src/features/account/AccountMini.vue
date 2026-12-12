@@ -5,7 +5,6 @@ import { getConnectionScope } from '../../core/connectionScope.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { prefs } from '../../core/state/prefsSlice.ts';
 import { fmtDateTime } from '../../core/util/fmt.ts';
-import QuotaRing from './QuotaRing.vue';
 import ProviderIcon from '../../domain/providers/ProviderIcon.vue';
 import Icon from '../../ui/components/Icon.vue';
 import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
@@ -68,7 +67,18 @@ const hint = computed(() => {
       <span v-for="(meter, index) in reading.meters" :key="index" class="mini-row" :class="meter.level">
         <span>{{ meter.label }}</span>
         <b>{{ meter.remaining }}%</b>
-        <QuotaRing :remaining="meter.remaining" />
+        <svg class="quota-ring" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke-width="3">
+          <circle cx="10" cy="10" r="8" stroke="var(--line-strong)" />
+          <circle
+            cx="10"
+            cy="10"
+            r="8"
+            pathLength="100"
+            :stroke-dasharray="`${meter.remaining} 100`"
+            transform="rotate(-90 10 10)"
+            stroke="var(--level, var(--ok))"
+          />
+        </svg>
       </span>
     </span>
     <b v-else class="mini-amount">{{ reading.amount }}</b>
@@ -139,5 +149,10 @@ const hint = computed(() => {
   flex: 1;
   font-size: 13px;
   font-weight: 500;
+}
+.quota-ring {
+  flex: none;
+  width: 1.16em;
+  height: 1.16em;
 }
 </style>
