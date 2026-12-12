@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import './panelList.css';
+import PanelListSearch from './PanelListSearch.vue';
 import type { SessionPanel } from './sidebarViews.ts';
 import SessionSubagents from './SessionSubagents.vue';
 import type { ChildRow } from '../../core/state/subagents.ts';
@@ -598,7 +600,10 @@ const usesHostHeaderActions = computed(
             : current
               ? current.command
               : runningCount
-                ? tr(`${runningCount} 个运行中 · 共 ${tasks.length} 项`, `${runningCount} running · ${tasks.length} total`)
+                ? tr(
+                    `${runningCount} 个运行中 · 共 ${tasks.length} 项`,
+                    `${runningCount} running · ${tasks.length} total`,
+                  )
                 : tasks.length
                   ? tr(`共 ${tasks.length} 项`, `${tasks.length} tasks`)
                   : tr('暂无后台任务', 'No background tasks')
@@ -644,7 +649,7 @@ const usesHostHeaderActions = computed(
       :active="open && (props.active ?? open) && saved.tab === 'terminal'"
       :mobile="mobile"
     />
-    <div v-show="saved.tab === 'background'" class="task-sidebar">
+    <div v-show="saved.tab === 'background'" class="task-sidebar panel-list-pane">
       <p v-if="error" class="task-banner err" role="alert">{{ error }}</p>
 
       <template v-if="current">
@@ -652,13 +657,13 @@ const usesHostHeaderActions = computed(
           <section class="task-detail-card">
             <div class="task-detail-top">
               <div class="task-detail-status">
-                <span class="task-mark" :data-tone="taskTone(current)">
+                <span class="task-mark panel-list-mark" :data-tone="taskTone(current)">
                   <Icon :name="taskIcon(current)" :size="14" :class="{ spin: current.process.status === 'running' }" />
                 </span>
                 <div class="task-detail-summary">
                   <div class="task-detail-badges">
                     <strong class="task-state-text" :data-tone="taskTone(current)">{{ label(current) }}</strong>
-                    <span v-if="exitChip(current)" class="task-chip" :data-tone="taskTone(current)">{{
+                    <span v-if="exitChip(current)" class="task-chip panel-list-chip" :data-tone="taskTone(current)">{{
                       exitChip(current)
                     }}</span>
                     <span v-if="current.process.status === 'running'" class="task-elapsed">{{
@@ -788,7 +793,7 @@ const usesHostHeaderActions = computed(
           <p v-if="launchError" class="task-inline-error" role="alert">{{ launchError }}</p>
         </form>
 
-        <div v-if="tasks.length" class="task-toolbar">
+        <div v-if="tasks.length" class="task-toolbar panel-list-toolbar">
           <SelectField
             v-model="filter"
             segmented="always"
@@ -799,15 +804,12 @@ const usesHostHeaderActions = computed(
               { value: 'finished', label: tr(`已结束 ${finishedTasks.length}`, `Done ${finishedTasks.length}`) },
             ]"
           />
-          <label v-if="tasks.length >= 6" class="task-search">
-            <Icon name="search" :size="14" />
-            <input
-              v-model="query"
-              type="search"
-              :placeholder="tr('筛选命令…', 'Filter commands…')"
-              :aria-label="tr('筛选命令', 'Filter commands')"
-            />
-          </label>
+          <PanelListSearch
+            v-if="tasks.length >= 6 || query"
+            v-model="query"
+            :label="tr('筛选命令', 'Filter commands')"
+            :placeholder="tr('筛选命令…', 'Filter commands…')"
+          />
           <Hint v-if="finishedTasks.length" :text="tr('清理已结束任务', 'Clear finished tasks')"
             ><button
               type="button"
@@ -843,10 +845,10 @@ const usesHostHeaderActions = computed(
           <p>{{ tr('没有匹配的后台任务', 'No matching background tasks') }}</p>
         </div>
 
-        <div v-else class="task-list-frame">
-          <div class="task-list-scroll" role="list">
+        <div v-else class="task-list-frame panel-list-frame">
+          <div class="task-list-scroll panel-list-scroll" role="list">
             <template
-              v-for="(group, groupIndex) in showGroups
+              v-for="group in showGroups
                 ? [
                     { key: 'running', title: tr('运行中', 'Running'), items: visibleRunning },
                     { key: 'finished', title: tr('已结束', 'Finished'), items: visibleFinished },
@@ -854,26 +856,25 @@ const usesHostHeaderActions = computed(
                 : [{ key: 'all', title: '', items: filteredTasks }]"
               :key="group.key"
             >
-              <div v-if="group.title" class="task-group-head" :class="{ spaced: groupIndex > 0 }">
+              <div v-if="group.title" class="task-group-head">
                 <span>{{ group.title }}</span>
                 <small>{{ group.items.length }}</small>
               </div>
               <div
                 v-for="task in group.items"
                 :key="task.task_id"
-                class="task-row"
+                class="task-row panel-list-row"
                 :data-tone="taskTone(task)"
                 role="listitem"
               >
-                <button class="task-open" @click="openTask(task.task_id)">
-                  <span class="task-mark" :data-tone="taskTone(task)">
-                    <Icon :name="taskIcon(task)" :size="14" :class="{ spin: task.process.status === 'running' }" />
+                <button class="task-open panel-list-open" @click="openTask(task.task_id)">
+                  <span class="task-mark panel-list-mark" :data-tone="taskTone(task)">
+                    <Icon :name="taskIcon(task)" :size="16" :class="{ spin: task.process.status === 'running' }" />
                   </span>
-                  <span class="task-row-main">
-                    <code class="task-cmd">{{ commandSummary(task.command) }}</code>
-                    <span class="task-meta">
-                      <span class="task-state-text" :data-tone="taskTone(task)">{{ label(task) }}</span>
-                      <span v-if="exitChip(task)" class="task-chip" :data-tone="taskTone(task)">{{
+                  <span class="task-row-main panel-list-main">
+                    <span class="task-meta panel-list-head">
+                      <strong class="task-state-text" :data-tone="taskTone(task)">{{ label(task) }}</strong>
+                      <span v-if="exitChip(task)" class="task-chip panel-list-chip" :data-tone="taskTone(task)">{{
                         exitChip(task)
                       }}</span>
                       <span v-if="task.process.status === 'running'" class="task-elapsed">{{
@@ -883,11 +884,12 @@ const usesHostHeaderActions = computed(
                         relTime(task.started_at, i18n.t)
                       }}</span>
                     </span>
+                    <code class="task-cmd panel-list-preview">{{ commandSummary(task.command) }}</code>
                   </span>
                 </button>
-                <div class="task-row-actions">
+                <div class="task-row-actions panel-list-actions">
                   <CopyButton class="task-row-btn" :text="task.command" :label="tr('复制命令', 'Copy command')" />
-                  <Icon name="chevron-right" :size="14" class="task-chevron" aria-hidden="true" />
+                  <Icon name="chevron-right" :size="14" class="task-chevron panel-list-chevron" aria-hidden="true" />
                 </div>
               </div>
             </template>
@@ -981,15 +983,6 @@ const usesHostHeaderActions = computed(
   }
 }
 
-.task-sidebar {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  padding: 6px 12px 12px;
-  gap: 8px;
-  overflow: hidden;
-}
 .task-banner {
   margin: 0;
   padding: 8px 12px;
@@ -1022,67 +1015,6 @@ const usesHostHeaderActions = computed(
   min-height: 32px;
   padding: 5px 9px;
 }
-.task-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  flex: none;
-}
-.task-toolbar :deep(.choice-capsule) {
-  flex: none;
-  max-width: 100%;
-  padding: 2px;
-  border-radius: 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.task-toolbar :deep(.choice-capsule > button) {
-  height: 28px;
-  min-height: 28px;
-  padding: 0 9px;
-  border-radius: 8px;
-  font-size: 12px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.task-clear-btn {
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  margin-left: auto;
-  border-radius: 9px;
-  color: var(--fg-subtle);
-  flex: none;
-}
-.task-search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1 1 120px;
-  min-width: 110px;
-  height: 32px;
-  min-height: 32px;
-  padding: 0 9px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg-raised);
-  color: var(--fg-subtle);
-  box-sizing: border-box;
-  transition: border-color var(--dur-fast);
-}
-.task-search:focus-within {
-  border-color: var(--accent);
-}
-.task-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  color: var(--fg);
-  font-size: 12.5px;
-  outline: none;
-}
 .task-empty {
   flex: 1;
   display: flex;
@@ -1108,36 +1040,6 @@ const usesHostHeaderActions = computed(
   font-size: 13px;
   color: var(--fg-muted);
 }
-.task-list-frame {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  overflow: clip;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--bg-raised);
-}
-.task-list-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
-}
-.task-list-scroll::-webkit-scrollbar-track:vertical {
-  margin: 8px 0;
-}
-.task-list-scroll::-webkit-scrollbar-thumb {
-  border-color: transparent;
-  background-clip: padding-box;
-}
-@media (max-width: 899px) {
-  .task-list-frame {
-    background: var(--bg-group);
-    border: 0;
-    border-radius: 16px;
-  }
-}
 .task-group-head {
   display: flex;
   align-items: center;
@@ -1150,97 +1052,8 @@ const usesHostHeaderActions = computed(
   border-bottom: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
 }
-.task-group-head.spaced {
-  border-top: 1px solid var(--line);
-}
-.task-row {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  border-bottom: 1px solid var(--line);
-}
-.task-row:last-child {
-  border-bottom: 0;
-}
-@media (hover: hover) {
-  .task-row:hover {
-    background: var(--bg-hover);
-  }
-}
-.task-open {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 11px 4px 11px 12px;
-  border: 0;
-  background: transparent;
-  color: var(--fg);
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-}
-.task-open:focus-visible {
-  outline: none;
-}
-.task-row:has(.task-open:focus-visible) {
-  background: var(--bg-hover);
-}
-@media (forced-colors: active) {
-  .task-open:focus-visible .task-cmd {
-    text-decoration: underline;
-  }
-}
-.task-mark {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 26px;
-  height: 26px;
-  margin-top: 1px;
-  border-radius: 8px;
-  background: var(--bg-sunken);
-  color: var(--fg-subtle);
-}
-.task-mark[data-tone='running'] {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.task-mark[data-tone='ok'] {
-  color: var(--ok);
-}
-.task-mark[data-tone='err'] {
-  background: color-mix(in srgb, var(--err) 12%, transparent);
-  color: var(--err);
-}
-.task-mark[data-tone='warn'] {
-  background: color-mix(in srgb, var(--warn) 14%, transparent);
-  color: var(--warn);
-}
-.task-row-main {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 5px;
-}
 .task-cmd {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  font: 12.5px/1.45 var(--mono);
-  color: var(--fg);
-}
-.task-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--fg-subtle);
-  font-variant-numeric: tabular-nums;
+  font-family: var(--mono);
 }
 .task-state-text {
   font-weight: 500;
@@ -1256,11 +1069,7 @@ const usesHostHeaderActions = computed(
   color: var(--warn);
 }
 .task-chip {
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--bg-sunken);
-  font: 11px/1.35 var(--mono);
-  color: var(--fg-muted);
+  font-family: var(--mono);
 }
 .task-chip[data-tone='err'] {
   color: var(--err);
@@ -1274,30 +1083,10 @@ const usesHostHeaderActions = computed(
   color: var(--fg-subtle);
   font-size: 11px;
 }
-.task-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding-right: 8px;
-  flex: none;
-}
-.task-row-btn {
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
-  color: var(--fg-subtle);
-}
-.task-row-btn :deep(.icon),
 .task-bar-icon :deep(.icon),
 .task-output-actions :deep(.copy-btn .icon) {
   width: 14px;
   height: 14px;
-}
-.task-chevron {
-  color: var(--fg-subtle);
-  opacity: 0.6;
-  margin-left: 2px;
-  pointer-events: none;
 }
 .task-detail {
   display: flex;
@@ -1468,22 +1257,12 @@ const usesHostHeaderActions = computed(
   font: 12px/1.4 var(--mono);
 }
 @media (max-width: 899px) {
-  .task-sidebar {
-    padding: 6px 12px max(12px, env(safe-area-inset-bottom));
-  }
-  .task-list-frame,
   .task-detail-card,
   .task-output-frame,
-  .task-launch,
-  .task-search {
+  .task-launch {
     background: var(--bg-group);
     border: 0;
     border-radius: 16px;
-  }
-  .task-row-btn {
-    width: 34px;
-    height: 34px;
-    min-height: 34px;
   }
 }
 </style>

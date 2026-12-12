@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import './panelList.css';
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import * as api from '../../core/api/endpoints.ts';
@@ -164,9 +165,7 @@ const generationOptions = computed(() =>
     value: String(generation.id),
     label: `#${generation.id} · ${status(generation.status)}`,
     annotation:
-      page.value?.generation.id === generation.id
-        ? tr(`${page.value.count} 条`, `${page.value.count}`)
-        : undefined,
+      page.value?.generation.id === generation.id ? tr(`${page.value.count} 条`, `${page.value.count}`) : undefined,
   })),
 );
 const kindOptions = computed(() => [
@@ -851,11 +850,11 @@ onBeforeUnmount(() => {
     <p v-if="error" role="alert">
       {{ error }} <button class="btn ghost sm" @click="retry()">{{ tr('重试', 'Retry') }}</button>
     </p>
-    <div class="generation-card-frame">
-      <div ref="scroll" class="generation-cards" :aria-busy="busy">
+    <div class="generation-card-frame panel-list-frame">
+      <div ref="scroll" class="generation-cards panel-list-scroll" :aria-busy="busy">
         <Teleport :to="desktopToolbar" :disabled="isMobile || !desktopToolbar">
           <div ref="toolbar" class="generation-toolbar">
-            <div class="generation-bar">
+            <div class="generation-bar panel-list-toolbar">
               <div class="generation-bar-start">
                 <SelectField
                   class="generation-picker"
@@ -987,37 +986,37 @@ onBeforeUnmount(() => {
             </div>
             <button
               type="button"
-              class="generation-entry"
+              class="generation-entry panel-list-row panel-list-open"
               :data-role="card.role"
               :class="{ 'tool-entry': card.tool, 'link-before': card.linkBefore, 'link-after': card.linkAfter }"
               @click="read(card)"
             >
-              <span class="generation-role-mark">
+              <span class="generation-role-mark panel-list-mark">
                 <Icon
                   class="generation-role-icon"
                   :name="card.tool ? toolIcon(card.tool.name) : (roles[card.role]?.icon ?? 'file')"
                   :size="16"
                 />
               </span>
-              <span class="generation-entry-body">
-                <span class="generation-entry-head">
+              <span class="generation-entry-body panel-list-main">
+                <span class="generation-entry-head panel-list-head">
                   <strong>{{ roles[card.role]?.label ?? card.role }}</strong>
                   <span v-if="card.tool?.name" class="generation-tool-name">{{ card.tool.name }}</span>
                   <span v-if="!card.tools" class="generation-position">#{{ card.position }}</span>
                   <span
                     v-if="card.tool?.status"
-                    class="generation-chip tool-status"
+                    class="generation-chip tool-status panel-list-chip"
                     :class="{ failed: card.tool.failed }"
                     >{{ card.tool.status }}</span
                   >
-                  <span v-if="card.fixed" class="generation-chip">{{ tr('固定指令', 'Pinned') }}</span>
-                  <span v-if="card.entry.origin === 'Summary'" class="generation-chip">{{
+                  <span v-if="card.fixed" class="generation-chip panel-list-chip">{{ tr('固定指令', 'Pinned') }}</span>
+                  <span v-if="card.entry.origin === 'Summary'" class="generation-chip panel-list-chip">{{
                     tr('摘要', 'Summary')
                   }}</span>
                 </span>
-                <span v-if="card.preview" class="generation-preview">{{ card.preview }}</span>
+                <span v-if="card.preview" class="generation-preview panel-list-preview">{{ card.preview }}</span>
               </span>
-              <span class="generation-entry-tail">
+              <span class="generation-entry-tail panel-list-actions">
                 <span
                   v-if="!card.tools || card.bytes > 0"
                   class="generation-size"
@@ -1025,7 +1024,7 @@ onBeforeUnmount(() => {
                   :title="tr('条目估算大小', 'Estimated entry size')"
                   >{{ fmtBytes(card.bytes) }}</span
                 >
-                <Icon name="chevron-right" :size="14" />
+                <Icon class="panel-list-chevron" name="chevron-right" :size="14" />
               </span>
             </button>
           </div>
@@ -1108,12 +1107,6 @@ onBeforeUnmount(() => {
 .generation-toolbar {
   container-type: inline-size;
   margin-bottom: 8px;
-}
-.generation-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 .generation-bar-start {
   display: inline-flex;
@@ -1198,18 +1191,6 @@ onBeforeUnmount(() => {
     display: none;
   }
 }
-.generation-toolbar :deep(.generation-quick.choice-capsule) {
-  flex: none;
-  padding: 2px;
-  border-radius: 10px;
-}
-.generation-toolbar :deep(.generation-quick.choice-capsule > button) {
-  height: 28px;
-  min-height: 28px;
-  padding: 0 9px;
-  border-radius: 8px;
-  font-size: 12px;
-}
 .generation-order :deep(.icon) {
   transition: transform var(--dur-fast);
 }
@@ -1221,46 +1202,13 @@ onBeforeUnmount(() => {
   color: var(--accent);
   background: var(--accent-soft);
 }
-.generation-entry-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--fg-subtle);
-  font-size: 12px;
-}
-.generation-card-frame {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  overflow: clip;
-  background: var(--bg-raised);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-}
 .generation-cards {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
   overflow-anchor: none;
-}
-.generation-cards::-webkit-scrollbar-track:vertical {
-  margin: 8px 0;
-}
-.generation-cards::-webkit-scrollbar-thumb {
-  border-color: transparent;
-  background-clip: padding-box;
 }
 .generation-cards > .hint {
   padding: 8px 12px;
 }
 @media (max-width: 899px) {
-  .generation-card-frame {
-    background: var(--bg-group);
-    border: 0;
-    border-radius: 16px;
-  }
   .generation-cards {
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
@@ -1293,31 +1241,14 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
 }
-.generation-entry {
-  position: relative;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  column-gap: 8px;
-  width: 100%;
-  padding: 12px 10px;
-  text-align: start;
-  font: inherit;
-  color: var(--fg);
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  cursor: pointer;
-}
 .generation-entry.tool-entry {
   align-items: center;
-  padding-block: 7px;
 }
 .generation-entry.link-before::before,
 .generation-entry.link-after::after {
   content: '';
   position: absolute;
-  left: 22px;
+  inset-inline-start: calc(var(--row-inset) + var(--mark-size) / 2 - 1px);
   height: 50%;
   border-left: 2px solid var(--line);
   pointer-events: none;
@@ -1329,35 +1260,6 @@ onBeforeUnmount(() => {
   bottom: 0;
 }
 
-@media (hover: hover) {
-  .generation-entry:hover {
-    background: var(--bg-hover);
-  }
-}
-.generation-entry-head strong {
-  font-size: 14px;
-  color: var(--fg);
-  font-weight: 600;
-}
-.generation-entry-head {
-  flex-wrap: wrap;
-  row-gap: 2px;
-}
-.tool-entry .generation-entry-head strong {
-  font-size: 12px;
-  color: var(--fg-muted);
-}
-.generation-role-mark {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: var(--bg-sunken);
-  color: var(--fg-subtle);
-}
 .generation-entry[data-role='User'] .generation-role-mark {
   background: var(--accent-soft);
   color: var(--accent);
@@ -1373,29 +1275,8 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   font-family: var(--mono);
 }
-.generation-position,
-.generation-size,
-.generation-chip {
-  font-variant-numeric: tabular-nums;
-}
-.generation-chip {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--bg-sunken);
-  line-height: 1.35;
-  white-space: nowrap;
-}
 .generation-chip.failed {
   color: var(--err);
-}
-.generation-entry-tail {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 24px;
-  color: var(--fg-subtle);
-  font: 11px var(--mono);
-  white-space: nowrap;
 }
 .generation-size.large {
   color: var(--warn);
@@ -1418,25 +1299,13 @@ onBeforeUnmount(() => {
   flex: 1;
   border-top: 1px dashed var(--line-strong);
 }
-.generation-preview {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  margin-top: 5px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--fg-muted);
-  overflow-wrap: anywhere;
-}
 .generation-entry[data-role='User'] .generation-preview,
 .generation-entry[data-role='Assistant'] .generation-preview {
   color: var(--fg);
 }
 .tool-entry .generation-preview {
   display: block;
-  margin-top: 2px;
-  font: 12px/1.5 var(--mono);
+  font-family: var(--mono);
   white-space: nowrap;
   text-overflow: ellipsis;
 }

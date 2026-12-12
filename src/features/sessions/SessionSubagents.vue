@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { defineAsyncComponent, ref, onScopeDispose, watch } from 'vue';
+import './panelList.css';
+import PanelListSearch from './PanelListSearch.vue';
+import SelectField from '../../ui/components/SelectField.vue';
+import { computed, defineAsyncComponent, ref, onScopeDispose, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { childLists, type ChildRow } from '../../core/state/subagents.ts';
 import { sessionTitle } from '../../core/state/sessionsSlice.ts';
@@ -22,9 +25,13 @@ const props = defineProps<{ session: string }>();
 const emit = defineEmits<{ opening: [id: string]; preview: [row: ChildRow] }>();
 const router = useRouter();
 const { page, loading, error } = childLists;
+const filter = ref('all');
+const query = ref('');
 watch(
   () => props.session,
   (id) => {
+    filter.value = 'all';
+    query.value = '';
     childLists.attach(id);
   },
   { immediate: true },
@@ -50,9 +57,30 @@ function glyph(row: ChildRow) {
     outcome: runAttention.status(row.id).last_run?.outcome ?? (row.state === 'failed' ? 'failed' : undefined),
   });
 }
-function unread(row: ChildRow) {
-  return glyph(row) === 'completed' && runAttention.unread(row.id);
+function tone(kind: ReturnType<typeof glyph>) {
+  switch (kind) {
+    case 'completed':
+      return 'ok';
+    case 'failed':
+      return 'err';
+    case 'working':
+    case 'compact':
+      return 'running';
+    case 'waiting':
+    case 'paused':
+      return 'warn';
+  }
 }
+const rows = computed(() =>
+  page.value.rows.map((row) => ({ row, kind: glyph(row), name: sessionTitle(row), model: modelLabel(row.model) })),
+);
+const running = computed(() => rows.value.filter(({ row }) => row.running));
+const unread = computed(() => rows.value.filter(({ kind }) => kind === 'completed'));
+const visible = computed(() => {
+  const list = filter.value === 'running' ? running.value : filter.value === 'unread' ? unread.value : rows.value;
+  const term = query.value.trim().toLocaleLowerCase();
+  return term ? list.filter(({ name, model }) => `${name} ${model}`.toLocaleLowerCase().includes(term)) : list;
+});
 function duration(r: ChildRow) {
   const sec = Math.max(0, Math.floor((now.value - (r.running_since ?? r.updated_at)) / 1000));
   return (r.running_since == null ? '≈' : '') + (sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${sec % 60}s`);
@@ -75,7 +103,7 @@ async function stop(r: ChildRow) {
 }
 </script>
 <template>
-  <section class="subagent-panel" :aria-label="i18n.t('tasks.subagents')">
+  <section class="subagent-panel panel-list-pane" :aria-label="i18n.t('tasks.subagents')">
     <p v-if="error" role="alert">
       {{ describeError(error).message }}
       <button class="btn sm" @click="childLists.load()">{{ tr('重试', 'Retry') }}</button>
@@ -85,41 +113,107 @@ async function stop(r: ChildRow) {
         loading ? tr('正在读取子代理…', 'Loading subagents…') : tr('此会话暂无子代理', 'No subagents in this session')
       }}
     </p>
-    <ul>
-      <li v-for="r in page.rows" :key="r.id" :data-child-id="r.id">
-        <button class="subagent-open" @click="emit('preview', r)">
-          <WorkGlyph :kind="glyph(r)" />
-          <span
-            ><strong>{{ sessionTitle(r) }}</strong
-            ><small>
-              {{ modelLabel(r.model) }} · {{ sessionStatusLabel(glyph(r), unread(r)) }} ·
-              {{ r.running ? duration(r) : relTime(r.updated_at, i18n.t) }}</small
-            ></span
-          >
-        </button>
-        <button
-          v-if="r.running"
-          class="btn ghost icon-only"
-          :disabled="pending.has(r.id)"
-          :aria-label="tr('停止', 'Stop') + ' · ' + sessionTitle(r)"
-          @click="stop(r)"
-        >
-          <Icon name="square" />
-        </button>
-        <Menu
-          :label="tr('子代理操作', 'Subagent actions') + ' · ' + sessionTitle(r)"
-          :items="[
-            { key: 'open', icon: 'arrow-up-right', label: tr('进入会话', 'Open conversation') },
-            ...(!r.running
-              ? [{ key: 'archive', icon: 'archive', label: r.children?.total ? groupLabel() : tr('归档', 'Archive') }]
-              : []),
-            { key: 'delete', icon: 'trash-2', danger: true, label: tr('删除', 'Delete') },
-          ]"
-          @select="(key) => (key === 'open' ? open(r) : key === 'delete' ? (deleting = r) : confirmArchive([r]))"
-          ><Icon name="ellipsis-vertical"
-        /></Menu>
-      </li>
-    </ul>
+    <div v-if="rows.length" class="panel-list-toolbar">
+      <SelectField
+        v-model="filter"
+        segmented="always"
+        :aria-label="tr('子代理状态筛选', 'Filter subagents by status')"
+        :options="[
+          {
+            value: 'all',
+            label:
+              page.next == null
+                ? tr(`全部 ${rows.length}`, `All ${rows.length}`)
+                : tr(`已加载 ${rows.length}`, `Loaded ${rows.length}`),
+          },
+          { value: 'running', label: tr(`运行中 ${running.length}`, `Running ${running.length}`) },
+          { value: 'unread', label: tr(`未查看 ${unread.length}`, `Unread ${unread.length}`) },
+        ]"
+      />
+      <PanelListSearch
+        v-if="rows.length >= 6 || query"
+        v-model="query"
+        :label="tr('筛选子代理', 'Filter subagents')"
+        :placeholder="
+          page.next == null
+            ? tr('筛选名称或模型…', 'Filter name or model…')
+            : tr('筛选已加载的子代理…', 'Filter loaded subagents…')
+        "
+      />
+      <button
+        type="button"
+        class="btn ghost icon-only"
+        :disabled="loading"
+        :aria-label="tr('刷新', 'Refresh')"
+        :title="tr('刷新', 'Refresh')"
+        @click="childLists.load()"
+      >
+        <Icon name="refresh-cw" :size="15" :class="{ spin: loading }" />
+      </button>
+    </div>
+    <div v-if="rows.length || page.next != null" class="panel-list-frame">
+      <ul class="panel-list-scroll">
+        <li v-if="!visible.length" class="subagent-empty">
+          {{
+            page.next == null
+              ? tr('没有匹配的子代理', 'No matching subagents')
+              : tr('已加载的子代理中没有匹配项', 'No matches in loaded subagents')
+          }}
+        </li>
+        <li v-for="{ row: r, kind, name, model } in visible" :key="r.id" :data-child-id="r.id" class="panel-list-row">
+          <button class="subagent-open panel-list-open" @click="emit('preview', r)">
+            <span class="panel-list-mark" :data-tone="tone(kind)"><WorkGlyph :kind="kind" :size="16" /></span>
+            <span class="panel-list-main">
+              <span class="panel-list-head"
+                ><strong :title="name">{{ name }}</strong></span
+              >
+              <span class="panel-list-meta">
+                <span class="subagent-status" :data-tone="tone(kind)">{{
+                  sessionStatusLabel(kind, kind === 'completed')
+                }}</span>
+                <span v-if="model" class="panel-list-chip">{{ model }}</span>
+                <span>{{ r.running ? duration(r) : relTime(r.updated_at, i18n.t) }}</span>
+              </span>
+            </span>
+          </button>
+          <div class="panel-list-actions">
+            <button
+              v-if="r.running"
+              class="btn ghost icon-only"
+              :disabled="pending.has(r.id)"
+              :aria-label="tr('停止', 'Stop') + ' · ' + name"
+              @click="stop(r)"
+            >
+              <Icon name="square" />
+            </button>
+            <Menu
+              :label="tr('子代理操作', 'Subagent actions') + ' · ' + name"
+              :items="[
+                { key: 'open', icon: 'arrow-up-right', label: tr('进入会话', 'Open conversation') },
+                ...(!r.running
+                  ? [
+                      {
+                        key: 'archive',
+                        icon: 'archive',
+                        label: r.children?.total ? groupLabel() : tr('归档', 'Archive'),
+                      },
+                    ]
+                  : []),
+                { key: 'delete', icon: 'trash-2', danger: true, label: tr('删除', 'Delete') },
+              ]"
+              @select="(key) => (key === 'open' ? open(r) : key === 'delete' ? (deleting = r) : confirmArchive([r]))"
+              ><Icon name="ellipsis-vertical"
+            /></Menu>
+            <Icon class="panel-list-chevron" name="chevron-right" :size="14" aria-hidden="true" />
+          </div>
+        </li>
+        <li v-if="page.next != null" class="subagent-more">
+          <button class="btn sm ghost" :disabled="loading" @click="childLists.load(true)">
+            {{ tr('加载更多', 'Load more') }}
+          </button>
+        </li>
+      </ul>
+    </div>
     <SessionListAction
       v-if="deleting"
       :key="deleting.id"
@@ -127,53 +221,37 @@ async function stop(r: ChildRow) {
       kind="delete"
       @close="deleting = undefined"
     />
-    <button v-if="page.next != null" class="btn" :disabled="loading" @click="childLists.load(true)">
-      {{ tr('加载更多', 'Load more') }}
-    </button>
   </section>
 </template>
 <style scoped>
-.subagent-panel {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 8px 12px 16px;
+.panel-list-head strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
-ul {
-  padding: 0;
-  list-style: none;
-  margin: 6px 0;
+.panel-list-chip {
+  max-width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
 }
-li,
-.subagent-open {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.subagent-status {
+  color: var(--fg-muted);
 }
-li + li {
-  border-top: 1px solid var(--line);
+.subagent-status[data-tone='running'] {
+  color: var(--accent);
 }
-.subagent-open {
-  flex: 1;
-  min-width: 0;
-  min-height: 48px;
-  padding: 8px 4px;
-  color: inherit;
-  text-align: start;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
+.subagent-status[data-tone='err'] {
+  color: var(--err);
 }
-.subagent-open span {
-  min-width: 0;
+.subagent-status[data-tone='warn'] {
+  color: var(--warn);
 }
-strong,
-small {
-  display: block;
-  overflow-wrap: anywhere;
-}
-small {
+.subagent-empty,
+.subagent-more {
+  padding: 12px;
+  text-align: center;
+  font-size: 13px;
   color: var(--fg-muted);
 }
 </style>
