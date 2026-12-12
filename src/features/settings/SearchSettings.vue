@@ -123,7 +123,7 @@ const controlsOf = (id: string) => controls.get(id) ?? controls.set(id, useDragC
         "
       />
     </header>
-    <div class="search-list">
+    <div class="settings-resource-list search-list">
       <ReorderGroup v-if="order.length" v-model:values="order" as="div" axis="y" class="search-order">
         <ReorderItem
           v-for="(id, index) in order"
@@ -176,12 +176,6 @@ const controlsOf = (id: string) => controls.get(id) ?? controls.set(id, useDragC
 </template>
 
 <style scoped>
-.search-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  gap: 12px;
-}
 .search-order {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -189,7 +183,6 @@ const controlsOf = (id: string) => controls.get(id) ?? controls.set(id, useDragC
   gap: 12px;
 }
 @media (max-width: 899px) {
-  .search-list,
   .search-order {
     gap: 10px;
   }

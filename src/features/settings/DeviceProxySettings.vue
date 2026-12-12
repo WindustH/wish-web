@@ -8,7 +8,7 @@ const { saved, url, backend, busy, error, applied, dirty, damaged, save, load } 
 onMounted(load);
 </script>
 <template>
-  <section class="set-section">
+  <section class="set-section" data-setting="device">
     <header class="set-section-head">
       <h3>{{ tr('本机代理', 'Device proxy') }}</h3>
       <p>

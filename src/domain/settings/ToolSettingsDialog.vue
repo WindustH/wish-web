@@ -1,15 +1,24 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
-import Modal from '../../ui/components/Modal.vue';
+import SettingsPage from '../../ui/components/SettingsPage.vue';
+import { useIsMobile } from '../../ui/composables/useMedia.ts';
+const mobile = useIsMobile();
 
 defineProps<{ open: boolean; title: string; disabled?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
-const modal = ref<InstanceType<typeof Modal>>();
+const modal = ref<InstanceType<typeof SettingsPage>>();
 </script>
 
 <template>
-  <Modal ref="modal" :open="open" :title="title" content-class="tool-settings-dialog" @close="emit('close')">
+  <SettingsPage
+    ref="modal"
+    :page="mobile"
+    :open="open"
+    :title="title"
+    content-class="tool-settings-dialog"
+    @close="emit('close')"
+  >
     <fieldset class="settings-form" :disabled="disabled">
       <div class="set-card"><slot /></div>
     </fieldset>
@@ -19,13 +28,15 @@ const modal = ref<InstanceType<typeof Modal>>();
       }}</span>
       <button type="button" class="btn" @click="modal?.close()">{{ tr('完成', 'Done') }}</button>
     </template>
-  </Modal>
+  </SettingsPage>
 </template>
 
 <style>
-.modal-card.tool-settings-dialog {
-  width: min(calc(100% - 24px), 34rem);
-  max-height: min(calc(var(--viewport-height, 100dvh) - 32px), 43rem);
+@media (min-width: 900px) {
+  .modal-card.tool-settings-dialog {
+    width: min(calc(100% - 24px), 34rem);
+    max-height: min(calc(var(--viewport-height, 100dvh) - 32px), 43rem);
+  }
 }
 .tool-settings-dialog .set-row {
   grid-template-columns: minmax(0, 1fr) minmax(0, 8rem);

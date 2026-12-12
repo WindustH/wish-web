@@ -14,6 +14,7 @@ import ShortcutSettings from './ShortcutSettings.vue';
 const DebugSettings = defineAsyncComponent(() => import('../debug/DebugSettings.vue'));
 import MobileSessionSettings from './MobileSessionSettings.vue';
 import Modal from '../../ui/components/Modal.vue';
+import EnvironmentSettings from './EnvironmentSettings.vue';
 import ToolSettings from './ToolSettings.vue';
 const TerminalSettings = defineAsyncComponent(() => import('./TerminalSettings.vue'));
 const ExtensionToolsSettings = defineAsyncComponent(() => import('./ExtensionToolsSettings.vue'));
@@ -26,6 +27,8 @@ import '../../domain/settings/settings.css';
 import { configDraftKey, useConfigDraft } from './useConfigDraft.ts';
 import SessionDefaults from './SessionDefaults.vue';
 const ProviderSettings = defineAsyncComponent(() => import('./ProviderSettings.vue'));
+import { platform } from '../../platform/index.ts';
+import { hasDeviceBrowser } from '../sessions/sidebarViews.ts';
 import { isNativeApp } from '../../platform/native.ts';
 import { deviceProxyDraftKey, useDeviceProxyDraft } from './useDeviceProxyDraft.ts';
 import NetworkSettings from './NetworkSettings.vue';
@@ -55,17 +58,30 @@ function setPageHost(element: unknown) {
   settingsPageHost.value = element instanceof HTMLElement ? element : undefined;
 }
 
-import { sections as allSections, extensionSections, sectionGroups } from './settingsSections.ts';
+import { sections as allSections, extensionSections, sectionGroups, scopeLabels } from './settingsSections.ts';
 const props = defineProps<{ deviceOnly?: boolean }>();
 const sections = computed(() =>
   props.deviceOnly
     ? allSections.value.filter(
-        (item) => ['ui', 'shortcuts', 'debug'].includes(item.id) || (item.id === 'network' && isNativeApp()),
+        (item) =>
+          ['ui', 'behavior', 'application', 'shortcuts', 'debug'].includes(item.id) ||
+          (item.id === 'network' && isNativeApp()),
       )
     : allSections.value,
 );
 const searchQuery = ref('');
-const visibleSections = computed(() => searchSettings(sections.value, searchQuery.value));
+const visibleSections = computed(() =>
+  searchSettings(sections.value, searchQuery.value, {
+    translate: tr,
+    available(page, target) {
+      if (page === 'network') return target === 'server' ? !props.deviceOnly : isNativeApp();
+      if (page === 'application' && ['update', 'install'].includes(target)) return !isNativeApp();
+      if (target === 'homepage') return hasDeviceBrowser;
+      if (target === 'awake') return platform('app').supportsWakeLock !== false;
+      return true;
+    },
+  }),
+);
 const visibleGroups = computed(() =>
   sectionGroups.value
     .map((group) => ({
@@ -75,8 +91,8 @@ const visibleGroups = computed(() =>
     .filter((group) => group.items.length),
 );
 function openFirstResult() {
-  const first = visibleSections.value[0];
-  if (first) selectSection(first.id);
+  const first = visibleGroups.value[0]?.items[0];
+  if (first) selectSection(first.id, first.target);
 }
 const current = computed(() =>
   extensionSection.value
@@ -144,21 +160,22 @@ watch(skillBrowserOpen, (open) => {
   if (!open) skillSearchReturn.value = '';
 });
 
-async function selectSection(id: string) {
+async function selectSection(id: string, target: string) {
   while (editorPage.value) {
     const page = editorPage.value;
     if (!(await page.back()) || page === editorPage.value) return;
   }
-  const tool =
-    id === 'extensions' && searchQuery.value.trim()
-      ? searchSettings(extensionSections.value, searchQuery.value)[0]?.id
-      : undefined;
-  const destination = { path: '/settings', query: { section: id, ...(tool ? { tool } : {}) } };
+  const tool = id === 'extensions' ? validExtension(target) : undefined;
+  const destination = {
+    path: '/settings',
+    query: { section: id, ...(tool ? { tool } : target ? { focus: target } : {}) },
+  };
   if (isMobile.value) void router.push(destination);
   else {
     desktopSection.value = id;
-    if (tool || route.query.section || route.query.advanced) void router.replace(destination);
+    void router.replace(destination);
   }
+  if (tab.value === id && target === route.query.focus) focusField();
 }
 
 // Desktop tabs share one scroller; each tab starts at its top.
@@ -191,7 +208,6 @@ const {
   busy,
   shellProxyPrompt,
   resolveShellProxy,
-  shells,
   serverDirty,
   providerOptions,
   effortOptions,
@@ -216,6 +232,50 @@ const { dirty, saving, save, discard, discardChanges, leave, leaveBusy, resolveL
     accept,
     saveConfig,
   });
+
+const scope = computed(() => sections.value.find((s) => s.id === tab.value)?.scope);
+const showScope = computed(
+  () =>
+    scope.value &&
+    !keymapOpen.value &&
+    !browserShortcutsOpen.value &&
+    !skillBrowserOpen.value &&
+    !skillFoldersOpen.value,
+);
+// Async settings modules may mount after routing. Observe only the content area,
+// and never build a CSS selector from an incoming deep link.
+let stopFocus = () => {};
+function focusField() {
+  stopFocus();
+  const host = content.value;
+  const key = route.query.focus;
+  if (!host || typeof key !== 'string' || !key || !tab.value) return;
+  let highlighted: HTMLElement | undefined;
+  let timer: number;
+  const observer = new MutationObserver(locate);
+  function clear() {
+    observer.disconnect();
+    window.clearTimeout(timer);
+    highlighted?.classList.remove('setting-match');
+  }
+  function locate() {
+    const row = Array.from(host!.querySelectorAll<HTMLElement>('[data-setting]')).find(
+      (el) => el.dataset.setting === key,
+    );
+    if (!row) return;
+    clear();
+    highlighted = row;
+    row.scrollIntoView({ block: 'center', inline: 'nearest' });
+    row.classList.add('setting-match');
+    timer = window.setTimeout(clear, 2000);
+  }
+  stopFocus = clear;
+  observer.observe(host, { childList: true, subtree: true });
+  timer = window.setTimeout(clear, 8000);
+  locate();
+}
+watch([content, () => route.fullPath, tab, ready], focusField, { flush: 'post' });
+onScopeDispose(() => stopFocus());
 
 function saveShortcut(event: KeyboardEvent) {
   if (
@@ -328,18 +388,30 @@ onActivated(() => {
                     <div class="settings-group-rows">
                       <button
                         v-for="item in group.items"
-                        :key="item.id"
+                        :key="item.id + item.target"
                         class="settings-section"
-                        :class="{ selected: !isMobile && tab === item.id }"
-                        :aria-current="tab === item.id ? 'page' : undefined"
-                        @click="selectSection(item.id)"
+                        :data-section="item.id"
+                        :data-target="item.target"
+                        :class="{
+                          selected:
+                            !isMobile &&
+                            tab === item.id &&
+                            (!item.target || item.target === route.query.focus || item.target === extensionSection),
+                        }"
+                        :aria-current="
+                          tab === item.id &&
+                          (!item.target || item.target === route.query.focus || item.target === extensionSection)
+                            ? 'page'
+                            : undefined
+                        "
+                        @click="selectSection(item.id, item.target)"
                       >
                         <span class="settings-section-icon"><Icon :name="item.icon" /></span>
                         <span class="settings-section-text"
-                          ><MatchText :text="item.label" :query="searchQuery" /><small
+                          ><MatchText :text="item.resultLabel" :query="searchQuery" /><small
                             v-if="searchQuery.trim()"
                             class="category-description"
-                            ><MatchText :text="item.searchHint" :query="searchQuery" /></small
+                            ><MatchText :text="item.target ? item.label : item.summary" :query="searchQuery" /></small
                         ></span>
                         <Icon v-if="isMobile" name="chevron-right" class="section-chevron" />
                       </button>
@@ -376,6 +448,7 @@ onActivated(() => {
               <div class="settings-heading-text">
                 <h2 class="page-bar-title">
                   {{ detailTitle }}
+                  <small v-if="showScope && scope" class="settings-scope">{{ scopeLabels[scope] }}</small>
                 </h2>
               </div>
               <button
@@ -388,7 +461,7 @@ onActivated(() => {
               </button>
             </header>
             <div v-show="!editorPage" ref="content" class="settings-content" data-scroll-preserve>
-              <UiSettings v-if="tab === 'ui'" />
+              <UiSettings v-if="['ui', 'behavior', 'application'].includes(tab)" :section="tab" />
               <KeymapEditor v-else-if="keymapOpen" />
               <ShortcutSettings v-else-if="tab === 'shortcuts'" :browser-page="browserShortcutsOpen" />
               <DebugSettings v-else-if="tab === 'debug'" :device-only="deviceOnly" />
@@ -404,13 +477,18 @@ onActivated(() => {
                   :efforts="effortOptions"
                 />
                 <SessionDefaults v-else-if="tab === 'service'" />
-                <ToolSettings v-else-if="tab === 'tools'" :config="draft" :shells="shells" :busy="busy" />
+                <ToolSettings
+                  v-else-if="tab === 'tools'"
+                  :config="draft"
+                  :search-available="searchAvailable"
+                  :busy="busy"
+                />
+                <EnvironmentSettings v-else-if="tab === 'environment'" />
                 <ExtensionToolsSettings
                   v-else-if="tab === 'extensions'"
                   :initial-section="extensionSection"
                   @selected="selectExtension"
                   :save="save"
-                  :search-available="searchAvailable"
                   :statuses="search?.statuses.value ?? {}"
                   :statuses-known="search?.known.value ?? false"
                   @checked="search?.refresh()"
@@ -606,7 +684,7 @@ onActivated(() => {
   gap: 2px;
 }
 .settings-nav-group + .settings-nav-group {
-  margin-top: 14px;
+  margin-top: 12px;
 }
 .settings-nav-group h3 {
   margin: 0 8px 5px;
@@ -618,13 +696,13 @@ onActivated(() => {
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 6px 10px 6px 6px;
+  padding: 4px 10px 4px 6px;
   border: 0;
   border-radius: 9px;
   background: transparent;
   color: var(--fg-muted);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   text-align: left;
   cursor: pointer;
   transition:
@@ -816,10 +894,10 @@ onActivated(() => {
     left: 50%;
     transform: translate(-50%, -50%);
     display: grid;
-    grid-template-columns: 224px minmax(0, 1fr);
+    grid-template-columns: clamp(226px, 23vw, 255px) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
-    width: min(980px, 92vw);
-    height: min(740px, 88dvh);
+    width: min(1030px, 94vw);
+    height: min(820px, 90dvh);
     max-width: none;
     margin: 0;
     padding: 0;
@@ -853,9 +931,16 @@ onActivated(() => {
   }
   .settings-nav-scroll {
     overflow-y: auto;
+    overscroll-behavior: contain;
     min-height: 0;
     padding: 0 12px;
     scrollbar-width: thin;
+  }
+  .settings-search {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    box-shadow: 0 6px 0 var(--bg-sunken);
   }
   .settings-home-heading {
     padding: 0 20px 16px;

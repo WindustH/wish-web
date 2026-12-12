@@ -1,104 +1,156 @@
-// Search labels and aliases only; credentials and configuration values are never indexed.
-export const settingTerms: Record<string, string[]> = {
+// Index static labels and aliases, never user-entered values, file paths or credentials.
+type Section = { id: string; label: string; summary: string };
+// target is a fixed data-setting ID, scoped to this page.
+type Field = [target: string, zh: string, en: string, aliases?: string];
+const fields: Record<string, Field[]> = {
   service: [
-    '默认模型 Default model',
-    '提示词 Instructions System prompt',
-    '工作目录 自动 专属工作区 Working directory auto workspace cwd',
-    '上下文自动压缩 Context compaction',
-    '推理强度 Reasoning effort',
+    ['model', '默认模型与思考强度', 'Default model and reasoning effort', '推理强度'],
+    ['cwd', '工作目录', 'Working directory', '自动 专属工作区 workspace cwd'],
+    ['instructions', '固定提示词', 'Instructions', 'system prompt'],
+    ['compaction', '上下文压缩', 'Context compaction', '自动压缩 触发阈值 分段 目标 tokens'],
+  ],
+  tools: [
+    ['execution', '工具执行方式', 'Tool execution', '并行 串行 parallel serial'],
+    ['background', '有新消息时将工具转入后台', 'Background tools for new messages'],
+    ['shell', 'Shell', 'Shell', '脚本 执行引擎 JavaScript'],
+    ['script', '脚本权限', 'Script permissions', '白名单 读取 搜索 删除 workspace blobs 目录 JavaScript Boa allowlist'],
+    [
+      'builtin',
+      '内置工具',
+      'Built-in tools',
+      'Browser 浏览器 Blob 会话文件 History 历史 Session Task Ask User 提问 任务',
+    ],
+    ['extensions', '扩展工具权限', 'Extension access', '图片生成 联网搜索 网页读取 command delivery 命令 提供方式'],
+    ['mcp', 'MCP 权限', 'MCP access'],
+    ['skills', 'Skill 权限', 'Skill access', '技能'],
+  ],
+  environment: [
+    ['program', '智能体 Shell', 'Agent shell', '程序 执行命令 Bash Zsh'],
+    ['args', '启动参数', 'Arguments'],
+    ['env', '预置环境变量', 'Preset environment variables', 'env'],
+    ['proxy', 'Shell 跟随网络代理', 'Shell network proxy'],
+    ['browser', '浏览器可执行文件路径', 'Browser executable', 'Chromium'],
   ],
   accounts: [
-    'API Key 密钥 token 凭据 Credentials',
-    '账户登录 OAuth Sign in',
-    '账户名称 Account name',
-    '登录与续期代理 Login proxy',
+    [
+      'accounts',
+      '登录与凭据',
+      'Sign-in and credentials',
+      '登录代理 API Key 密钥 token OAuth login proxy 订阅 账户名称',
+    ],
   ],
   providers: [
-    '模型提供商 Model provider',
-    '接口地址 Base URL endpoint',
-    '认证 Authentication',
-    '模型列表 Models',
-    '上下文上限 Context limit',
-    '输出上限 Max output tokens',
+    [
+      'providers',
+      '模型提供商',
+      'Model providers',
+      '接口地址 Base URL endpoint 认证 Authentication 模型列表 上下文上限 输出上限 Context limit Max output tokens',
+    ],
   ],
   extensions: [
-    '图片 生图 图像 image generation provider API Key',
-    '网页读取 Web fetch reader',
-    '联网搜索 Web search',
-    '扩展工具 Extension tools 提供方式 delivery',
+    ['image_generation', '图片生成', 'Image generation', '图片 生图 图像 provider API Key'],
+    ['fetch', '网页读取', 'Web fetch', 'reader 网页阅读'],
+    ['search', '联网搜索', 'Web search', '搜索提供商'],
   ],
-  image_generation: ['图片 生图 图像 image generation provider API Key'],
-  tools: [
-    'Shell 终端 执行命令 预置 环境变量 environment variables env 代理 proxy',
-    '内置工具 Built-in tools',
-    '工具权限 Tool permissions',
-    '超时 Timeout',
-  ],
-  fetch: ['网页读取 Web fetch reader', '读取提供商 Reader provider'],
-  search: ['联网搜索 Web search', '搜索提供商 Search provider'],
   mcp: [
-    'MCP 服务器 Server',
-    '命令 Command',
-    '环境变量 Environment variables',
-    '身份验证 Authentication',
-    '使用代理 Proxy',
+    [
+      'servers',
+      'MCP 服务器',
+      'MCP servers',
+      '命令 Command 环境变量 Environment variables 身份验证 Authentication 代理 Proxy',
+    ],
   ],
-  skills: ['Skill 技能', '目录 路径 Directory path'],
-  terminal: ['终端 terminal shell tmux zellij 持久化 字号 主题 配色 font theme colors'],
-  network: [
-    '网络代理 Network proxy',
-    '代理模式 Proxy mode',
-    '系统环境变量 Environment variables',
-    '代理地址 Proxy URL',
-    '用户名 密码 Username password',
-    '直连 Direct connection',
+  skills: [
+    ['folders', 'Skill 目录', 'Skill folders', '路径 directory'],
+    ['browse', '浏览 Skill', 'Browse skills', '技能'],
   ],
   ui: [
-    '主题 外观 深色 浅色 Theme appearance dark light',
-    '语言 Language',
-    '字体 Font',
-    '通知 Notifications',
-    '保持唤醒 Keep awake',
-    '侧栏浏览器 默认主页 主页 Sidebar browser homepage home page google',
-    '本地数据 Local data',
+    ['theme', '主题', 'Theme', '深色 浅色 dark light'],
+    ['text', '文字大小', 'Text size', '字号 字体 font'],
+    ['language', '语言', 'Language', '中文 English'],
   ],
-  debug: [
-    '调试模式 用户行为日志 记录 导出 Debug activity log record export',
-    '样式预览 卡片 会话消息 队列弹窗 Style preview cards session messages queue popover',
-    '诊断 Diagnostics',
-    '滚动卡死记录 Scroll freeze',
-    '初始引导 Setup onboarding',
-    '连接 Connection',
+  behavior: [
+    ['images', '总是使用原图', 'Always use original images'],
+    ['notifications', '后台会话通知', 'Background session notifications'],
+    ['awake', '保持屏幕唤醒', 'Keep awake'],
+    ['homepage', '侧栏浏览器默认主页', 'Sidebar browser homepage', 'home page google'],
+  ],
+  application: [
+    ['version', '当前版本', 'Version'],
+    ['update', '检查更新', 'Check for updates', 'Web'],
+    ['install', '安装 Wish', 'Install Wish', 'PWA'],
+    ['clear', '清除本地数据', 'Clear local data', '缓存 偏好 cache'],
   ],
   shortcuts: [
-    '键盘 按键 快捷键 Keyboard shortcuts keybindings Tab Shift Ctrl Command',
-    '侧栏 sidebar 搜索 search 会话 session',
-    '浏览器 查找 光标浏览 打印 保存 开发者工具 F3 F7 F12 browser find caret browsing print save developer tools',
-    '发送 消息 Enter send',
-    '触摸 手势 双指 上滑 下滑 命令面板 快速切换 touch gesture swipe two finger',
-    '高级 导航 命令面板 序列 间隔 聚焦 退出 滚动 临时对话 advanced navigation command palette sequence interval focus escape scroll btw side question compact model effort',
+    [
+      'keymap',
+      '键位绑定',
+      'Key bindings',
+      '键盘 按键 快捷键 shortcuts Tab Shift Ctrl Command 侧栏 sidebar 搜索 search 会话 session 高级 导航 命令面板 序列 间隔 聚焦 退出 滚动 临时对话 advanced navigation command palette sequence interval focus escape scroll btw side question compact model effort',
+    ],
+    ['send', '按 Enter 发送消息', 'Send with Enter', '发送方式'],
+    ['gestures', '触摸手势', 'Touch gestures', '双指 上滑 下滑 命令面板 快速切换 swipe two finger'],
+    [
+      'browser',
+      '浏览器快捷键',
+      'Browser shortcuts',
+      '查找 光标浏览 打印 保存 开发者工具 find caret browsing print save developer tools F3 F7 F12',
+    ],
+  ],
+  terminal: [
+    ['engine', '终端引擎', 'Terminal engine', 'WebGL WebGPU xterm restty'],
+    ['connection', '交互终端连接', 'Interactive terminal', 'shell tmux zellij 持久化 persistence'],
+    ['colors', '终端外观', 'Terminal appearance', '字号 主题 配色 font theme colors'],
+  ],
+  network: [
+    [
+      'server',
+      '服务器代理',
+      'Server proxy',
+      '网络代理 代理模式 系统环境变量 地址 用户名 密码 直连 network proxy mode system environment variables URL username password direct',
+    ],
+    ['device', '本机代理', 'Device proxy', '设备 Android'],
+  ],
+  debug: [
+    [
+      '',
+      '调试与诊断',
+      'Debug & diagnostics',
+      '调试模式 用户行为日志 记录 导出 activity log record export 样式预览 卡片 会话消息 队列弹窗 style preview cards session messages queue popover 滚动卡死记录 scroll freeze 初始引导 setup onboarding 连接 connection',
+    ],
   ],
 };
-type Section = { id: string; label: string; summary: string; description: string };
 const normalize = (text: string) =>
   text
     .normalize('NFKC')
-    .toLocaleLowerCase()
+    .toLowerCase()
     .replace(/[\s_-]+/g, ' ')
     .trim();
-export function searchSettings<T extends Section>(sections: T[], query: string) {
+interface SearchContext {
+  translate?: (zh: string, en: string) => string;
+  available?: (page: string, target: string) => boolean;
+}
+export function searchSettings<T extends Section>(sections: T[], query: string, context: SearchContext = {}) {
   const words = normalize(query).split(' ').filter(Boolean);
+  const matches = (text: string) => words.every((w) => normalize(text).includes(w));
   return sections
-    .map((section) => {
-      const terms = settingTerms[section.id] ?? [];
-      const label = normalize(section.label);
-      const all = normalize([section.label, section.summary, section.description, ...terms].join(' '));
-      const matches = words.every((word) => all.includes(word));
-      const hint =
-        terms.find((term) => words.length && words.every((word) => normalize(term).includes(word))) ?? section.summary;
-      const score = words.length && words.every((word) => label.includes(word)) ? 1 : 0;
-      return { ...section, searchHint: hint, matches, score };
+    .flatMap((section) => {
+      const category = { ...section, target: '', resultLabel: section.label, searchHint: section.summary, rank: 0 };
+      if (!words.length || matches(section.label)) return [category];
+      const items = (fields[section.id] ?? [])
+        .filter(
+          ([target, zh, en, aliases]) =>
+            context.available?.(section.id, target) !== false &&
+            matches(`${section.label} ${zh} ${en} ${aliases ?? ''}`),
+        )
+        .map(([target, zh, en]) => ({
+          ...section,
+          target,
+          resultLabel: context.translate?.(zh, en) ?? zh,
+          searchHint: zh + ' ' + en,
+          rank: 1,
+        }));
+      return items.length ? items : matches(section.label + ' ' + section.summary) ? [{ ...category, rank: 2 }] : [];
     })
-    .filter((section) => section.matches)
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => a.rank - b.rank);
 }

@@ -4,7 +4,7 @@
 // rest waits until another is chosen.
 import { computed, ref } from 'vue';
 import SettingsPage from '../../ui/components/SettingsPage.vue';
-import Icon from '../../ui/components/Icon.vue';
+import SettingsLink from './SettingsLink.vue';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import SelectField from '../providers/SelectField.vue';
 import KeyValueEditor from './KeyValueEditor.vue';
@@ -97,7 +97,7 @@ const preview = computed(() => {
           autocapitalize="off"
           spellcheck="false"
       /></label>
-      <label class="set-row"
+      <label data-setting="args" class="set-row"
         ><span class="set-label"
           ><span>{{ tr('启动参数', 'Arguments') }}</span
           ><small>{{ tr('留空时按 Shell 类型自动选择', 'Chosen from the shell type when empty') }}</small></span
@@ -116,6 +116,7 @@ const preview = computed(() => {
         ><code>{{ preview }}</code>
       </div>
       <SwitchRow
+        data-setting="proxy"
         :model-value="value.use_network_proxy ?? false"
         @update:model-value="value.use_network_proxy = $event"
         :name="tr('跟随网络代理', 'Follow network proxy')"
@@ -126,12 +127,14 @@ const preview = computed(() => {
           )
         "
       />
-      <div class="set-row inline">
-        <span class="set-label">{{ tr('预置环境变量', 'Preset environment variables') }}</span>
-        <button type="button" class="btn settings-page-link shell-env-open" @click="environmentOpen = true">
-          {{ tr('配置变量', 'Configure variables') }}<Icon name="arrow-up-right" :size="15" />
-        </button>
-      </div>
+      <SettingsLink
+        class="shell-env-open"
+        data-setting="env"
+        icon="tune"
+        :title="tr('预置环境变量', 'Preset environment variables')"
+        :summary="String(Object.keys(value.env ?? {}).length)"
+        @click="environmentOpen = true"
+      />
       <SettingsPage
         :open="environmentOpen"
         :page="mobile"

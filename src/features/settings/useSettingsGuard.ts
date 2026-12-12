@@ -1,10 +1,6 @@
 // Navigation guard and unsaved changes confirmation for settings view.
-import { ref, computed, provide, watch, type Ref, type ComputedRef } from 'vue';
+import { ref, computed, provide, type Ref, type ComputedRef } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
-import { theme } from '../../core/theme/index.ts';
-import { prefs } from '../../core/state/prefsSlice.ts';
-import { shortcuts } from '../../core/state/shortcutsSlice.ts';
-import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import { draftActionsKey } from '../../ui/composables/draftActions.ts';
@@ -26,54 +22,9 @@ export interface SettingsGuardOptions {
 export function useSettingsGuard(options: SettingsGuardOptions) {
   const { isMobile, serverDirty, source, revision, accept, saveConfig } = options;
 
-  const preferenceValue = () => ({
-    mode: theme.mode.value,
-    locale: i18n.choice.value,
-    sendOnEnter: prefs.sendOnEnter.value,
-    notifyOnFailure: prefs.notifyOnFailure.value,
-    keepAwake: prefs.keepAwake.value,
-    originalImages: prefs.originalImages.value,
-    textSize: prefs.textSize.value,
-    browserHomepage: prefs.browserHomepage.value,
-    shortcuts: shortcuts.value.value,
-  });
-
-  const preferenceSource = ref(JSON.stringify(preferenceValue()));
-  // Desktop preferences apply immediately, including when the layout changes.
-  watch(
-    () => JSON.stringify(preferenceValue()),
-    (value) => {
-      if (!isMobile.value) preferenceSource.value = value;
-    },
-    { flush: 'sync' },
-  );
-  watch(
-    isMobile,
-    () => {
-      preferenceSource.value = JSON.stringify(preferenceValue());
-    },
-    { flush: 'sync' },
-  );
-
-  const dirty = computed(
-    () =>
-      options.deviceProxy.dirty.value ||
-      serverDirty.value ||
-      (isMobile.value && JSON.stringify(preferenceValue()) !== preferenceSource.value),
-  );
-
-  function restorePreferences() {
-    const value = JSON.parse(preferenceSource.value);
-    theme.setMode(value.mode);
-    i18n.setChoice(value.locale);
-    prefs.setSendOnEnter(value.sendOnEnter);
-    prefs.setNotifyOnFailure(value.notifyOnFailure);
-    prefs.setKeepAwake(value.keepAwake);
-    prefs.setOriginalImages(value.originalImages);
-    prefs.setTextSize(value.textSize);
-    if (typeof value.browserHomepage === 'string') prefs.setBrowserHomepage(value.browserHomepage);
-    shortcuts.restore(value.shortcuts);
-  }
+  // Preferences use their own immediate stores on every device. Only explicit
+  // drafts participate in Save / Discard and navigation guards.
+  const dirty = computed(() => options.deviceProxy.dirty.value || serverDirty.value);
 
   const saving = ref(false);
   async function save(): Promise<boolean> {
@@ -82,7 +33,6 @@ export function useSettingsGuard(options: SettingsGuardOptions) {
     try {
       if (options.deviceProxy.dirty.value && !(await options.deviceProxy.save())) return false;
       if (serverDirty.value && !(await saveConfig())) return false;
-      preferenceSource.value = JSON.stringify(preferenceValue());
       return true;
     } finally {
       saving.value = false;
@@ -92,7 +42,6 @@ export function useSettingsGuard(options: SettingsGuardOptions) {
   function discardDraft() {
     options.deviceProxy.restore();
     if (source.value) accept({ config: JSON.parse(source.value), revision: revision.value });
-    if (isMobile.value) restorePreferences();
   }
 
   provide(draftActionsKey, {

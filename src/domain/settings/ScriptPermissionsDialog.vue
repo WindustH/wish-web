@@ -98,8 +98,12 @@ function add() {
       </p>
       <section v-for="row in rows" :key="row.key" class="grant" :data-root="row.label">
         <header>
-          <code>{{ row.label }}</code
-          ><button v-if="typeof row.key === 'number'" type="button" class="btn" @click="remove(row.key)">
+          <code>{{ row.label }}</code><button
+            v-if="typeof row.key === 'number'"
+            type="button"
+            class="btn"
+            @click="remove(row.key)"
+          >
             {{ tr('移除', 'Remove') }}</button
           ><small v-else-if="row.key !== 'workspace'">{{ tr('只读', 'Read only') }}</small>
         </header>
@@ -160,7 +164,7 @@ small {
   margin: 4px 0 8px;
 }
 .grant {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
   padding: 12px 0 4px;
 }
 header,

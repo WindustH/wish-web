@@ -2,7 +2,7 @@
 // The MCP servers sessions can call from their shell, edited in the settings draft.
 import { computed, ref, toRef } from 'vue';
 import Icon from '../../ui/components/Icon.vue';
-import SwitchRow from '../../domain/settings/SwitchRow.vue';
+import ToolAccessLink from './ToolAccessLink.vue';
 import SettingsPage from '../../ui/components/SettingsPage.vue';
 import SelectField from '../../domain/providers/SelectField.vue';
 import McpServer from './McpServer.vue';
@@ -66,27 +66,12 @@ function add() {
 </script>
 
 <template>
-  <section class="set-section">
-    <div class="set-card">
-      <SwitchRow
-        v-model="config.defaults.tools.mcp"
-        :name="tr('新会话默认启用', 'On for new sessions')"
-        :hint="
-          config.defaults.tools.shell
-            ? ''
-            : tr(
-                '目前需要 Shell，而新会话默认不开启 Shell',
-                'Needs the shell for now, which new sessions start without',
-              )
-        "
-      />
-    </div>
-  </section>
-  <section class="set-section">
+  <ToolAccessLink target="mcp" />
+  <section class="set-section" data-setting="servers">
     <header class="set-section-head">
       <h3>{{ tr('MCP 服务器', 'MCP servers') }}</h3>
     </header>
-    <div class="mcp-list">
+    <div class="settings-resource-list mcp-list">
       <McpServer
         v-for="(server, id) in servers"
         :key="id"
@@ -102,7 +87,7 @@ function add() {
         @remove="delete servers[id]"
         @checked="refresh"
       />
-      <p v-if="!Object.keys(servers).length" class="mcp-empty">
+      <p v-if="!Object.keys(servers).length" class="provider-list-empty mcp-empty">
         {{ tr('还没有 MCP 服务器。', 'No MCP servers yet.') }}
       </p>
       <button type="button" class="provider-add" :disabled="busy" @click="startAdding">
@@ -146,19 +131,6 @@ function add() {
 </template>
 
 <style scoped>
-.mcp-list {
-  display: grid;
-  gap: 12px;
-}
-.mcp-empty {
-  margin: 0;
-  padding: 18px 16px;
-  border: 1px dashed var(--line-strong);
-  border-radius: 12px;
-  color: var(--fg-subtle);
-  font-size: 13px;
-  text-align: center;
-}
 .mcp-add {
   display: grid;
   gap: 16px;
@@ -177,13 +149,5 @@ function add() {
 }
 .mcp-add-field small.problem {
   color: var(--err);
-}
-@media (max-width: 899px) {
-  .mcp-list {
-    gap: 10px;
-  }
-  .mcp-empty {
-    border-radius: 16px;
-  }
 }
 </style>

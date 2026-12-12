@@ -35,7 +35,7 @@ onUnmounted(() => {
 
 <template>
   <div class="provider-settings">
-    <section class="set-section">
+    <section class="set-section" data-setting="providers">
       <header class="set-section-head">
         <h3>{{ tr('模型提供商', 'Model providers') }}</h3>
         <p v-if="!isMobile">
@@ -47,7 +47,7 @@ onUnmounted(() => {
           }}
         </p>
       </header>
-      <div class="provider-list">
+      <div class="settings-resource-list provider-list">
         <PresetProvider
           v-for="(provider, id) in draft.providers"
           :key="id"
@@ -91,15 +91,3 @@ onUnmounted(() => {
   </div>
   <AddProvider v-if="adding" :catalog="catalog" @close="adding = false" @select="addProvider" />
 </template>
-
-<style scoped>
-.provider-list {
-  display: grid;
-  gap: 12px;
-}
-@media (max-width: 899px) {
-  .provider-list {
-    gap: 10px;
-  }
-}
-</style>

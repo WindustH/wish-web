@@ -88,8 +88,14 @@ function confirmRemoval() {
 }
 </script>
 <template>
-  <section class="set-section">
-    <div class="account-list">
+  <section class="set-section" data-setting="accounts">
+    <header class="set-section-head">
+      <h3>{{ tr('登录与凭据', 'Sign-in and credentials') }}</h3>
+    </header>
+    <div class="settings-resource-list account-list">
+      <p v-if="!Object.keys(draft.accounts ?? {}).length" class="provider-list-empty">
+        {{ tr('还没有添加账户。', 'No accounts yet.') }}
+      </p>
       <SettingsItemCard
         v-for="(account, id) in draft.accounts"
         :key="id"
@@ -211,14 +217,7 @@ function confirmRemoval() {
   padding-left: 22px;
   overflow-wrap: anywhere;
 }
-.account-list {
-  display: grid;
-  gap: 12px;
-}
 @media (max-width: 899px) {
-  .account-list {
-    gap: 10px;
-  }
   .account-service-tags {
     max-width: none;
     justify-content: flex-start;

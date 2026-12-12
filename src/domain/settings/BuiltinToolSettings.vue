@@ -1,38 +1,129 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import type { ToolSwitches } from '../../core/sessionExecutionTypes.ts';
+import { extensionSwitchRows } from '../../extensions/settings.ts';
 import ScriptPermissionsDialog from './ScriptPermissionsDialog.vue';
 import SwitchRow from './SwitchRow.vue';
 import { tr } from '../../core/i18n/tr.ts';
 import ToolSwitchRows from './ToolSwitchRows.vue';
 import ToolSettingsDialog from './ToolSettingsDialog.vue';
-import ToolSettingsEntry from './ToolSettingsEntry.vue';
+import SettingsLink from './SettingsLink.vue';
+import SettingsGroup from './SettingsGroup.vue';
+import ToolExecutionRow from './ToolExecutionRow.vue';
+import ToolBackgroundRow from './ToolBackgroundRow.vue';
 
-defineProps<{ disabled?: boolean }>();
+const props = defineProps<{ disabled?: boolean; running?: boolean; searchAvailable?: boolean | null }>();
 const tools = defineModel<ToolSwitches>({ required: true });
-const open = ref(false);
-const permissionsOpen = ref(false);
+const execution = defineModel<'Serial' | 'Parallel'>('execution', { required: true });
+const background = defineModel<boolean>('background', { required: true });
+const page = ref<'builtin' | 'extensions' | 'script'>();
+const locked = computed(() => props.disabled || props.running);
+const builtinCount = computed(() => {
+  const t = tools.value;
+  return [t.browser, t.blob !== false, t.history_search !== false, t.sessions, t.ask_user, t.shell].filter(Boolean)
+    .length;
+});
+const extensionCount = computed(() => extensionSwitchRows.value.filter((row) => tools.value[row.key]).length);
+function count(n: number, total: number) {
+  return tr(`${n}/${total} 启用`, `${n}/${total} on`);
+}
+const engineNote = computed(() =>
+  tools.value.shell
+    ? tr('Shell 使用宿主机权限，不受脚本权限限制。', 'Shell uses host permissions, not script permissions.')
+    : tools.value.script_permissions
+      ? tr(
+          '使用内置 JavaScript 调用命令。MCP、Skill 和 Task 需要 Shell。',
+          'Commands run via JavaScript. MCP, Skills and Task require Shell.',
+        )
+      : tr('MCP、Skill 和 Task 需要 Shell。', 'MCP, Skills and Task require Shell.'),
+);
 </script>
-
 <template>
-  <SwitchRow icon="terminal" v-model="tools.shell" name="Shell" :disabled="disabled" />
-  <template v-if="tools.script_permissions">
-    <ToolSettingsEntry
+  <SettingsGroup
+    data-setting="execution"
+    :title="tr('执行方式', 'Execution')"
+    :note="
+      running ? tr('本轮运行结束后可修改工具设置。', 'Tool settings can be changed when this run ends.') : undefined
+    "
+  >
+    <ToolExecutionRow v-model="execution" :disabled="locked" />
+    <ToolBackgroundRow v-model="background" :disabled="locked" data-setting="background" />
+  </SettingsGroup>
+  <SettingsGroup :title="tr('执行引擎', 'Execution engine')" :note="engineNote">
+    <SwitchRow data-setting="shell" icon="terminal" v-model="tools.shell" name="Shell" :disabled="locked" />
+    <SettingsLink
+      class="tool-settings-entry"
+      v-if="tools.script_permissions"
+      data-setting="script"
       :title="tr('脚本权限', 'Script permissions')"
       icon="script-permissions"
-      :disabled="disabled"
-      @click="permissionsOpen = true"
+      :summary="
+        tr(
+          `白名单 ${tools.script_permissions.directories.length}`,
+          `${tools.script_permissions.directories.length} grants`,
+        )
+      "
+      :disabled="locked"
+      @click="page = 'script'"
     />
-    <ScriptPermissionsDialog
-      v-model="tools.script_permissions"
-      :open="permissionsOpen"
-      :shell="tools.shell"
-      :disabled="disabled"
-      @close="permissionsOpen = false"
+  </SettingsGroup>
+  <SettingsGroup :title="tr('工具能力', 'Capabilities')">
+    <SettingsLink
+      class="tool-settings-entry"
+      data-setting="builtin"
+      :title="tr('内置工具', 'Built-in tools')"
+      icon="tool"
+      :summary="count(builtinCount, 6)"
+      :disabled="locked"
+      @click="page = 'builtin'"
     />
-  </template>
-  <ToolSettingsEntry :title="tr('内置工具', 'Built-in tools')" icon="tool" :disabled="disabled" @click="open = true" />
-  <ToolSettingsDialog :open="open" :title="tr('内置工具', 'Built-in tools')" :disabled="disabled" @close="open = false">
-    <ToolSwitchRows v-model="tools" :disabled="disabled" short-labels />
+    <SettingsLink
+      class="tool-settings-entry"
+      v-if="extensionSwitchRows.length"
+      data-setting="extensions"
+      :title="tr('扩展工具', 'Extension tools')"
+      icon="extensions"
+      :summary="count(extensionCount, extensionSwitchRows.length)"
+      :disabled="locked"
+      @click="page = 'extensions'"
+    />
+    <SwitchRow data-setting="mcp" icon="mcp" v-model="tools.mcp" name="MCP" :disabled="locked || !tools.shell" />
+    <SwitchRow
+      data-setting="skills"
+      icon="skill"
+      v-model="tools.skills"
+      name="Skill"
+      :disabled="locked || !tools.shell"
+    />
+  </SettingsGroup>
+  <ScriptPermissionsDialog
+    v-if="tools.script_permissions"
+    v-model="tools.script_permissions"
+    :open="page === 'script'"
+    :shell="tools.shell"
+    :disabled="locked"
+    @close="page = undefined"
+  />
+  <ToolSettingsDialog
+    :open="page === 'builtin'"
+    :title="tr('内置工具', 'Built-in tools')"
+    :disabled="locked"
+    @close="page = undefined"
+  >
+    <ToolSwitchRows v-model="tools" :disabled="locked" short-labels />
+  </ToolSettingsDialog>
+  <ToolSettingsDialog
+    :open="page === 'extensions'"
+    :title="tr('扩展工具', 'Extension tools')"
+    :disabled="locked"
+    @close="page = undefined"
+  >
+    <ToolSwitchRows
+      v-model="tools"
+      :extension-rows="extensionSwitchRows"
+      :search-available="searchAvailable"
+      :disabled="locked"
+      short-labels
+    />
   </ToolSettingsDialog>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SettingsLink from '../../domain/settings/SettingsLink.vue';
 import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import { CheckboxIndicator, CheckboxRoot, PopoverAnchor, PopoverContent, PopoverPortal, PopoverRoot } from 'reka-ui';
 import { tr } from '../../core/i18n/tr.ts';
@@ -9,7 +10,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { skillBrowserPath } from '../shell/settingsNavigation.ts';
 import Markdown from '../../domain/references/ReferenceMarkdown.vue';
 import DirectoryPicker from '../../ui/components/DirectoryPicker.vue';
-import SwitchRow from '../../domain/settings/SwitchRow.vue';
+import ToolAccessLink from './ToolAccessLink.vue';
 import { foldersOf, skillRows, skillsIn, skillTree, type SkillFolder, type SkillRow } from './skillTree.ts';
 import { showError } from '../../ui/errorDialog.ts';
 import SkillList, { type FolderState, type SkillListRow } from './SkillList.vue';
@@ -231,52 +232,30 @@ onDeactivated(resetSearch);
 
 <template>
   <template v-if="!browsing && !managingFolders">
+    <ToolAccessLink target="skills" />
     <section class="set-section">
+      <header class="set-section-head">
+        <h3>{{ tr('技能库', 'Skill library') }}</h3>
+      </header>
       <div class="set-card">
-        <SwitchRow
-          v-model="config.defaults.tools.skills"
-          :name="tr('新会话默认启用', 'On for new sessions')"
-          :hint="
-            config.defaults.tools.shell
-              ? ''
-              : tr(
-                  '目前需要 Shell，而新会话默认不开启 Shell',
-                  'Needs the shell for now, which new sessions start without',
-                )
-          "
+        <SettingsLink
+          data-setting="folders"
+          icon="folder"
+          class="skill-folders-open"
+          :title="tr('Skill 目录', 'Skill folders')"
+          @click="router.push('/settings?section=skills&advanced=folders')"
         />
-      </div>
-    </section>
-    <section class="set-section">
-      <div class="set-card">
-        <div class="set-row inline">
-          <span class="settings-link-label"><Icon name="folder" />{{ tr('Skill 目录', 'Skill folders') }}</span>
-          <button
-            type="button"
-            class="btn settings-page-link skill-folders-open"
-            @click="router.push('/settings?section=skills&advanced=folders')"
-          >
-            {{ tr('管理目录', 'Manage folders') }}<Icon name="arrow-up-right" :size="15" />
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <section class="set-section">
-      <div class="set-card">
-        <div class="set-row inline">
-          <span class="settings-link-label">
-            <Icon name="skill" />
-            <span class="set-label"
-              >Skill<small v-if="snapshot">{{
-                tr(`找到 ${all.length} 个，会话可用 ${usable} 个`, `${all.length} found, ${usable} available`)
-              }}</small></span
-            >
-          </span>
-          <button class="btn settings-page-link" type="button" @click="router.push(skillBrowserPath())">
-            {{ tr('浏览 Skill', 'Browse skills') }}<Icon name="arrow-up-right" :size="15" />
-          </button>
-        </div>
+        <SettingsLink
+          data-setting="browse"
+          icon="skill"
+          :title="tr('浏览 Skill', 'Browse skills')"
+          :hint="
+            snapshot
+              ? tr(`找到 ${all.length} 个，会话可用 ${usable} 个`, `${all.length} found, ${usable} available`)
+              : undefined
+          "
+          @click="router.push(skillBrowserPath())"
+        />
       </div>
     </section>
   </template>

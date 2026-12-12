@@ -28,18 +28,18 @@ const returns = useSettingsReturn(
 </script>
 <template>
   <div class="mobile-preferences">
-    <p class="mobile-group-caption">{{ tr('新会话', 'New sessions') }}</p>
+    <p class="mobile-group-caption">{{ tr('基本设置', 'General') }}</p>
     <div class="mobile-settings-list">
-      <div class="mobile-settings-row default-model-row">
+      <div class="mobile-settings-row default-model-row" data-setting="model">
         <span>{{ titles.model }}</span><DefaultModelPicker :config="config" :providers="providers" :efforts="efforts" />
       </div>
-      <button class="mobile-settings-row" @click="page = 'cwd'">
+      <button class="mobile-settings-row" data-setting="cwd" @click="page = 'cwd'">
         <span>{{ titles.cwd }}</span><small>{{
           defaults.cwd === 'auto' ? tr('自动', 'Auto') : defaults.cwd || tr('未设置', 'Not set')
         }}</small
         ><Icon name="chevron-right" />
       </button>
-      <button class="mobile-settings-row" @click="page = 'instructions'">
+      <button class="mobile-settings-row" data-setting="instructions" @click="page = 'instructions'">
         <span>{{ titles.instructions }}</span><small>{{ instructionsPreview }}</small
         ><Icon name="chevron-right" />
       </button>
@@ -54,7 +54,7 @@ const returns = useSettingsReturn(
     </p>
     <template v-if="defaults.compaction">
       <p class="mobile-group-caption">{{ tr('上下文压缩', 'Context compaction') }}</p>
-      <div class="set-card mobile-card">
+      <div class="set-card mobile-card" data-setting="compaction">
         <CompactionRows :value="defaults.compaction" inline />
       </div>
     </template>

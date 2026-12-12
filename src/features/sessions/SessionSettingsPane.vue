@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { extensionSwitchRows } from '../../extensions/settings.ts';
-
 // Settings that belong to this session alone: context compaction, its optional tools and its shell.
 // New sessions keep taking the defaults from Settings.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
@@ -21,12 +19,6 @@ import ServerShellSettings from '../../domain/settings/ServerShellSettings.vue';
 import type { ShellCatalog } from '../../core/api/endpoints.ts';
 import '../../domain/settings/settings.css';
 import BuiltinToolSettings from '../../domain/settings/BuiltinToolSettings.vue';
-import ToolSwitchRows from '../../domain/settings/ToolSwitchRows.vue';
-import ToolSettingsDialog from '../../domain/settings/ToolSettingsDialog.vue';
-import ToolSettingsEntry from '../../domain/settings/ToolSettingsEntry.vue';
-import SwitchRow from '../../domain/settings/SwitchRow.vue';
-import ToolBackgroundRow from '../../domain/settings/ToolBackgroundRow.vue';
-import ToolExecutionRow from '../../domain/settings/ToolExecutionRow.vue';
 import ModelEffortChip from '../../domain/providers/ModelEffortChip.vue';
 import ModelSettings from './ModelSettings.vue';
 import ReasoningSettings from './ReasoningSettings.vue';
@@ -49,7 +41,6 @@ watch([() => props.open, () => chat.sessionId.value], () => {
   picker.value = '';
 });
 const isMobile = useIsMobile();
-const extensionsOpen = ref(false);
 const snapshot = computed(() => chat.snapshot.value);
 const running = computed(() => !!snapshot.value && ['running', 'compacting', 'queued'].includes(snapshot.value.phase));
 
@@ -262,7 +253,6 @@ watch(
   (open) => {
     if (!open) {
       confirmClear.value = false;
-      extensionsOpen.value = false;
     }
   },
 );
@@ -396,51 +386,19 @@ async function act(kind: 'compact' | 'clear') {
       </div>
     </section>
 
-    <section class="set-section">
-      <header class="set-section-head">
-        <h3>{{ tr('工具', 'Tools') }}</h3>
-        <p v-if="running">
-          {{ tr('本轮运行结束后可修改工具设置。', 'Tool settings can be changed when this run ends.') }}
-        </p>
-        <p v-if="!tools.shell">
-          {{ tr('MCP 和 Skill 需要开启 Shell 才能使用。', 'MCP and Skill require Shell to be enabled.') }}
-        </p>
-      </header>
-      <fieldset class="settings-form" :disabled="running || busy">
-        <div class="set-card">
-          <ToolExecutionRow v-model="execution" :disabled="running || busy" />
-          <ToolBackgroundRow v-model="backgroundTools" :disabled="running || busy" />
-          <BuiltinToolSettings v-if="snapshot" v-model="tools" :disabled="running || busy" />
-          <SwitchRow icon="mcp" v-model="tools.mcp" name="MCP" :disabled="running || busy" />
-          <SwitchRow icon="skill" v-model="tools.skills" name="Skill" :disabled="running || busy" />
-          <ToolSettingsEntry
-            v-if="snapshot && extensionSwitchRows.length"
-            :title="tr('扩展工具', 'Extension tools')"
-            icon="extensions"
-            :disabled="running || busy"
-            @click="extensionsOpen = true"
-          />
-        </div>
-      </fieldset>
-      <ToolSettingsDialog
-        :open="extensionsOpen"
-        :title="tr('扩展工具', 'Extension tools')"
-        :disabled="running || busy"
-        @close="extensionsOpen = false"
-      >
-        <ToolSwitchRows
-          v-model="tools"
-          :extension-rows="extensionSwitchRows"
-          :search-available="searchAvailable"
-          :disabled="running || busy"
-          short-labels
-        />
-      </ToolSettingsDialog>
-    </section>
+    <BuiltinToolSettings
+      v-model="tools"
+      v-model:execution="execution"
+      :search-available="searchAvailable"
+      v-if="snapshot && open"
+      v-model:background="backgroundTools"
+      :disabled="busy"
+      :running="running"
+    />
 
     <section class="set-section" data-focus-input="false">
       <header class="set-section-head">
-        <h3>{{ tr('命令环境', 'Command environment') }}</h3>
+        <h3>{{ tr('执行环境', 'Execution environment') }}</h3>
         <p>
           {{
             tr(
@@ -454,7 +412,12 @@ async function act(kind: 'compact' | 'clear') {
         <div class="set-row">
           <label class="set-label" for="session-working-directory">
             <span>{{ tr('工作目录', 'Working directory') }}</span>
-            <small>{{ tr('自动使用本会话的专属目录，文件会随会话归档。', 'Auto uses a private workspace archived with this session.') }}</small>
+            <small>{{
+              tr(
+                '自动使用本会话的专属目录，文件会随会话归档。',
+                'Auto uses a private workspace archived with this session.',
+              )
+            }}</small>
           </label>
           <WorkingDirectoryField v-model="cwd" input-id="session-working-directory" :disabled="busy" />
         </div>

@@ -10,7 +10,8 @@ import type { TouchGestureAction, TouchGestureId } from '../../core/gestures.ts'
 import SelectField from '../../domain/providers/SelectField.vue';
 import { browserShortcutKeys, shortcutLabel, type BrowserShortcut } from '../../core/shortcuts.ts';
 import { canCaptureTabKeys, capturingTabKeys, enterTabCapture } from '../../ui/tabShortcutCapture.ts';
-import Icon from '../../ui/components/Icon.vue';
+import SettingsLink from '../../domain/settings/SettingsLink.vue';
+import SettingsGroup from '../../domain/settings/SettingsGroup.vue';
 import { useRouter } from 'vue-router';
 const router = useRouter();
 defineProps<{ browserPage?: boolean }>();
@@ -54,21 +55,11 @@ function browserLabel(id: BrowserShortcut) {
   <div class="shortcut-settings" data-keyboard-boundary>
     <template v-if="!browserPage">
       <section class="set-section">
-        <div class="set-card">
-          <div class="set-row inline">
-            <span class="settings-link-label"><Icon name="keyboard" />{{ tr('键位绑定', 'Key bindings') }}</span>
-            <button class="btn settings-page-link" @click="router.push('/settings?section=shortcuts&advanced=keymap')">
-              {{ tr('打开键位表', 'Open keymap') }}<Icon name="arrow-up-right" :size="15" />
-            </button>
-          </div>
-        </div>
-      </section>
-      <section class="set-section">
         <header class="set-section-head">
           <h3>{{ tr('消息输入', 'Message input') }}</h3>
         </header>
         <div class="set-card">
-          <div class="set-row inline toggle-row shortcut-row">
+          <div data-setting="send" class="set-row inline toggle-row shortcut-row">
             <div class="set-label shortcut-name">
               <label for="send-on-enter">{{ tr('按 Enter 发送消息', 'Send with Enter') }}</label>
               <small>{{
@@ -92,7 +83,7 @@ function browserLabel(id: BrowserShortcut) {
           <h3>{{ tr('触摸手势', 'Touch gestures') }}</h3>
         </header>
         <div class="set-card">
-          <div class="set-row inline toggle-row shortcut-row">
+          <div data-setting="gestures" class="set-row inline toggle-row shortcut-row">
             <div class="set-label shortcut-name">
               <label for="touch-gestures-enabled">{{ tr('启用触摸手势', 'Enable touch gestures') }}</label>
               <small>{{
@@ -127,16 +118,20 @@ function browserLabel(id: BrowserShortcut) {
           </template>
         </div>
       </section>
-      <section class="set-section">
-        <div class="set-card">
-          <div class="set-row inline">
-            <span class="settings-link-label"><Icon name="globe" />{{ tr('浏览器快捷键', 'Browser shortcuts') }}</span>
-            <button class="btn settings-page-link" @click="router.push('/settings?section=shortcuts&advanced=browser')">
-              {{ tr('查看快捷键', 'View shortcuts') }}<Icon name="arrow-up-right" :size="15" />
-            </button>
-          </div>
-        </div>
-      </section>
+      <SettingsGroup :title="tr('快捷键', 'Shortcuts')">
+        <SettingsLink
+          icon="keyboard"
+          data-setting="keymap"
+          :title="tr('键位绑定', 'Key bindings')"
+          @click="router.push('/settings?section=shortcuts&advanced=keymap')"
+        />
+        <SettingsLink
+          icon="globe"
+          data-setting="browser"
+          :title="tr('浏览器快捷键', 'Browser shortcuts')"
+          @click="router.push('/settings?section=shortcuts&advanced=browser')"
+        />
+      </SettingsGroup>
     </template>
     <section v-else class="set-section">
       <header class="set-section-head">

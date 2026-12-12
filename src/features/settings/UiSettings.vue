@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { cfg } from '../../core/config.ts';
 import { isNativeApp } from '../../platform/native.ts';
 import { hasDeviceBrowser } from '../sessions/sidebarViews.ts';
 import Icon from '../../ui/components/Icon.vue';
@@ -18,6 +19,7 @@ import SettingHint from '../../domain/settings/SettingHint.vue';
 import SelectField from '../../domain/providers/SelectField.vue';
 import Modal from '../../ui/components/Modal.vue';
 
+defineProps<{ section: string }>();
 const keepAwakeSupported = platform('app').supportsWakeLock !== false;
 const { mode } = theme;
 const { choice: localeChoice } = i18n;
@@ -133,12 +135,17 @@ async function clearPreferences() {
 
 <template>
   <div class="ui-settings">
-    <section id="settings-ui-appearance" class="set-section" aria-labelledby="settings-ui-appearance-heading">
+    <section
+      v-if="section === 'ui'"
+      id="settings-ui-appearance"
+      class="set-section"
+      aria-labelledby="settings-ui-appearance-heading"
+    >
       <header class="set-section-head">
-        <h3 id="settings-ui-appearance-heading">{{ tr('外观与语言', 'Appearance and language') }}</h3>
+        <h3 id="settings-ui-appearance-heading">{{ tr('显示设置', 'Display') }}</h3>
       </header>
       <div class="set-card">
-        <div class="set-row inline toggle-row">
+        <div data-setting="theme" class="set-row inline toggle-row">
           <div class="set-label">
             <span class="set-field-heading">
               <label for="ui-theme">{{ tr('主题', 'Theme') }}</label>
@@ -158,7 +165,7 @@ async function clearPreferences() {
             @update:model-value="theme.setMode"
           />
         </div>
-        <div class="set-row inline toggle-row">
+        <div data-setting="text" class="set-row inline toggle-row">
           <div class="set-label">
             <span class="set-field-heading">
               <label for="ui-text-size">{{ tr('字体大小', 'Text size') }}</label>
@@ -174,7 +181,7 @@ async function clearPreferences() {
             @update:model-value="(value) => prefs.setTextSize(Number(value))"
           />
         </div>
-        <div class="set-row">
+        <div data-setting="language" class="set-row">
           <div class="set-label">
             <span class="set-field-heading">
               <label for="ui-language">{{ tr('界面语言', 'Language') }}</label>
@@ -195,12 +202,17 @@ async function clearPreferences() {
         </div>
       </div>
     </section>
-    <section id="settings-ui-input" class="set-section" aria-labelledby="settings-ui-input-heading">
+    <section
+      v-if="section === 'behavior'"
+      id="settings-ui-input"
+      class="set-section"
+      aria-labelledby="settings-ui-input-heading"
+    >
       <header class="set-section-head">
-        <h3 id="settings-ui-input-heading">{{ tr('显示与体验', 'Display and behavior') }}</h3>
+        <h3 id="settings-ui-input-heading">{{ tr('会话行为', 'Session behavior') }}</h3>
       </header>
       <div class="set-card">
-        <div class="set-row inline toggle-row">
+        <div data-setting="images" class="set-row inline toggle-row">
           <div class="set-label">
             <span class="set-field-heading">
               <label for="original-images">{{ tr('总是使用原图', 'Always use original images') }}</label>
@@ -226,7 +238,7 @@ async function clearPreferences() {
             ><SwitchThumb class="cfg-switch-thumb"
           /></SwitchRoot>
         </div>
-        <div class="set-row inline toggle-row">
+        <div data-setting="notifications" class="set-row inline toggle-row">
           <div class="set-label">
             <span class="set-field-heading">
               <label for="failure-notifications">{{ tr('后台会话通知', 'Background session notifications') }}</label>
@@ -251,7 +263,7 @@ async function clearPreferences() {
             ><SwitchThumb class="cfg-switch-thumb"
           /></SwitchRoot>
         </div>
-        <div v-if="keepAwakeSupported" class="set-row inline toggle-row">
+        <div v-if="keepAwakeSupported" data-setting="awake" class="set-row inline toggle-row">
           <div class="set-label">
             <span class="set-field-heading">
               <label for="keep-awake">{{ tr('运行时保持屏幕唤醒', 'Keep screen awake while running') }}</label>
@@ -268,7 +280,7 @@ async function clearPreferences() {
       </div>
     </section>
     <section
-      v-if="hasDeviceBrowser"
+      v-if="section === 'behavior' && hasDeviceBrowser"
       id="settings-ui-browser"
       class="set-section"
       aria-labelledby="settings-ui-browser-heading"
@@ -277,13 +289,16 @@ async function clearPreferences() {
         <h3 id="settings-ui-browser-heading">{{ tr('侧栏浏览器', 'Sidebar browser') }}</h3>
       </header>
       <div class="set-card">
-        <div class="set-row">
+        <div data-setting="homepage" class="set-row">
           <div class="set-label">
             <span class="set-field-heading">
               <label for="ui-browser-homepage">{{ tr('默认主页', 'Default homepage') }}</label>
             </span>
             <small>{{
-              tr('打开侧栏浏览器时自动加载，留空则恢复为 Google。', 'Loaded when opening the sidebar browser; leave blank for Google.')
+              tr(
+                '打开侧栏浏览器时自动加载，留空则恢复为 Google。',
+                'Loaded when opening the sidebar browser; leave blank for Google.',
+              )
             }}</small>
           </div>
           <div class="homepage-field">
@@ -314,12 +329,22 @@ async function clearPreferences() {
       </div>
       <p v-if="homepageError" class="homepage-error" role="alert">{{ homepageError }}</p>
     </section>
-    <section id="settings-ui-local" class="set-section" aria-labelledby="settings-ui-local-heading">
+    <section
+      v-if="section === 'application'"
+      id="settings-ui-local"
+      class="set-section"
+      aria-labelledby="settings-ui-local-heading"
+    >
       <header class="set-section-head">
-        <h3 id="settings-ui-local-heading">{{ tr('应用与本地数据', 'App and local data') }}</h3>
+        <h3 id="settings-ui-local-heading">{{ tr('应用信息', 'Application') }}</h3>
       </header>
       <div class="set-card">
-        <div v-if="!isNativeApp()" class="set-row inline toggle-row">
+        <div class="set-row inline toggle-row" data-setting="version">
+          <span class="set-label"
+            ><span>{{ tr('当前版本', 'Version') }}</span></span
+          ><span class="set-mono">{{ cfg.meta.appVersion }}</span>
+        </div>
+        <div v-if="!isNativeApp()" data-setting="update" class="set-row inline toggle-row">
           <div class="set-label">
             <span class="set-field-heading">
               <span>{{ tr('Web 更新', 'Web updates') }}</span>
@@ -338,7 +363,7 @@ async function clearPreferences() {
             {{ checkingUpdate ? tr('正在检查…', 'Checking…') : tr('检查更新', 'Check for updates') }}
           </button>
         </div>
-        <div v-if="!isNativeApp()" class="set-row inline toggle-row">
+        <div v-if="!isNativeApp()" data-setting="install" class="set-row inline toggle-row">
           <div class="set-label">
             <span class="set-field-heading">
               <span>{{ tr('安装 Wish', 'Install Wish') }}</span>
@@ -348,7 +373,14 @@ async function clearPreferences() {
             <Icon name="download" :size="16" />{{ tr('安装', 'Install') }}
           </button>
         </div>
-        <div class="set-row inline toggle-row">
+      </div>
+    </section>
+    <section v-if="section === 'application'" class="set-section">
+      <header class="set-section-head">
+        <h3>{{ tr('本地数据', 'Local data') }}</h3>
+      </header>
+      <div class="set-card">
+        <div data-setting="clear" class="set-row inline toggle-row">
           <div class="set-label">
             <span class="set-field-heading">
               <span>{{ tr('本地设置', 'Local preferences') }}</span>

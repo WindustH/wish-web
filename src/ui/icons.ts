@@ -27,6 +27,7 @@ export const ICONS: Record<string, string> = {
   quote: `<path d="M10 11H4V5h6v8a6 6 0 0 1-6 6M20 11h-6V5h6v8a6 6 0 0 1-6 6"/>`,
   'at-sign': '<circle cx="12" cy="12" r="4"/><path d="M16 8v6a2 2 0 0 0 4 0v-2a8 8 0 1 0-3 6.2"/>',
   pause: `<path d="M8 5v14M16 5v14" stroke-width="4"/>`,
+  bell: `<path d="M5.5 10a6.5 6.5 0 0 1 13 0c0 3.2.7 4.4 2.1 6a.9.9 0 0 1-.7 1.5H4.1a.9.9 0 0 1-.7-1.5c1.4-1.6 2.1-2.8 2.1-6Z" ${SOFT}/><path d="M10 20.5a3 3 0 0 0 4 0M12 2.5v1"/>`,
   volume: `<path d="m11 5-6 4H2v6h3l6 4Z" ${SOFT}/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>`,
   'volume-off': `<path d="m11 5-6 4H2v6h3l6 4Z" ${SOFT}/><path d="m17 9 5 6m0-6-5 6"/>`,
   fullscreen: `<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>`,

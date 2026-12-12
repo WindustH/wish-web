@@ -144,13 +144,15 @@ function fontCommit(event: Event) {
 </script>
 <template>
   <fieldset class="settings-form" :disabled="busy">
-    <section class="set-section">
+    <section class="set-section" data-setting="engine">
+      <header class="set-section-head">
+        <h3>
+          {{ tr('本机渲染', 'Rendering') }}<small class="settings-scope">{{ tr('仅此设备', 'This device') }}</small>
+        </h3>
+      </header>
       <div class="set-card">
         <div class="set-row">
-          <span class="set-label"
-            >{{ tr('终端引擎', 'Terminal engine')
-            }}<small>{{ tr('仅在此设备生效', 'Applies to this device') }}</small></span
-          >
+          <span class="set-label">{{ tr('终端引擎', 'Terminal engine') }}</span>
           <SelectField
             :model-value="prefs.terminalEngine.value"
             @update:model-value="prefs.setTerminalEngine($event as TerminalEngine)"
@@ -161,6 +163,19 @@ function fontCommit(event: Event) {
             ]"
           />
         </div>
+      </div>
+    </section>
+    <section class="set-section" data-setting="connection">
+      <header class="set-section-head">
+        <h3>
+          {{ tr('连接与会话', 'Connection & sessions')
+          }}<small class="settings-scope">{{ tr('服务器全局', 'Server-wide') }}</small>
+        </h3>
+        <p>
+          {{ tr('仅用于交互终端，不改变智能体的 Shell。', 'Applies to interactive terminals, not the agent shell.') }}
+        </p>
+      </header>
+      <div class="set-card">
         <div class="set-row">
           <span class="set-label"
             >Shell<small>{{ tr('启动时加载 profile。', 'Loads its profile on startup.') }}</small></span
@@ -242,7 +257,9 @@ function fontCommit(event: Event) {
     </section>
     <section class="set-section">
       <header class="set-section-head">
-        <h3>{{ tr('外观', 'Appearance') }}</h3>
+        <h3 data-setting="colors">
+          {{ tr('外观', 'Appearance') }}<small class="settings-scope">{{ tr('服务器全局', 'Server-wide') }}</small>
+        </h3>
       </header>
       <div class="set-card">
         <label class="set-row inline"

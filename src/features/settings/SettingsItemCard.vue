@@ -176,7 +176,7 @@ function moveBy(delta: number, event: KeyboardEvent) {
 .settings-item {
   min-width: 0;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--settings-radius);
   background: var(--bg-raised);
   overflow: hidden;
 }
@@ -184,7 +184,7 @@ function moveBy(delta: number, event: KeyboardEvent) {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px 16px;
+  padding: 12px var(--settings-gutter);
   cursor: pointer;
   transition: background var(--dur-fast);
 }

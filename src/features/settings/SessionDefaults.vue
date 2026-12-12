@@ -15,7 +15,7 @@ const { draft, busy, providerOptions, effortOptions } = inject(configDraftKey)!;
   <fieldset :disabled="busy" class="settings-form">
     <section class="set-section">
       <header class="set-section-head">
-        <h3>{{ tr('新会话', 'New sessions') }}</h3>
+        <h3>{{ tr('基本设置', 'General') }}</h3>
         <p>
           {{
             tr(
@@ -26,13 +26,13 @@ const { draft, busy, providerOptions, effortOptions } = inject(configDraftKey)!;
         </p>
       </header>
       <div class="set-card">
-        <div class="set-row">
+        <div class="set-row" data-setting="model">
           <span class="set-label"
             ><span>{{ tr('默认模型', 'Default model') }}</span
             ><small>{{ tr('新会话使用的模型和思考强度', 'Model and reasoning effort for new sessions') }}</small></span
           ><DefaultModelPicker class="set-end" :config="draft" :providers="providerOptions" :efforts="effortOptions" />
         </div>
-        <div class="set-row">
+        <div class="set-row" data-setting="cwd">
           <span class="set-label">
             <span>{{ tr('工作目录', 'Working directory') }}</span>
             <small>{{
@@ -44,7 +44,7 @@ const { draft, busy, providerOptions, effortOptions } = inject(configDraftKey)!;
           </span>
           <WorkingDirectoryField v-model="draft.defaults.cwd" />
         </div>
-        <label class="set-row stacked"
+        <label class="set-row stacked" data-setting="instructions"
           ><span class="set-label"
             ><span>{{ tr('固定提示词', 'Instructions') }}</span
             ><small>{{ tr('每个新会话都会带上这段提示词', 'Included in every new session') }}</small></span
@@ -57,7 +57,7 @@ const { draft, busy, providerOptions, effortOptions } = inject(configDraftKey)!;
         </label>
       </div>
     </section>
-    <section v-if="draft.defaults.compaction" class="set-section">
+    <section data-setting="compaction" v-if="draft.defaults.compaction" class="set-section">
       <header class="set-section-head">
         <h3>{{ tr('上下文压缩', 'Context compaction') }}</h3>
         <p>

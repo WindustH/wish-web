@@ -144,7 +144,7 @@ const subtitle = (id: string) => identity(config.value.providers[id].preset).des
         "
       />
     </header>
-    <div class="fetch-list">
+    <div class="settings-resource-list fetch-list">
       <OrderedSettingsList
         v-if="order.length"
         v-model="order"
@@ -214,16 +214,3 @@ const subtitle = (id: string) => identity(config.value.providers[id].preset).des
     />
   </section>
 </template>
-<style scoped>
-.fetch-list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
-  gap: 12px;
-}
-@media (max-width: 899px) {
-  .fetch-list {
-    gap: 10px;
-  }
-}
-</style>

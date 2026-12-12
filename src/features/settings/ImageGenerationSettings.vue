@@ -115,7 +115,7 @@ const summary = useExtensionSummary('image', () => 'image-generation');
         "
       />
     </header>
-    <div class="image-services">
+    <div class="settings-resource-list image-services">
       <OrderedSettingsList
         v-if="order.length"
         v-model="order"
@@ -277,11 +277,6 @@ const summary = useExtensionSummary('image', () => 'image-generation');
   </section>
 </template>
 <style scoped>
-.image-services {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
 .hint {
   color: var(--fg-muted);
   font-size: 13px;

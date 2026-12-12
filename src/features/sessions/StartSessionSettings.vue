@@ -4,14 +4,8 @@ import type { EffectiveConfig, StartOverrides } from '../../core/api/types.ts';
 import type { ToolSwitches } from '../../core/sessionExecutionTypes.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { searchProviders } from '../../core/api/endpoints.ts';
-import { extensionSwitchRows } from '../../extensions/settings.ts';
 import Modal from '../../ui/components/Modal.vue';
-import ToolSettingsEntry from '../../domain/settings/ToolSettingsEntry.vue';
-import ToolSettingsDialog from '../../domain/settings/ToolSettingsDialog.vue';
 import BuiltinToolSettings from '../../domain/settings/BuiltinToolSettings.vue';
-import ToolSwitchRows from '../../domain/settings/ToolSwitchRows.vue';
-import ToolExecutionRow from '../../domain/settings/ToolExecutionRow.vue';
-import ToolBackgroundRow from '../../domain/settings/ToolBackgroundRow.vue';
 import SwitchRow from '../../domain/settings/SwitchRow.vue';
 import CompactionRows from '../../domain/settings/CompactionRows.vue';
 import '../../domain/settings/settings.css';
@@ -50,7 +44,6 @@ const autoCompact = computed({
   },
 });
 const searchAvailable = ref<boolean | null>(null);
-const extensionsOpen = ref(false);
 onMounted(() => {
   void searchProviders()
     .then((result) => (searchAvailable.value = result.available))
@@ -187,36 +180,7 @@ function apply() {
         }}
       </p>
     </section>
-    <section class="set-section">
-      <header class="set-section-head">
-        <h3>{{ tr('工具', 'Tools') }}</h3>
-      </header>
-      <div class="set-card">
-        <ToolExecutionRow v-model="execution" />
-        <ToolBackgroundRow v-model="background" />
-        <BuiltinToolSettings v-model="tools" />
-        <SwitchRow icon="mcp" v-model="tools.mcp" name="MCP" :disabled="!tools.shell" />
-        <SwitchRow icon="skill" v-model="tools.skills" name="Skill" :disabled="!tools.shell" />
-        <ToolSettingsEntry
-          v-if="extensionSwitchRows.length"
-          :title="tr('扩展工具', 'Extension tools')"
-          icon="extensions"
-          @click="extensionsOpen = true"
-        />
-      </div>
-      <ToolSettingsDialog
-        :open="extensionsOpen"
-        :title="tr('扩展工具', 'Extension tools')"
-        @close="extensionsOpen = false"
-      >
-        <ToolSwitchRows
-          v-model="tools"
-          :extension-rows="extensionSwitchRows"
-          :search-available="searchAvailable"
-          short-labels
-        />
-      </ToolSettingsDialog>
-    </section>
+
     <section class="set-section">
       <header class="set-section-head">
         <h3>{{ tr('上下文压缩', 'Context compaction') }}</h3>
@@ -229,6 +193,12 @@ function apply() {
         {{ tr('请输入正整数，目标值要小于触发阈值。', 'Use positive integers and a target below the threshold.') }}
       </p>
     </section>
+    <BuiltinToolSettings
+      v-model="tools"
+      v-model:execution="execution"
+      :search-available="searchAvailable"
+      v-model:background="background"
+    />
     <template #footer>
       <button type="button" class="btn ghost start-settings-reset" :disabled="!hasChanges" @click="resetDefaults">
         {{ tr('恢复默认', 'Reset defaults') }}

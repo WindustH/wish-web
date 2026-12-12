@@ -10,7 +10,7 @@ const { draft, proxyEnvironment } = inject(configDraftKey)!;
 </script>
 <template>
   <DeviceProxySettings v-if="isNativeApp()" />
-  <section v-if="server && draft.proxy" class="set-section">
+  <section v-if="server && draft.proxy" class="set-section" data-setting="server">
     <header class="set-section-head">
       <h3>{{ tr('服务器代理', 'Server proxy') }}</h3>
       <p>

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { extensionModeLabel, extensionSwitchRows } from '../../extensions/settings.ts';
+import { extensionModeLabel } from '../../extensions/settings.ts';
 
 import { computed, inject } from 'vue';
 import type { SearchProviderStatus } from '../../core/api/endpoints.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import ExtensionCategoryPicker from '../../domain/settings/ExtensionCategoryPicker.vue';
-import ToolSwitchRows from '../../domain/settings/ToolSwitchRows.vue';
+import ToolAccessLink from './ToolAccessLink.vue';
 import { configDraftKey } from './useConfigDraft.ts';
 import { extensionSections } from './settingsSections.ts';
 import ImageGenerationSettings from './ImageGenerationSettings.vue';
@@ -15,7 +15,6 @@ import SearchSettings from './SearchSettings.vue';
 const props = defineProps<{
   initialSection?: string;
   save: () => Promise<boolean>;
-  searchAvailable: boolean | null;
   statuses: Record<string, SearchProviderStatus>;
   statusesKnown: boolean;
 }>();
@@ -42,22 +41,7 @@ const current = computed(() => extensionSections.value.find((item) => item.id ==
   <div class="extension-tools-settings">
     <ExtensionCategoryPicker v-if="!current" :categories="categories" @selected="emit('selected', $event)" />
     <template v-else>
-      <fieldset v-if="draft.defaults.tools" class="settings-form extension-defaults" :disabled="busy">
-        <div class="set-card">
-          <ToolSwitchRows
-            :extension-rows="extensionSwitchRows"
-            v-model="draft.defaults.tools"
-            :delivery-help="
-              tr(
-                '此设置用于新会话，已有会话可以单独配置。关闭 Shell 后通过脚本调用命令。',
-                'This sets the default for new sessions. Existing sessions can be configured separately. When Shell is off, commands run via scripts.',
-              )
-            "
-            :include="[current.toolKey]"
-            :search-available="searchAvailable"
-          />
-        </div>
-      </fieldset>
+      <ToolAccessLink target="extensions" :status="extensionModeLabel(draft.defaults.tools, current.toolKey)" />
       <ImageGenerationSettings v-if="current.id === 'image_generation'" />
       <FetchSettings v-else-if="current.id === 'fetch'" :save="save" />
       <SearchSettings
@@ -78,8 +62,6 @@ const current = computed(() => extensionSections.value.find((item) => item.id ==
 
 <style scoped>
 .extension-tools-settings {
-  display: grid;
-  gap: 20px;
   min-width: 0;
 }
 </style>
