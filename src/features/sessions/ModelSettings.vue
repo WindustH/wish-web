@@ -443,7 +443,6 @@ onBeforeUnmount(clearFlyoutTimer);
                     <Icon name="image" :size="13" aria-hidden="true" />
                   </span>
                 </Hint>
-                <Icon v-if="choice.isCurrent" name="check" :size="15" class="mp-row-check" aria-hidden="true" />
                 <button
                   v-if="isMobile && hasEfforts(choice)"
                   type="button"
@@ -680,9 +679,6 @@ onBeforeUnmount(clearFlyoutTimer);
   display: inline-flex;
   align-items: center;
   color: var(--fg-faint);
-}
-.mp-row-check {
-  color: var(--accent);
 }
 .mp-row-chevron {
   color: var(--fg-faint);
