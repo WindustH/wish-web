@@ -74,6 +74,7 @@ const visibleSections = computed(() =>
   searchSettings(sections.value, searchQuery.value, {
     translate: tr,
     available(page, target) {
+      if (target === 'onboarding') return !props.deviceOnly;
       if (page === 'network') return target === 'server' ? !props.deviceOnly : isNativeApp();
       if (page === 'application' && ['update', 'install'].includes(target)) return !isNativeApp();
       if (target === 'homepage') return hasDeviceBrowser;
@@ -99,7 +100,6 @@ const current = computed(() =>
     ? extensionSections.value.find((item) => item.id === extensionSection.value)
     : sections.value.find((item) => item.id === tab.value),
 );
-// Whether some search provider could answer now, for the Web Search switch's hint.
 
 const route = useRoute();
 const router = useRouter();
@@ -446,10 +446,8 @@ onActivated(() => {
                 <Icon name="arrow-left" />
               </button>
               <div class="settings-heading-text">
-                <h2 class="page-bar-title">
-                  {{ detailTitle }}
-                  <small v-if="showScope && scope" class="settings-scope">{{ scopeLabels[scope] }}</small>
-                </h2>
+                <h2 class="page-bar-title">{{ detailTitle }}</h2>
+                <small v-if="showScope && scope" class="settings-scope">{{ scopeLabels[scope] }}</small>
               </div>
               <button
                 v-if="!isMobile"
@@ -782,14 +780,18 @@ onActivated(() => {
   flex: none;
 }
 .settings-heading-text {
+  display: flex;
   flex: 1;
   min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 9px;
 }
-.settings-heading-text p {
-  margin: 2px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--fg-subtle);
+.settings-heading-text .page-bar-title {
+  flex: 0 1 auto;
+}
+.settings-heading-text .settings-scope {
+  margin-inline-start: 0;
 }
 .settings-content {
   flex: 1;

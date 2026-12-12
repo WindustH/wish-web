@@ -67,7 +67,7 @@ function add() {
 </script>
 
 <template>
-  <ToolAccessLink target="mcp" />
+  <ToolAccessLink :tools="config.defaults.tools" target="mcp" />
   <section class="set-section" data-setting="servers">
     <header class="set-section-head">
       <h3>{{ tr('MCP 服务器', 'MCP servers') }}</h3>

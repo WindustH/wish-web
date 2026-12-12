@@ -9,7 +9,8 @@ import Modal from '../../ui/components/Modal.vue';
 import { cfg } from '../../core/config.ts';
 import { useMedia } from '../../ui/composables/useMedia.ts';
 import { tr } from '../../core/i18n/tr.ts';
-import DebugToolRow from './DebugToolRow.vue';
+import SettingsLink from '../../domain/settings/SettingsLink.vue';
+import SettingsGroup from '../../domain/settings/SettingsGroup.vue';
 import { stalls } from '../../domain/diagnostics/scrollStalls.ts';
 
 defineProps<{ deviceOnly?: boolean }>();
@@ -35,100 +36,99 @@ const ProviderSetup = defineAsyncComponent(() => import('../onboarding/ProviderS
 const previewLinks = computed(
   () =>
     [
-      { key: 'styles', icon: 'appearance', title: windowTitles.value.styles, action: tr('浏览样式', 'Browse styles') },
+      { key: 'styles', icon: 'appearance', title: windowTitles.value.styles },
       {
         key: 'onboarding',
         icon: 'sparkles',
         title: tr('首次使用引导', 'First-run setup'),
-        action: tr('预览引导', 'Preview setup'),
       },
-      { key: 'icons', icon: 'shapes', title: windowTitles.value.icons, action: tr('浏览图标', 'Browse icons') },
+      { key: 'icons', icon: 'shapes', title: windowTitles.value.icons },
     ] as const,
 );
 </script>
 
 <template>
   <div class="debug-settings">
-    <section class="debug-group" aria-labelledby="debug-records-heading">
-      <h2 id="debug-records-heading">{{ tr('诊断与记录', 'Diagnostics & recording') }}</h2>
-      <div class="debug-card">
-        <div id="settings-debug-activity">
-          <div class="debug-recording-row">
-            <Icon name="diagnostics" class="debug-recording-icon" />
-            <div class="debug-recording-copy">
-              <label for="activity-debug-enabled">{{ tr('调试模式', 'Debug mode') }}</label>
-              <p>
-                {{
-                  activityEnabled
-                    ? tr('正在记录本标签页的操作', 'Recording activity in this tab')
-                    : tr('开启后记录操作，帮助排查异常', 'Record activity to help investigate issues')
-                }}
-              </p>
-            </div>
-            <SwitchRoot
-              id="activity-debug-enabled"
-              class="cfg-switch"
-              :model-value="activityEnabled"
-              @update:model-value="setActivityEnabled"
-              ><SwitchThumb class="cfg-switch-thumb"
-            /></SwitchRoot>
+    <SettingsGroup :title="tr('诊断与记录', 'Diagnostics & recording')" :scope="tr('仅此设备', 'This device')">
+      <div id="settings-debug-activity" data-setting="activity">
+        <div class="set-row inline toggle-row">
+          <div class="set-label">
+            <span
+              ><label for="activity-debug-enabled">{{ tr('调试模式', 'Debug mode') }}</label></span
+            >
+            <small>
+              {{
+                activityEnabled
+                  ? tr('正在记录本标签页的操作', 'Recording activity in this tab')
+                  : tr('开启后记录操作，帮助排查异常', 'Record activity to help investigate issues')
+              }}
+            </small>
           </div>
-          <DebugToolRow
-            class="debug-divided"
-            icon="history-read"
-            :title="tr('用户行为日志', 'Activity log')"
-            :description="tr('查看操作记录，导出用于排查', 'Review and export recorded activity')"
-            :count="activityCount"
-            @open="preview = 'activity'"
-          />
+          <SwitchRoot
+            id="activity-debug-enabled"
+            class="cfg-switch"
+            :model-value="activityEnabled"
+            @update:model-value="setActivityEnabled"
+            ><SwitchThumb class="cfg-switch-thumb"
+          /></SwitchRoot>
         </div>
-        <div id="settings-debug-scroll" class="debug-divided">
-          <DebugToolRow
-            icon="triangle-alert"
-            :title="tr('卡死记录', 'Stall records')"
-            :description="tr('查看点击或滚动无响应时的页面状态', 'Page state when a tap or scroll did not respond')"
-            :count="stalls.length"
-            @open="preview = 'scroll'"
-          />
-        </div>
-        <div id="settings-debug-diagnostics" class="debug-divided">
-          <DebugToolRow
-            icon="diagnostics"
-            :title="tr('连接诊断', 'Connection diagnostics')"
-            :description="tr('检查服务连接与浏览器环境', 'Check the service connection and browser environment')"
-            @open="preview = 'diagnostics'"
-          />
-        </div>
+        <SettingsLink
+          aria-haspopup="dialog"
+          icon="history-read"
+          :title="tr('用户行为日志', 'Activity log')"
+          :hint="tr('查看操作记录，导出用于排查', 'Review and export recorded activity')"
+          :summary="String(activityCount)"
+          @click="preview = 'activity'"
+        />
       </div>
-      <p class="debug-footnote">
-        {{
-          tr(
-            '日志仅保存在本设备，不记录消息正文和附件内容。',
-            'Logs stay on this device and exclude message and attachment contents.',
-          )
-        }}
-      </p>
-    </section>
-    <section class="debug-group" aria-labelledby="debug-preview-heading">
-      <h2 id="debug-preview-heading">{{ tr('界面预览', 'Interface previews') }}</h2>
-      <div class="debug-preview-links settings-link-list">
-        <template v-for="link in previewLinks" :key="link.key">
-          <div v-if="link.key !== 'onboarding' || !deviceOnly" :id="'settings-debug-' + link.key" class="set-card">
-            <div class="set-row inline">
-              <span class="settings-link-label"><Icon :name="link.icon" />{{ link.title }}</span>
-              <button
-                class="btn settings-page-link"
-                type="button"
-                :aria-haspopup="link.key === 'onboarding' ? 'dialog' : undefined"
-                @click="link.key === 'onboarding' ? (onboarding = true) : (preview = link.key)"
-              >
-                {{ link.action }}<Icon name="arrow-up-right" :size="15" />
-              </button>
-            </div>
-          </div>
-        </template>
+      <div id="settings-debug-scroll" data-setting="scroll" class="debug-divided">
+        <SettingsLink
+          aria-haspopup="dialog"
+          icon="triangle-alert"
+          :title="tr('卡死记录', 'Stall records')"
+          :hint="tr('查看点击或滚动无响应时的页面状态', 'Page state when a tap or scroll did not respond')"
+          :summary="String(stalls.length)"
+          @click="preview = 'scroll'"
+        />
       </div>
-    </section>
+      <div id="settings-debug-diagnostics" data-setting="diagnostics" class="debug-divided">
+        <SettingsLink
+          aria-haspopup="dialog"
+          icon="diagnostics"
+          :title="tr('连接诊断', 'Connection diagnostics')"
+          :hint="tr('检查服务连接与浏览器环境', 'Check the service connection and browser environment')"
+          @click="preview = 'diagnostics'"
+        />
+      </div>
+      <template #after
+        ><p class="debug-footnote">
+          {{
+            tr(
+              '日志仅保存在本设备，不记录消息正文和附件内容。',
+              'Logs stay on this device and exclude message and attachment contents.',
+            )
+          }}
+        </p></template
+      >
+    </SettingsGroup>
+    <SettingsGroup class="debug-preview-links" :title="tr('界面预览', 'Interface previews')">
+      <template v-for="link in previewLinks" :key="link.key">
+        <div
+          v-if="link.key !== 'onboarding' || !deviceOnly"
+          :id="'settings-debug-' + link.key"
+          :data-setting="link.key"
+          class="preview-link"
+        >
+          <SettingsLink
+            class="settings-page-link"
+            :title="link.title"
+            :icon="link.icon"
+            :aria-haspopup="link.key === 'onboarding' ? 'dialog' : undefined"
+            @click="link.key === 'onboarding' ? (onboarding = true) : (preview = link.key)"
+          />
+        </div>
+      </template>
+    </SettingsGroup>
     <Modal
       :open="onboarding"
       :title="tr('首次使用引导预览', 'First-run setup preview')"
@@ -166,69 +166,15 @@ const previewLinks = computed(
 </template>
 
 <style scoped>
-.debug-settings {
-  display: grid;
-  gap: 28px;
-  min-width: 0;
-}
-.debug-group {
-  min-width: 0;
-}
-.debug-group > h2 {
-  margin: 0 0 10px 4px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--fg-subtle);
-}
-.debug-card {
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--bg-raised);
-}
+.preview-link + .preview-link,
 .debug-divided {
   border-top: 1px solid var(--line);
-}
-.debug-recording-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 17px 18px;
-}
-.debug-recording-icon {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  color: var(--fg-muted);
-}
-.debug-recording-copy {
-  flex: 1;
-  min-width: 0;
-}
-.debug-recording-copy label {
-  font-size: 14px;
-  font-weight: 500;
-}
-.debug-recording-copy p {
-  margin: 4px 0 0;
-  color: var(--fg-subtle);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.debug-recording-row .cfg-switch {
-  flex: none;
 }
 .debug-footnote {
   margin: 10px 4px 0;
   font-size: 11px;
   line-height: 1.6;
   color: var(--fg-subtle);
-}
-@media (max-width: 599px) {
-  .debug-recording-row {
-    padding: 15px 14px;
-    gap: 10px;
-  }
 }
 
 :global(.debug-detail-window.compact .modal-body) {

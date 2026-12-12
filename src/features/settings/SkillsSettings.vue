@@ -232,20 +232,21 @@ onDeactivated(resetSearch);
 
 <template>
   <template v-if="!browsing && !managingFolders">
-    <ToolAccessLink target="skills" />
+    <ToolAccessLink :tools="config.defaults.tools" target="skills" />
     <section class="set-section">
       <header class="set-section-head">
         <h3>{{ tr('技能库', 'Skill library') }}</h3>
       </header>
       <div class="set-card">
         <SettingsLink
+          class="settings-page-link skill-folders-open"
           data-setting="folders"
           icon="folder"
-          class="skill-folders-open"
           :title="tr('Skill 目录', 'Skill folders')"
           @click="router.push('/settings?section=skills&advanced=folders')"
         />
         <SettingsLink
+          class="settings-page-link"
           data-setting="browse"
           icon="skill"
           :title="tr('浏览 Skill', 'Browse skills')"

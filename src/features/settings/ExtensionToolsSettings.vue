@@ -41,7 +41,11 @@ const current = computed(() => extensionSections.value.find((item) => item.id ==
   <div class="extension-tools-settings">
     <ExtensionCategoryPicker v-if="!current" :categories="categories" @selected="emit('selected', $event)" />
     <template v-else>
-      <ToolAccessLink target="extensions" :status="extensionModeLabel(draft.defaults.tools, current.toolKey)" />
+      <ToolAccessLink
+        :tools="draft.defaults.tools"
+        target="extensions"
+        :status="extensionModeLabel(draft.defaults.tools, current.toolKey)"
+      />
       <ImageGenerationSettings v-if="current.id === 'image_generation'" />
       <FetchSettings v-else-if="current.id === 'fetch'" :save="save" />
       <SearchSettings

@@ -112,12 +112,12 @@ const fields: Record<string, Field[]> = {
     ['device', '本机代理', 'Device proxy', '设备 Android'],
   ],
   debug: [
-    [
-      '',
-      '调试与诊断',
-      'Debug & diagnostics',
-      '调试模式 用户行为日志 记录 导出 activity log record export 样式预览 卡片 会话消息 队列弹窗 style preview cards session messages queue popover 滚动卡死记录 scroll freeze 初始引导 setup onboarding 连接 connection',
-    ],
+    ['activity', '调试模式与用户行为日志', 'Debug mode and activity log', '记录 导出 record export'],
+    ['scroll', '卡死记录', 'Stall records', '滚动 scroll freeze'],
+    ['diagnostics', '连接诊断', 'Connection diagnostics'],
+    ['styles', '样式预览', 'Style preview', '卡片 会话消息 队列弹窗 cards session messages queue popover'],
+    ['onboarding', '首次使用引导', 'First-run setup', '初始引导 onboarding'],
+    ['icons', '图标库', 'Icon library'],
   ],
 };
 const normalize = (text: string) =>
@@ -148,9 +148,9 @@ export function searchSettings<T extends Section>(sections: T[], query: string, 
           target,
           resultLabel: context.translate?.(zh, en) ?? zh,
           searchHint: zh + ' ' + en,
-          rank: 1,
+          rank: matches(zh + ' ' + en) ? 1 : 2,
         }));
-      return items.length ? items : matches(section.label + ' ' + section.summary) ? [{ ...category, rank: 2 }] : [];
+      return items.length ? items : matches(section.label + ' ' + section.summary) ? [{ ...category, rank: 3 }] : [];
     })
     .sort((a, b) => a.rank - b.rank);
 }

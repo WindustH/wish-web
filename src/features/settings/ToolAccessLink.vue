@@ -1,21 +1,20 @@
 <script setup lang="ts">
-import { inject, computed } from 'vue';
+import { computed } from 'vue';
 import { useRouter } from 'vue-router';
-import { configDraftKey } from './useConfigDraft.ts';
+import type { ToolSwitches } from '../../core/sessionExecutionTypes.ts';
 import SettingsLink from '../../domain/settings/SettingsLink.vue';
 import { tr } from '../../core/i18n/tr.ts';
-const props = defineProps<{ target: 'extensions' | 'mcp' | 'skills'; status?: string }>();
-const { draft } = inject(configDraftKey)!;
+const props = defineProps<{ tools?: ToolSwitches; target: 'extensions' | 'mcp' | 'skills'; status?: string }>();
 const router = useRouter();
 const summary = computed(() => {
-  const t = draft.value.defaults.tools;
+  const t = props.tools;
   if (props.target === 'extensions') return props.status;
   if (!t?.shell) return tr('需要 Shell', 'Requires Shell');
   return t[props.target] ? tr('已启用', 'On') : tr('已停用', 'Off');
 });
 </script>
 <template>
-  <section class="set-section" v-if="draft.defaults.tools">
+  <section class="set-section" v-if="tools">
     <div class="set-card">
       <SettingsLink
         icon="tool"

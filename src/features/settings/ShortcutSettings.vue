@@ -120,12 +120,14 @@ function browserLabel(id: BrowserShortcut) {
       </section>
       <SettingsGroup :title="tr('快捷键', 'Shortcuts')">
         <SettingsLink
+          class="settings-page-link"
           icon="keyboard"
           data-setting="keymap"
           :title="tr('键位绑定', 'Key bindings')"
           @click="router.push('/settings?section=shortcuts&advanced=keymap')"
         />
         <SettingsLink
+          class="settings-page-link"
           icon="globe"
           data-setting="browser"
           :title="tr('浏览器快捷键', 'Browser shortcuts')"

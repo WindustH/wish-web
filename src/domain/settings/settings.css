@@ -678,22 +678,3 @@
 .btn.ghost.settings-delete:disabled {
   color: var(--fg-subtle);
 }
-
-.settings-link-list {
-  display: grid;
-  gap: 10px;
-}
-.settings-link-label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.settings-link-label .icon {
-  flex: none;
-  color: var(--fg-muted);
-}
-
-.settings-page-link {
-  justify-self: end;
-}
