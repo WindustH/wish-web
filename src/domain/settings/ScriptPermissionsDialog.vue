@@ -1,54 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { configSnapshot } from '../../core/api/endpoints.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import type { ScriptPermissions } from '../../core/sessionExecutionTypes.ts';
 import SettingHint from './SettingHint.vue';
 import ToolSettingsDialog from './ToolSettingsDialog.vue';
 
-const props = defineProps<{ open: boolean; shell: boolean; dataDir?: string; disabled?: boolean }>();
+const props = defineProps<{ open: boolean; shell: boolean; disabled?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 const model = defineModel<ScriptPermissions>({ required: true });
 const path = ref('');
-// The new-session editor only loads /defaults. Resolve its data directory on
-// demand, never from the client's cwd or a similarly named user directory.
-const loadedDir = ref<string>();
-const loading = ref(false);
 watch(
-  () => [props.open, props.dataDir] as const,
-  async ([open, dataDir], _, cleanup) => {
+  () => props.open,
+  () => {
     path.value = '';
-    loadedDir.value = undefined;
-    loading.value = false;
-    if (!open || dataDir) return;
-    const request = new AbortController();
-    cleanup(() => request.abort());
-    loading.value = true;
-    try {
-      const snapshot = await configSnapshot({ signal: request.signal });
-      if (!request.signal.aborted) loadedDir.value = snapshot.config.data_dir;
-    } catch {
-      // Manual grants remain editable even when the configuration is unavailable.
-    } finally {
-      if (!request.signal.aborted) loading.value = false;
-    }
   },
-  { immediate: true },
-);
-function normalize(value: string) {
-  return value
-    .replace(/\/\.(?=\/|$)/g, '')
-    .replace(/\/+$/, '')
-    .replace(/\/{2,}/g, '/');
-}
-const memoryPath = computed(() => {
-  const dir = props.dataDir ?? loadedDir.value;
-  if (!dir?.startsWith('/') || dir.split('/').includes('..')) return;
-  return normalize(dir) + '/memory';
-});
-// This is the existing allowlist grant, not a second source of authority.
-const memoryIndex = computed(() =>
-  model.value.directories.findIndex((dir) => normalize(dir.path) === memoryPath.value),
 );
 const full = computed(() => model.value.directories.length >= 32);
 const actions = computed(() => [
@@ -75,34 +40,20 @@ const rootHelp = computed(() => ({
     'Private to this session, separate from the custom working directory.',
   ),
   memory: tr(
-    '脚本通过 $WISH_MEMORY 访问共享记忆。删除会话不会清除它。授权占用一个白名单名额，全部取消即可撤销。',
-    'Scripts access shared notes via $WISH_MEMORY. Notes persist after session deletion. Access uses one allowlist slot. Clear all permissions to revoke it.',
+    '脚本通过 /memory 或 $WISH_MEMORY 访问跨会话共享的记忆。删除会话不会清除它。权限单独设置，不占白名单名额。',
+    'Scripts access shared notes via /memory or $WISH_MEMORY. Notes persist after session deletion. Permissions are independent of the directory allowlist.',
   ),
 }));
 const rows = computed(() => [
-  ...roots.map((key) => ({
-    key,
-    label: `/${key}`,
-    mask: key === 'memory' ? (model.value.directories[memoryIndex.value]?.permissions ?? 0) : model.value[key],
-  })),
-  ...model.value.directories.flatMap((dir, key) =>
-    key === memoryIndex.value ? [] : [{ key, label: dir.path, mask: dir.permissions }],
-  ),
+  ...roots.flatMap((key) => {
+    const mask = model.value[key];
+    return mask === undefined ? [] : [{ key, label: `/${key}`, mask }];
+  }),
+  ...model.value.directories.map((dir, key) => ({ key, label: dir.path, mask: dir.permissions })),
 ]);
-const memoryLocked = computed(() => !memoryPath.value || (memoryIndex.value < 0 && full.value));
 function toggle(key: Target, bit: number) {
   if (props.disabled) return;
   const p = model.value;
-  if (key === 'memory') {
-    if (memoryLocked.value || !memoryPath.value) return;
-    const index = memoryIndex.value;
-    if (index < 0) {
-      model.value = { ...p, directories: [...p.directories, { path: memoryPath.value, permissions: bit }] };
-      return;
-    }
-    if (p.directories[index]!.permissions === bit) return remove(index);
-    key = index;
-  }
   model.value =
     typeof key === 'number'
       ? {
@@ -111,17 +62,21 @@ function toggle(key: Target, bit: number) {
             i === key ? { ...dir, permissions: dir.permissions ^ bit } : dir,
           ),
         }
-      : { ...p, [key]: p[key] ^ bit };
+      : { ...p, [key]: p[key]! ^ bit };
 }
 function remove(index: number) {
   model.value = { ...model.value, directories: model.value.directories.filter((_, i) => i !== index) };
 }
-const normalized = computed(() => normalize(path.value.trim()));
+const normalized = computed(() =>
+  path.value
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/{2,}/g, '/'),
+);
 const valid = computed(() => {
   const v = normalized.value;
   return (
     v.startsWith('/') &&
-    v !== memoryPath.value &&
     !v.split('/').some((part) => part === '..' || part === '.') &&
     !/^\/(dev|proc|sys)(\/|$)/.test(v) &&
     !model.value.directories.some((dir) => (dir.path + '/').startsWith(v + '/') || (v + '/').startsWith(dir.path + '/'))
@@ -173,40 +128,18 @@ function add() {
             />
           </div>
           <button v-if="typeof row.key === 'number'" type="button" class="btn" @click="remove(row.key)">
-            {{ tr('移除', 'Remove') }}</button><button
-            v-else-if="row.key === 'memory' && memoryIndex >= 0 && !row.mask"
-            type="button"
-            class="btn"
-            @click="remove(memoryIndex)"
-          >
-            {{ tr('移除空授权', 'Remove empty grant') }}
+            {{ tr('移除', 'Remove') }}
           </button>
           <small v-else-if="row.key === 'memory'">{{ tr('跨会话共享', 'Shared across sessions') }}</small>
           <small v-else-if="row.key !== 'workspace'">{{ tr('只读', 'Read only') }}</small>
         </header>
-        <p v-if="row.key === 'memory' && memoryLocked">
-          {{
-            loading
-              ? tr('正在获取目录…', 'Resolving directory…')
-              : !memoryPath
-                ? tr(
-                    '无法确定服务器的绝对路径，请用白名单管理。',
-                    'Absolute server path unavailable. Use the allowlist instead.',
-                  )
-                : tr('白名单已满，请先移除一个目录。', 'Allowlist full. Remove a directory first.')
-          }}
-        </p>
         <div class="bits">
           <label v-for="(action, i) in actions" :key="i">
             <span>{{ action }}</span>
             <input
               type="checkbox"
               :aria-label="`${row.label} ${action}`"
-              :disabled="
-                disabled ||
-                (row.key === 'memory' && memoryLocked) ||
-                (i >= 3 && (row.key === 'blobs' || row.key === 'shell'))
-              "
+              :disabled="disabled || (i >= 3 && (row.key === 'blobs' || row.key === 'shell'))"
               :checked="!!(row.mask & (1 << i))"
               @change="toggle(row.key, 1 << i)"
             />
@@ -222,8 +155,8 @@ function add() {
               :label="tr('目录白名单说明', 'About allowed directories')"
               :text="
                 tr(
-                  '仅添加可信的宿主机目录，新增默认只读。脚本不跟随符号链接。除共享记忆外，不能授权 Wish 数据目录或系统特殊目录。',
-                  'Only add trusted host directories. New grants are read-only. Scripts do not follow symlinks. Other than shared memory, Wish data and special system directories are excluded.',
+                  '仅添加可信的宿主机目录，新增默认只读。脚本不跟随符号链接。不能授权 Wish 数据目录或系统特殊目录。',
+                  'Only add trusted host directories. New grants are read-only. Scripts do not follow symlinks. Wish data and special system directories are excluded.',
                 )
               "
             />
@@ -241,8 +174,7 @@ function add() {
             {{ tr('添加', 'Add') }}
           </button>
         </div>
-        <p v-if="normalized === memoryPath">{{ tr('请在上方的 /memory 中设置。', 'Use /memory above.') }}</p>
-        <p v-else-if="path && !valid">
+        <p v-if="path && !valid">
           {{ tr('请输入不与已有目录重叠的绝对路径。', 'Enter a non-overlapping absolute directory path.') }}
         </p>
       </section>

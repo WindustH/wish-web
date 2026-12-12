@@ -14,7 +14,6 @@ import ToolBackgroundRow from './ToolBackgroundRow.vue';
 type ExtensionRow = { key: 'web_search' | 'web_fetch' | 'image_generate'; name: string; hint: string; icon?: string };
 const props = defineProps<{
   extensionRows: readonly ExtensionRow[];
-  dataDir?: string;
   disabled?: boolean;
   running?: boolean;
   searchAvailable?: boolean | null;
@@ -135,7 +134,6 @@ const engineNote = computed(() => {
   <ScriptPermissionsDialog
     v-if="tools.script_permissions"
     v-model="tools.script_permissions"
-    :data-dir="dataDir"
     :open="page === 'script'"
     :shell="tools.shell"
     :disabled="locked"

@@ -6,7 +6,6 @@ defineProps<{ config: SettingsConfig; busy: boolean; searchAvailable: boolean | 
 </script>
 <template>
   <BuiltinToolSettings
-    :data-dir="config.data_dir"
     :extension-rows="extensionSwitchRows"
     v-if="config.defaults.tools"
     v-model="config.defaults.tools"
