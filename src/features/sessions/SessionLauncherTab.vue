@@ -413,14 +413,13 @@ function onKeydown(event: KeyboardEvent) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 16px 14px 12px;
+  --launcher-inset: max(14px, (100% - 520px) / 2);
+  padding: 16px 0 12px;
   gap: 14px;
 }
 .launcher-search-wrap {
   flex: none;
-  max-width: 520px;
-  width: 100%;
-  margin: 0 auto;
+  margin-inline: var(--launcher-inset);
 }
 .launcher-omnibox {
   display: flex;
@@ -466,9 +465,8 @@ function onKeydown(event: KeyboardEvent) {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 520px;
-  width: 100%;
-  margin: 0 auto;
+  /* Center the rows, not their scrollport. */
+  padding-inline: var(--launcher-inset);
   padding-bottom: 16px;
 }
 .launcher-group {
