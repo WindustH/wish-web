@@ -19,7 +19,7 @@ const permissionsOpen = ref(false);
   <template v-if="tools.script_permissions">
     <ToolSettingsEntry
       :title="tr('脚本权限', 'Script permissions')"
-      icon="folder"
+      icon="script-permissions"
       :disabled="disabled"
       @click="permissionsOpen = true"
     />

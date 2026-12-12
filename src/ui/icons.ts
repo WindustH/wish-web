@@ -128,6 +128,7 @@ export const ICONS: Record<string, string> = {
   'file-diff': documentIcon('<path d="M9.5 12.5h5M12 10.5v4m-2.5 3.5h5"/>'),
   'command-palette': '<path d="m4.5 6.5 6 5.5-6 5.5m8 0h7"/>',
   terminal: `<rect x="3" y="4" width="18" height="16" rx="3.5" ${SOFT}/><path d="m7 9.5 3 2.5-3 2.5m6 .5h4"/>`,
+  'script-permissions': `<path d="M12 2.5c2.6 1.7 5.3 2.6 8.5 3.2v5.1c0 5-3.1 8.6-8.5 10.7C6.6 19.4 3.5 15.8 3.5 10.8V5.7C6.7 5.1 9.4 4.2 12 2.5Z" ${SOFT}/><path d="m10 8.5-2.7 2.7 2.7 2.7m4-5.4 2.7 2.7-2.7 2.7"/>`,
   globe: globeIcon,
   // A chunky six-tooth gear.
   settings: `<path d="M9.6 5.32 9.59 3.02h4.82l0 2.3 2.17 1.26 2-1.16 2.4 4.17-1.99 1.15v2.52l1.99 1.15-2.4 4.17-2-1.16-2.17 1.26v2.3H9.59l.01-2.3-2.18-1.26-2 1.16-2.4-4.17 1.99-1.15v-2.52L3.02 9.59l2.4-4.17 2 1.16Z" ${SOFT}/><circle cx="12" cy="12" r="3"/>`,
