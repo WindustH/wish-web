@@ -71,6 +71,29 @@ const catalog = useModelCatalog();
 const selection = ref<ModelSelection>({ provider: '', model: '' });
 const page = ref<HTMLElement>();
 const composer = ref<InstanceType<typeof Composer>>();
+// The composer may slide over the wordmark in a short viewport. Hide the mark
+// only when they would collide, retaining its space and the recent rows below.
+watch([page, mobile, visible], ([root, phone, shown], _, cleanup) => {
+  if (!root || !phone || !shown) return;
+  const brand = root.querySelector<HTMLElement>('.start-brand');
+  const field = root.querySelector<HTMLElement>('.composer-start');
+  if (!brand || !field) return;
+  const update = () => {
+    const covered =
+      document.documentElement.classList.contains('ime-resized') &&
+      brand.getBoundingClientRect().bottom + 6 > field.getBoundingClientRect().top;
+    brand.classList.toggle('covered', covered);
+  };
+  const observer = new ResizeObserver(update);
+  observer.observe(root);
+  observer.observe(field);
+  root.addEventListener('scroll', update, { passive: true });
+  cleanup(() => {
+    observer.disconnect();
+    root.removeEventListener('scroll', update);
+    brand.classList.remove('covered');
+  });
+}, { flush: 'post' });
 const modelOpen = ref(false),
   reasoningOpen = ref(false),
   busy = ref(false);
@@ -642,9 +665,17 @@ onScopeDispose(() => {
 }
 @media (max-width: 899px) {
   .start-chat {
+    --start-foot: 16px;
     align-items: flex-start;
-    padding: 48px 16px 16px;
+    padding: 48px 16px var(--start-foot);
     overflow-anchor: none;
+    scrollbar-width: none;
+  }
+  .start-chat::-webkit-scrollbar {
+    display: none;
+  }
+  .start-brand.covered {
+    visibility: hidden;
   }
   /* Keep the original centering space when the IME cuts off the bottom of the
      scrollport. Only the input sticks to its visible edge, and only on overlap. */
@@ -661,14 +692,16 @@ onScopeDispose(() => {
   }
   :global(html.ime-resized .start-chat .composer-start.mobile) {
     position: sticky;
-    bottom: 10px;
+    /* Sticky insets are measured inside the scroll container's padding. */
+    bottom: calc(10px - var(--start-foot));
     z-index: 1;
   }
   .mobile-home {
+    --start-foot: 24px;
     align-items: center;
     flex-direction: column;
     justify-content: flex-start;
-    padding: 52px 16px 24px;
+    padding: 52px 16px var(--start-foot);
   }
   .mobile-home .start-surface {
     flex-shrink: 0;
