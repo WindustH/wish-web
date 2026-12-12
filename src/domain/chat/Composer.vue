@@ -62,9 +62,10 @@ const props = defineProps<{
   /** Whose drafts these are: the open session's id or the start page's own key. */
   owner: string;
   mobile: boolean;
-  mobileActions?: MenuItem[];
+  openSettings?: () => void;
+  settingsDisabled?: boolean;
   inputModalities?: string[] | null;
-  /** The start page's composer, laid out larger with its send button in a footer. */
+  /** Give the start page a larger writing area. */
   start?: boolean;
   disabled?: boolean;
   /** Where the message goes when starting a new session. */
@@ -73,17 +74,21 @@ const props = defineProps<{
   createSession?: () => Promise<void> | void;
 }>();
 
-const emit = defineEmits<{ mobileAction: [key: string] }>();
-const mobileMenuItems = computed<MenuItem[]>(() => [
+const menuItems = computed<MenuItem[]>(() => [
   { key: 'image', icon: 'image', label: i18n.t('chat.image') },
   { key: 'file', icon: 'paperclip', label: i18n.t('chat.attachment') },
-  ...(props.mobileActions ?? []),
+  ...(props.openSettings
+    ? [{ key: 'settings', icon: 'tune', label: i18n.t('nav.settings'), disabled: props.settingsDisabled }]
+    : []),
 ]);
-function mobileAction(key: string) {
-  if (key === 'image' || key === 'file') {
+function chooseAction(key: string) {
+  if (key === 'settings') {
+    if (!props.settingsDisabled) props.openSettings?.();
+  } else if (key === 'image' || key === 'file') {
+    // Start the picker in the activation event, retaining the editor's last caret.
     const insertion = ta.value?.createInsertion();
     void attach(key, (token) => insertion?.insert(token)).finally(() => insertion?.dispose());
-  } else emit('mobileAction', key);
+  }
 }
 
 // Writing to the open session: the composer follows its run, can stop it and ask it aside.
@@ -117,7 +122,7 @@ function focusComposerBlank(event: MouseEvent) {
   const target = event.target;
   if (
     target instanceof HTMLElement &&
-    target.matches('.composer, .composer-editor, .composer-toolbar, .composer-footer, .composer-mobile-actions, .grow')
+    target.matches('.composer, .composer-editor, .composer-field, .composer-footer, .composer-actions')
   ) {
     ta.value?.focus();
   }
@@ -537,19 +542,6 @@ watch(sending, (pending, wasPending) => {
   }
 });
 
-async function pickAttachment(kind: 'image' | 'file', event: MouseEvent) {
-  const button = event.currentTarget as HTMLButtonElement;
-  const insertion = ta.value?.createInsertion();
-  try {
-    await attach(kind, (token) => insertion?.insert(token));
-  } finally {
-    insertion?.dispose();
-    // File pickers can return focus to the touch trigger after they close.
-    // Keep keyboard focus for keyboard activation, but clear pointer focus.
-    if (event.detail > 0 && document.activeElement === button) button.blur();
-  }
-}
-
 async function createEmptySession() {
   if (sending.value || !canCreate.value || !props.createSession) return;
   const scope = getConnectionScope();
@@ -682,27 +674,6 @@ function onKeydown(e: KeyboardEvent) {
         @check="chat.checkPendingMessage"
       />
     </div>
-    <div v-if="!mobile" class="composer-toolbar">
-      <Hint :text="i18n.t('chat.image')"
-        ><button
-          class="btn ghost icon-only"
-          :aria-label="i18n.t('chat.image')"
-          @click="pickAttachment('image', $event)"
-        >
-          <Icon name="image" /></button
-      ></Hint>
-      <Hint :text="i18n.t('chat.attach')"
-        ><button
-          class="btn ghost icon-only"
-          :aria-label="i18n.t('chat.attach')"
-          @click="pickAttachment('file', $event)"
-        >
-          <Icon name="paperclip" /></button
-      ></Hint>
-      <slot name="tools" />
-      <slot name="selection" />
-      <div class="grow" />
-    </div>
     <ComposerAttachmentTray v-if="attachments.length > 0" :items="attachments">
       <div
         v-for="(img, i) in attachments"
@@ -769,23 +740,6 @@ function onKeydown(e: KeyboardEvent) {
       <span>{{ i18n.t('chat.capError') }}</span>
       <button class="btn ghost sm" @click="() => chat.reloadCapabilities()">{{ i18n.t('common.retry') }}</button>
     </div>
-    <div v-if="mobile" class="composer-mobile-actions">
-      <Menu :items="mobileMenuItems" :label="i18n.t('chatbar.more')" side="top" align="start" @select="mobileAction">
-        <template #label="{ item }">
-          <span :class="{ 'composer-option-value': item.key === 'model' || item.key === 'reasoning' }">{{
-            item.label
-          }}</span>
-        </template>
-        <template #trigger>
-          <button class="btn ghost icon-only composer-menu" :aria-label="i18n.t('chatbar.more')">
-            <Icon name="plus" />
-          </button>
-        </template>
-      </Menu>
-      <slot name="tools" />
-      <div v-if="start" class="composer-start-selection"><slot name="selection" /></div>
-      <div v-else class="grow" />
-    </div>
     <div class="composer-editor">
       <div class="composer-field" :class="{ 'has-delivery-chip': deliveryMode === 'queue' }">
         <span v-if="deliveryMode === 'queue'" class="composer-delivery-chip" draggable="false" @dragstart.prevent>
@@ -821,19 +775,23 @@ function onKeydown(e: KeyboardEvent) {
           @paste="onEditorPaste"
         />
       </div>
-      <VoiceRecorder v-if="!start && showVoice" :key="submissionKey" @recorded="recorded" />
-      <ComposerSendButtons
-        v-else-if="!start"
-        :running="running"
-        :sending="sending"
-        :can-send="canSend"
-        :queueable="queueable"
-        :show-shortcut="!mobile"
-        @send="submit()"
-        @stop="onStop()"
-      />
     </div>
-    <div v-if="start" class="composer-footer">
+    <div class="composer-footer">
+      <div class="composer-actions">
+        <Menu :items="menuItems" side="top" align="start" @select="chooseAction">
+          <template #trigger>
+            <button
+              type="button"
+              class="btn ghost icon-only composer-menu"
+              :class="{ configured: !!createSession }"
+              :aria-label="i18n.t('chatbar.more')"
+            >
+              <Icon name="plus" />
+            </button>
+          </template>
+        </Menu>
+        <slot name="tools" />
+      </div>
       <VoiceRecorder v-if="showVoice" :key="submissionKey" @recorded="recorded" />
       <ComposerSendButtons
         v-else
@@ -893,11 +851,5 @@ function onKeydown(e: KeyboardEvent) {
 }
 .reply-card:hover {
   background: var(--bg-hover);
-}
-.composer-option-value {
-  font-size: 12px;
-  font-weight: var(--weight-latin-semibold);
-  color: var(--fg-muted);
-  text-transform: uppercase;
 }
 </style>

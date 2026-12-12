@@ -1347,28 +1347,9 @@ button.sl-row {
   display: flex;
   flex-direction: column;
 }
-.composer.desktop {
-  --composer-send-clearance: 8px;
-  padding: 0 24px 12px;
-}
-.composer-toolbar {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: 8px;
-  padding: 6px 0 0;
-}
-.composer-toolbar .grow {
-  flex: 1;
-}
 .composer-editor {
   display: flex;
   min-height: 0;
-}
-/* Let the editable surface cover the footer’s top clearance without moving its buttons. */
-.composer-start.desktop .composer-editor {
-  flex: 1;
-  margin-bottom: calc(-1 * var(--composer-send-clearance));
 }
 .composer-field {
   position: relative;
@@ -1430,23 +1411,47 @@ button.sl-row {
 .composer:focus-within {
   border-top-color: var(--accent);
 }
-.composer-start.desktop .composer-input {
-  align-self: stretch;
-  height: auto;
-  min-height: 0;
-  overflow-y: auto;
+/* Both the start page and an open session keep one action row below the draft. */
+.composer-footer,
+.composer-actions {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
 }
 .composer-footer {
-  display: flex;
   flex: none;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 16px;
-  padding-top: var(--composer-send-clearance);
-  pointer-events: none;
+  margin-top: 4px;
 }
-.composer-footer > * {
-  pointer-events: auto;
+.composer-actions {
+  flex: 1;
+}
+.composer-actions > .btn.composer-menu {
+  flex: none;
+  position: relative;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--fg-muted);
+}
+.composer-menu .icon {
+  width: 19px;
+  height: 19px;
+}
+.composer-menu[data-state='open'] {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+.composer-menu.configured::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 /* Send is the composer's one strong mark: a filled round button, grey while there is nothing to
    send, and holding a square while a reply runs. */
@@ -1535,7 +1540,7 @@ button.sl-row {
 .chat-pane > .composer.desktop {
   width: var(--composer-width);
   margin: 4px auto 16px;
-  padding: 0 14px 10px;
+  padding: 10px 12px;
   border: 1px solid var(--line-strong);
   border-radius: 18px;
   box-shadow: 0 5px 20px rgb(0 0 0 / 12%);
@@ -1556,22 +1561,6 @@ button.sl-row {
 .chat-pane > .composer.mobile:focus-within {
   border-color: var(--accent);
 }
-/* In a conversation, phone or desktop, the input grows from one line with the send button beside it. */
-.composer.mobile .composer-editor,
-.composer:not(.composer-start) .composer-editor {
-  width: 100%;
-  align-items: flex-end;
-  gap: 8px;
-}
-.composer-mobile-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-bottom: 0;
-}
-.composer-mobile-actions .grow {
-  flex: 1;
-}
 .composer.mobile .composer-input,
 .composer:not(.composer-start) .composer-input {
   flex: 1;
@@ -1579,21 +1568,8 @@ button.sl-row {
   line-height: 1.5;
   padding: 2px 4px 6px;
 }
-.composer-mobile-actions > .btn.icon-only {
-  width: 32px;
-  height: 32px;
-  flex: none;
-}
-.composer-mobile-actions .icon {
-  width: 18px;
-  height: 18px;
-}
-.composer.mobile .send-btn {
-  flex: none;
-  min-width: 0;
-  width: 34px;
-  height: 34px;
-  padding: 0;
+.ask-composer .composer-editor {
+  gap: 8px;
 }
 .composer .caps-error {
   flex: none;

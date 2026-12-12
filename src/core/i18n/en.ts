@@ -103,7 +103,6 @@ export const en = {
   'chat.placeholderRunning': 'Send a message to the queue…',
   'chat.send': 'Send',
   'chat.stop': 'Stop',
-  'chat.attach': 'Attach files',
   'chat.attachment': 'Attachment',
   'chat.image': 'Image',
   'chat.jumpLatest': 'Jump to latest',

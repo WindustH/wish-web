@@ -103,7 +103,6 @@ export const zh = {
   'chat.placeholderRunning': '发送消息到队列…',
   'chat.send': '发送',
   'chat.stop': '停止',
-  'chat.attach': '添加附件',
   'chat.attachment': '附件',
   'chat.image': '图片',
   'chat.jumpLatest': '回到最新',

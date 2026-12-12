@@ -79,33 +79,12 @@ div.chat-pane > .composer.mobile:focus-within {
 /* Browsers without masks keep the old hard edge; the island itself needs no fallback, since 90%
    of --bg-raised over --bg stays legible either way. */
 
-/* A scrollable contenteditable must end above the toolbar. Bottom padding
-   scrolls away with the text and does not constrain native IME caret reveal.
-   Only an empty, unfocused field shares a row with its controls. */
-div.chat-pane > .composer.mobile:not(.composer-start) {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) 34px;
-  align-items: end;
-  column-gap: 8px;
+/* The editable area ends above the controls so IME scrolling cannot put
+   the caret behind them. Only a blank, unfocused phone draft shares one line. */
+div.chat-pane > .composer.mobile {
   padding: 8px 12px;
 }
-div.chat-pane > .composer.mobile:not(.composer-start) .composer-editor {
-  display: contents;
-}
-div.chat-pane > .composer.mobile:not(.composer-start) .composer-attachment-tray {
-  grid-column: 1 / -1;
-  grid-row: 1;
-}
-div.chat-pane > .composer.mobile:not(.composer-start) .caps-error {
-  grid-column: 1 / -1;
-  grid-row: 2;
-}
-div.chat-pane > .composer.mobile:not(.composer-start) .composer-field {
-  grid-column: 1 / -1;
-  grid-row: 3;
-}
-div.chat-pane > .composer.mobile:not(.composer-start) .composer-input {
-  /* Together with the 36px action row this retains the 104px opening. */
+.chat-pane .composer.mobile .composer-input {
   min-height: 68px;
   font-size: 15px;
   line-height: 1.5;
@@ -116,30 +95,10 @@ div.chat-pane > .composer.mobile:not(.composer-start) .composer-input {
     min-height 220ms var(--ease-out),
     padding 220ms var(--ease-out);
 }
-div.chat-pane > .composer.mobile:not(.composer-start) .composer-mobile-actions {
-  grid-column: 1 / -2;
-  min-width: 0;
-  grid-row: 4;
-  align-self: end;
-  z-index: 1;
-  height: 36px;
+.chat-pane .composer.mobile .composer-footer {
+  margin-top: 0;
 }
-div.chat-pane > .composer.mobile:not(.composer-start) .composer-menu {
-  width: 32px;
-  height: 34px;
-  min-height: 0;
-  padding: 0;
-}
-div.chat-pane > .composer.mobile:not(.composer-start) .send-btn {
-  grid-column: -2;
-  grid-row: 4;
-  align-self: end;
-  margin-bottom: 1px;
-  z-index: 1;
-}
-/* Share the expansion condition with the editor. Keep the target in place when
-   keyboard focus moves from the draft to the model button or its picker. */
-div.chat-pane > .composer.mobile:not(.composer-start) .composer-model {
+.chat-pane .composer-model {
   flex: 0 1 auto;
   height: 36px;
   padding: 0 4px;
@@ -148,28 +107,36 @@ div.chat-pane > .composer.mobile:not(.composer-start) .composer-model {
   font-size: 12px;
   font-weight: 600;
 }
-div.chat-pane
-  > .composer.mobile.composer-empty:not(.composer-start):not(
+.chat-pane
+  > .composer.mobile.composer-empty:not(
     :has(
       .composer-input:focus,
       .composer-model:focus,
       .composer-model[aria-expanded='true'],
       .caps-error,
-      .has-delivery-chip
+      .has-delivery-chip,
+      .composer-recovery
     )
   ) {
-  & .composer-mobile-actions,
-  & .send-btn {
-    grid-row: 3;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) 34px;
+  align-items: center;
+  column-gap: 6px;
+  & .composer-footer {
+    display: contents;
   }
-  & .composer-mobile-actions {
-    grid-column: 1;
+  & .composer-actions {
+    grid-area: 1 / 1;
+  }
+  & .composer-editor {
+    grid-area: 1 / 2;
+    min-width: 0;
+  }
+  & .send-btn {
+    grid-area: 1 / 3;
   }
   & .composer-model {
     display: none;
-  }
-  & .composer-field {
-    grid-column: 2;
   }
   & .composer-input {
     min-height: 36px;
@@ -182,7 +149,7 @@ div.chat-pane
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  div.chat-pane > .composer.mobile:not(.composer-start) .composer-input {
+  .chat-pane .composer.mobile .composer-input {
     transition: none;
   }
 }

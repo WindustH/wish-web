@@ -751,7 +751,14 @@ watch(
             @scroll="(direction, message) => logRef?.navigate(direction, message)"
           />
           <ChatLog ref="logRef" :session-id="id" />
-          <Composer ref="composerRef" :owner="id" :mobile="isMobile" :disabled="!!changingSelection">
+          <Composer
+            ref="composerRef"
+            :owner="id"
+            :mobile="isMobile"
+            :open-settings="() => openSidebar('settings')"
+            :settings-disabled="snapshot?.id !== id"
+            :disabled="!!changingSelection"
+          >
             <template #tools>
               <button
                 v-if="isMobile && snapshot?.id === id"

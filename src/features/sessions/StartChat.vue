@@ -76,18 +76,13 @@ const modelOpen = ref(false),
   busy = ref(false);
 
 const settingsOpen = ref(false);
-const settingsTitle = computed(() => tr('设置', 'Settings'));
 const settings = ref<StartOverrides>({});
 const hasCustomSettings = computed(() => Object.keys(settings.value).length > 0);
 const baseSettings = ref<EffectiveConfig>();
 const editableSettings = computed(() => !!baseSettings.value && !preview.value && !busy.value);
-const mobileActions = computed(() => [
-  { key: 'start-settings', label: settingsTitle.value, icon: 'tune', disabled: !editableSettings.value },
-]);
 async function openSettings() {
   if (!editableSettings.value) return;
   // The Reka menu may restore focus and release its dismiss layer on the next frame.
-  // Let it finish before opening the same controlled dialog used on desktop.
   await nextTick();
   await new Promise<void>((done) => requestAnimationFrame(() => done()));
   if (visible.value && editableSettings.value) settingsOpen.value = true;
@@ -433,27 +428,11 @@ onScopeDispose(() => {
         :send-message="send"
         :input-modalities="inputModalities"
         :create-session="hasCustomSettings ? createEmpty : undefined"
-        :mobile-actions="mobileActions"
-        @mobile-action="$event === 'start-settings' && openSettings()"
+        :open-settings="openSettings"
+        :settings-disabled="!editableSettings"
         :disabled="!selection.model || !cwd.trim() || !!preview || busy || (!manuallySelected && !defaultReady)"
       >
-        <template v-if="!mobile" #tools>
-          <Hint :text="settingsTitle">
-            <button
-              type="button"
-              class="btn ghost icon-only start-settings-button"
-              :aria-label="settingsTitle"
-              aria-haspopup="dialog"
-              :aria-expanded="settingsOpen"
-              :disabled="!editableSettings"
-              :class="{ selected: Object.keys(settings).length }"
-              @click="openSettings"
-            >
-              <Icon name="tune" />
-            </button>
-          </Hint>
-        </template>
-        <template #selection>
+        <template #tools>
           <div
             class="start-model-controls model-selection"
             :class="{ unread: !manuallySelected && (!defaultsKnown || (!selection.model && catalog.pending.value)) }"
@@ -531,9 +510,6 @@ onScopeDispose(() => {
 </template>
 
 <style scoped>
-.start-settings-button.selected {
-  color: var(--accent);
-}
 .start-chat.forming {
   align-items: flex-start;
 }
@@ -588,7 +564,7 @@ onScopeDispose(() => {
 }
 .start-model-controls {
   display: inline-flex;
-  width: auto;
+  flex: 0 1 auto;
   max-width: 100%;
   align-items: center;
   min-width: 0;
@@ -654,30 +630,15 @@ onScopeDispose(() => {
   border-radius: 16px;
   background: var(--bg-raised);
   box-shadow: 0 4px 24px #0000000a;
-  padding: 10px 14px 12px;
-  min-height: 188px;
-}
-:deep(.composer-start.desktop) {
-  --composer-send-clearance: 4px;
-  padding: 10px 16px;
+  padding: 12px;
 }
 :deep(.composer-start:focus-within) {
   border-color: var(--accent);
 }
-:deep(.composer-start .composer-editor) {
-  min-height: 80px;
-}
-:deep(.composer-start .composer-toolbar) {
-  padding: 0;
-  gap: 6px;
-}
 :deep(.composer-start.desktop .composer-input) {
-  height: auto;
-  min-height: 80px;
-  align-self: stretch;
-}
-:deep(.composer-start-selection) {
-  padding: 2px 4px 8px;
+  height: 88px;
+  padding-inline: 4px;
+  overflow-y: auto;
 }
 @media (max-width: 899px) {
   .start-chat {
@@ -696,13 +657,6 @@ onScopeDispose(() => {
     flex-shrink: 0;
     margin: auto;
     padding: 0;
-  }
-  :deep(.composer-mobile-actions .composer-start-selection) {
-    flex: 1;
-    min-width: 0;
-    padding: 0;
-    display: flex;
-    align-items: center;
   }
   .start-model-controls .model-chip {
     max-width: none;
@@ -731,20 +685,12 @@ onScopeDispose(() => {
   .mobile-home .start-wordmark {
     height: 26px;
   }
-  /* Not docked at the screen's edge, so none of the safe-area room a docked composer keeps. */
   :deep(.composer-start.mobile) {
-    min-height: 0;
-    padding: 12px 12px 14px;
+    padding: 10px;
   }
-  :deep(.composer-start .composer-mobile-actions) {
-    margin-bottom: 12px;
-  }
-  :deep(.composer-start.mobile .composer-input) {
-    font-size: 15px;
-  }
-  :deep(.composer-start.mobile .composer-editor),
   :deep(.composer-start.mobile .composer-input) {
     min-height: 72px;
+    font-size: 15px;
   }
 }
 @media (max-height: 500px) {
