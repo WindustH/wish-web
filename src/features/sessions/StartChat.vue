@@ -699,6 +699,12 @@ onScopeDispose(() => {
     flex: none;
     margin-top: calc(-1 * var(--ime-reduction, 0px));
   }
+  /* A raised composer is still in normal flow. When it is the last item, do
+     not expose its empty original slot as more content below the keyboard. */
+  :global(html.ime-resized .start-chat .start-surface:has(> .composer-start:last-child)) {
+    overflow: clip;
+    overflow-clip-margin: 16px;
+  }
   :global(html.ime-resized .start-chat .composer-start.mobile) {
     position: sticky;
     /* Sticky insets are measured inside the scroll container's padding. */
