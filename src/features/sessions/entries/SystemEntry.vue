@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { tr } from '../../../core/i18n/tr.ts';
 import { fmtDateTime } from '../../../core/util/fmt.ts';
 import Modal from '../../../ui/components/Modal.vue';
 import CopyButton from '../../../ui/components/CopyButton.vue';
@@ -98,11 +99,24 @@ const text = computed(() => noticeText(props.item.entry));
         <time v-if="item.entry.created_at">{{ fmtDateTime(item.entry.created_at) }}</time>
       </div>
       <pre class="detail-pre">{{ text }}</pre>
+      <details
+        v-if="item.entry.payload?.metadata?.source === 'event_delivery' && item.entry.payload.metadata.event"
+        class="full-event"
+      >
+        <summary>{{ tr('完整事件', 'Full event') }}</summary>
+        <pre class="detail-pre">{{ JSON.stringify(item.entry.payload.metadata.event, null, 2) }}</pre>
+      </details>
     </Modal>
   </span>
 </template>
 
 <style scoped>
+.full-event summary {
+  cursor: pointer;
+  color: var(--fg-muted);
+  font-size: 13px;
+  padding-block: 12px;
+}
 .event-meta {
   display: flex;
   align-items: center;
@@ -112,9 +126,6 @@ const text = computed(() => noticeText(props.item.entry));
   color: var(--fg-subtle);
   font-size: 12px;
   overflow-wrap: anywhere;
-}
-.event-meta .icon {
-  color: var(--accent);
 }
 .event-meta time {
   margin-inline-start: auto;
