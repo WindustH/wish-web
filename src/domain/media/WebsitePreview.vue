@@ -5,6 +5,7 @@ import { tr } from '../../core/i18n/tr.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import LoadingState from '../../ui/components/LoadingState.vue';
 import PageInspectControls from './PageInspectControls.vue';
+import previewInspect from './previewInspect.js?raw';
 import { previewSubdomainBase } from './previewOrigin.ts';
 
 const props = defineProps<{
@@ -88,7 +89,7 @@ watch(
           ),
         );
       const { url, base } = target;
-      const grant = await openWebsite(owner, id, { signal: controller.signal });
+      const grant = await openWebsite(owner, id, previewInspect, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (!/^ws-[a-f0-9]{32}$/.test(grant.label) || !/^[a-f0-9]{32}$/.test(grant.secret))
         throw new Error('Invalid website preview grant');

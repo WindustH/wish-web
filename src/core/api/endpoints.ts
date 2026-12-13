@@ -669,9 +669,10 @@ export type WebsitePreviewKind = 'upstream' | 'static_dir' | 'static_blob';
 export const openWebsite = (
   session: string,
   blob: string,
+  clientScript: string,
   opts?: EndpointOptions,
 ): Promise<{ label: string; secret: string; kind?: WebsitePreviewKind }> =>
-  post(`${blobPath(session + '/' + blob)}/website`, {}, opts);
+  post(`${blobPath(session + '/' + blob)}/website`, { client_script: clientScript }, opts);
 export const closeWebsite = (session: string, blob: string, label: string) =>
   del(`${blobPath(session + '/' + blob)}/website/${encodeURIComponent(label)}`);
 export const deleteBlob = (reference: string, opts?: EndpointOptions) => del(blobPath(reference), opts);

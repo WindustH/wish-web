@@ -25,7 +25,7 @@ import SegmentedControl from '../../ui/components/SegmentedControl.vue';
 import Markdown from '../references/ReferenceMarkdown.vue';
 import LoadingState from '../../ui/components/LoadingState.vue';
 import PageInspectControls from './PageInspectControls.vue';
-import embeddedInspect from './embeddedInspect.js?raw';
+import previewInspect from './previewInspect.js?raw';
 import ImagePreview from './ImagePreview.vue';
 import WebsitePreview from './WebsitePreview.vue';
 import { previewSubdomainBase } from './previewOrigin.ts';
@@ -365,7 +365,7 @@ const htmlPolicy =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src data: blob:; form-action 'none'; base-uri about:";
 const documentHtml = computed(() =>
   mode.value === 'preview' && previewKind.value === 'html' && !hostedPreview.value
-    ? `<!doctype html><meta http-equiv="Content-Security-Policy" content="${htmlPolicy}"><meta name="referrer" content="no-referrer"><base href="about:srcdoc"><script>${embeddedInspect}<\/script>${formattedText.value}`
+    ? `<!doctype html><meta http-equiv="Content-Security-Policy" content="${htmlPolicy}"><meta name="referrer" content="no-referrer"><base href="about:srcdoc"><script>${previewInspect}<\/script>${formattedText.value}`
     : '',
 );
 const frameLoaded = ref(false);

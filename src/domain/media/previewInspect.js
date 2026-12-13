@@ -1,8 +1,13 @@
+// Shared, standalone client for both preview modes. In an opaque srcdoc we run
+// before the file's own scripts; in a hosted frame the iframe can navigate.
 (() => {
+  const page = document.currentScript?.hasAttribute('data-preview-client') ? document.querySelector('iframe') : null;
   const MAX_ERRORS = 6;
   let runtimeErrors = [];
+  let detachErrorHooks = null;
   let stopPicker = null;
   let updateTheme = null;
+
   const clip = (value, max) => {
     const s = String(value ?? '')
       .replace(/\s+/g, ' ')
@@ -19,49 +24,84 @@
     runtimeErrors.push(text);
     if (runtimeErrors.length > MAX_ERRORS) runtimeErrors = runtimeErrors.slice(-MAX_ERRORS);
   };
-  addEventListener('error', (e) => {
-    const loc = e.filename ? ` (${e.filename.split('/').pop()}:${e.lineno || 0})` : '';
-    pushError(`${e.message || 'Script error'}${loc}`);
-  });
-  addEventListener('unhandledrejection', (e) => {
-    const r = e.reason;
-    pushError(`Unhandled rejection: ${r && r.message ? r.message : String(r ?? 'unknown')}`);
-  });
-  addEventListener('pagehide', () => {
-    if (stopPicker) stopPicker(false);
-  });
+
+  function getDoc() {
+    if (!page) return { win: window, doc: document };
+    try {
+      const win = page.contentWindow;
+      const doc = page.contentDocument || win?.document;
+      if (!win || !doc) return null;
+      void doc.URL;
+      return { win, doc };
+    } catch {
+      return null;
+    }
+  }
+
+  function attachErrorHooks() {
+    if (detachErrorHooks) {
+      detachErrorHooks();
+      detachErrorHooks = null;
+    }
+    runtimeErrors = [];
+    const ctx = getDoc();
+    if (!ctx) return;
+    const { win } = ctx;
+    const onError = (e) => {
+      const loc = e.filename ? ` (${e.filename.split('/').pop()}:${e.lineno || 0})` : '';
+      pushError(`${e.message || 'Script error'}${loc}`);
+    };
+    const onRejection = (e) => {
+      const r = e.reason;
+      pushError(`Unhandled rejection: ${r && r.message ? r.message : String(r ?? 'unknown')}`);
+    };
+    const onUnload = () => {
+      if (stopPicker) stopPicker(false);
+    };
+    win.addEventListener('error', onError);
+    win.addEventListener('unhandledrejection', onRejection);
+    win.addEventListener('pagehide', onUnload);
+    detachErrorHooks = () => {
+      try {
+        win.removeEventListener('error', onError);
+        win.removeEventListener('unhandledrejection', onRejection);
+        win.removeEventListener('pagehide', onUnload);
+      } catch {}
+    };
+  }
 
   function isSensitive(el) {
     if (!el || el.nodeType !== 1) return false;
-    if (el.tagName === 'INPUT' && (el.type || '').toLowerCase() === 'password') return true;
+    const tag = el.tagName;
+    if (tag === 'INPUT' && (el.type || '').toLowerCase() === 'password') return true;
     const keys = [el.getAttribute?.('name'), el.id, el.getAttribute?.('autocomplete')]
       .filter(Boolean)
       .join(' ')
       .toLowerCase();
     return /(password|passwd|passcode|secret|token|api[-_]?key)/.test(keys);
   }
-  function isVisible(el) {
+
+  function isVisible(win, el) {
     if (!el || el.nodeType !== 1 || el.hasAttribute('data-wish-picker')) return false;
-    const style = getComputedStyle(el);
+    const style = win.getComputedStyle(el);
     if (!style || style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0)
       return false;
     const rect = el.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
   }
-  function inViewport(rect, margin = 0) {
-    return (
-      rect.bottom >= -margin &&
-      rect.top <= innerHeight + margin &&
-      rect.right >= -margin &&
-      rect.left <= innerWidth + margin
-    );
+
+  function inViewport(win, rect, margin = 0) {
+    const w = win.innerWidth || 0,
+      h = win.innerHeight || 0;
+    return rect.bottom >= -margin && rect.top <= h + margin && rect.right >= -margin && rect.left <= w + margin;
   }
-  function controlLabel(el) {
+
+  function controlLabel(doc, el) {
     const aria = el.getAttribute('aria-label');
     if (aria && aria.trim()) return clip(aria, 60);
     if (el.id) {
       try {
-        const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+        const lbl = doc.querySelector(`label[for="${CSS.escape(el.id)}"]`);
         if (lbl?.textContent?.trim()) return clip(lbl.textContent, 60);
       } catch {}
     }
@@ -69,50 +109,60 @@
     if (parentLabel?.textContent?.trim()) return clip(parentLabel.textContent, 60);
     return clip(el.getAttribute('placeholder') || el.getAttribute('name') || el.id || el.tagName.toLowerCase(), 60);
   }
+
   function controlValue(el) {
     if (isSensitive(el)) return '[redacted]';
-    if (el.tagName === 'VIDEO' || el.tagName === 'AUDIO') {
+    const tag = el.tagName;
+    if (tag === 'VIDEO' || tag === 'AUDIO') {
+      const state = el.paused ? 'paused' : 'playing';
       const cur = Number.isFinite(el.currentTime) ? el.currentTime.toFixed(1) : '0';
       const dur = Number.isFinite(el.duration) ? el.duration.toFixed(1) : '?';
-      return `${el.paused ? 'paused' : 'playing'} ${cur}s/${dur}s`;
+      return `${state} ${cur}s/${dur}s`;
     }
-    if (el.tagName === 'INPUT') {
+    if (tag === 'INPUT') {
       const type = (el.type || 'text').toLowerCase();
       if (type === 'checkbox' || type === 'radio') return el.checked ? 'checked' : 'unchecked';
       return clip(el.value ?? '', 160);
     }
-    if (el.tagName === 'SELECT') {
+    if (tag === 'SELECT') {
       const opts = Array.from(el.selectedOptions || [])
         .map((o) => (o.textContent || o.value || '').trim())
         .filter(Boolean);
       return clip(opts.join(', ') || el.value || '', 160);
     }
-    if (el.tagName === 'TEXTAREA') return clip(el.value ?? '', 160);
+    if (tag === 'TEXTAREA') return clip(el.value ?? '', 160);
     return undefined;
   }
+
   function collectState() {
-    const root = document.scrollingElement || document.documentElement || document.body;
-    const vw = Math.round(innerWidth || 0);
-    const vh = Math.round(innerHeight || 0);
-    const sx = Math.round(scrollX || root?.scrollLeft || 0);
-    const sy = Math.round(scrollY || root?.scrollTop || 0);
+    const ctx = getDoc();
+    if (!ctx) return { error: 'cross-origin' };
+    const { win, doc } = ctx;
+    const root = doc.scrollingElement || doc.documentElement || doc.body;
+    const vw = Math.round(win.innerWidth || 0);
+    const vh = Math.round(win.innerHeight || 0);
+    const sx = Math.round(win.scrollX || root?.scrollLeft || 0);
+    const sy = Math.round(win.scrollY || root?.scrollTop || 0);
     const maxX = Math.max(0, Math.round((root?.scrollWidth || 0) - vw));
     const maxY = Math.max(0, Math.round((root?.scrollHeight || 0) - vh));
     const percent = maxY > 0 ? Math.min(100, Math.max(0, Math.round((sy / maxY) * 100))) : 0;
+
     const headings = [];
-    for (const h of document.querySelectorAll('h1,h2,h3,h4')) {
+    for (const h of doc.querySelectorAll('h1,h2,h3,h4')) {
       if (headings.length >= 8) break;
-      if (!isVisible(h) || !inViewport(h.getBoundingClientRect(), Math.max(vh, 400))) continue;
+      if (!isVisible(win, h)) continue;
+      if (!inViewport(win, h.getBoundingClientRect(), Math.max(vh, 400))) continue;
       const t = clip(h.textContent, 120);
       if (t) headings.push(t);
     }
+
     const status = [];
     const pushStatus = (s) => {
       const t = clip(s, 140);
       if (t && status.length < 8 && !status.includes(t)) status.push(t);
     };
-    if (document.body?.getAttribute('data-wish-status')) pushStatus(document.body.getAttribute('data-wish-status'));
-    for (const el of document.querySelectorAll(
+    if (doc.body?.getAttribute('data-wish-status')) pushStatus(doc.body.getAttribute('data-wish-status'));
+    for (const el of doc.querySelectorAll(
       '[data-wish-state],[role=status],[role=alert],[aria-live],progress,meter,[role=progressbar]',
     )) {
       if (status.length >= 8) break;
@@ -129,36 +179,43 @@
         pushStatus(max ? `${label}: ${val}/${max}` : `${label}: ${val}`);
         continue;
       }
-      if (isVisible(el)) pushStatus(el.textContent);
+      if (isVisible(win, el)) pushStatus(el.textContent);
     }
+
     const controls = [];
-    for (const el of document.querySelectorAll('input,textarea,select,video,audio')) {
+    for (const el of doc.querySelectorAll('input,textarea,select,video,audio')) {
       if (controls.length >= 12) break;
       if (el.tagName === 'INPUT' && (el.type || '').toLowerCase() === 'hidden') continue;
-      if (!isVisible(el)) continue;
-      const item = { label: controlLabel(el), tag: el.tagName.toLowerCase(), value: controlValue(el) ?? '' };
+      if (!isVisible(win, el)) continue;
+      const item = { label: controlLabel(doc, el), tag: el.tagName.toLowerCase(), value: controlValue(el) ?? '' };
       if (el.tagName === 'INPUT') item.type = (el.type || 'text').toLowerCase();
       controls.push(item);
     }
+
     let text = '';
-    if (document.body) {
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    if (doc.body) {
+      const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
       const parts = [];
       let total = 0;
       let node;
       while ((node = walker.nextNode()) && total < 1700) {
         const parentEl = node.parentElement;
-        if (!parentEl || parentEl.closest('script,style,noscript,template,svg,[data-wish-picker]')) continue;
+        if (!parentEl) continue;
+        if (parentEl.closest('script,style,noscript,template,svg,[data-wish-picker]')) continue;
         const chunk = node.nodeValue.replace(/\s+/g, ' ').trim();
-        if (!chunk || !isVisible(parentEl) || !inViewport(parentEl.getBoundingClientRect(), 0)) continue;
+        if (!chunk || !isVisible(win, parentEl)) continue;
+        if (!inViewport(win, parentEl.getBoundingClientRect(), 0)) continue;
         parts.push(chunk);
         total += chunk.length + 1;
       }
       text = clip(parts.join(' '), 1600);
     }
+
     const state = {
-      title: clip(document.title || '', 200),
-      url: location.hash || '/',
+      title: clip(doc.title || '', 200),
+      url: page
+        ? `${win.location.pathname || '/'}${win.location.search || ''}${win.location.hash || ''}`
+        : win.location.hash || '/',
       viewport: { width: vw, height: vh },
       scroll: { x: sx, y: sy, maxX, maxY, percent },
       headings,
@@ -167,16 +224,17 @@
       text,
       errors: runtimeErrors.slice(-MAX_ERRORS),
     };
-    const sel = clip(getSelection?.()?.toString() || '', 500);
+    const sel = clip(win.getSelection?.()?.toString() || '', 500);
     if (sel) state.selection = sel;
     return { state };
   }
-  function cssSelector(el) {
+
+  function cssSelector(doc, el) {
     if (!el || el.nodeType !== 1) return '';
     if (el.id) {
       try {
         const sel = '#' + CSS.escape(el.id);
-        if (document.querySelectorAll(sel).length === 1) return sel;
+        if (doc.querySelectorAll(sel).length === 1) return sel;
       } catch {}
     }
     const parts = [];
@@ -189,9 +247,10 @@
           break;
         } catch {}
       }
-      for (const c of Array.from(cur.classList || [])
+      const classes = Array.from(cur.classList || [])
         .filter((c) => c && !c.startsWith('wish-'))
-        .slice(0, 2)) {
+        .slice(0, 2);
+      for (const c of classes) {
         try {
           seg += '.' + CSS.escape(c);
         } catch {}
@@ -207,15 +266,19 @@
     }
     return parts.join(' > ');
   }
+
   function sanitizeHtml(el) {
     try {
       const clone = el.cloneNode(true);
       if (clone.nodeType !== 1) return '';
       for (const n of clone.querySelectorAll('script,[data-wish-picker]')) n.remove();
-      for (const n of [clone, ...clone.querySelectorAll('*')]) {
+      const walk = [clone, ...clone.querySelectorAll('*')];
+      for (const n of walk) {
         if (isSensitive(n)) n.setAttribute('value', '[redacted]');
         for (const attr of Array.from(n.attributes || [])) {
-          if (/^data:/i.test(attr.value) && attr.value.length > 64) n.setAttribute(attr.name, '[data-uri]');
+          if (/^data:/i.test(attr.value) && attr.value.length > 64) {
+            n.setAttribute(attr.name, '[data-uri]');
+          }
         }
       }
       return clipRaw(clone.outerHTML.replace(/\s+/g, ' '), 900);
@@ -223,9 +286,10 @@
       return '';
     }
   }
-  function describeElement(el) {
+
+  function describeElement(win, doc, el) {
     const rect = el.getBoundingClientRect();
-    const cs = getComputedStyle(el);
+    const cs = win.getComputedStyle(el);
     const sensitive = isSensitive(el);
     const attrs = {};
     const wanted = [
@@ -252,7 +316,7 @@
       attrs[k] = v;
     }
     const out = {
-      selector: cssSelector(el),
+      selector: cssSelector(doc, el),
       tag: el.tagName.toLowerCase(),
       attrs,
       rect: {
@@ -278,6 +342,7 @@
     if (val !== undefined) out.value = val;
     return out;
   }
+
   function pickerPalette(raw) {
     const t = raw && typeof raw === 'object' ? raw : {};
     return {
@@ -293,13 +358,20 @@
           : '0 4px 12px rgb(31 35 28 / 8%), 0 1px 2px rgb(31 35 28 / 6%)',
     };
   }
+
   function startPicker(initialTheme) {
     if (stopPicker) stopPicker(false);
-    const box = document.createElement('div');
+    const ctx = getDoc();
+    if (!ctx) {
+      parent.postMessage({ type: 'wish-pick-cancel', error: 'cross-origin' }, '*');
+      return;
+    }
+    const { win, doc } = ctx;
+    const box = doc.createElement('div');
     box.setAttribute('data-wish-picker', '1');
     box.style.cssText =
       'position:fixed;pointer-events:none;z-index:2147483647;border-radius:4px;box-sizing:border-box;display:none;left:0;top:0;width:0;height:0;';
-    const tip = document.createElement('div');
+    const tip = doc.createElement('div');
     tip.setAttribute('data-wish-picker', '1');
     tip.style.cssText =
       'position:fixed;pointer-events:none;z-index:2147483647;font:11px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 7px;border-radius:6px;white-space:nowrap;max-width:calc(100vw - 8px);overflow:hidden;text-overflow:ellipsis;display:none;left:0;top:0;';
@@ -315,7 +387,7 @@
     };
     applyTheme(initialTheme);
     updateTheme = applyTheme;
-    const root = document.documentElement || document.body;
+    const root = doc.documentElement || doc.body;
     root.append(box, tip);
 
     let current = null;
@@ -334,16 +406,16 @@
         return;
       }
       const r = current.getBoundingClientRect();
-      const vw = innerWidth || 0;
-      const vh = innerHeight || 0;
+      const vw = win.innerWidth || 0;
+      const vh = win.innerHeight || 0;
       let left = Math.max(0, r.left);
       let top = Math.max(0, r.top);
       let right = Math.min(vw, r.right);
       let bottom = Math.min(vh, r.bottom);
-      for (let p = current.parentElement; p; p = p.parentElement) {
-        const ov = getComputedStyle(p);
+      for (let el = current.parentElement; el; el = el.parentElement) {
+        const ov = win.getComputedStyle(el);
         if (ov && /hidden|auto|scroll|clip/.test(`${ov.overflowX} ${ov.overflowY}`)) {
-          const pr = p.getBoundingClientRect();
+          const pr = el.getBoundingClientRect();
           left = Math.max(left, pr.left);
           top = Math.max(top, pr.top);
           right = Math.min(right, pr.right);
@@ -378,12 +450,12 @@
       renderCurrent();
     };
     const targetAt = (x, y) => {
-      const hit = document.elementFromPoint(x, y);
+      const hit = doc.elementFromPoint(x, y);
       return hit && !hit.closest?.('[data-wish-picker]') ? hit : null;
     };
     const scheduleSync = () => {
       if (syncFrame) return;
-      syncFrame = requestAnimationFrame(() => {
+      syncFrame = win.requestAnimationFrame(() => {
         syncFrame = 0;
         if (lastPointer) {
           const hit = targetAt(lastPointer.x, lastPointer.y);
@@ -432,7 +504,7 @@
       cleanup();
       if (el && el.nodeType === 1) {
         const res = collectState();
-        parent.postMessage({ type: 'wish-page-picked', state: res.state, element: describeElement(el) }, '*');
+        parent.postMessage({ type: 'wish-page-picked', state: res.state, element: describeElement(win, doc, el) }, '*');
       } else {
         parent.postMessage({ type: 'wish-pick-cancel' }, '*');
       }
@@ -445,19 +517,21 @@
       }
     };
     const cleanup = () => {
-      if (syncFrame) cancelAnimationFrame(syncFrame);
-      syncFrame = 0;
-      document.removeEventListener('pointermove', onMove, true);
-      root.removeEventListener('pointerleave', onLeave);
-      document.removeEventListener('touchstart', onTouchStart, true);
-      document.removeEventListener('touchmove', onTouchMove, true);
-      document.removeEventListener('click', onClick, true);
-      document.removeEventListener('scroll', scheduleSync, true);
-      removeEventListener('resize', scheduleSync);
-      removeEventListener('blur', onLeave);
-      removeEventListener('keydown', onKey, true);
-      box.remove();
-      tip.remove();
+      try {
+        if (syncFrame) win.cancelAnimationFrame(syncFrame);
+        syncFrame = 0;
+        doc.removeEventListener('pointermove', onMove, true);
+        root.removeEventListener('pointerleave', onLeave);
+        doc.removeEventListener('touchstart', onTouchStart, true);
+        doc.removeEventListener('touchmove', onTouchMove, true);
+        doc.removeEventListener('click', onClick, true);
+        doc.removeEventListener('scroll', scheduleSync, true);
+        win.removeEventListener('resize', scheduleSync);
+        win.removeEventListener('blur', onLeave);
+        win.removeEventListener('keydown', onKey, true);
+        box.remove();
+        tip.remove();
+      } catch {}
       stopPicker = null;
       updateTheme = null;
     };
@@ -465,16 +539,24 @@
       cleanup();
       if (notify) parent.postMessage({ type: 'wish-pick-cancel' }, '*');
     };
-    document.addEventListener('pointermove', onMove, true);
+    doc.addEventListener('pointermove', onMove, true);
     root.addEventListener('pointerleave', onLeave);
-    document.addEventListener('touchstart', onTouchStart, true);
-    document.addEventListener('touchmove', onTouchMove, true);
-    document.addEventListener('click', onClick, true);
-    document.addEventListener('scroll', scheduleSync, { capture: true, passive: true });
-    addEventListener('resize', scheduleSync, { passive: true });
-    addEventListener('blur', onLeave);
-    addEventListener('keydown', onKey, true);
+    doc.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
+    doc.addEventListener('touchmove', onTouchMove, { capture: true, passive: true });
+    doc.addEventListener('click', onClick, true);
+    doc.addEventListener('scroll', scheduleSync, { capture: true, passive: true });
+    win.addEventListener('resize', scheduleSync, { passive: true });
+    win.addEventListener('blur', onLeave);
+    win.addEventListener('keydown', onKey, true);
   }
+
+  if (page) {
+    page.addEventListener('load', () => {
+      if (stopPicker) stopPicker(false);
+      attachErrorHooks();
+    });
+  } else attachErrorHooks();
+
   addEventListener('message', (event) => {
     if (event.source !== parent) return;
     const type = event.data?.type;
