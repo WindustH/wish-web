@@ -41,7 +41,21 @@ const iconName = computed(() => noticeIconName(props.item.entry));
 const label = computed(() => noticeLabel(props.item.entry));
 const nodeFailed = computed(() => failed.value || tone.value === 'error');
 const nodeWarn = computed(() => tone.value === 'warn' && !nodeFailed.value);
-const text = computed(() => noticeText(props.item.entry));
+const delivery = computed(() => {
+  const meta = props.item.entry.payload?.metadata;
+  return meta?.source === 'event_delivery' ? meta : undefined;
+});
+const text = computed(() => {
+  const raw = noticeText(props.item.entry);
+  const kind = delivery.value?.event_type;
+  if (kind !== 'external.received' && kind !== 'custom.emitted') return raw;
+  // The title already identifies the source. Strip only the generated tag (including
+  // older deliveries), preserving any inline instruction and the message itself.
+  return raw.replace(
+    /^((?:Subscription instruction: [\s\S]*?\n)?)\[(?:context · )?(?:external|custom|untrusted)\] /,
+    '$1',
+  );
+});
 </script>
 
 <template>
@@ -93,18 +107,15 @@ const text = computed(() => noticeText(props.item.entry));
     <!-- On a phone it slides up as a run's card does, with the same head; elsewhere a small window. -->
     <Modal v-else :open="open" :sheet="isMobile" :title="label" content-class="system-detail" @close="open = false">
       <template #actions><CopyButton :text="text" /></template>
-      <div v-if="item.entry.payload?.metadata?.source === 'event_delivery'" class="event-meta">
+      <div v-if="delivery" class="event-meta">
         <Icon :name="iconName" :size="16" />
-        <code>{{ item.entry.payload.metadata.event_type }}</code>
+        <code>{{ delivery.event_type }}</code>
         <time v-if="item.entry.created_at">{{ fmtDateTime(item.entry.created_at) }}</time>
       </div>
       <pre class="detail-pre">{{ text }}</pre>
-      <details
-        v-if="item.entry.payload?.metadata?.source === 'event_delivery' && item.entry.payload.metadata.event"
-        class="full-event"
-      >
+      <details v-if="delivery?.event" class="full-event">
         <summary>{{ tr('完整事件', 'Full event') }}</summary>
-        <pre class="detail-pre">{{ JSON.stringify(item.entry.payload.metadata.event, null, 2) }}</pre>
+        <pre class="detail-pre">{{ JSON.stringify(delivery.event, null, 2) }}</pre>
       </details>
     </Modal>
   </span>
