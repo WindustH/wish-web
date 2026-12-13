@@ -298,6 +298,21 @@ const activeDays = computed(() => props.days?.filter((day) => day[1] > 0).length
   flex-wrap: wrap;
   gap: 6px;
 }
+.usage-metrics :deep(.choice-capsule) {
+  min-width: 0;
+}
+.usage-metrics :deep(.choice-capsule > button) {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+@container (max-width: 20rem) {
+  .usage-metrics :deep(.choice-capsule > button) {
+    padding-inline: 6px;
+  }
+}
 .usage-metrics .btn,
 .usage-range .btn {
   white-space: nowrap;
@@ -446,7 +461,7 @@ const activeDays = computed(() => props.days?.filter((day) => day[1] > 0).length
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 6px;
   }
-  .usage-calendar-meta-info {
+  .usage-calendar-meta .usage-calendar-meta-info {
     display: contents;
   }
   .usage-calendar-meta-info > .btn {
@@ -454,7 +469,7 @@ const activeDays = computed(() => props.days?.filter((day) => day[1] > 0).length
     grid-row: 1;
   }
   .usage-heat-legend {
-    grid-column: 1;
+    grid-column: 1 / -1;
     grid-row: 2;
   }
 }

@@ -252,7 +252,7 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
               <dt>{{ i18n.t('info.standby') }}</dt>
               <dd>{{ i18n.t('chat.standbyPreparing') }}</dd>
             </div>
-            <div>
+            <div class="build-fact">
               <dt>{{ i18n.t('info.build') }}</dt>
               <dd class="info-build">{{ buildId }}</dd>
             </div>
@@ -303,7 +303,12 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
 </template>
 
 <style scoped>
+.info-hero-text small,
 .info-card {
+  overflow-wrap: anywhere;
+}
+.info-card {
+  container-type: inline-size;
   padding: 12px;
   margin-bottom: 10px;
 }
@@ -506,10 +511,25 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
   padding-left: 8px;
   border-left: 1px solid var(--line);
 }
-@media (max-width: 599px) {
-  .context-figures dd,
-  .info-usage dd {
-    font-size: 17px;
+/* A docked panel can be much narrower than the viewport. */
+@container (max-width: 21rem) {
+  .info-facts,
+  .info-usage {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .info-facts > div {
+    grid-column: auto;
+  }
+  .info-facts > .build-fact {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .info-usage div:nth-child(3) {
+    padding-left: 0;
+    border-left: 0;
   }
   .context-figures {
     gap: 8px;
@@ -518,13 +538,28 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
     padding-left: 8px;
   }
 }
-@media (max-width: 380px) {
-  .info-usage {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@container (max-width: 16rem) {
+  .context-figures {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .info-usage div:nth-child(3) {
+  .context-figures > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 8px;
+    align-items: baseline;
+  }
+  .context-figures > div + div {
     padding-left: 0;
     border-left: 0;
+  }
+  .context-figures dd {
+    margin-top: 0;
+  }
+  .context-figures small {
+    grid-column: 1 / -1;
+  }
+  .context-figures small:empty {
+    display: none;
   }
 }
 

@@ -24,12 +24,9 @@ const sessionNameTitle = computed(() => tr('会话名称', 'Session title'));
 const sessionName = ref(props.value.name ?? '');
 const cwd = ref(props.value.cwd ?? props.base.defaults.cwd);
 const instructionTitle = computed(() => tr('附加系统提示词', 'Additional system instructions'));
-const overriding = ref(props.value.custom_instructions !== undefined);
-const instructions = ref(props.value.custom_instructions ?? props.base.defaults.instructions ?? '');
-function useDefaultInstructions() {
-  overriding.value = false;
-  instructions.value = props.base.defaults.instructions ?? '';
-}
+const defaultInstructions = props.base.defaults.instructions ?? '';
+const instructions = ref(props.value.custom_instructions ?? defaultInstructions);
+const overriding = computed(() => instructions.value !== defaultInstructions);
 const baseTools = props.base.defaults.tools ?? ({} as ToolSwitches);
 const tools = ref<ToolSwitches>({ ...baseTools, ...props.value.tools });
 const execution = ref(props.value.run?.tools ?? props.base.session_config?.run?.tools ?? 'Parallel');
@@ -82,7 +79,7 @@ const hasChanges = computed(() => {
 function resetDefaults() {
   sessionName.value = '';
   cwd.value = props.base.defaults.cwd;
-  useDefaultInstructions();
+  instructions.value = defaultInstructions;
   tools.value = { ...baseTools };
   execution.value = props.base.session_config?.run?.tools ?? 'Parallel';
   background.value = props.base.session_config?.run?.background_tools_on_input ?? false;
@@ -150,30 +147,11 @@ function apply() {
       <header class="set-section-head">
         <h3>{{ instructionTitle }}</h3>
       </header>
-      <div class="instruction-controls">
-        <button type="button" class="btn ghost sm" :aria-pressed="!overriding" @click="useDefaultInstructions">
-          {{ tr('使用全局默认', 'Use global defaults') }}
-        </button>
-        <button
-          type="button"
-          class="btn ghost sm"
-          @click="
-            overriding = true;
-            instructions = '';
-          "
-        >
-          {{ tr('清空本次提示词', 'Clear for this session') }}
-        </button>
-      </div>
       <textarea
         class="input start-settings-instructions"
         :aria-label="instructionTitle"
-        :value="instructions"
+        v-model="instructions"
         :placeholder="tr('此会话不附加提示词', 'No additional instructions')"
-        @input="
-          overriding = true;
-          instructions = ($event.target as HTMLTextAreaElement).value;
-        "
       />
       <p v-if="invalidInstructions" class="start-settings-note" role="alert">
         {{ tr('提示词不能超过 64 KiB。', 'Instructions cannot exceed 64 KiB.') }}
@@ -240,16 +218,6 @@ function apply() {
   min-height: 104px;
   resize: vertical;
   margin-bottom: 8px;
-}
-.instruction-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.instruction-controls [aria-pressed='true'] {
-  color: var(--accent);
-  background: var(--bg-sunken);
 }
 /* Keep the title and actions in the same surface as the grouped settings. */
 :global(.modal-card.start-session-settings:not(.modal-sheet)) {
