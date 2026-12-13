@@ -26,7 +26,7 @@ import MenuBackdrop from '../../ui/components/MenuBackdrop.vue';
 import { AnimatePresence, ReorderGroup, ReorderItem, useDragControls } from 'motion-v';
 import { tr } from '../../core/i18n/tr.ts';
 import { prefersReducedMotion, REDUCED_FADE_MS, useReducedMotion } from '../../ui/motion/reducedMotion.ts';
-import { snapReorderDrag, snapReorderLayout } from '../../ui/motion/reorderMotion.ts';
+import { snapReorderDrag } from '../../ui/motion/reorderMotion.ts';
 import { awaitsAnswer } from '../../core/questionWatch.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
@@ -384,7 +384,7 @@ async function edit(item: QueuedDelivery) {
                   :class="{ dragging: moving === item.id }"
                   role="listitem"
                   tabindex="0"
-                  :layout="moving && !reduced ? 'position' : snapReorderLayout"
+                  layout="position"
                   :drag-listener="false"
                   :drag-controls="controlsOf(item.id)"
                   :drag-momentum="false"
