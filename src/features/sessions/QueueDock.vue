@@ -26,7 +26,7 @@ import MenuBackdrop from '../../ui/components/MenuBackdrop.vue';
 import { AnimatePresence, ReorderGroup, ReorderItem, useDragControls } from 'motion-v';
 import { tr } from '../../core/i18n/tr.ts';
 import { prefersReducedMotion, REDUCED_FADE_MS, useReducedMotion } from '../../ui/motion/reducedMotion.ts';
-import { snapReorderDrag } from '../../ui/motion/reorderMotion.ts';
+import { snapReorderDrag, snapReorderLayout } from '../../ui/motion/reorderMotion.ts';
 import { awaitsAnswer } from '../../core/questionWatch.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
@@ -384,7 +384,7 @@ async function edit(item: QueuedDelivery) {
                   :class="{ dragging: moving === item.id }"
                   role="listitem"
                   tabindex="0"
-                  layout="position"
+                  :layout="moving && !reduced ? 'position' : snapReorderLayout"
                   :drag-listener="false"
                   :drag-controls="controlsOf(item.id)"
                   :drag-momentum="false"
@@ -394,7 +394,7 @@ async function edit(item: QueuedDelivery) {
                   :exit="{ opacity: 0 }"
                   :transition="{
                     opacity: { duration: reduced ? REDUCED_FADE_MS / 1000 : 0.14 },
-                    layout: { duration: reduced ? 0 : 0.14, ease: 'easeOut' },
+                    layout: { duration: moving && !reduced ? 0.14 : 0, ease: 'easeOut' },
                   }"
                   @pointerdown="press($event, item)"
                   @keydown="keyboardMove($event, item)"
@@ -511,37 +511,20 @@ async function edit(item: QueuedDelivery) {
   background: transparent;
   color: var(--fg);
   isolation: isolate;
-  transform-origin: var(--reka-popover-content-transform-origin);
 }
+/* Keep rows in their measured slots while the popover is positioned. Only an
+   intentional drag reorders them spatially. */
 .queue-bubble[data-state='open'] {
-  animation: queue-bubble-in 210ms var(--ease-out);
+  animation: fade-in 140ms ease-out;
 }
 .queue-bubble[data-state='closed'] {
   pointer-events: none;
-  animation: queue-bubble-out 150ms ease-in forwards;
-}
-@keyframes queue-bubble-in {
-  from {
-    opacity: 0;
-    transform: translateY(7px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-@keyframes queue-bubble-out {
-  to {
-    opacity: 0;
-    transform: translateY(5px) scale(0.98);
-  }
+  animation: popup-fade-out 120ms ease-in forwards;
 }
 @media (prefers-reduced-motion: reduce) {
-  .queue-bubble[data-state='open'] {
-    animation: fade-in var(--dur-reduced) var(--ease-out);
-  }
-  .queue-bubble[data-state='closed'] {
-    animation: popup-fade-out var(--dur-reduced) ease-in forwards;
+  .queue-bubble[data-state],
+  .queue-item.queue-pending {
+    animation-duration: var(--dur-reduced);
   }
 }
 .queue-tail-anchor {
