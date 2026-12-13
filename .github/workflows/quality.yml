@@ -91,15 +91,6 @@ jobs:
           repository: ${{ vars.WISH_APP_REPOSITORY || 'WindustH/wish-app' }}
           ref: ${{ vars.WISH_APP_REF || 'master' }}
           path: wish-app
-      - name: Resolve runtime revision
-        id: runtime
-        shell: bash
-        run: echo "sha=$(tr -d '\r\n' < wish-app/core.rev)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v7
-        with:
-          repository: ${{ vars.WISH_RUNTIME_REPOSITORY || 'WindustH/wish-core' }}
-          ref: ${{ steps.runtime.outputs.sha }}
-          path: wish-core
       - uses: actions/checkout@v7
         with:
           repository: ${{ inputs.test_repository || vars.WISH_TEST_REPOSITORY }}
