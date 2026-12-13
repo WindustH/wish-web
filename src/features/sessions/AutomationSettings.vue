@@ -5,6 +5,7 @@ import { intlLocale, tr } from '../../core/i18n/tr.ts';
 import { deliveryLabel, deliveryReason, eventLabel } from './eventPresentation.ts';
 import Icon from '../../ui/components/Icon.vue';
 import SettingsPage from '../../ui/components/SettingsPage.vue';
+import EventInputEditor from './EventInputEditor.vue';
 import SettingsGroup from '../../domain/settings/SettingsGroup.vue';
 import SwitchRow from '../../domain/settings/SwitchRow.vue';
 import SelectField from '../../ui/components/SelectField.vue';
@@ -32,6 +33,8 @@ type Subscription = {
   agent: boolean;
   has_token?: boolean;
   model_fields?: string[];
+  instruction?: string;
+  presentation?: InstanceType<typeof EventInputEditor>['$props']['subscription']['presentation'];
   due?: number;
   dropped: number;
 };
@@ -59,22 +62,21 @@ const fresh = () => ({
 const rule = ref(fresh());
 const tab = ref<'overview' | 'new' | 'policy' | 'fields'>('overview');
 const editing = ref<Subscription>();
-const fields = ref('');
+const editor = ref<InstanceType<typeof EventInputEditor>>();
 function editFields(s: Subscription) {
   editing.value = s;
-  fields.value = s.model_fields?.join(', ') ?? '';
   tab.value = 'fields';
 }
 function save() {
   if (tab.value === 'policy') return savePolicy();
   if (tab.value === 'new') return subscribe();
   if (tab.value !== 'fields' || !editing.value) return;
-  const keys = [...new Set(fields.value.split(/[,，\s]+/u).filter(Boolean))];
-  if (keys.length > 16 || keys.some((key) => !/^(?:id|time|type|source|data(?:\.[\p{L}\p{N}_-]+)?)$/u.test(key))) {
-    error.value = tr('最多 16 个字段，请检查字段名。', 'Check the field names. Up to 16 fields.');
-    return;
+  if (!editor.value) return;
+  try {
+    void request({ action: 'project', ...editor.value.changes() });
+  } catch (e) {
+    error.value = String(e);
   }
-  void request({ action: 'project', id: editing.value.id, model_fields: keys });
 }
 const busy = ref(false),
   error = ref(''),
@@ -277,7 +279,9 @@ onMounted(() => request());
                 </summary>
                 <div class="actions">
                   <button v-if="s.model_fields" type="button" data-event="fields" class="btn sm" @click="editFields(s)">
-                    <Icon name="filter" :size="15" />{{ tr('模型字段', 'Model fields') }}
+                    <Icon name="filter" :size="15" />{{
+                      s.presentation ? tr('模型输入', 'Model input') : tr('模型字段', 'Model fields')
+                    }}
                   </button>
                   <button
                     v-if="s.enabled && s.kind === 'external.received' && s.has_token !== undefined"
@@ -429,36 +433,12 @@ onMounted(() => request());
             /></label>
           </SettingsGroup>
         </template>
-        <SettingsGroup
+        <EventInputEditor
           v-else-if="tab === 'fields' && editing"
-          :title="editing.name || eventLabel(editing.kind)"
-          :note="
-            tr(
-              '仅影响后续投递给模型的内容。收件箱和时间轴详情仍保留完整事件。',
-              'Only future model inputs change. The inbox and timeline retain the full event.',
-            )
-          "
-        >
-          <div class="box">
-            <label
-              >{{ tr('模型字段', 'Model fields')
-              }}<input
-                data-event="field-list"
-                v-model="fields"
-                spellcheck="false"
-                placeholder="data.previous, data.text, id"
-            /></label>
-            <small>{{
-              tr(
-                '用逗号分隔，留空恢复默认。可选 data.字段名、data、id、type、source、time，最多 16 个。',
-                'Separate with commas. Leave blank to reset. Choose up to 16: data.key, data, id, type, source, time.',
-              )
-            }}</small>
-            <small v-if="editing.kind === 'external.received'">{{
-              tr('如果回复消息需要事件 ID，请保留 id。', 'Keep id if the integration needs it for replies.')
-            }}</small>
-          </div>
-        </SettingsGroup>
+          ref="editor"
+          :subscription="{ ...editing, name: editing.name || eventLabel(editing.kind) }"
+          :session="session"
+        />
         <SettingsGroup v-else :title="tr('新增订阅', 'Add subscription')">
           <div class="box">
             <label>{{ tr('名称（选填）', 'Name (optional)') }}<input v-model="rule.name" maxlength="128" /></label>
