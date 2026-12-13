@@ -8,7 +8,7 @@
 <p align="center">
   <a href="docs/user/README.md">用户文档</a> ·
   <a href="docs/developer/README.md">开发者文档</a> ·
-  <a href="https://github.com/WindustH/wish-core">Wish 服务端</a> ·
+  <a href="https://github.com/WindustH/wish-app">Wish 服务端</a> ·
   <a href="README.md">English</a>
 </p>
 
@@ -18,7 +18,7 @@ Wish 是一个简洁、可靠、功能完备的 AI Agent Harness。这里存放�
 
 ## 下载与使用
 
-日常使用无需单独部署前端——`wish-agent` 安装包以及 [Wish Core Releases](https://github.com/WindustH/wish-core/releases) 都已内置编译好的界面，安装并运行 `wish` 即可在 `http://127.0.0.1:8790` 打开：
+日常使用无需单独部署前端——`wish-agent` 安装包以及 [Wish App Releases](https://github.com/WindustH/wish-app/releases) 都已内置编译好的界面，安装并运行 `wish` 即可在 `http://127.0.0.1:8790` 打开：
 
 ```sh
 npm install -g wish-agent               # 或 yay -S wish-agent-bin / brew install windusth/tap/wish-agent

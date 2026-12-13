@@ -1,6 +1,6 @@
 # User Guide
 
-Wish Web is the desktop and mobile interface for your [Wish](https://github.com/WindustH/wish-core) server. Conversations, files, and settings all live on the backend; your browser holds only local UI preferences and short-term caches.
+Wish Web is the desktop and mobile interface for your [Wish](https://github.com/WindustH/wish-app) server. Conversations, files, and settings all live on the backend; your browser holds only local UI preferences and short-term caches.
 
 ## First-run setup
 

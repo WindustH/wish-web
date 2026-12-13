@@ -8,7 +8,7 @@
 <p align="center">
   <a href="docs/user/README.md">User Docs</a> ·
   <a href="docs/developer/README.md">Developer Docs</a> ·
-  <a href="https://github.com/WindustH/wish-core">Wish Server</a> ·
+  <a href="https://github.com/WindustH/wish-app">Wish Server</a> ·
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
@@ -18,7 +18,7 @@ Wish is a clean, capable, and reliable AI agent harness. This repository holds i
 
 ## Download & run
 
-The built web UI already comes bundled inside `wish-agent` packages and [Wish Core Releases](https://github.com/WindustH/wish-core/releases). Installing `wish-agent` and running `wish` brings up both the server and the UI at `http://127.0.0.1:8790`:
+The built web UI already comes bundled inside `wish-agent` packages and [Wish App Releases](https://github.com/WindustH/wish-app/releases). Installing `wish-agent` and running `wish` brings up both the server and the UI at `http://127.0.0.1:8790`:
 
 ```sh
 npm install -g wish-agent               # or yay -S wish-agent-bin / brew install windusth/tap/wish-agent

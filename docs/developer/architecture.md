@@ -1,6 +1,6 @@
 # Architecture
 
-`wish-web` is structured as a unidirectional stack over `wish-core`'s HTTP/SSE API:
+`wish-web` is structured as a unidirectional stack over `wish-app`'s HTTP/SSE API:
 
 ```text
 views           features/* · extensions/* · domain/* · ui/*
@@ -11,7 +11,7 @@ API layer       core/api (endpoints.ts → client.ts, sse.ts; projections.ts)
                   │
 proxy / host    serve.ts (Host/Origin validation, Bearer injection, unbuffered /api proxy)
                   │
-backend         wish-core
+backend         wish-app
 ```
 
 ## Dependency boundaries
@@ -28,7 +28,7 @@ backend         wish-core
 ## State, projections, and routing
 
 - **State slices (`core/state/`)**: Module-level Vue `ref` singletons. Folder state hydrates explicitly after `platform()` registration rather than during module evaluation.
-- **Projections (`core/api/projections.ts`)**: Map `wish-core`'s externally tagged enums and `{session, status}` pairs into flat UI models, keeping semantic instruction kinds so labels re-localize dynamically without rewriting history.
+- **Projections (`core/api/projections.ts`)**: Map `wish-app`'s externally tagged enums and `{session, status}` pairs into flat UI models, keeping semantic instruction kinds so labels re-localize dynamically without rewriting history.
 - **Connection switching (`core/connection.ts`)**: Defaults to same-origin `/api` behind `serve.ts`. Signing in directly to another server stores its URL and token in `localStorage`, attaches `Authorization` headers to requests and `ApiImage` loads, and reloads with the selected account’s cache scope. Signing out retains saved accounts and their cached responses on this device.
 - **Hash routing (`src/router.ts`)**: Uses hash paths (`/#/sessions`, `/#/new`, `/#/s/<id>`, `/#/stats`, `/#/data`, `/#/settings`, `/#/account`, `/#/selftest`) so static hosts need no rewrite rules. On desktop, session `info` and `settings` open in the sidebar (`/#/s/<id>/info`, `/settings`).
 

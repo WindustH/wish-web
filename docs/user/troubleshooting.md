@@ -4,7 +4,7 @@ Test the three layers separately when something stops responding:
 
 ```sh
 curl -s http://127.0.0.1:8790/healthz       # serve.ts is up
-curl -s http://127.0.0.1:9780/health        # wish-core backend is up
+curl -s http://127.0.0.1:9780/health        # wish-app backend is up
 ./pnpmw selftest:api http://127.0.0.1:8790  # read-only API check
 ```
 

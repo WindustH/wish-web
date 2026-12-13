@@ -1,6 +1,6 @@
 # Deployment
 
-Wish Web builds into a static bundle (`dist/`) served by `serve.ts`, a zero-dependency Node.js server that serves static assets and proxies `/api` to `wish-core`. Because `wish-core` release packages already bundle the built frontend, standalone `wish-web` hosting is only needed if you want to deploy or reverse-proxy the frontend separately.
+Wish Web builds into a static bundle (`dist/`) served by `serve.ts`, a zero-dependency Node.js server that serves static assets and proxies `/api` to `wish-app`. Because `wish-app` release packages already bundle the built frontend, standalone `wish-web` hosting is only needed if you want to deploy or reverse-proxy the frontend separately.
 
 ## Build and start standalone
 
@@ -43,7 +43,7 @@ Open **http://127.0.0.1:8790** on the same device and enter the backend SSH addr
 - **First connection** — compare the displayed SHA256 fingerprint with the one printed by Wish Core. Confirmation pins the host per address and port. A changed fingerprint stops login; after verifying a deliberate replacement, forget the old fingerprint in the login form.
 - **HTTP port and token** — the tunnel targets the backend's loopback API port 9780. Set `WISH_SSH_API_PORT` on the device if the backend uses another port. If the backend also requires a bearer token, enter it in the optional token field. An SSH connection never inherits a different upstream's `WISH_HTTP_TOKEN`.
 
-The remote backend only needs its SSH port exposed. The device's local frontend and its browser do not need a public web server or a certificate. [Backend configuration](https://github.com/WindustH/wish-core/blob/master/docs/user/deployment.md#public-ssh-access-from-a-device-local-wish-web).
+The remote backend only needs its SSH port exposed. The device's local frontend and its browser do not need a public web server or a certificate. [Backend configuration](https://github.com/WindustH/wish-app/blob/master/docs/user/deployment.md#public-ssh-access-from-a-device-local-wish-web).
 
 ## LAN and HTTPS access
 
@@ -68,7 +68,7 @@ Include `ALLOWED_HOSTS=wish.example.com` (without `:443`). With Nginx, keep the 
 
 ## Multiple servers and systemd
 
-From the **Sign out** screen, you can connect one Wish Web instance directly to any remote `wish-core` server that has `bearer_token_env` enabled (over HTTPS if the web app itself is served over HTTPS).
+From the **Sign out** screen, you can connect one Wish Web instance directly to any remote `wish-app` server that has `bearer_token_env` enabled (over HTTPS if the web app itself is served over HTTPS).
 
 To manage standalone `serve.ts` under Linux systemd (`~/.config/systemd/user/wish-web.service`):
 

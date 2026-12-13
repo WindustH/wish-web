@@ -40,4 +40,4 @@ Use the browser tool’s `targets` action to discover the available targets.
 
 In Settings → Network, enter an HTTP or SOCKS5 proxy under **Device proxy**. This address belongs to the device running Wish. For example, loopback on Android refers to the phone. The embedded browser uses the proxy after restarting Wish. Enable **Also proxy connections to the Wish server** to send HTTP, streaming, WebSocket and SSH connections through it as well. An HTTP proxy used for server connections must allow CONNECT to the server port. Device proxy endpoints take a host and port without credentials. Clear the address to restore the default. The same settings are available from the account chooser before connecting.
 
-**Server proxy** controls outgoing service requests made by wish-core and is shared across clients.
+**Server proxy** controls outgoing service requests made by wish-app and is shared across clients.
