@@ -1,6 +1,14 @@
 import { computed, ref } from 'vue';
-import { useVirtualizer } from '@tanstack/vue-virtual';
+import { observeElementOffset, useVirtualizer } from '@tanstack/vue-virtual';
 import { measureChatElement, observeChatRect } from '../../domain/chat/virtualMeasurements.ts';
+
+// The delayed scroll-end read can run after v-show hides the panel. The DOM
+// reports zero then, but restores its real offset without a scroll event.
+const observePanelOffset: typeof observeElementOffset<HTMLElement> = (instance, notify) =>
+  observeElementOffset(instance, (offset, scrolling) => {
+    if (offset === 0 && !instance.scrollElement?.clientHeight) notify(instance.scrollOffset ?? 0, false);
+    else notify(offset, scrolling);
+  });
 
 // Render a measured slice with flow spacers, so lists keep native scrolling,
 // action buttons and list semantics even when row heights change on resize.
@@ -15,6 +23,7 @@ export function usePanelWindow(count: () => number, key: (index: number) => stri
       overscan: 4,
       measureElement: measureChatElement,
       observeElementRect: observeChatRect,
+      observeElementOffset: observePanelOffset,
       useAnimationFrameWithResizeObserver: true,
     })),
   );
