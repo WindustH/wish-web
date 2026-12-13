@@ -353,8 +353,8 @@ onMounted(() => request());
               :name="tr('无限制模式', 'Unlimited mode')"
               :hint="
                 tr(
-                  '取消每小时、每天的次数上限和冷却时间。频繁唤醒可能持续产生费用。',
-                  'No hourly or daily limits and no cooldown. Frequent wake-ups may incur ongoing costs.',
+                  '不限唤醒次数，无冷却时间。单次唤醒仍最多运行 8 轮，频繁唤醒可能持续产生费用。',
+                  'No frequency limits or cooldown. Each wake-up still allows up to 8 turns. Frequent wake-ups may incur ongoing costs.',
                 )
               "
             />

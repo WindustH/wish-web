@@ -16,7 +16,9 @@ const failure = computed(() => {
   const failure = outcome?.payload.failure ?? snapshot.last_error;
   return props.sequence == null || outcome?.seq === props.sequence ? failure : null;
 });
-const continueConversation = computed(() => failure.value?.code === 'run.tool_outcome_unknown');
+const continueConversation = computed(
+  () => failure.value?.code === 'run.tool_outcome_unknown' || failure.value?.code === 'run.model_turn_limit',
+);
 async function retry() {
   if (!failure.value || chat.retryingRun.value) return;
   try {

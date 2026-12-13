@@ -5,7 +5,14 @@ defineProps<{ busy?: boolean; continueConversation?: boolean }>();
 defineEmits<{ retry: [] }>();
 </script>
 <template>
-  <button type="button" class="btn sm retry-run" :disabled="busy" :aria-busy="busy" @click="$emit('retry')">
+  <button
+    type="button"
+    class="btn sm"
+    :class="{ 'retry-run': !continueConversation }"
+    :disabled="busy"
+    :aria-busy="busy"
+    @click="$emit('retry')"
+  >
     <Icon :name="busy ? 'loader-circle' : 'refresh-cw'" :class="{ 'work-spinner': busy }" />
     {{
       continueConversation

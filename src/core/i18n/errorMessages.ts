@@ -521,7 +521,19 @@ function label(code: string, details: unknown): Message | undefined {
       status?: unknown;
       retry_after_ms?: unknown;
       max?: unknown;
+      limit?: unknown;
     };
+    if (
+      code === 'run.model_turn_limit' &&
+      typeof data.limit === 'number' &&
+      Number.isSafeInteger(data.limit) &&
+      data.limit > 0
+    ) {
+      return [
+        `本次运行已达到 ${data.limit} 轮模型调用的上限。如需继续，请手动恢复或发送新消息。`,
+        `This run reached its limit of ${data.limit} model ${data.limit === 1 ? 'turn' : 'turns'}. Resume or send a new message to continue.`,
+      ];
+    }
     if (code === 'config.invalid_field' && typeof data.field === 'string' && typeof data.reason === 'string') {
       const message = fields.get(`${data.field}/${data.reason}`);
       if (message) return message;
