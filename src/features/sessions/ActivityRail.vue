@@ -92,6 +92,11 @@ const isThinking = (event: RailEvent) =>
   !!event.step && event.step.kind !== 'entry' && event.step.block?.type !== 'tool_call';
 // A row of the list: the step's own window comes up over the list, which stays up.
 function pick(event: RailEvent) {
+  // Notices use their own dialog even when grouped, not a tool-result viewer.
+  if (event.stepKey === null) {
+    emit('open', { chipKey: event.chipKey, stepKey: null, solo: true });
+    return;
+  }
   if (!event.step) return;
   solo.value = event.step;
 }

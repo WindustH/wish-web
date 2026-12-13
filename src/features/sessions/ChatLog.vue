@@ -200,7 +200,8 @@ const rowEvents = (row: ChatRow): RailEvent[] => {
             tip: noticeLabel(chip.entry),
             seq: chip.entry?.seq,
             step: { kind: 'entry', entry: chip.entry, key: chip.key },
-            preview: noticeText(chip.entry),
+            // Never preview untrusted event bodies in the gathered activity list.
+            preview: chip.entry.payload?.metadata?.source === 'event_delivery' ? undefined : noticeText(chip.entry),
           },
         ],
   );

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { fmtDateTime } from '../../../core/util/fmt.ts';
 import Modal from '../../../ui/components/Modal.vue';
 import CopyButton from '../../../ui/components/CopyButton.vue';
 import ProcessDetail from './ProcessDetail.vue';
@@ -91,12 +92,34 @@ const text = computed(() => noticeText(props.item.entry));
     <!-- On a phone it slides up as a run's card does, with the same head; elsewhere a small window. -->
     <Modal v-else :open="open" :sheet="isMobile" :title="label" content-class="system-detail" @close="open = false">
       <template #actions><CopyButton :text="text" /></template>
+      <div v-if="item.entry.payload?.metadata?.source === 'event_delivery'" class="event-meta">
+        <Icon :name="iconName" :size="16" />
+        <code>{{ item.entry.payload.metadata.event_type }}</code>
+        <time v-if="item.entry.created_at">{{ fmtDateTime(item.entry.created_at) }}</time>
+      </div>
       <pre class="detail-pre">{{ text }}</pre>
     </Modal>
   </span>
 </template>
 
 <style scoped>
+.event-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 10px;
+  color: var(--fg-subtle);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.event-meta .icon {
+  color: var(--accent);
+}
+.event-meta time {
+  margin-inline-start: auto;
+}
+
 :global(.modal-card.system-detail:not(.modal-page):not(.modal-sheet)) {
   width: max-content;
   max-width: min(94vw, 42.5rem);

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import EventEntry from './EventEntry.vue';
 import { userBubbles, type ContentBlock } from '../../../core/api/userContent.ts';
 import { computed } from 'vue';
 import UserBubble from './UserBubble.vue';
@@ -28,14 +27,7 @@ const groups = computed(() => {
 });
 </script>
 <template>
-  <EventEntry
-    v-if="item?.entry?.payload?.metadata?.source === 'event_delivery'"
-    :kind="item.entry.payload.metadata.event_type"
-    :wake="item.entry.payload.metadata.proactive"
-    :text="item.entry.payload.content?.[0]?.text"
-    :at="item.entry.created_at"
-  />
-  <div v-else class="user-message-parts">
+  <div class="user-message-parts">
     <template v-for="(group, index) in groups" :key="index">
       <div v-if="group.images" class="entry user">
         <ImageGrid v-slot="{ start, limit }" class="user-album" :count="group.images.length">
