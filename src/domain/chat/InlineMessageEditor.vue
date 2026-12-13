@@ -8,7 +8,7 @@ import { shortcuts } from '../../core/state/shortcutsSlice.ts';
 import { ExitSequence } from './exitSequence.ts';
 import { shortcutDeletion } from './editorShortcuts.ts';
 import { useAttachmentTokenDrag } from './useAttachmentTokenDrag.ts';
-import { splitAttachmentText } from '../../core/attachmentPlaceholders.ts';
+import { editorParts } from './editorTokens.ts';
 import type { AttachmentInput } from '../../core/attachments.ts';
 const props = defineProps<{
   text: string;
@@ -79,18 +79,21 @@ function setSelection(start: number, end = start) {
 function render(text: string, restore?: Selection) {
   if (!el.value) return;
   const fragment = document.createDocumentFragment();
-  for (const part of splitAttachmentText(text, props.attachments)) {
+  for (const part of editorParts(text, props.attachments)) {
     if (part.type === 'text') fragment.append(document.createTextNode(part.text));
     else {
-      const isImage = part.attachment!.kind === 'image';
+      const isSkill = part.type === 'skill';
+      const isImage = part.attachment?.kind === 'image';
       const isMention = !part.attachment?.reply && !!part.attachment?.stored;
-      const label = part.attachment?.reply
-        ? part.attachment.reply.label
-        : isMention
-          ? part.attachment!.name || (isImage ? 'Image' : 'File')
-          : isImage
-            ? `Image ${props.attachments.filter((a) => a.kind === 'image' && !a.stored && !a.reply).indexOf(part.attachment!) + 1}`
-            : part.attachment!.name || 'File';
+      const label = isSkill
+        ? part.name
+        : part.attachment?.reply
+          ? part.attachment.reply.label
+          : isMention
+            ? part.attachment!.name || (isImage ? 'Image' : 'File')
+            : isImage
+              ? `Image ${props.attachments.filter((a) => a.kind === 'image' && !a.stored && !a.reply).indexOf(part.attachment!) + 1}`
+              : part.attachment!.name || 'File';
       const chip = document.createElement('span');
       // Chromium paints a caret at the boundary of a non-editable inline box,
       // ignoring its outside margin. Reserve space *inside* that atomic boundary.
@@ -100,7 +103,10 @@ function render(text: string, restore?: Selection) {
       token.draggable = false;
       token.dataset.attachmentToken = part.text;
       chip.className = 'inline-attachment-token';
-      if (part.attachment?.reply) chip.classList.add('reply-reference-token');
+      if (isSkill) {
+        chip.classList.add('skill-mention-token');
+        token.dataset.skill = label;
+      } else if (part.attachment?.reply) chip.classList.add('reply-reference-token');
       else if (isMention) chip.classList.add('file-mention-token');
       if (part.attachment?.pastedText) chip.classList.add('pasted-text-token');
       const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -112,28 +118,30 @@ function render(text: string, restore?: Selection) {
       icon.setAttribute('stroke-linejoin', 'round');
       icon.setAttribute('aria-hidden', 'true');
       icon.style.cssText = 'width:1em;height:1em;vertical-align:-.15em;margin-right:5px;pointer-events:none';
-      const shapes: [string, Record<string, string>][] = part.attachment?.reply
-        ? [['path', { d: 'M10 11H4V5h6v8a6 6 0 0 1-6 6M20 11h-6V5h6v8a6 6 0 0 1-6 6' }]]
-        : isMention
-          ? [
-              ['circle', { cx: '12', cy: '12', r: '4' }],
-              ['path', { d: 'M16 8v6a2 2 0 0 0 4 0v-2a8 8 0 1 0-3 6.2' }],
-            ]
-          : isImage
+      const shapes: [string, Record<string, string>][] = isSkill
+        ? [['path', { d: 'm4 18 11-11 3 3L7 21Z M12 10l3 3 M6 3v4M4 5h4M19 3v3M17.5 4.5h3M20 16v4M18 18h4' }]]
+        : part.attachment?.reply
+          ? [['path', { d: 'M10 11H4V5h6v8a6 6 0 0 1-6 6M20 11h-6V5h6v8a6 6 0 0 1-6 6' }]]
+          : isMention
             ? [
-                ['rect', { x: '3', y: '3', width: '18', height: '18', rx: '2', ry: '2' }],
-                ['circle', { cx: '9', cy: '9', r: '2' }],
-                ['path', { d: 'm21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21' }],
+                ['circle', { cx: '12', cy: '12', r: '4' }],
+                ['path', { d: 'M16 8v6a2 2 0 0 0 4 0v-2a8 8 0 1 0-3 6.2' }],
               ]
-            : part.attachment?.pastedText
+            : isImage
               ? [
-                  ['rect', { x: '8', y: '2', width: '8', height: '4', rx: '1', ry: '1' }],
-                  ['path', { d: 'M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2' }],
+                  ['rect', { x: '3', y: '3', width: '18', height: '18', rx: '2', ry: '2' }],
+                  ['circle', { cx: '9', cy: '9', r: '2' }],
+                  ['path', { d: 'm21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21' }],
                 ]
-              : [
-                  ['path', { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z' }],
-                  ['path', { d: 'M14 2v6h6' }],
-                ];
+              : part.attachment?.pastedText
+                ? [
+                    ['rect', { x: '8', y: '2', width: '8', height: '4', rx: '1', ry: '1' }],
+                    ['path', { d: 'M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2' }],
+                  ]
+                : [
+                    ['path', { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z' }],
+                    ['path', { d: 'M14 2v6h6' }],
+                  ];
       for (const [tag, attributes] of shapes) {
         const shape = document.createElementNS(icon.namespaceURI, tag);
         for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, value);
@@ -144,15 +152,15 @@ function render(text: string, restore?: Selection) {
       const remove = document.createElement('span');
       remove.dataset.tokenRemove = '';
       remove.setAttribute('role', 'button');
-      remove.setAttribute('aria-label', tr('移除附件', 'Remove attachment'));
+      remove.setAttribute('aria-label', isSkill ? tr('移除技能', 'Remove skill') : tr('移除附件', 'Remove attachment'));
       chip.append(icon, document.createTextNode(label), remove);
-      if (part.attachment.unavailable) {
+      if (part.attachment?.unavailable) {
         chip.classList.add('unavailable');
         chip.prepend('⚠ ');
         token.setAttribute('aria-invalid', 'true');
       }
-      chip.dataset.hint = part.attachment?.name || label;
-      token.setAttribute('aria-label', label);
+      chip.dataset.hint = isSkill ? `Skill: ${label}` : part.attachment?.name || label;
+      token.setAttribute('aria-label', isSkill ? chip.dataset.hint : label);
       token.append(chip);
       fragment.append(token);
     }
@@ -216,9 +224,9 @@ function input() {
     return;
   }
   // Native text/IME edits already changed the correct TextNodes. Rebuild only when an
-  // attachment placeholder must become (or cease to be) an atomic token.
-  const expected = splitAttachmentText(text, props.attachments)
-    .filter((part) => part.type === 'attachment')
+  // placeholder or skill reference must become (or cease to be) an atomic token.
+  const expected = editorParts(text, props.attachments)
+    .filter((part) => part.type !== 'text')
     .map((part) => part.text);
   const actual = [...el.value.querySelectorAll<HTMLElement>('[data-attachment-token]')].map(
     (node) => node.dataset.attachmentToken,
@@ -268,9 +276,9 @@ function beforeInput(event: InputEvent) {
   if (!['deleteContentBackward', 'deleteContentForward'].includes(event.inputType)) return;
   const selected = selection();
   if (selected.start !== selected.end) return;
-  const token = splitAttachmentText(value, props.attachments).find(
+  const token = editorParts(value, props.attachments).find(
     (p) =>
-      p.type === 'attachment' &&
+      p.type !== 'text' &&
       (event.inputType === 'deleteContentBackward'
         ? p.start + p.text.length === selected.start
         : p.start === selected.start),
@@ -358,12 +366,8 @@ function keydown(event: KeyboardEvent) {
     if (deletion) {
       event.preventDefault();
       // Attachment placeholders are atomic even when word deletion stops inside their text.
-      for (const token of splitAttachmentText(value, props.attachments)) {
-        if (
-          token.type === 'attachment' &&
-          deletion.start < token.start + token.text.length &&
-          deletion.end > token.start
-        ) {
+      for (const token of editorParts(value, props.attachments)) {
+        if (token.type !== 'text' && deletion.start < token.start + token.text.length && deletion.end > token.start) {
           deletion.start = Math.min(deletion.start, token.start);
           deletion.end = Math.max(deletion.end, token.start + token.text.length);
         }
@@ -409,7 +413,11 @@ function clickToken(event: MouseEvent) {
   event.preventDefault();
   if (event.detail && tokenDrag.suppressClick()) return;
   if (event.target.closest('[data-token-remove]')) removeToken(chip);
-  else emit('activate', chip.dataset.attachmentToken!, chip);
+  else if (chip.hasAttribute('data-skill')) {
+    const after = tokenStart(chip) + chip.dataset.attachmentToken!.length;
+    el.value?.focus({ preventScroll: true });
+    setSelection(after);
+  } else emit('activate', chip.dataset.attachmentToken!, chip);
 }
 const tokenDrag = useAttachmentTokenDrag(el, (chip, node, offset) => {
   const token = chip.dataset.attachmentToken!;
@@ -582,7 +590,7 @@ defineExpose({
   cursor: pointer;
   touch-action: pan-y pinch-zoom;
 }
-.composer-input :deep(.editor-token:has(.reply-reference-token, .file-mention-token)) {
+.composer-input :deep(.editor-token:has(.reply-reference-token, .file-mention-token, .skill-mention-token)) {
   max-width: min(288px, 85%);
 }
 .composer-input :deep(.inline-attachment-token) {
@@ -631,6 +639,7 @@ defineExpose({
   border-left: 3px solid var(--accent);
   background: color-mix(in srgb, var(--accent) 9%, var(--bg));
 }
+.composer-input :deep(.skill-mention-token),
 .composer-input :deep(.file-mention-token) {
   overflow: hidden;
   text-overflow: ellipsis;

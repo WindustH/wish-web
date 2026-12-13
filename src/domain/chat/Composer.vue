@@ -42,6 +42,7 @@ import { toast } from '../../ui/toast.ts';
 import Icon from '../../ui/components/Icon.vue';
 import { useComposerAttachments, type Attachment } from './useComposerAttachments.ts';
 import { tr } from '../../core/i18n/tr.ts';
+import { skillReference } from './editorTokens.ts';
 import { isSendKey } from '../../ui/sendKey.ts';
 import VoiceRecorder from './VoiceRecorder.vue';
 import { canRecordVoice } from './voiceRecording.ts';
@@ -158,8 +159,7 @@ function mentionDirectory(path: string) {
   insertMention(`@${/[\s"\\]/.test(path) ? JSON.stringify(path) : path} `);
 }
 function mentionSkill(name: string) {
-  const quoted = JSON.stringify(name);
-  insertMention(tr(`请使用 Skill ${quoted}。`, `Use the skill ${quoted}. `));
+  insertMention(skillReference(name));
 }
 async function mention(reference: StoredAttachmentReference) {
   if (reference.owner !== props.owner) return;

@@ -108,9 +108,6 @@ const models = computed<CommandModel[]>(() =>
   catalog.groups.value.flatMap((group) => group.models.map((model) => ({ provider: group.provider, model }))),
 );
 const globalCommands = computed(() => [
-  ...(props.skills
-    ? [{ value: 'skill ', label: 'skill <name>', hint: tr('在消息中提及技能', 'Mention a skill in your draft') }]
-    : []),
   { value: 'new', label: 'new', hint: tr('打开新会话页面', 'Open a new session') },
   { value: 'config', label: 'config', hint: tr('打开设置', 'Open settings') },
   { value: 'debug', label: 'debug', hint: tr('打开调试设置', 'Open debug settings') },
@@ -118,6 +115,9 @@ const globalCommands = computed(() => [
   { value: 'stats', label: 'stats', hint: tr('打开统计', 'Open statistics') },
   { value: 'status', label: 'status', hint: tr('打开账户面板', 'Open account status') },
   { value: 'usage', label: 'usage', hint: tr('打开账户面板', 'Open account status') },
+  ...(props.skills
+    ? [{ value: 'skill ', label: 'skill <name>', hint: tr('在消息中提及技能', 'Mention a skill in your draft') }]
+    : []),
 ]);
 const canConfigureModel = computed(() => Boolean(props.sessionId || props.modelSelection));
 const modelCommands = computed(() => [
@@ -315,7 +315,7 @@ const argumentHint = computed(() => {
     if (skillsLoading.value) return tr('正在读取技能…', 'Loading skills…');
     if (skillsError.value) return '';
     if (!shown.value.length) return tr('没有匹配的可用技能', 'No matching skills available');
-    return tr('选择技能插入草稿，不会发送消息。', 'Select a skill to insert it without sending.');
+    return '';
   }
   if (!canConfigureModel.value || !/\s/.test(normalized.value)) return '';
   if (!props.sessionId && name !== 'model' && name !== 'effort') return '';
