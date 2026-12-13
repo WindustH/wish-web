@@ -15,7 +15,6 @@ export interface ScriptPermissions {
   blobs: number;
   shell: number;
   workspace: number;
-  memory?: number;
   directories: { path: string; permissions: number }[];
 }
 export interface ToolSwitches {

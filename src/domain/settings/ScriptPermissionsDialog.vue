@@ -24,7 +24,7 @@ const actions = computed(() => [
   tr('修改', 'Edit'),
   tr('删除', 'Delete'),
 ]);
-const roots = ['blobs', 'shell', 'workspace', 'memory'] as const;
+const roots = ['blobs', 'shell', 'workspace'] as const;
 type Target = (typeof roots)[number] | number;
 const rootHelp = computed(() => ({
   blobs: tr(
@@ -38,10 +38,6 @@ const rootHelp = computed(() => ({
   workspace: tr(
     '当前会话的专属目录，与自定义工作目录不同。',
     'Private to this session, separate from the custom working directory.',
-  ),
-  memory: tr(
-    '脚本通过 /memory 或 $WISH_MEMORY 访问跨会话共享的记忆。删除会话不会清除它。权限单独设置，不占白名单名额。',
-    'Scripts access shared notes via /memory or $WISH_MEMORY. Notes persist after session deletion. Permissions are independent of the directory allowlist.',
   ),
 }));
 const rows = computed(() => [
@@ -130,7 +126,6 @@ function add() {
           <button v-if="typeof row.key === 'number'" type="button" class="btn" @click="remove(row.key)">
             {{ tr('移除', 'Remove') }}
           </button>
-          <small v-else-if="row.key === 'memory'">{{ tr('跨会话共享', 'Shared across sessions') }}</small>
           <small v-else-if="row.key !== 'workspace'">{{ tr('只读', 'Read only') }}</small>
         </header>
         <div class="bits">
