@@ -360,6 +360,7 @@ async function edit(item: QueuedDelivery) {
         <div
           ref="list"
           class="queue-scroll"
+          :class="{ reordering: moving !== null }"
           @pointermove="slide"
           @pointerup="release"
           @pointercancel="release"
@@ -514,6 +515,11 @@ async function edit(item: QueuedDelivery) {
 }
 /* Keep rows in their measured slots while the popover is positioned. Only an
    intentional drag reorders them spatially. */
+.queue-scroll:not(.reordering) .queue-item {
+  /* Motion writes a one-frame inline projection even at duration zero when
+     Popper moves the portal from its offscreen measuring position. */
+  transform: none !important;
+}
 .queue-bubble[data-state='open'] {
   animation: fade-in 140ms ease-out;
 }
