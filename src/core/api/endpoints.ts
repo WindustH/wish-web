@@ -677,7 +677,8 @@ export const closeWebsite = (session: string, blob: string, label: string) =>
 export const deleteBlob = (reference: string, opts?: EndpointOptions) => del(blobPath(reference), opts);
 
 // Skills.
-export const skillsList = (opts?: EndpointOptions): Promise<SkillsSnapshot> => get('/skills', opts);
+export const skillsList = (opts?: EndpointOptions, cwd?: string): Promise<SkillsSnapshot> =>
+  get('/skills', cwd && cwd !== 'auto' ? { ...opts, query: { cwd } } : opts);
 export const skillContent = (name: string, dir: string, opts?: EndpointOptions): Promise<SkillContent> =>
   get(`/skills/${encodeURIComponent(name)}?${new URLSearchParams({ dir })}`, opts);
 

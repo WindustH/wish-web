@@ -26,6 +26,7 @@ import {
   commandText,
   isPanelCommand,
   type PanelCommand,
+  type SkillContext,
   type PaletteScope,
   parseSessionCommand,
   resolveCommandModel,
@@ -35,11 +36,17 @@ import {
 const router = useRouter();
 const isMobile = useIsMobile();
 const props = withDefaults(
-  defineProps<{ sessionId?: string; modelSelection?: ModelSelection; initialScope?: PaletteScope }>(),
+  defineProps<{
+    sessionId?: string;
+    skills?: SkillContext;
+    modelSelection?: ModelSelection;
+    initialScope?: PaletteScope;
+  }>(),
   { initialScope: 'commands' },
 );
 const emit = defineEmits<{
   close: [];
+  skill: [name: string];
   file: [file: QuickFileSelection];
   btw: [];
   selectModel: [value: ModelSelection];
@@ -90,7 +97,7 @@ const placeholder = computed(() => {
     : tr('搜索命令或会话…', 'Search commands or sessions…');
 });
 const busy = ref(false);
-const selectedQueue = ref(false);
+const returningToComposer = ref(false);
 const error = ref('');
 const catalog = useModelCatalog(false);
 let mounted = true;
@@ -101,6 +108,9 @@ const models = computed<CommandModel[]>(() =>
   catalog.groups.value.flatMap((group) => group.models.map((model) => ({ provider: group.provider, model }))),
 );
 const globalCommands = computed(() => [
+  ...(props.skills
+    ? [{ value: 'skill ', label: 'skill <name>', hint: tr('在消息中提及技能', 'Mention a skill in your draft') }]
+    : []),
   { value: 'new', label: 'new', hint: tr('打开新会话页面', 'Open a new session') },
   { value: 'config', label: 'config', hint: tr('打开设置', 'Open settings') },
   { value: 'debug', label: 'debug', hint: tr('打开调试设置', 'Open debug settings') },
@@ -179,11 +189,47 @@ const commandIcons: Record<string, string> = {
   archive: 'archive',
   clear: 'eraser',
   compact: 'compact',
+  skill: 'skill',
   model: 'model',
   effort: 'effort',
 };
 const normalized = computed(() => commandText(query.value));
 const parsed = computed(() => parseSessionCommand(query.value));
+const completingSkill = computed(
+  () => !!props.skills && searchingCommands.value && parsed.value.name === 'skill' && /\s/.test(normalized.value),
+);
+const skillOptions = ref<{ value: string; label: string; hint: string }[]>([]);
+const skillsLoading = ref(false);
+const skillsError = ref('');
+const skillRetry = ref(0);
+// Load once per project when the argument list opens, not on each keystroke.
+watch(
+  [completingSkill, () => props.skills?.cwd, () => props.skills?.enabled, skillRetry],
+  async ([open, cwd, enabled], _, cleanup) => {
+    skillOptions.value = [];
+    skillsError.value = '';
+    skillsLoading.value = false;
+    if (!open || !enabled) return;
+    const request = new AbortController();
+    cleanup(() => request.abort());
+    skillsLoading.value = true;
+    try {
+      const result = await api.skillsList({ signal: request.signal }, cwd);
+      if (!request.signal.aborted)
+        skillOptions.value = result.skills
+          .filter((skill) => !skill.disabled && skill.standing === 'used')
+          .map((skill) => ({
+            value: `skill ${skill.name}`,
+            label: skill.name,
+            hint: [skill.category, skill.description].filter(Boolean).join(' · '),
+          }));
+    } catch (cause) {
+      if (!request.signal.aborted) skillsError.value = describeError(cause).message;
+    } finally {
+      if (!request.signal.aborted) skillsLoading.value = false;
+    }
+  },
+);
 const completingModel = computed(
   () =>
     parsed.value.name === 'model' &&
@@ -204,6 +250,13 @@ watch(
 const choices = computed(() => {
   const { name, args } = parsed.value;
   const argumentsStarted = /\s/.test(normalized.value);
+  if (completingSkill.value) {
+    const term = parsed.value.question.toLowerCase();
+    const rank = (label: string) => (label === term ? 0 : label.startsWith(term) ? 1 : label.includes(term) ? 2 : 3);
+    return skillOptions.value
+      .filter(({ label, hint }) => `${label} ${hint}`.toLowerCase().includes(term))
+      .sort((a, b) => rank(a.label.toLowerCase()) - rank(b.label.toLowerCase()));
+  }
   if (!props.sessionId && argumentsStarted && !(props.modelSelection && (name === 'model' || name === 'effort')))
     return [];
   if (name === 'model' && argumentsStarted) {
@@ -247,6 +300,7 @@ const choices = computed(() => {
   );
 });
 const matching = computed(() => {
+  if (completingSkill.value) return parsed.value.question;
   const { name, args } = parsed.value;
   if (/\s/.test(normalized.value))
     return name === 'model' && (args.length > 1 || /\S\s+\S+\s+$/.test(normalized.value))
@@ -256,6 +310,13 @@ const matching = computed(() => {
 });
 const argumentHint = computed(() => {
   const { name } = parsed.value;
+  if (completingSkill.value) {
+    if (!props.skills?.enabled) return tr('请先在工具设置中启用技能。', 'Enable Skills in tool settings first.');
+    if (skillsLoading.value) return tr('正在读取技能…', 'Loading skills…');
+    if (skillsError.value) return '';
+    if (!shown.value.length) return tr('没有匹配的可用技能', 'No matching skills available');
+    return tr('选择技能插入草稿，不会发送消息。', 'Select a skill to insert it without sending.');
+  }
   if (!canConfigureModel.value || !/\s/.test(normalized.value)) return '';
   if (!props.sessionId && name !== 'model' && name !== 'effort') return '';
   return (
@@ -340,6 +401,7 @@ function submit() {
   const item = selectedRow.value;
   if (item && item.kind !== 'commands') return activate(item);
   if (!searchingCommands.value) return;
+  if (completingSkill.value) return insertSkill();
   if (item?.kind === 'commands' && !/\s/.test(normalized.value)) {
     const name = item.choice.value.trim();
     if (name !== parsed.value.name && ['clear', 'compact', 'archive', 'export'].includes(name))
@@ -362,7 +424,17 @@ function complete(index = selected.value) {
   if (choice) query.value = choice.value;
   input.value?.focus();
 }
+async function insertSkill(index = selected.value) {
+  const choice = shown.value[index];
+  if (!choice || !props.skills?.enabled || skillsLoading.value) return;
+  returningToComposer.value = true;
+  await nextTick();
+  if (!mounted || !completingSkill.value || shown.value[index] !== choice) return;
+  emit('close');
+  emit('skill', choice.label);
+}
 function choose(index: number) {
+  if (completingSkill.value) return insertSkill(index);
   complete(index);
   if (
     query.value === 'queue' ||
@@ -502,7 +574,7 @@ async function execute() {
     if (name === 'queue') {
       if (args.length) throw new Error(tr('此命令不接受参数。', 'This command does not accept arguments.'));
       chat.setDraftInputMode(owner, 'queue');
-      selectedQueue.value = true;
+      returningToComposer.value = true;
       await nextTick();
       if (mounted) emit('queue');
       return;
@@ -599,7 +671,7 @@ function keydown(event: KeyboardEvent) {
       (scope === 'sessions' ? 'session-quick-switch' : scope === 'files' ? 'library-quick-switch' : '')
     "
     :dismissable="!busy"
-    :restore-focus="!selectedQueue && !navigated"
+    :restore-focus="!returningToComposer && !navigated"
     :title="tr('快捷面板', 'Quick palette')"
     @close="emit('close')"
   >
@@ -678,10 +750,10 @@ function keydown(event: KeyboardEvent) {
             :size="15"
           />
           <span class="completion-name" :title="item.choice.label"
-            ><MatchText :text="item.choice.label" :query="matching" :prefix="!completingModel"
+            ><MatchText :text="item.choice.label" :query="matching" :prefix="!completingModel && !completingSkill"
           /></span>
           <small :title="item.choice.hint"
-            ><MatchText :text="item.choice.hint" :query="completingModel ? matching : ''"
+            ><MatchText :text="item.choice.hint" :query="completingModel || completingSkill ? matching : ''"
           /></small>
         </template>
         <template v-else-if="item.kind === 'sessions'">
@@ -725,7 +797,9 @@ function keydown(event: KeyboardEvent) {
             >{{ fmtBytes(item.file.blob.byte_count) }}</small
           >
         </template>
-        <span class="launcher-key" aria-hidden="true">{{ item.kind === 'commands' ? '⇥' : '↵' }}</span>
+        <span class="launcher-key" aria-hidden="true">{{
+          item.kind === 'commands' && !completingSkill ? '⇥' : '↵'
+        }}</span>
       </button>
       <button v-if="matches.length > visible.length" class="quick-more" @click="showMore">
         {{ tr('显示更多', 'Show more') }}
@@ -745,6 +819,9 @@ function keydown(event: KeyboardEvent) {
       {{ tr('没有匹配项', 'No matches') }}
     </p>
     <p v-if="error" class="command-feedback error" role="alert">{{ error }}</p>
+    <p v-if="completingSkill && skillsError" class="command-feedback error" role="alert">
+      {{ skillsError }} <button class="btn ghost" @click="skillRetry++">{{ tr('重试', 'Retry') }}</button>
+    </p>
     <p v-if="showCatalogFeedback && catalogError" class="command-feedback error" role="alert">
       {{ tr('无法完整获取模型目录', 'Could not load the complete model catalog') }}
       <button class="btn ghost" @click="catalog.reload">{{ tr('重试', 'Retry') }}</button>
@@ -760,10 +837,10 @@ function keydown(event: KeyboardEvent) {
         v-if="commandInput || selectedRow?.kind === 'commands'"
         type="button"
         class="btn ghost sm"
-        :disabled="busy"
+        :disabled="busy || (completingSkill && !shown.length)"
         @click="submit"
       >
-        {{ tr('执行', 'Run') }} ↵
+        {{ completingSkill ? tr('插入', 'Insert') : tr('执行', 'Run') }} ↵
       </button>
     </div>
   </Modal>

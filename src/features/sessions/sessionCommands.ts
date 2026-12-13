@@ -1,4 +1,12 @@
 import { FALLBACK_EFFORT_LEVELS, type ModelInfo, type ProviderInfo } from '../../core/provider-catalog.ts';
+import type { ToolSwitches } from '../../core/sessionExecutionTypes.ts';
+export interface SkillContext {
+  cwd: string;
+  enabled: boolean;
+}
+export function skillContext(cwd: string, tools?: Partial<ToolSwitches>): SkillContext {
+  return { cwd, enabled: !!(tools?.shell ? tools.skills : tools?.script_permissions?.skills) };
+}
 export type PaletteScope = 'all' | 'commands' | 'sessions' | 'files';
 const panelCommands = ['subagent', 'library', 'term', 'task', 'overview', 'context'] as const;
 export type PanelCommand = (typeof panelCommands)[number];

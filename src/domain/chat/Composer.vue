@@ -144,15 +144,22 @@ function restoreQueued(value: string, items: QueuedAttachment[]) {
   return refillAttachments(inline);
 }
 
-// A directory is a path reference, not an attachment: never enumerate or upload
-// its contents just to mention it. Preserve the current selection and draft.
-function mentionDirectory(path: string) {
+// These references are editable draft text, not attachments. Preserve the
+// current selection, attachment tokens and undo history.
+function insertMention(text: string) {
   const editor = ta.value;
   if (!editor) return;
   const insertion = editor.createInsertion();
-  insertion.insert(`@${/[\s"\\]/.test(path) ? JSON.stringify(path) : path} `);
+  insertion.insert(text);
   insertion.dispose();
   editor.focusSelection();
+}
+function mentionDirectory(path: string) {
+  insertMention(`@${/[\s"\\]/.test(path) ? JSON.stringify(path) : path} `);
+}
+function mentionSkill(name: string) {
+  const quoted = JSON.stringify(name);
+  insertMention(tr(`请使用 Skill ${quoted}。`, `Use the skill ${quoted}. `));
 }
 async function mention(reference: StoredAttachmentReference) {
   if (reference.owner !== props.owner) return;
@@ -228,6 +235,7 @@ defineExpose({
   fill,
   mention,
   mentionDirectory,
+  mentionSkill,
   reference,
   restoreDraft,
 });

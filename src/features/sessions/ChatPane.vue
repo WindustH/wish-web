@@ -43,7 +43,7 @@ import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
 import ChatLog from './ChatLog.vue';
 import SessionCommands from './SessionCommands.vue';
-import type { PanelCommand } from './sessionCommands.ts';
+import { skillContext, type PanelCommand } from './sessionCommands.ts';
 const commandsRef = ref<InstanceType<typeof SessionCommands>>();
 const logRef = ref<InstanceType<typeof ChatLog>>();
 import Composer from '../../domain/chat/Composer.vue';
@@ -212,6 +212,7 @@ const composerRef = ref<{
   reference: (reference: ReplyReference, image?: Blob) => Promise<void>;
   mention: (reference: StoredAttachmentReference) => Promise<void>;
   mentionDirectory: (path: string) => void;
+  mentionSkill: (name: string) => void;
 } | null>(null);
 // The composer floats over the log's foot, so the pane tells its styles how tall that island is:
 // the log keeps its last line clear of it, the fade above it and the jump button stand on its top.
@@ -741,6 +742,8 @@ watch(
             :session-id="id"
             :mobile="isMobile"
             @focus="composerRef?.focus()"
+            :skills="snapshot?.id === id ? skillContext(snapshot.descriptor.cwd, snapshot.descriptor.tools) : undefined"
+            @skill="composerRef?.mentionSkill($event)"
             @queue="nextTick(() => composerRef?.focusSelection())"
             @navigate="navigateCommand"
             @file="openQuickFile"

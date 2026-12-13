@@ -31,6 +31,7 @@ import { bus } from '../../core/bus.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import type { ModelSelection } from './useSessionSelection.ts';
 import SessionCommands from './SessionCommands.vue';
+import { skillContext } from './sessionCommands.ts';
 import RecentSessions from './RecentSessions.vue';
 import Composer from '../../domain/chat/Composer.vue';
 import ModelSettings from './ModelSettings.vue';
@@ -406,6 +407,8 @@ onScopeDispose(() => {
       v-if="route.name !== 'all-sessions'"
       :mobile="mobile"
       :model-selection="preview ? undefined : selection"
+      :skills="editableSettings ? skillContext(cwd, { ...baseSettings?.defaults.tools, ...settings.tools }) : undefined"
+      @skill="composer?.mentionSkill($event)"
       @select-model="selectModel"
       @focus="composer?.focus()"
       @scroll="(direction) => page?.scrollBy({ top: direction * 96 })"

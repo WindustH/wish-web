@@ -1,17 +1,23 @@
 <script setup lang="ts">
 import { isSidebarCycle, keyBinding, navigationAction } from '../../core/shortcuts.ts';
-import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { handledShortcut } from '../../ui/shortcutEvents.ts';
 import { shortcuts } from '../../core/state/shortcutsSlice.ts';
 import { bus } from '../../core/bus.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import SessionCommandPalette from './SessionCommandPalette.vue';
 import type { QuickFileSelection } from './usePaletteFiles.ts';
-import type { PaletteScope, PanelCommand } from './sessionCommands.ts';
+import type { PaletteScope, PanelCommand, SkillContext } from './sessionCommands.ts';
 import type { ModelSelection } from './useSessionSelection.ts';
-const props = defineProps<{ sessionId?: string; mobile: boolean; modelSelection?: ModelSelection }>();
+const props = defineProps<{
+  sessionId?: string;
+  skills?: SkillContext;
+  mobile: boolean;
+  modelSelection?: ModelSelection;
+}>();
 const emit = defineEmits<{
   focus: [];
+  skill: [name: string];
   file: [file: QuickFileSelection];
   scroll: [direction: -1 | 1, message: boolean];
   selectModel: [value: ModelSelection];
@@ -32,6 +38,11 @@ function open() {
 watch([() => props.sessionId, active], () => {
   opened.value = undefined;
 });
+async function insertSkill(name: string) {
+  const owner = props.sessionId;
+  await nextTick();
+  if (active.value && props.sessionId === owner && props.skills?.enabled) emit('skill', name);
+}
 function keydown(event: KeyboardEvent) {
   const nav = shortcuts.value.value.navigation;
   if (
@@ -113,6 +124,8 @@ defineExpose({ open });
     :key="sessionId"
     :session-id="sessionId"
     :initial-scope="opened"
+    :skills="skills"
+    @skill="insertSkill"
     @file="emit('file', $event)"
     :model-selection="modelSelection"
     @select-model="emit('selectModel', $event)"
