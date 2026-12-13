@@ -181,11 +181,7 @@ onMounted(() => request());
       <template v-if="data && policy">
         <template v-if="tab === 'overview'">
           <button type="button" class="set-card policy-link" data-event="policy" @click="tab = 'policy'">
-            <Icon
-              :name="policy.paused ? 'pause' : 'bell'"
-              :size="19"
-              :class="{ active: policy.allow_wake && !policy.paused }"
-            />
+            <Icon :name="policy.paused ? 'pause' : 'bell'" :size="19" class="policy-icon" />
             <span class="copy">
               <strong>{{
                 policy.paused
@@ -229,9 +225,7 @@ onMounted(() => request());
                     <strong>{{ s.name || eventLabel(s.kind) }}</strong>
                     <small v-if="s.name || s.agent || s.due || s.dropped">{{ subscriptionInfo(s) }}</small>
                   </span>
-                  <span class="badge" :class="{ active: s.enabled && s.mode === 'wake' }">{{
-                    s.enabled ? modeName(s.mode) : tr('已结束', 'Finished')
-                  }}</span>
+                  <span class="mode">{{ s.enabled ? modeName(s.mode) : tr('已结束', 'Finished') }}</span>
                   <Icon name="chevron-right" class="caret" :size="16" />
                 </summary>
                 <div class="actions">
@@ -250,7 +244,7 @@ onMounted(() => request());
                           : tr('重置令牌', 'Reset token')
                     }}
                   </button>
-                  <button type="button" class="btn sm danger" @click="remove(s.id)">
+                  <button type="button" class="btn sm" :class="{ danger: deleting === s.id }" @click="remove(s.id)">
                     <Icon name="trash-2" :size="15" />{{
                       deleting === s.id ? tr('确认删除并清空投递', 'Delete with deliveries?') : tr('移除', 'Remove')
                     }}
@@ -529,7 +523,7 @@ summary {
 .btn.add,
 .btn.ack {
   font-size: 13px;
-  color: var(--accent);
+  color: var(--fg-muted);
   gap: 4px;
 }
 .btn.add,
@@ -539,19 +533,13 @@ summary {
 .set-section-head.line {
   margin-bottom: 4px;
 }
-.badge {
+.policy-icon,
+.mode {
   color: var(--fg-muted);
-  background: var(--bg-hover);
-  font-size: 12px;
-  padding: 3px 8px;
-  border-radius: 7px;
+}
+.mode {
+  font-size: 13px;
   max-width: 42%;
-}
-.active {
-  color: var(--ok);
-}
-.badge.active {
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
 }
 .empty {
   display: block;
@@ -599,7 +587,7 @@ details[open] .caret {
   min-width: 0;
 }
 .reason {
-  color: var(--warn);
+  color: var(--fg-muted);
 }
 details pre {
   margin: 4px var(--settings-gutter) 14px;
