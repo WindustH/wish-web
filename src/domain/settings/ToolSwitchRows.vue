@@ -229,8 +229,8 @@ function capabilityValue(key: Exclude<(typeof rows.value)[number]['key'], 'shell
         :name="tr('修改自动唤醒策略', 'Edit wake policy')"
         :hint="
           tr(
-            '允许 Agent 开启或恢复唤醒、调整频率，可能产生费用。关闭此权限不会重置策略。',
-            'Allows enabling, resuming and changing wake limits. May incur costs. Turning off does not reset the policy.',
+            '允许 Agent 开启、恢复唤醒或设为无限制，可能持续产生费用。关闭此权限不会重置策略。',
+            'Allows enabling, resuming or removing wake limits. May incur ongoing costs. Turning off does not reset the policy.',
           )
         "
         :disabled="disabled"

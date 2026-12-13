@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { automation } from '../../core/api/endpoints.ts';
-import { tr } from '../../core/i18n/tr.ts';
+import { intlLocale, tr } from '../../core/i18n/tr.ts';
+import { deliveryLabel, deliveryReason, eventLabel } from './eventPresentation.ts';
+import Icon from '../../ui/components/Icon.vue';
 import SettingsPage from '../../ui/components/SettingsPage.vue';
 import SettingsGroup from '../../domain/settings/SettingsGroup.vue';
 import SwitchRow from '../../domain/settings/SwitchRow.vue';
@@ -11,7 +13,14 @@ import { useIsMobile } from '../../ui/composables/useMedia.ts';
 const props = defineProps<{ session: string }>();
 defineEmits<{ close: [] }>();
 const mobile = useIsMobile();
-type Policy = { allow_wake: boolean; paused: boolean; hourly: number; daily: number; cooldown: number };
+type Policy = {
+  allow_wake: boolean;
+  paused: boolean;
+  unlimited?: boolean;
+  hourly: number;
+  daily: number;
+  cooldown: number;
+};
 type Subscription = {
   id: string;
   kind: string;
@@ -59,8 +68,44 @@ const modes = computed(() => [
   { value: 'context', label: tr('下次运行时带入上下文', 'Include on next run') },
   { value: 'wake', label: tr('自动唤醒', 'Wake automatically') },
 ]);
-const modeName = (value: string) => modes.value.find((m) => m.value === value)?.label;
-const date = (time: number) => new Date(time * 1000).toLocaleString();
+const modeName = (mode: string) =>
+  ({
+    wake: tr('自动唤醒', 'Wake'),
+    context: tr('上下文', 'Context'),
+    notify: tr('提醒', 'Notify'),
+    inbox: tr('收件箱', 'Inbox'),
+  })[mode] ?? mode;
+const formatter = computed(
+  () =>
+    new Intl.DateTimeFormat(intlLocale(), {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    }),
+);
+const date = (time: number) => formatter.value.format(time * 1000);
+function subscriptionInfo(s: Subscription) {
+  return [
+    s.name && eventLabel(s.kind),
+    s.agent && tr('Agent 创建', 'By agent'),
+    s.due ? date(s.due) : '',
+    s.dropped ? tr(`丢弃 ${s.dropped} 条`, `${s.dropped} dropped`) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+function resetConfirmation(id: string) {
+  if (rotating.value === id) rotating.value = '';
+  if (deleting.value === id) deleting.value = '';
+}
+function remove(id: string) {
+  rotating.value = '';
+  if (deleting.value === id) void request({ action: 'unsubscribe', id });
+  else deleting.value = id;
+}
 async function request(action?: Record<string, unknown>) {
   if (busy.value) return;
   busy.value = true;
@@ -84,6 +129,16 @@ async function request(action?: Record<string, unknown>) {
   } finally {
     busy.value = false;
   }
+}
+function savePolicy() {
+  const draft = policy.value;
+  const saved = data.value?.policy;
+  if (!draft || !saved) return;
+  // Hidden numeric fields must not send unfinished edits or overwrite the saved limits.
+  const value = draft.unlimited
+    ? { ...saved, allow_wake: draft.allow_wake, paused: draft.paused, unlimited: true }
+    : draft;
+  void request({ action: 'policy', policy: value });
 }
 function issueToken(s: Subscription) {
   if (s.has_token && rotating.value !== s.id) {
@@ -125,123 +180,184 @@ onMounted(() => request());
       </div>
       <template v-if="data && policy">
         <template v-if="tab === 'overview'">
-          <div class="line">
-            <strong>{{
-              data.policy.paused
-                ? tr('自动投递已暂停', 'Automatic delivery paused')
-                : data.policy.allow_wake
-                  ? tr('已允许唤醒', 'Wake-ups allowed')
-                  : tr('不允许自动唤醒', 'Wake-ups off')
-            }}</strong>
-            <button type="button" data-event="policy" class="btn" @click="tab = 'policy'">
-              {{ tr('唤醒策略', 'Wake policy') }}
-            </button>
-          </div>
-          <SettingsGroup
-            :title="tr('订阅', 'Subscriptions')"
-            :note="tr('仅作用于本会话，更改立即生效。', 'Applies to this session immediately.')"
-          >
-            <div class="box" v-for="s in data.subscriptions" :key="s.id">
-              <details>
-                <summary>{{ s.name || s.kind }} · {{ modeName(s.mode) }} {{ s.agent ? ' · Agent' : '' }}</summary>
+          <button type="button" class="set-card policy-link" data-event="policy" @click="tab = 'policy'">
+            <Icon
+              :name="policy.paused ? 'pause' : 'bell'"
+              :size="19"
+              :class="{ active: policy.allow_wake && !policy.paused }"
+            />
+            <span class="copy">
+              <strong>{{
+                policy.paused
+                  ? tr('自动投递已暂停', 'Delivery paused')
+                  : policy.allow_wake
+                    ? tr('自动唤醒已开启', 'Wake-ups on')
+                    : tr('自动唤醒已关闭', 'Wake-ups off')
+              }}</strong>
+              <small v-if="policy.allow_wake">{{
+                policy.unlimited
+                  ? tr('无限制 · 无冷却时间', 'Unlimited · No cooldown')
+                  : tr(
+                      `每小时 ${policy.hourly} 次 · 每天 ${policy.daily} 次 · 间隔 ${policy.cooldown} 秒`,
+                      `${policy.hourly}/hour · ${policy.daily}/day · ${policy.cooldown}s cooldown`,
+                    )
+              }}</small>
+            </span>
+            <span class="action">{{ tr('唤醒策略', 'Wake policy') }}<Icon name="chevron-right" :size="16" /></span>
+          </button>
+          <section class="set-section">
+            <header class="set-section-head line">
+              <h3>
+                {{ tr('订阅', 'Subscriptions') }}<small class="settings-scope">{{ data.subscriptions.length }}</small>
+              </h3>
+              <button type="button" class="btn ghost add" data-event="new" @click="tab = 'new'">
+                <Icon name="plus" :size="16" />{{ tr('新增订阅', 'Add subscription') }}
+              </button>
+            </header>
+            <div class="set-card">
+              <small class="empty" v-if="!data.subscriptions.length">{{
+                tr('本会话还没有订阅', 'No subscriptions in this session')
+              }}</small>
+              <details
+                v-for="s in data.subscriptions"
+                :key="s.id"
+                class="subscription"
+                @toggle="resetConfirmation(s.id)"
+              >
+                <summary>
+                  <span class="copy">
+                    <strong>{{ s.name || eventLabel(s.kind) }}</strong>
+                    <small v-if="s.name || s.agent || s.due || s.dropped">{{ subscriptionInfo(s) }}</small>
+                  </span>
+                  <span class="badge" :class="{ active: s.enabled && s.mode === 'wake' }">{{
+                    s.enabled ? modeName(s.mode) : tr('已结束', 'Finished')
+                  }}</span>
+                  <Icon name="chevron-right" class="caret" :size="16" />
+                </summary>
+                <div class="actions">
+                  <button
+                    v-if="s.enabled && s.kind === 'external.received' && s.has_token !== undefined"
+                    type="button"
+                    class="btn sm"
+                    data-event="token"
+                    @click="issueToken(s)"
+                  >
+                    <Icon name="key" :size="15" />{{
+                      !s.has_token
+                        ? tr('签发令牌', 'Issue token')
+                        : rotating === s.id
+                          ? tr('确认使旧令牌失效？', 'Invalidate old token?')
+                          : tr('重置令牌', 'Reset token')
+                    }}
+                  </button>
+                  <button type="button" class="btn sm danger" @click="remove(s.id)">
+                    <Icon name="trash-2" :size="15" />{{
+                      deleting === s.id ? tr('确认删除并清空投递', 'Delete with deliveries?') : tr('移除', 'Remove')
+                    }}
+                  </button>
+                </div>
                 <pre>{{ JSON.stringify(s, null, 2) }}</pre>
               </details>
-              <div class="line">
-                <small
-                  >{{ s.enabled ? (s.due ? date(s.due) : s.kind) : tr('已结束', 'Finished') }}
-                  {{ s.dropped ? tr(`丢弃 ${s.dropped}`, `${s.dropped} dropped`) : '' }}</small
-                >
-                <button
-                  v-if="s.enabled && s.kind === 'external.received' && s.has_token !== undefined"
-                  type="button"
-                  class="btn"
-                  data-event="token"
-                  @click="issueToken(s)"
-                >
-                  {{
-                    !s.has_token
-                      ? tr('签发令牌', 'Issue token')
-                      : rotating === s.id
-                        ? tr('确认使旧令牌失效？', 'Invalidate old token?')
-                        : tr('重置令牌', 'Reset token')
-                  }}
-                </button>
-                <button
-                  type="button"
-                  class="btn"
-                  @click="deleting === s.id ? request({ action: 'unsubscribe', id: s.id }) : (deleting = s.id)"
-                >
-                  {{ deleting === s.id ? tr('确认删除并清空投递', 'Delete with deliveries?') : tr('移除', 'Remove') }}
-                </button>
-              </div>
             </div>
-            <div class="box">
-              <button type="button" class="btn" data-event="new" @click="tab = 'new'">
-                ＋ {{ tr('新增订阅', 'Add subscription') }}
-              </button>
-            </div>
-          </SettingsGroup>
+          </section>
           <SettingsGroup
             :title="tr('收件箱', 'Inbox')"
-            :note="tr('最多显示最早的 100 条。确认后移除。', 'Up to 100 oldest items. Acknowledge to remove.')"
+            :scope="String(data.inbox.length)"
+            :note="
+              data.inbox.length
+                ? tr(
+                    '确认后从收件箱移除。最多显示最早的 100 条。',
+                    'Acknowledge to remove. Showing up to 100 oldest items.',
+                  )
+                : undefined
+            "
           >
-            <div v-if="!data.inbox.length" class="box">{{ tr('暂无事件', 'No events') }}</div>
-            <div class="box" v-for="d in data.inbox" :key="d.id">
+            <small class="empty" v-if="!data.inbox.length">{{ tr('暂无事件', 'No events') }}</small>
+            <div class="delivery" v-for="d in data.inbox" :key="d.id">
               <details>
                 <summary>
-                  {{ data.subscriptions.find((s) => s.id === d.subscription)?.name || d.event.type }} · {{ d.status }}
+                  <span class="copy">
+                    <strong>{{
+                      data.subscriptions.find((s) => s.id === d.subscription)?.name || eventLabel(d.event.type)
+                    }}</strong>
+                    <small v-if="d.error" class="reason">{{ deliveryReason(d.error) }}</small>
+                    <small
+                      >{{ date(d.event.time) }} ·
+                      {{
+                        d.error && d.status === 'inbox' ? tr('未唤醒', 'Not activated') : deliveryLabel(d.status)
+                      }}</small
+                    >
+                  </span>
+                  <Icon name="chevron-right" class="caret" :size="16" />
                 </summary>
                 <pre>{{ JSON.stringify(d.event, null, 2) }}</pre>
               </details>
-              <small v-if="d.error">{{ d.error }}</small>
-              <div class="line">
-                <small>{{ date(d.event.time) }}</small>
-                <button
-                  type="button"
-                  data-event="ack"
-                  v-if="['inbox', 'notified', 'error'].includes(d.status)"
-                  class="btn"
-                  @click="request({ action: 'ack', id: d.id })"
-                >
-                  {{ tr('确认', 'Acknowledge') }}
-                </button>
-              </div>
+              <button
+                v-if="['inbox', 'notified', 'error'].includes(d.status)"
+                type="button"
+                data-event="ack"
+                class="btn ghost ack"
+                @click="request({ action: 'ack', id: d.id })"
+              >
+                <Icon name="check" :size="16" />{{ tr('确认', 'Acknowledge') }}
+              </button>
             </div>
           </SettingsGroup>
         </template>
-        <SettingsGroup
-          v-else-if="tab === 'policy'"
-          :title="tr('唤醒策略', 'Wake policy')"
-          :note="
-            tr(
-              '自动运行会产生模型费用，并使用会话现有的工具权限（包括已开启的 Shell）。一次最多 8 轮。只连接可信来源。',
-              'Automatic runs incur model costs and use existing permissions, including Shell if enabled. Up to 8 turns per activation. Only connect trusted sources.',
-            )
-          "
-        >
-          <SwitchRow v-model="policy.paused" :name="tr('暂停唤醒与上下文投递', 'Pause wake-ups and context')" />
-          <SwitchRow v-model="policy.allow_wake" :name="tr('允许自动唤醒', 'Allow automatic wake-ups')" />
-          <div class="box">
-            <label
-              >{{ tr('每小时最多唤醒次数', 'Max wake-ups per hour')
-              }}<input type="number" min="1" max="60" v-model.number="policy.hourly"
-            /></label>
-            <label
-              >{{ tr('每天最多唤醒次数（UTC）', 'Max wake-ups per UTC day')
-              }}<input type="number" min="1" max="500" v-model.number="policy.daily"
-            /></label>
-            <label
-              >{{ tr('最短间隔（秒）', 'Min interval (seconds)')
-              }}<input type="number" min="5" max="86400" v-model.number="policy.cooldown"
-            /></label>
-            <small>{{
+        <template v-else-if="tab === 'policy'">
+          <SettingsGroup
+            :title="tr('唤醒策略', 'Wake policy')"
+            :note="
               tr(
-                '暂停、繁忙或达到上限时，唤醒事件只进入收件箱。停止运行也会暂停自动投递。',
-                'Paused, busy or over budget: wake-ups go to the inbox. Interrupting a run also pauses automatic delivery.',
+                '仅作用于本会话。自动运行会产生费用，使用会话已有权限（包括已开启的 Shell），每次最多 8 轮。只连接可信来源。',
+                'This session only. Automatic runs incur costs and use existing permissions, including Shell if enabled. Up to 8 turns per activation. Only connect trusted sources.',
               )
-            }}</small>
-          </div>
-        </SettingsGroup>
+            "
+          >
+            <SwitchRow v-model="policy.allow_wake" :name="tr('允许自动唤醒', 'Allow automatic wake-ups')" />
+            <SwitchRow
+              v-model="policy.paused"
+              :name="tr('暂停唤醒与上下文投递', 'Pause wake-ups and context')"
+              :hint="tr('手动停止运行也会暂停自动投递。', 'Stopping a run also pauses delivery.')"
+            />
+          </SettingsGroup>
+          <SettingsGroup
+            :title="tr('唤醒频率', 'Wake frequency')"
+            :note="
+              tr(
+                '会话忙碌、暂停或触发限制时，事件只进入收件箱。',
+                'If busy, paused or limited, events go to the inbox instead.',
+              )
+            "
+          >
+            <SwitchRow
+              v-if="policy.unlimited !== undefined"
+              v-model="policy.unlimited"
+              data-event="unlimited"
+              :name="tr('无限制模式', 'Unlimited mode')"
+              :hint="
+                tr(
+                  '取消每小时、每天的次数上限和冷却时间。频繁唤醒可能持续产生费用。',
+                  'No hourly or daily limits and no cooldown. Frequent wake-ups may incur ongoing costs.',
+                )
+              "
+            />
+            <template v-if="!policy.unlimited">
+              <label class="set-row inline"
+                ><span>{{ tr('每小时最多唤醒次数', 'Max wake-ups per hour') }}</span
+                ><input type="number" min="1" max="60" v-model.number="policy.hourly"
+              /></label>
+              <label class="set-row inline"
+                ><span>{{ tr('每天最多唤醒次数（UTC）', 'Max wake-ups per UTC day') }}</span
+                ><input type="number" min="1" max="500" v-model.number="policy.daily"
+              /></label>
+              <label class="set-row inline"
+                ><span>{{ tr('最短间隔（秒）', 'Min interval (seconds)') }}</span
+                ><input type="number" min="5" max="86400" v-model.number="policy.cooldown"
+              /></label>
+            </template>
+          </SettingsGroup>
+        </template>
         <SettingsGroup v-else :title="tr('新增订阅', 'Add subscription')">
           <div class="box">
             <label>{{ tr('名称（选填）', 'Name (optional)') }}<input v-model="rule.name" maxlength="128" /></label>
@@ -249,7 +365,7 @@ onMounted(() => request());
             <SelectField
               :aria-label="tr('事件类型', 'Event type')"
               v-model="rule.kind"
-              :options="data.types.map((value) => ({ label: value, value }))"
+              :options="data.types.map((value) => ({ label: eventLabel(value), value }))"
             />
             <template v-if="timer"
               ><label
@@ -325,7 +441,7 @@ onMounted(() => request());
           class="btn primary"
           data-event="save"
           :disabled="busy"
-          @click="tab === 'policy' ? request({ action: 'policy', policy }) : subscribe()"
+          @click="tab === 'policy' ? savePolicy() : subscribe()"
         >
           {{ tr('保存', 'Save') }}
         </button></template
@@ -347,10 +463,8 @@ onMounted(() => request());
   padding: 14px;
   grid-template-columns: minmax(0, 1fr);
 }
-.box + .box {
-  border-top: 1px solid var(--line);
-}
 .credential {
+  margin-bottom: 16px;
   border: 1px solid var(--line);
   border-radius: 14px;
 }
@@ -379,9 +493,127 @@ small {
   color: var(--fg-subtle);
   line-height: 1.5;
 }
+.policy-link,
+summary,
+.action,
+.actions,
+.delivery {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.policy-link,
 summary {
+  text-align: start;
+  padding: 13px var(--settings-gutter);
   cursor: pointer;
 }
+.policy-link {
+  width: 100%;
+  margin-bottom: 16px;
+}
+.copy {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.copy strong {
+  font: 500 var(--settings-row-font)/1.45 var(--font);
+}
+.copy small,
+.empty {
+  font-size: 12px;
+}
+.action,
+.btn.add,
+.btn.ack {
+  font-size: 13px;
+  color: var(--accent);
+  gap: 4px;
+}
+.btn.add,
+.btn.ack {
+  padding: 0 8px;
+}
+.set-section-head.line {
+  margin-bottom: 4px;
+}
+.badge {
+  color: var(--fg-muted);
+  background: var(--bg-hover);
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  max-width: 42%;
+}
+.active {
+  color: var(--ok);
+}
+.badge.active {
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+}
+.empty {
+  display: block;
+  text-align: center;
+  padding: 20px;
+}
+.subscription + .subscription,
+.delivery + .delivery {
+  border-top: 1px solid var(--line);
+}
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+.caret {
+  color: var(--fg-subtle);
+  transition: transform var(--dur-fast);
+}
+details[open] .caret {
+  transform: rotate(90deg);
+}
+@media (hover: hover) {
+  summary:hover,
+  .policy-link:hover {
+    background: var(--bg-hover);
+  }
+}
+.actions {
+  padding: 8px var(--settings-gutter);
+  flex-wrap: wrap;
+}
+.actions .btn {
+  height: auto;
+  min-height: 34px;
+  white-space: normal;
+}
+.delivery {
+  padding-right: 6px;
+  gap: 0;
+}
+.delivery details {
+  flex: 1;
+  min-width: 0;
+}
+.reason {
+  color: var(--warn);
+}
+details pre {
+  margin: 4px var(--settings-gutter) 14px;
+  padding: 10px;
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+  max-height: 36vh;
+  overflow: auto;
+}
+label.set-row input {
+  width: 10ch;
+  text-align: right;
+}
+
 pre {
   font-size: 12px;
   white-space: pre-wrap;
