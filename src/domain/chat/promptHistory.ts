@@ -24,9 +24,7 @@ export function sessionPrompts(entries: readonly EntryView[], owner?: string): H
       const metadata = entry.payload.metadata;
       // The persisted input is authoritative, including legacy attachments without inline tokens.
       if (owner && typeof metadata?.input_text === 'string' && Array.isArray(metadata.attachments)) {
-        const references: HistoricalAttachment[] = (
-          Array.isArray(metadata.references) ? metadata.references : []
-        )
+        const references: HistoricalAttachment[] = (Array.isArray(metadata.references) ? metadata.references : [])
           .filter(validReference)
           .map((reference: ReplyReference): HistoricalAttachment => ({
             kind: reference.imageId ? 'image' : 'file',
@@ -39,7 +37,9 @@ export function sessionPrompts(entries: readonly EntryView[], owner?: string): H
           text: metadata.input_text as string,
           attachments: [
             ...(metadata.attachments
-              .filter((file: { kind: string; id?: string }) => (file.kind === 'image' || file.kind === 'file') && file.id)
+              .filter(
+                (file: { kind: string; id?: string }) => (file.kind === 'image' || file.kind === 'file') && file.id,
+              )
               .map(
                 (file: {
                   kind: 'image' | 'file';

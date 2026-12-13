@@ -41,7 +41,10 @@ function looksLikeUrl(raw: string): string | null {
   if (!value || /\s/.test(value)) return null;
   if (/^https?:\/\//i.test(value)) return value;
   if (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/.*)?$/i.test(value)) return `http://${value}`;
-  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/.*)?$/i.test(value) && !/\.(ts|tsx|js|jsx|vue|rs|py|md|json|css|txt|yml|yaml|toml|go|java|kt)$/i.test(value)) {
+  if (
+    /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/.*)?$/i.test(value) &&
+    !/\.(ts|tsx|js|jsx|vue|rs|py|md|json|css|txt|yml|yaml|toml|go|java|kt)$/i.test(value)
+  ) {
     return `https://${value}`;
   }
   return null;
@@ -60,11 +63,11 @@ async function refreshDynamic() {
     .filter((item) => item.name)
     .sort((a, b) => b.visitedAt - a.visitedAt)
     .slice(0, 12);
-  void backgroundPage(id, controller.signal,{limit:8})
+  void backgroundPage(id, controller.signal, { limit: 8 })
     .then((res) => {
       if (!controller.signal.aborted && props.session === id) {
         tasks.value = res.tasks;
-        runningTasksCount.value=res.running;
+        runningTasksCount.value = res.running;
       }
     })
     .catch(() => {});
@@ -128,7 +131,7 @@ const mergedFiles = computed<SidebarFileData[]>(() => {
 });
 
 const childCount = computed(() => props.snapshot?.children?.total ?? 0);
-const runningTasksCount=ref(0);
+const runningTasksCount = ref(0);
 const sideQuestionCount = computed(() => (props.session ? btwSession(props.session).turns.length : 0));
 
 interface QuickAction {
@@ -155,9 +158,12 @@ const quickActions = computed<QuickAction[]>(() => {
       panel: view.key,
       icon: view.icon,
       label: view.label,
-      search: view.key === 'explorer'
-        ? '打开本地文件 文件浏览器 目录 open local file explorer folder'
-        : view.key === 'side-question' ? 'btw side question 顺便问 临时提问 临时对话' : undefined,
+      search:
+        view.key === 'explorer'
+          ? '打开本地文件 文件浏览器 目录 open local file explorer folder'
+          : view.key === 'side-question'
+            ? 'btw side question 顺便问 临时提问 临时对话'
+            : undefined,
       badge:
         view.key === 'background' && runningTasksCount.value
           ? runningTasksCount.value
@@ -189,18 +195,14 @@ const filteredFiles = computed(() => {
   const q = normalizedQuery.value;
   if (!q) return mergedFiles.value.slice(0, 6);
   return mergedFiles.value
-    .filter(
-      (f) => f.name.toLowerCase().includes(q) || (f.linked_path || '').toLowerCase().includes(q),
-    )
+    .filter((f) => f.name.toLowerCase().includes(q) || (f.linked_path || '').toLowerCase().includes(q))
     .slice(0, 12);
 });
 
 const filteredTasks = computed(() => {
   const q = normalizedQuery.value;
   if (!q) return tasks.value.slice(0, 5);
-  return tasks.value.filter(
-    (t) => t.command.toLowerCase().includes(q) || t.task_id.toLowerCase().includes(q),
-  );
+  return tasks.value.filter((t) => t.command.toLowerCase().includes(q) || t.task_id.toLowerCase().includes(q));
 });
 
 const flatResults = computed<Array<{ key: string; run: () => void }>>(() => {
@@ -396,10 +398,7 @@ function onKeydown(event: KeyboardEvent) {
         </button>
       </div>
 
-      <p
-        v-if="normalizedQuery && !flatResults.length"
-        class="launcher-empty"
-      >
+      <p v-if="normalizedQuery && !flatResults.length" class="launcher-empty">
         {{ tr('没有找到匹配项', 'No matches found') }}
       </p>
     </div>
@@ -537,7 +536,9 @@ function onKeydown(event: KeyboardEvent) {
   font: 400 13.5px/1.35 var(--font);
   text-align: left;
   cursor: pointer;
-  transition: background var(--dur-fast), color var(--dur-fast);
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
 }
 @media (max-width: 767px) {
   .launcher-row {

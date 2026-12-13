@@ -293,14 +293,13 @@ defineExpose({ goBack, pageCreated });
     <section class="browser-pane">
       <div v-if="!enabled" class="browser-empty">
         <button type="button" class="btn" :disabled="enabling" @click="enableBrowser">
-          {{ enabling ? tr('正在启用浏览器…', 'Enabling browser…') : tr('为此会话启用浏览器', 'Enable browser for this session') }}
+          {{
+            enabling
+              ? tr('正在启用浏览器…', 'Enabling browser…')
+              : tr('为此会话启用浏览器', 'Enable browser for this session')
+          }}
         </button>
-        <button
-          v-if="pendingExternalUrl"
-          type="button"
-          class="btn ghost"
-          @click="openExternal(pendingExternalUrl)"
-        >
+        <button v-if="pendingExternalUrl" type="button" class="btn ghost" @click="openExternal(pendingExternalUrl)">
           <Icon name="external-link" :size="15" />
           {{ tr('改用外部浏览器打开', 'Open in external browser instead') }}
         </button>
@@ -588,7 +587,9 @@ defineExpose({ goBack, pageCreated });
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--bg-soft, var(--bg-elevated, var(--bg)));
-  transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
+  transition:
+    border-color var(--dur-fast),
+    box-shadow var(--dur-fast);
 }
 @media (max-width: 899px) {
   .browser-toolbar {

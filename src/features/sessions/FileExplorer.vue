@@ -90,7 +90,6 @@ const fileActions = computed(() => [
 
 // Keep only the visible slice of each column mounted, including its context menus.
 function column(rows: Readonly<{ value: Row[] }>, element: Ref<HTMLElement | undefined>) {
-
   const virtual = useVirtualizer(
     computed(() => {
       const list = rows.value;

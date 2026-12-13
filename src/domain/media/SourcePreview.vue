@@ -159,9 +159,7 @@ const quoting = ref(false);
 const canQuote = computed(() => active.value && replies?.session.value === props.session && !!selection.value);
 const selectionItems = computed<MenuItem[]>(() => [
   { key: 'copy-selection', icon: 'copy', label: tr('复制', 'Copy') },
-  ...(canQuote.value
-    ? [{ key: 'reply', icon: 'quote', label: tr('引用', 'Quote'), disabled: quoting.value }]
-    : []),
+  ...(canQuote.value ? [{ key: 'reply', icon: 'quote', label: tr('引用', 'Quote'), disabled: quoting.value }] : []),
 ]);
 function selectionFor(range: Range) {
   if (!code.value) return;

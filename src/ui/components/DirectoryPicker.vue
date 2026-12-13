@@ -272,12 +272,9 @@ function select() {
                 :data-hint="item.path"
                 @click="browse(item.path)"
               >
-                <FileTypeIcon
-                  :name="item.name"
-                  folder
-                  :open="item.path === listing?.path"
-                  :size="15"
-                /><span>{{ item.name }}</span>
+                <FileTypeIcon :name="item.name" folder :open="item.path === listing?.path" :size="15" /><span>{{
+                  item.name
+                }}</span>
               </button>
             </nav>
             <div class="directory-list" :aria-busy="pending">

@@ -1202,8 +1202,14 @@ html.keyboard-open .modal-card.modal-sheet {
   }
 }
 @keyframes palette-in {
-  from { opacity: 0; transform: translate(-50%, -6px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
 }
 .modal-card.launcher.compact > .modal-body {
   padding: 0;
@@ -1289,9 +1295,16 @@ html.keyboard-open .modal-card.modal-sheet {
   visibility: visible;
 }
 @media (pointer: coarse) {
-  .launcher .launcher-row { min-height: 40px; }
-  .launcher-search input { font-size: 16px; }
-  .launcher-close { width: 36px; height: 36px; }
+  .launcher .launcher-row {
+    min-height: 40px;
+  }
+  .launcher-search input {
+    font-size: 16px;
+  }
+  .launcher-close {
+    width: 36px;
+    height: 36px;
+  }
 }
 
 .image-frame {

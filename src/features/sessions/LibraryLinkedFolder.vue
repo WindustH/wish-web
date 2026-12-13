@@ -18,7 +18,10 @@ const props = defineProps<{
   path: string;
   filter?: BlobKind | 'all' | 'bookmarks';
 }>();
-const emit = defineEmits<{ open: [child: LinkedFolderChild, options?: { background?: boolean }]; browse: [path: string] }>();
+const emit = defineEmits<{
+  open: [child: LinkedFolderChild, options?: { background?: boolean }];
+  browse: [path: string];
+}>();
 const active = usePageActivity();
 const path = computed(() => props.path);
 const trail = computed(() => path.value.split('/').filter(Boolean));

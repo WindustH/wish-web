@@ -46,9 +46,7 @@ const flyoutPos = ref<{ top: number; left: number; side: 'left' | 'right' } | nu
 let closeFlyoutTimer: ReturnType<typeof setTimeout> | undefined;
 
 const keyOf = (provider: string, model: string) => JSON.stringify([provider, model]);
-const currentModelKey = computed(() =>
-  snapshot.value ? keyOf(snapshot.value.provider, snapshot.value.model) : '',
-);
+const currentModelKey = computed(() => (snapshot.value ? keyOf(snapshot.value.provider, snapshot.value.model) : ''));
 
 interface ModelChoice {
   key: string;
@@ -121,7 +119,12 @@ const filtered = computed<ModelChoice[]>(() => {
 });
 
 const grouped = computed(() => {
-  const groups: Array<{ key: string; title: string; brand: string; items: Array<{ choice: ModelChoice; index: number }> }> = [];
+  const groups: Array<{
+    key: string;
+    title: string;
+    brand: string;
+    items: Array<{ choice: ModelChoice; index: number }>;
+  }> = [];
   const byKey = new Map<string, (typeof groups)[number]>();
   filtered.value.forEach((choice, index) => {
     let bucket = byKey.get(choice.groupKey);
@@ -136,7 +139,7 @@ const grouped = computed(() => {
 });
 
 const choiceByKey = computed(() => new Map(choices.value.map((item) => [item.key, item])));
-const flyoutChoice = computed(() => (flyoutKey.value ? choiceByKey.value.get(flyoutKey.value) ?? null : null));
+const flyoutChoice = computed(() => (flyoutKey.value ? (choiceByKey.value.get(flyoutKey.value) ?? null) : null));
 const flyoutZIndex = computed(() => (panel.value?.layer ?? 61) + 4);
 
 function hasEfforts(choice: ModelChoice): boolean {
@@ -343,7 +346,8 @@ watch(
   [filtered, currentModelKey],
   ([list, cur], [previous, oldCurrent]) => {
     const prior = previous?.[highlightedIndex.value]?.key;
-    const follow = !query.value && (!prior || prior === oldCurrent || !previous?.some((item) => item.key === oldCurrent));
+    const follow =
+      !query.value && (!prior || prior === oldCurrent || !previous?.some((item) => item.key === oldCurrent));
     const key = follow ? cur : prior;
     const index = list.findIndex((item) => item.key === key);
     highlightedIndex.value = Math.max(0, index);
@@ -490,10 +494,7 @@ onBeforeUnmount(clearFlyoutTimer);
         </p>
       </div>
 
-      <div
-        v-if="catalog.groups.value.some((g) => g.error || (!g.loading && !g.models.length))"
-        class="mp-after"
-      >
+      <div v-if="catalog.groups.value.some((g) => g.error || (!g.loading && !g.models.length))" class="mp-after">
         <template v-for="group in catalog.groups.value" :key="group.provider.id">
           <div v-if="group.error" class="load-error" role="alert">
             {{ group.provider.id }}: {{ errorText(group.error)
@@ -615,7 +616,9 @@ onBeforeUnmount(clearFlyoutTimer);
   border-radius: 8px;
   cursor: pointer;
   user-select: none;
-  transition: background var(--dur-fast), color var(--dur-fast);
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
 }
 .mp-row.disabled {
   opacity: 0.5;
@@ -823,7 +826,9 @@ onBeforeUnmount(clearFlyoutTimer);
   font: 400 13.5px/1.35 var(--font);
   text-align: left;
   cursor: pointer;
-  transition: background var(--dur-fast), color var(--dur-fast);
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
 }
 .mp-flyout-item:hover,
 .mp-flyout-item.highlighted {

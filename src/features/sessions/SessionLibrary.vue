@@ -404,7 +404,10 @@ const drag = useListDrag(
   (into) => !folders.value.some((item) => item.id === into && item.linked_path),
   () =>
     toast(
-      tr('链接文件夹仅映射本地目录，无法移入库文件', 'Linked folders mirror a local directory and cannot accept moved items'),
+      tr(
+        '链接文件夹仅映射本地目录，无法移入库文件',
+        'Linked folders mirror a local directory and cannot accept moved items',
+      ),
       { tone: 'warning' },
     ),
 );
@@ -1164,7 +1167,8 @@ const visibleItems = computed(() =>
 );
 
 // Smooth FLIP reflow + enter/leave animations whenever items or folders are added, removed, or reordered.
-const itemKey = (item: LibraryItem) => (isUpload(item) ? `u:${item.id}` : isBookmark(item) ? `b:${item.id}` : `i:${item.id}`);
+const itemKey = (item: LibraryItem) =>
+  isUpload(item) ? `u:${item.id}` : isBookmark(item) ? `b:${item.id}` : `i:${item.id}`;
 const gridKeys = computed(() => [
   ...gridFolders.value.map((item) => `f:${item.id}`),
   ...catalogItems.value.map(itemKey),
@@ -1238,10 +1242,10 @@ watch(
           const dx = old.left - now.left;
           const dy = old.top - now.top;
           if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
-            node.animate(
-              [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
-              { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
-            );
+            node.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], {
+              duration: 240,
+              easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+            });
           }
         } else if (!prevSet.has(key)) {
           node.animate(
@@ -1569,11 +1573,7 @@ watch(
       >
         <Icon name="search" />
       </button>
-      <Menu
-        :items="libraryActions"
-        content-class="library-menu"
-        @select="libraryAction"
-      >
+      <Menu :items="libraryActions" content-class="library-menu" @select="libraryAction">
         <template #trigger>
           <button
             type="button"
@@ -1793,304 +1793,318 @@ watch(
           @dragover="!$event.defaultPrevented && drag.hover($event, folder)"
           @drop="!$event.defaultPrevented && drag.drop($event, folder)"
         >
-        <div
-          v-if="bookmarks.error.value && !folder && (filter === 'all' || filter === 'bookmarks')"
-          class="library-empty"
-          role="alert"
-        >
-          <p>{{ bookmarks.error.value }}</p>
-          <button class="btn sm" @click="bookmarks.load()">{{ i18n.t('common.retry') }}</button>
-        </div>
-        <div v-if="error" class="library-empty" role="alert">
-          <p>{{ error }}</p>
-          <button class="btn sm" @click="load()">{{ i18n.t('common.retry') }}</button>
-        </div>
-        <p v-else-if="(loading || bookmarks.loading.value) && !catalogItems.length" class="library-empty" role="status">
-          {{ i18n.t('common.loading') }}
-        </p>
-        <p v-else-if="!catalogItems.length && !gridFolders.length" class="library-empty">
-          {{ i18n.t(items.length || bookmarks.items.value.length ? 'library.noMatches' : 'library.empty') }}
-        </p>
-        <div ref="gridRef" class="library-grid" :style="grid.style.value">
-          <Menu
-            v-for="item in visibleFolders"
-            :key="item.id"
-            context
-            :items="folderMenu(item)"
-            :disabled="selecting"
-            @select="actFolder($event, item)"
+          <div
+            v-if="bookmarks.error.value && !folder && (filter === 'all' || filter === 'bookmarks')"
+            class="library-empty"
+            role="alert"
           >
-            <div
-              class="library-card library-folder"
-              :data-grid-key="`f:${item.id}`"
-              :class="{
-                'drop-target': drag.over.value === item.id,
-                'drop-rejected': drag.rejectedOver.value === item.id,
-                'is-dragging': isDragging(item.id),
-              }"
-              :data-drop-place="item.id"
-              :data-drop-opens="item.linked_path ? undefined : ''"
-              @dragenter="drag.hover($event, item.id, !item.linked_path)"
-              @dragover="drag.hover($event, item.id)"
-              @dragleave="drag.leave($event, item.id)"
-              @drop="drag.drop($event, item.id)"
-            >
-              <span v-if="drag.rejectedOver.value === item.id" class="library-drop-hint" aria-hidden="true">
-                {{ tr('链接目录只读', 'Read-only link') }}
-              </span>
-              <button
-                type="button"
-                class="library-item"
-                :data-folder-id="item.id"
-                draggable="true"
-                @click="navigate(() => openFolder(item.id))"
-                @dragstart="dragFolder(item, $event)"
-                @touchstart.passive="!selecting && pressFolder(item, $event)"
-              >
-                <LibraryFolderThumbnail v-if="view === 'icons'" />
-                <FileTypeIcon
-                  v-else
-                  :name="item.name"
-                  folder
-                  class="library-file-icon"
-                  :size="view === 'compact' ? 19 : 26"
-                />
-                <span class="library-filename">{{ item.name }}</span>
-                <span class="library-filesize"
-                  ><Icon v-if="item.linked_path" name="link" :size="12" />{{
-                    item.linked_path ? tr('链接文件夹', 'Linked folder') : tr('文件夹', 'Folder')
-                  }}</span
-                >
-              </button>
-              <Menu :items="folderMenu(item)" @select="actFolder($event, item)">
-                <template #trigger
-                  ><button
-                    type="button"
-                    class="library-item-menu btn ghost icon-only"
-                    :aria-label="tr('文件夹操作', 'Folder actions')"
-                  >
-                    <Icon name="ellipsis-vertical" :size="16" /></button
-                ></template>
-              </Menu>
-            </div>
-          </Menu>
-          <template v-for="blob in visibleItems" :key="blob.id">
-            <div v-if="isUpload(blob)" class="library-card library-uploading" :data-grid-key="`u:${blob.id}`" role="status">
-              <div class="library-item">
-                <img v-if="blob.preview && view === 'icons'" :src="blob.preview" alt="" />
-                <Icon v-else name="loader-circle" class="library-file-icon spin" />
-                <span class="library-filename">{{ blob.name }}</span>
-                <span class="library-filesize">{{ tr('正在上传…', 'Uploading…') }}</span>
-              </div>
-            </div>
+            <p>{{ bookmarks.error.value }}</p>
+            <button class="btn sm" @click="bookmarks.load()">{{ i18n.t('common.retry') }}</button>
+          </div>
+          <div v-if="error" class="library-empty" role="alert">
+            <p>{{ error }}</p>
+            <button class="btn sm" @click="load()">{{ i18n.t('common.retry') }}</button>
+          </div>
+          <p
+            v-else-if="(loading || bookmarks.loading.value) && !catalogItems.length"
+            class="library-empty"
+            role="status"
+          >
+            {{ i18n.t('common.loading') }}
+          </p>
+          <p v-else-if="!catalogItems.length && !gridFolders.length" class="library-empty">
+            {{ i18n.t(items.length || bookmarks.items.value.length ? 'library.noMatches' : 'library.empty') }}
+          </p>
+          <div ref="gridRef" class="library-grid" :style="grid.style.value">
             <Menu
-              v-else-if="isBookmark(blob)"
+              v-for="item in visibleFolders"
+              :key="item.id"
               context
-              :items="bookmarks.actions()"
-              :disabled="selecting || bookmarks.busy.value.has(blob.id) || bookmarks.pending(blob.id)"
-              @select="bookmarks.action($event, blob)"
+              :items="folderMenu(item)"
+              :disabled="selecting"
+              @select="actFolder($event, item)"
             >
-              <div class="library-card library-bookmark" :data-grid-key="`b:${blob.id}`">
+              <div
+                class="library-card library-folder"
+                :data-grid-key="`f:${item.id}`"
+                :class="{
+                  'drop-target': drag.over.value === item.id,
+                  'drop-rejected': drag.rejectedOver.value === item.id,
+                  'is-dragging': isDragging(item.id),
+                }"
+                :data-drop-place="item.id"
+                :data-drop-opens="item.linked_path ? undefined : ''"
+                @dragenter="drag.hover($event, item.id, !item.linked_path)"
+                @dragover="drag.hover($event, item.id)"
+                @dragleave="drag.leave($event, item.id)"
+                @drop="drag.drop($event, item.id)"
+              >
+                <span v-if="drag.rejectedOver.value === item.id" class="library-drop-hint" aria-hidden="true">
+                  {{ tr('链接目录只读', 'Read-only link') }}
+                </span>
                 <button
                   type="button"
-                  class="library-item bookmark-open"
-                  :data-bookmark-id="blob.id"
-                  :aria-label="blob.name"
-                  :disabled="selecting || bookmarks.busy.value.has(blob.id) || bookmarks.pending(blob.id)"
-                  @click="bookmarks.locate(blob)"
+                  class="library-item"
+                  :data-folder-id="item.id"
+                  draggable="true"
+                  @click="navigate(() => openFolder(item.id))"
+                  @dragstart="dragFolder(item, $event)"
+                  @touchstart.passive="!selecting && pressFolder(item, $event)"
                 >
-                  <LibraryDocumentThumbnail v-if="view === 'icons'" :text="blob.text" bookmark />
-                  <Icon v-else class="library-file-icon" name="bookmark" :size="view === 'compact' ? 22 : 32" />
-                  <span class="library-filename" :title="blob.name">{{ blob.name }}</span>
-                  <span v-if="view === 'details'" class="library-file-details">{{ fmtDateTime(blob.created_at) }}</span>
-                  <span class="library-filesize">{{
-                    bookmarks.pending(blob.id)
-                      ? tr('正在添加…', 'Adding…')
-                      : blob.block == null
-                        ? tr('消息书签', 'Message bookmark')
-                        : tr('片段书签', 'Excerpt bookmark')
-                  }}</span>
+                  <LibraryFolderThumbnail v-if="view === 'icons'" />
+                  <FileTypeIcon
+                    v-else
+                    :name="item.name"
+                    folder
+                    class="library-file-icon"
+                    :size="view === 'compact' ? 19 : 26"
+                  />
+                  <span class="library-filename">{{ item.name }}</span>
+                  <span class="library-filesize"
+                    ><Icon v-if="item.linked_path" name="link" :size="12" />{{
+                      item.linked_path ? tr('链接文件夹', 'Linked folder') : tr('文件夹', 'Folder')
+                    }}</span
+                  >
                 </button>
-                <Menu
-                  v-if="!selecting && !bookmarks.pending(blob.id)"
-                  :items="bookmarks.actions()"
-                  :disabled="bookmarks.busy.value.has(blob.id)"
-                  @select="bookmarks.action($event, blob)"
-                >
+                <Menu :items="folderMenu(item)" @select="actFolder($event, item)">
                   <template #trigger
                     ><button
+                      type="button"
                       class="library-item-menu btn ghost icon-only"
-                      :aria-label="tr('书签操作', 'Bookmark actions')"
+                      :aria-label="tr('文件夹操作', 'Folder actions')"
                     >
                       <Icon name="ellipsis-vertical" :size="16" /></button
                   ></template>
                 </Menu>
               </div>
             </Menu>
-            <Menu
-              v-else
-              context
-              :items="menuItems(blob)"
-              :disabled="selecting || updating.has(blob.id)"
-              @select="act($event, blob)"
-            >
+            <template v-for="blob in visibleItems" :key="blob.id">
               <div
-                class="library-card"
-                :data-grid-key="`i:${blob.id}`"
-                :class="{
-                  'library-hidden': blob.visible === false,
-                  chosen: chosen.has(blob.id),
-                  'is-dragging': isDragging(blob.id),
-                }"
+                v-if="isUpload(blob)"
+                class="library-card library-uploading"
+                :data-grid-key="`u:${blob.id}`"
+                role="status"
               >
-                <div v-if="blob.pinned || blob.visible === false" class="library-badges">
-                  <span v-if="blob.pinned" :title="tr('已置顶', 'Pinned')"><Icon name="pin" :size="13" /></span>
-                  <span v-if="blob.visible === false" :title="tr('未在库中展示', 'Hidden from Library')"
-                    ><Icon name="eye-off" :size="13"
-                  /></span>
+                <div class="library-item">
+                  <img v-if="blob.preview && view === 'icons'" :src="blob.preview" alt="" />
+                  <Icon v-else name="loader-circle" class="library-file-icon spin" />
+                  <span class="library-filename">{{ blob.name }}</span>
+                  <span class="library-filesize">{{ tr('正在上传…', 'Uploading…') }}</span>
                 </div>
-                <button
-                  type="button"
-                  class="library-item"
-                  :data-blob-id="blob.id"
-                  draggable="true"
-                  :aria-pressed="selecting ? chosen.has(blob.id) : undefined"
-                  :aria-label="filename(blob)"
-                  :title="blob.local_path || undefined"
-                  @mousedown="($event.shiftKey || $event.button === 1) && $event.preventDefault()"
-                  @dragstart="dragFile(blob, $event)"
-                  @touchstart.passive="pressFile(blob, $event)"
-                  @auxclick="auxActivateBlob(blob, $event)"
-                  @click="activateBlob(blob, $event)"
-                >
-                  <LibraryThumbnail v-if="view === 'icons'" :session="session" :blob="blob" />
-                  <FileTypeIcon
-                    v-else
-                    class="library-file-icon"
-                    :name="filename(blob)"
-                    :mime="blob.mime_type"
-                    :size="view === 'compact' ? 19 : 26"
-                  />
-                  <span v-if="selecting" class="library-check" aria-hidden="true"
-                    ><Icon v-if="chosen.has(blob.id)" name="check" :size="14"
-                  /></span>
-                  <span class="library-filename" :title="filename(blob)">{{ filename(blob) }}</span>
-                  <span v-if="view === 'details'" class="library-file-details"
-                    >{{ blobKind(blob) === 'side-chat' ? i18n.t('library.kind.side-chat') : blob.mime_type }} · {{ fmtDateTime(blob.modified_at) }}</span
-                  >
-                  <span class="library-filesize"
-                    ><Icon v-if="blob.linked" name="link" :size="12" />{{
-                      blobKind(blob) === 'side-chat' ? i18n.t('library.kind.side-chat') : blobKind(blob) === 'website'
-                        ? tr('本地网站', 'Local website')
-                        : blob.available === false
-                          ? i18n.t('library.unavailable')
-                          : fmtBytes(blob.byte_count)
-                    }}</span
-                  >
-                </button>
-                <Menu
-                  v-if="!selecting"
-                  :items="menuItems(blob)"
-                  :disabled="updating.has(blob.id)"
-                  :label="i18n.t('library.fileActions')"
-                  @select="act($event, blob)"
-                >
-                  <template #trigger>
-                    <button
-                      type="button"
-                      class="library-item-menu btn ghost icon-only"
-                      :aria-label="i18n.t('library.fileActions')"
-                    >
-                      <Icon name="ellipsis-vertical" :size="16" />
-                    </button>
-                  </template>
-                </Menu>
               </div>
-            </Menu>
-          </template>
-        </div>
-        <button
-          v-if="next !== null && filter !== 'bookmarks'"
-          type="button"
-          class="btn library-more"
-          :disabled="loading"
-          @click="load(true)"
-        >
-          {{ i18n.t(loading ? 'common.loading' : 'library.more') }}
-        </button>
+              <Menu
+                v-else-if="isBookmark(blob)"
+                context
+                :items="bookmarks.actions()"
+                :disabled="selecting || bookmarks.busy.value.has(blob.id) || bookmarks.pending(blob.id)"
+                @select="bookmarks.action($event, blob)"
+              >
+                <div class="library-card library-bookmark" :data-grid-key="`b:${blob.id}`">
+                  <button
+                    type="button"
+                    class="library-item bookmark-open"
+                    :data-bookmark-id="blob.id"
+                    :aria-label="blob.name"
+                    :disabled="selecting || bookmarks.busy.value.has(blob.id) || bookmarks.pending(blob.id)"
+                    @click="bookmarks.locate(blob)"
+                  >
+                    <LibraryDocumentThumbnail v-if="view === 'icons'" :text="blob.text" bookmark />
+                    <Icon v-else class="library-file-icon" name="bookmark" :size="view === 'compact' ? 22 : 32" />
+                    <span class="library-filename" :title="blob.name">{{ blob.name }}</span>
+                    <span v-if="view === 'details'" class="library-file-details">{{
+                      fmtDateTime(blob.created_at)
+                    }}</span>
+                    <span class="library-filesize">{{
+                      bookmarks.pending(blob.id)
+                        ? tr('正在添加…', 'Adding…')
+                        : blob.block == null
+                          ? tr('消息书签', 'Message bookmark')
+                          : tr('片段书签', 'Excerpt bookmark')
+                    }}</span>
+                  </button>
+                  <Menu
+                    v-if="!selecting && !bookmarks.pending(blob.id)"
+                    :items="bookmarks.actions()"
+                    :disabled="bookmarks.busy.value.has(blob.id)"
+                    @select="bookmarks.action($event, blob)"
+                  >
+                    <template #trigger
+                      ><button
+                        class="library-item-menu btn ghost icon-only"
+                        :aria-label="tr('书签操作', 'Bookmark actions')"
+                      >
+                        <Icon name="ellipsis-vertical" :size="16" /></button
+                    ></template>
+                  </Menu>
+                </div>
+              </Menu>
+              <Menu
+                v-else
+                context
+                :items="menuItems(blob)"
+                :disabled="selecting || updating.has(blob.id)"
+                @select="act($event, blob)"
+              >
+                <div
+                  class="library-card"
+                  :data-grid-key="`i:${blob.id}`"
+                  :class="{
+                    'library-hidden': blob.visible === false,
+                    chosen: chosen.has(blob.id),
+                    'is-dragging': isDragging(blob.id),
+                  }"
+                >
+                  <div v-if="blob.pinned || blob.visible === false" class="library-badges">
+                    <span v-if="blob.pinned" :title="tr('已置顶', 'Pinned')"><Icon name="pin" :size="13" /></span>
+                    <span v-if="blob.visible === false" :title="tr('未在库中展示', 'Hidden from Library')"
+                      ><Icon name="eye-off" :size="13"
+                    /></span>
+                  </div>
+                  <button
+                    type="button"
+                    class="library-item"
+                    :data-blob-id="blob.id"
+                    draggable="true"
+                    :aria-pressed="selecting ? chosen.has(blob.id) : undefined"
+                    :aria-label="filename(blob)"
+                    :title="blob.local_path || undefined"
+                    @mousedown="($event.shiftKey || $event.button === 1) && $event.preventDefault()"
+                    @dragstart="dragFile(blob, $event)"
+                    @touchstart.passive="pressFile(blob, $event)"
+                    @auxclick="auxActivateBlob(blob, $event)"
+                    @click="activateBlob(blob, $event)"
+                  >
+                    <LibraryThumbnail v-if="view === 'icons'" :session="session" :blob="blob" />
+                    <FileTypeIcon
+                      v-else
+                      class="library-file-icon"
+                      :name="filename(blob)"
+                      :mime="blob.mime_type"
+                      :size="view === 'compact' ? 19 : 26"
+                    />
+                    <span v-if="selecting" class="library-check" aria-hidden="true"
+                      ><Icon v-if="chosen.has(blob.id)" name="check" :size="14"
+                    /></span>
+                    <span class="library-filename" :title="filename(blob)">{{ filename(blob) }}</span>
+                    <span v-if="view === 'details'" class="library-file-details"
+                      >{{ blobKind(blob) === 'side-chat' ? i18n.t('library.kind.side-chat') : blob.mime_type }} ·
+                      {{ fmtDateTime(blob.modified_at) }}</span
+                    >
+                    <span class="library-filesize"
+                      ><Icon v-if="blob.linked" name="link" :size="12" />{{
+                        blobKind(blob) === 'side-chat'
+                          ? i18n.t('library.kind.side-chat')
+                          : blobKind(blob) === 'website'
+                            ? tr('本地网站', 'Local website')
+                            : blob.available === false
+                              ? i18n.t('library.unavailable')
+                              : fmtBytes(blob.byte_count)
+                      }}</span
+                    >
+                  </button>
+                  <Menu
+                    v-if="!selecting"
+                    :items="menuItems(blob)"
+                    :disabled="updating.has(blob.id)"
+                    :label="i18n.t('library.fileActions')"
+                    @select="act($event, blob)"
+                  >
+                    <template #trigger>
+                      <button
+                        type="button"
+                        class="library-item-menu btn ghost icon-only"
+                        :aria-label="i18n.t('library.fileActions')"
+                      >
+                        <Icon name="ellipsis-vertical" :size="16" />
+                      </button>
+                    </template>
+                  </Menu>
+                </div>
+              </Menu>
+            </template>
+          </div>
+          <button
+            v-if="next !== null && filter !== 'bookmarks'"
+            type="button"
+            class="btn library-more"
+            :disabled="loading"
+            @click="load(true)"
+          >
+            {{ i18n.t(loading ? 'common.loading' : 'library.more') }}
+          </button>
         </div>
       </Menu>
     </template>
     <div v-if="selecting && !selected" class="library-selection-wrap">
-        <div class="library-selection" role="toolbar" :aria-label="tr('已选文件操作', 'Selected file actions')">
-          <div class="library-selection-head">
-            <button
-              type="button"
-              class="btn ghost icon-only"
-              :aria-label="tr('退出多选', 'Stop selecting')"
-              :title="tr('退出多选（Esc）', 'Stop selecting (Esc)')"
-              @click="stopSelecting"
-            >
-              <Icon name="x" />
-            </button>
-            <span role="status">{{
-              tr(`已选 ${chosenFiles.length} 个文件`, `${chosenFiles.length} files selected`)
-            }}</span>
-            <button type="button" class="btn ghost library-select-all" :disabled="!shown.length" @click="chooseAll">
-              {{
-                allChosen
-                  ? tr('取消全选', 'Clear all')
-                  : next !== null
-                    ? tr('全选已加载', 'Select loaded')
-                    : tr('全选', 'Select all')
-              }}
-            </button>
-          </div>
-          <div class="library-selection-actions">
-            <button
-              type="button"
-              class="btn library-batch-move"
-              :disabled="!chosenFiles.length"
-              @click="folderAction = { kind: 'move', ids: [...chosen], from: folder }"
-            >
-              <Icon name="folder" />{{ tr('移动', 'Move') }}
-            </button>
-            <button
-              type="button"
-              class="btn library-batch-mention"
-              :disabled="!chosenFiles.length"
-              :title="i18n.t('library.mention')"
-              @click="mentionChosen"
-            >
-              <Icon name="at-sign" />{{ tr('提及', 'Mention') }}
-            </button>
-            <button
-              type="button"
-              class="btn library-batch-pin"
-              :disabled="!chosenFiles.length"
-              @click="actOnChosen(allPinned ? 'unpin' : 'pin')"
-            >
-              <Icon name="pin" />{{ allPinned ? tr('取消置顶', 'Unpin') : tr('置顶', 'Pin') }}
-            </button>
-            <button
-              type="button"
-              class="btn library-batch-visible"
-              :disabled="!chosenFiles.length"
-              @click="actOnChosen(allHidden ? 'show' : 'hide')"
-            >
-              <Icon :name="allHidden ? 'eye' : 'eye-off'" />{{ allHidden ? tr('显示', 'Show') : tr('隐藏', 'Hide') }}
-            </button>
-            <button
-              type="button"
-              class="btn danger library-batch-delete"
-              :disabled="!chosenFiles.length"
-              @click="deleteTargets = [...chosenFiles]"
-            >
-              <Icon name="trash-2" />{{ tr('删除', 'Delete') }}
-            </button>
-          </div>
+      <div class="library-selection" role="toolbar" :aria-label="tr('已选文件操作', 'Selected file actions')">
+        <div class="library-selection-head">
+          <button
+            type="button"
+            class="btn ghost icon-only"
+            :aria-label="tr('退出多选', 'Stop selecting')"
+            :title="tr('退出多选（Esc）', 'Stop selecting (Esc)')"
+            @click="stopSelecting"
+          >
+            <Icon name="x" />
+          </button>
+          <span role="status">{{
+            tr(`已选 ${chosenFiles.length} 个文件`, `${chosenFiles.length} files selected`)
+          }}</span>
+          <button type="button" class="btn ghost library-select-all" :disabled="!shown.length" @click="chooseAll">
+            {{
+              allChosen
+                ? tr('取消全选', 'Clear all')
+                : next !== null
+                  ? tr('全选已加载', 'Select loaded')
+                  : tr('全选', 'Select all')
+            }}
+          </button>
+        </div>
+        <div class="library-selection-actions">
+          <button
+            type="button"
+            class="btn library-batch-move"
+            :disabled="!chosenFiles.length"
+            @click="folderAction = { kind: 'move', ids: [...chosen], from: folder }"
+          >
+            <Icon name="folder" />{{ tr('移动', 'Move') }}
+          </button>
+          <button
+            type="button"
+            class="btn library-batch-mention"
+            :disabled="!chosenFiles.length"
+            :title="i18n.t('library.mention')"
+            @click="mentionChosen"
+          >
+            <Icon name="at-sign" />{{ tr('提及', 'Mention') }}
+          </button>
+          <button
+            type="button"
+            class="btn library-batch-pin"
+            :disabled="!chosenFiles.length"
+            @click="actOnChosen(allPinned ? 'unpin' : 'pin')"
+          >
+            <Icon name="pin" />{{ allPinned ? tr('取消置顶', 'Unpin') : tr('置顶', 'Pin') }}
+          </button>
+          <button
+            type="button"
+            class="btn library-batch-visible"
+            :disabled="!chosenFiles.length"
+            @click="actOnChosen(allHidden ? 'show' : 'hide')"
+          >
+            <Icon :name="allHidden ? 'eye' : 'eye-off'" />{{ allHidden ? tr('显示', 'Show') : tr('隐藏', 'Hide') }}
+          </button>
+          <button
+            type="button"
+            class="btn danger library-batch-delete"
+            :disabled="!chosenFiles.length"
+            @click="deleteTargets = [...chosenFiles]"
+          >
+            <Icon name="trash-2" />{{ tr('删除', 'Delete') }}
+          </button>
         </div>
       </div>
+    </div>
   </div>
   <LibraryRenameDialog
     :open="!!bookmarks.editing.value"
@@ -2407,7 +2421,10 @@ watch(
   max-width: 180px;
   position: relative;
   min-width: 0;
-  transition: opacity 150ms ease, transform 150ms var(--ease-out), background 140ms ease;
+  transition:
+    opacity 150ms ease,
+    transform 150ms var(--ease-out),
+    background 140ms ease;
 }
 .library-card.is-dragging {
   opacity: 0.36;

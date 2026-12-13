@@ -196,7 +196,9 @@ const visiblePins = computed(() => {
 const compactModel = computed(() => isMobile.value || toolbarWidth.value < 420);
 function togglePin(id: string) {
   if (!sidebarViews.value.some((v) => v.key === id)) return;
-  pins.value.keys = (pinnedKeys.value.includes(id) ? pinnedKeys.value.filter((k) => k !== id) : [...pinnedKeys.value, id]).join(',');
+  pins.value.keys = (
+    pinnedKeys.value.includes(id) ? pinnedKeys.value.filter((k) => k !== id) : [...pinnedKeys.value, id]
+  ).join(',');
   pins.flush();
 }
 const queued = computed(() => chat.deliveries.value);
@@ -378,7 +380,9 @@ provide(replyContextKey, {
     const state = btwSession(id.value);
     const quote = [state.quote, text.trim()].filter(Boolean).join('\n\n');
     if (quote.length > 16000) {
-      toast(tr('引用过长，请缩短选区或移除现有引用。', 'Shorten the selection or remove the current quote.'), { tone: 'warning' });
+      toast(tr('引用过长，请缩短选区或移除现有引用。', 'Shorten the selection or remove the current quote.'), {
+        tone: 'warning',
+      });
       return;
     }
     state.quote = quote;

@@ -74,27 +74,31 @@ const page = ref<HTMLElement>();
 const composer = ref<InstanceType<typeof Composer>>();
 // The composer may slide over the wordmark in a short viewport. Hide the mark
 // only when they would collide, retaining its space and the recent rows below.
-watch([page, mobile, visible], ([root, phone, shown], _, cleanup) => {
-  if (!root || !phone || !shown) return;
-  const brand = root.querySelector<HTMLElement>('.start-brand');
-  const field = root.querySelector<HTMLElement>('.composer-start');
-  if (!brand || !field) return;
-  const update = () => {
-    const covered =
-      document.documentElement.classList.contains('ime-resized') &&
-      brand.getBoundingClientRect().bottom + 6 > field.getBoundingClientRect().top;
-    brand.classList.toggle('covered', covered);
-  };
-  const observer = new ResizeObserver(update);
-  observer.observe(root);
-  observer.observe(field);
-  root.addEventListener('scroll', update, { passive: true });
-  cleanup(() => {
-    observer.disconnect();
-    root.removeEventListener('scroll', update);
-    brand.classList.remove('covered');
-  });
-}, { flush: 'post' });
+watch(
+  [page, mobile, visible],
+  ([root, phone, shown], _, cleanup) => {
+    if (!root || !phone || !shown) return;
+    const brand = root.querySelector<HTMLElement>('.start-brand');
+    const field = root.querySelector<HTMLElement>('.composer-start');
+    if (!brand || !field) return;
+    const update = () => {
+      const covered =
+        document.documentElement.classList.contains('ime-resized') &&
+        brand.getBoundingClientRect().bottom + 6 > field.getBoundingClientRect().top;
+      brand.classList.toggle('covered', covered);
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(root);
+    observer.observe(field);
+    root.addEventListener('scroll', update, { passive: true });
+    cleanup(() => {
+      observer.disconnect();
+      root.removeEventListener('scroll', update);
+      brand.classList.remove('covered');
+    });
+  },
+  { flush: 'post' },
+);
 const modelOpen = ref(false),
   reasoningOpen = ref(false),
   busy = ref(false);
@@ -194,9 +198,11 @@ const effectiveEffort = computed(() => {
     group.provider.reasoning_efforts,
   );
 });
-const inputModalities = computed(() =>
-  catalog.groups.value.find((group) => group.provider.id === selection.value.provider)
-    ?.models.find((model) => model.id === selection.value.model)?.input_modalities,
+const inputModalities = computed(
+  () =>
+    catalog.groups.value
+      .find((group) => group.provider.id === selection.value.provider)
+      ?.models.find((model) => model.id === selection.value.model)?.input_modalities,
 );
 const modelLabel = computed(() => formatModelLabel(selection.value.model));
 const preview = ref<PendingMessage>();
@@ -465,9 +471,8 @@ onScopeDispose(() => {
           >
             <Hint :text="i18n.t('model.title')"
               ><button class="model-chip" :aria-expanded="modelOpen" :disabled="busy" @click="modelOpen = true">
-                <FadeText :text="modelLabel || i18n.t('model.title')" />
-              </button></Hint
-            >
+                <FadeText :text="modelLabel || i18n.t('model.title')" /></button
+            ></Hint>
             <span class="selection-dot" aria-hidden="true">·</span>
             <Hint :text="i18n.t('reasoning.title')"
               ><button
@@ -476,9 +481,8 @@ onScopeDispose(() => {
                 :disabled="!selection.model || busy"
                 @click="reasoningOpen = true"
               >
-                <FadeText :text="effortLabel(effectiveEffort).toUpperCase()" />
-              </button></Hint
-            >
+                <FadeText :text="effortLabel(effectiveEffort).toUpperCase()" /></button
+            ></Hint>
           </div>
         </template>
       </Composer>

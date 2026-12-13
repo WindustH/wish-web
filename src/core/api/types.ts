@@ -75,7 +75,14 @@ export interface ConversationsPage {
 export interface InitialInput {
   request_id: string;
   text: string;
-  attachments: { kind: 'image' | 'file'; perceive?: boolean; auto_perceive?: boolean; name?: string; placeholder?: string; id: string }[];
+  attachments: {
+    kind: 'image' | 'file';
+    perceive?: boolean;
+    auto_perceive?: boolean;
+    name?: string;
+    placeholder?: string;
+    id: string;
+  }[];
 }
 export interface CreateSessionBody {
   first_input?: InitialInput;
@@ -90,7 +97,10 @@ export interface CreateSessionBody {
   compaction?: SessionConfig['compaction'];
   folder?: string | null;
 }
-export type StartOverrides = Pick<CreateSessionBody, 'name' | 'cwd' | 'custom_instructions' | 'tools' | 'run' | 'compaction'>;
+export type StartOverrides = Pick<
+  CreateSessionBody,
+  'name' | 'cwd' | 'custom_instructions' | 'tools' | 'run' | 'compaction'
+>;
 export interface ModelChange {
   provider?: string;
   model?: string;

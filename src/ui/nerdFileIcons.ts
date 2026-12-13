@@ -380,7 +380,12 @@ export function nerdFileIcon(name: string, mime?: string): NerdIconSpec {
     if (base.startsWith('eslint.config.') || base.startsWith('.eslintrc')) return ICON_ESLINT;
     if (base.startsWith('prettier.config.') || base.startsWith('.prettierrc')) return ICON_PRETTIER;
     if (base.endsWith('.gradle.kts')) return ICON_GRADLE;
-    if (base.endsWith('.tar.gz') || base.endsWith('.tar.xz') || base.endsWith('.tar.bz2') || base.endsWith('.tar.zst')) {
+    if (
+      base.endsWith('.tar.gz') ||
+      base.endsWith('.tar.xz') ||
+      base.endsWith('.tar.bz2') ||
+      base.endsWith('.tar.zst')
+    ) {
       return FILE_ARCHIVE;
     }
 

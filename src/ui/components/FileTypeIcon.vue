@@ -36,7 +36,11 @@ const style = computed(() => {
 </script>
 
 <template>
-  <Icon v-if="!folder && (mime === 'application/vnd.wish.side-chat+json' || (!mime && name.endsWith('.wishchat')))" name="side-question" :size="size" />
+  <Icon
+    v-if="!folder && (mime === 'application/vnd.wish.side-chat+json' || (!mime && name.endsWith('.wishchat')))"
+    name="side-question"
+    :size="size"
+  />
   <i v-else class="nf-file-icon" :style="style" aria-hidden="true">{{ spec.glyph }}</i>
 </template>
 

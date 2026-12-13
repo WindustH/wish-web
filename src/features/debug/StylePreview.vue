@@ -53,8 +53,16 @@ const entries = computed(() => [
   { id: 'loading-states', category: 'interface', title: tr('加载状态', 'Loading states') },
   { id: 'code-highlighting', category: 'interface', title: tr('代码高亮', 'Code highlighting') },
   { id: 'account-services', category: 'interface', title: tr('账户服务弹窗', 'Account services dialog') },
-  { id: 'sidebar-workspace', category: 'sidebar', title: tr('多标签工作台（全部面板）', 'Multi-tab workspace (all panels)') },
-  { id: 'sidebar-file-code', category: 'sidebar', title: tr('文件查看 · 代码与面包屑', 'File tab · Code & breadcrumbs') },
+  {
+    id: 'sidebar-workspace',
+    category: 'sidebar',
+    title: tr('多标签工作台（全部面板）', 'Multi-tab workspace (all panels)'),
+  },
+  {
+    id: 'sidebar-file-code',
+    category: 'sidebar',
+    title: tr('文件查看 · 代码与面包屑', 'File tab · Code & breadcrumbs'),
+  },
   { id: 'sidebar-file-markdown', category: 'sidebar', title: tr('文件查看 · Markdown 文档', 'File tab · Markdown') },
   { id: 'sidebar-file-pdf', category: 'sidebar', title: tr('文件查看 · PDF 文档', 'File tab · PDF') },
   { id: 'sidebar-file-image', category: 'sidebar', title: tr('文件查看 · 图片', 'File tab · Image') },

@@ -107,7 +107,7 @@ const segments = computed<BreadcrumbSegment[]>(() => {
     out.push({
       label: dirParts[i],
       dirPath: i === startIndex ? currentDir : parentDir,
-      activeChild: i === startIndex ? dirParts[i + 1] ?? fileName : dirParts[i],
+      activeChild: i === startIndex ? (dirParts[i + 1] ?? fileName) : dirParts[i],
     });
   }
   // Clicking the filename itself browses its parent directory with this file highlighted!
@@ -384,7 +384,9 @@ onBeforeUnmount(() => {
           <input
             v-model="dropdownFilter"
             class="fb-dd-search"
-            :placeholder="listing?.path ? listing.path.split(/[\\/]/).filter(Boolean).at(-1) || '/' : tr('筛选…', 'Filter…')"
+            :placeholder="
+              listing?.path ? listing.path.split(/[\\/]/).filter(Boolean).at(-1) || '/' : tr('筛选…', 'Filter…')
+            "
             autofocus
           />
         </div>
@@ -522,20 +524,8 @@ onBeforeUnmount(() => {
   mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
 }
 .fb-nav.fade-left.fade-right {
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    #000 24px,
-    #000 calc(100% - 24px),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to right,
-    transparent 0,
-    #000 24px,
-    #000 calc(100% - 24px),
-    transparent 100%
-  );
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
 }
 .fb-sep {
   flex: none;
@@ -556,7 +546,9 @@ onBeforeUnmount(() => {
   font: 400 13px/1.35 var(--font);
   cursor: pointer;
   white-space: nowrap;
-  transition: background var(--dur-fast), color var(--dur-fast);
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
 }
 .fb-seg:hover,
 .fb-seg.is-open {

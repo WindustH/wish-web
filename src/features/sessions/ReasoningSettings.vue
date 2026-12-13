@@ -19,8 +19,13 @@ const { snapshot, loading, saving, error, conflict, reload, save } = useSessionS
   toRef(props, 'selection'),
   (value) => emit('select', value),
 );
-const { metadata, providerEfforts, error: metadataError, busy: metadataBusy, reload: loadMetadata } =
-  useModelMetadata(snapshot, true);
+const {
+  metadata,
+  providerEfforts,
+  error: metadataError,
+  busy: metadataBusy,
+  reload: loadMetadata,
+} = useModelMetadata(snapshot, true);
 const selected = ref('default'),
   query = ref(''),
   closing = ref(false);
@@ -46,7 +51,9 @@ const levels = computed(() => levelList.value.levels);
 const usingStandardLevels = computed(() => levelList.value.standard && !metadataBusy.value);
 watch(
   () => resolvedEffort(snapshot.value?.reasoning_effort, metadata.value, providerEfforts.value),
-  (effort) => { selected.value = key(effort); },
+  (effort) => {
+    selected.value = key(effort);
+  },
   { immediate: true },
 );
 const unsupported = computed(() => metadata.value?.supports_reasoning === false);

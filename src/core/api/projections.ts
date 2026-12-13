@@ -360,24 +360,29 @@ export function entryView(item: any, sessionId: string): EntryView {
       block.Text
         ? { type: 'text', text: block.Text.text }
         : block.MediaRef
-          ? { type: 'file', blob_id: `${sessionId}/${block.MediaRef.blob_id}`, filename: block.MediaRef.label,
-              byte_count: block.MediaRef.byte_count, mime_type: block.MediaRef.mime_type }
-        : block.ImageRef
           ? {
-              type: 'image',
-              ...block.ImageRef,
-              blob_id: `${sessionId}/${block.ImageRef.blob_id}`,
-              immutable_image: true,
+              type: 'file',
+              blob_id: `${sessionId}/${block.MediaRef.blob_id}`,
+              filename: block.MediaRef.label,
+              byte_count: block.MediaRef.byte_count,
+              mime_type: block.MediaRef.mime_type,
             }
-          : block.Image?.image_blob_id
+          : block.ImageRef
             ? {
                 type: 'image',
-                mime_type: block.Image.mime_type,
-                blob_id: `${sessionId}/${block.Image.image_blob_id}`,
+                ...block.ImageRef,
+                blob_id: `${sessionId}/${block.ImageRef.blob_id}`,
                 immutable_image: true,
-                dimensions: block.Image.dimensions,
               }
-            : { type: 'image', ...block.Image },
+            : block.Image?.image_blob_id
+              ? {
+                  type: 'image',
+                  mime_type: block.Image.mime_type,
+                  blob_id: `${sessionId}/${block.Image.image_blob_id}`,
+                  immutable_image: true,
+                  dimensions: block.Image.dimensions,
+                }
+              : { type: 'image', ...block.Image },
     );
   switch (type) {
     case 'Developer':

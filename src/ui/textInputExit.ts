@@ -32,9 +32,7 @@ export function findSingleFocusInput(root: HTMLElement): HTMLElement | null {
   if (explicit.length > 1) return null;
 
   const fields = [...root.querySelectorAll<HTMLElement>(TEXT_ENTRY_SELECTOR)].filter(
-    (el) =>
-      isVisible(el) &&
-      !el.closest('[data-focus-input="false"],[data-navigation-ignore],[data-terminal-input]'),
+    (el) => isVisible(el) && !el.closest('[data-focus-input="false"],[data-navigation-ignore],[data-terminal-input]'),
   );
   return fields.length === 1 ? fields[0]! : null;
 }
