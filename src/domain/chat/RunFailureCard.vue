@@ -29,6 +29,8 @@ const limited = computed(() => props.failure.code === 'run.model_turn_limit');
   user-select: text;
 }
 .history-error.limited {
+  --err: var(--fg-muted);
+  --err-border: var(--line);
   border-color: var(--line);
   background: var(--bg-raised);
   color: var(--fg-muted);

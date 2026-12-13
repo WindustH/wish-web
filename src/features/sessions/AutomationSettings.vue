@@ -17,6 +17,8 @@ type Policy = {
   allow_wake: boolean;
   paused: boolean;
   unlimited?: boolean;
+  max_turns?: number;
+  unlimited_turns?: boolean;
   hourly: number;
   daily: number;
   cooldown: number;
@@ -154,9 +156,27 @@ function savePolicy() {
   const saved = data.value?.policy;
   if (!draft || !saved) return;
   // Hidden numeric fields must not send unfinished edits or overwrite the saved limits.
-  const value = draft.unlimited
-    ? { ...saved, allow_wake: draft.allow_wake, paused: draft.paused, unlimited: true }
-    : draft;
+  const value = { ...draft };
+  if (draft.unlimited) {
+    value.hourly = saved.hourly;
+    value.daily = saved.daily;
+    value.cooldown = saved.cooldown;
+  }
+  if (saved.max_turns !== undefined) {
+    if (draft.unlimited_turns) value.max_turns = saved.max_turns;
+    else if (
+      !Number.isInteger(draft.max_turns) ||
+      !draft.max_turns ||
+      draft.max_turns < 1 ||
+      draft.max_turns > 4294967295
+    ) {
+      error.value = tr(
+        '每次唤醒的轮数须为 1 到 4294967295 之间的整数。',
+        'Enter a whole number of turns from 1 to 4294967295.',
+      );
+      return;
+    }
+  }
   void request({ action: 'policy', policy: value });
 }
 function issueToken(s: Subscription) {
@@ -209,14 +229,22 @@ onMounted(() => request());
                     ? tr('自动唤醒已开启', 'Wake-ups on')
                     : tr('自动唤醒已关闭', 'Wake-ups off')
               }}</strong>
-              <small v-if="policy.allow_wake">{{
-                policy.unlimited
-                  ? tr('无限制 · 无冷却时间', 'Unlimited · No cooldown')
-                  : tr(
-                      `每小时 ${policy.hourly} 次 · 每天 ${policy.daily} 次 · 间隔 ${policy.cooldown} 秒`,
-                      `${policy.hourly}/hour · ${policy.daily}/day · ${policy.cooldown}s cooldown`,
-                    )
-              }}</small>
+              <small v-if="policy.allow_wake"
+                >{{
+                  policy.unlimited
+                    ? tr('唤醒频率不限', 'Unlimited frequency')
+                    : tr(
+                        `每小时 ${policy.hourly} 次 · 每天 ${policy.daily} 次 · 间隔 ${policy.cooldown} 秒`,
+                        `${policy.hourly}/hour · ${policy.daily}/day · ${policy.cooldown}s cooldown`,
+                      )
+                }}
+                ·
+                {{
+                  policy.unlimited_turns
+                    ? tr('每次不限轮数', 'Unlimited turns')
+                    : tr(`每次最多 ${policy.max_turns ?? 8} 轮`, `Up to ${policy.max_turns ?? 8} turns each`)
+                }}</small
+              >
             </span>
             <span class="action">{{ tr('唤醒策略', 'Wake policy') }}<Icon name="chevron-right" :size="16" /></span>
           </button>
@@ -325,8 +353,8 @@ onMounted(() => request());
             :title="tr('唤醒策略', 'Wake policy')"
             :note="
               tr(
-                '仅作用于本会话。自动运行会产生费用，使用会话已有权限（包括已开启的 Shell），每次最多 8 轮。只连接可信来源。',
-                'This session only. Automatic runs incur costs and use existing permissions, including Shell if enabled. Up to 8 turns per activation. Only connect trusted sources.',
+                '仅作用于本会话。自动运行会产生费用，使用会话已有权限（包括已开启的 Shell）。只连接可信来源。',
+                'This session only. Automatic runs incur costs and use existing permissions, including Shell if enabled. Only connect trusted sources.',
               )
             "
           >
@@ -350,13 +378,8 @@ onMounted(() => request());
               v-if="policy.unlimited !== undefined"
               v-model="policy.unlimited"
               data-event="unlimited"
-              :name="tr('无限制模式', 'Unlimited mode')"
-              :hint="
-                tr(
-                  '不限唤醒次数，无冷却时间。单次唤醒仍最多运行 8 轮，频繁唤醒可能持续产生费用。',
-                  'No frequency limits or cooldown. Each wake-up still allows up to 8 turns. Frequent wake-ups may incur ongoing costs.',
-                )
-              "
+              :name="tr('不限唤醒频率', 'Unlimited frequency')"
+              :hint="tr('取消每小时、每天的次数上限和冷却时间。', 'No hourly or daily limits and no cooldown.')"
             />
             <template v-if="!policy.unlimited">
               <label class="set-row inline"
@@ -372,6 +395,38 @@ onMounted(() => request());
                 ><input type="number" min="5" max="86400" v-model.number="policy.cooldown"
               /></label>
             </template>
+          </SettingsGroup>
+          <SettingsGroup
+            v-if="policy.unlimited_turns !== undefined && policy.max_turns !== undefined"
+            :title="tr('单次唤醒轮数', 'Turns per wake-up')"
+            :note="
+              tr(
+                '每次模型调用计一轮，从下次自动唤醒起生效。手动对话不受影响。',
+                'Each model call counts as one turn. Applies from the next wake-up, not to manual conversations.',
+              )
+            "
+          >
+            <SwitchRow
+              v-model="policy.unlimited_turns"
+              data-event="unlimited-turns"
+              :name="tr('不限轮数', 'Unlimited turns')"
+              :hint="
+                tr(
+                  '自动运行可能持续调用模型并产生费用，可手动停止。',
+                  'Automatic runs may keep calling the model and incurring costs. You can stop them manually.',
+                )
+              "
+            />
+            <label v-if="!policy.unlimited_turns" class="set-row inline"
+              ><span>{{ tr('每次最多运行轮数', 'Maximum turns per wake-up') }}</span
+              ><input
+                data-event="max-turns"
+                type="number"
+                min="1"
+                step="1"
+                max="4294967295"
+                v-model.number="policy.max_turns"
+            /></label>
           </SettingsGroup>
         </template>
         <SettingsGroup
@@ -642,6 +697,9 @@ details pre {
   background: var(--bg-sunken);
   max-height: 36vh;
   overflow: auto;
+}
+label.set-row {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 label.set-row input {
   width: 10ch;
