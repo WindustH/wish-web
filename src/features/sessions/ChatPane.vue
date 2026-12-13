@@ -18,7 +18,7 @@ import SessionListAction, { type ActionTarget } from './SessionListAction.vue';
 import FadeText from '../../ui/components/FadeText.vue';
 import ModelEffortChip from '../../domain/providers/ModelEffortChip.vue';
 import { modelLabel } from '../../domain/providers/modelLabel.ts';
-import { sessionParent, backToVisit, previousVisit } from '../shell/sessionNavigation.ts';
+import { backFromChat, previousChatVisit } from '../shell/sessionNavigation.ts';
 import { sessionPanelCloseKey, sessionPanelElementsKey } from '../../domain/chat/sessionPanel.ts';
 import Hint from '../../ui/components/Hint.vue';
 import { useShortcutHint } from '../../ui/composables/useShortcutHint.ts';
@@ -130,17 +130,14 @@ watch(chat.missingSessionId, (missingId) => {
 const snapshot = computed(() => chat.snapshot.value);
 const parentId = computed(() => (snapshot.value?.id === id.value ? snapshot.value.parent_id : null));
 const backLabel = computed(() => {
-  const previous = previousVisit(router);
+  const previous = previousChatVisit(router);
   if (!parentId.value || (previous && previous.params.id !== parentId.value)) return i18n.t('chatbar.back');
   const name = snapshot.value?.parent_name || parentId.value.slice(0, 8);
   return tr(`返回 #${name}`, `Return to #${name}`);
 });
 function navigateBack(event: MouseEvent) {
   if (!backTouch.acceptsClick(event)) return;
-  const previous = previousVisit(router);
-  if (parentId.value ? !!previous : previous?.name === 'sessions' || previous?.name === 'all-sessions')
-    backToVisit(router);
-  else void router.replace(parentId.value ? { name: 'chat', params: { id: parentId.value } } : sessionParent.value);
+  backFromChat(router, parentId.value);
 }
 
 const changingSelection = computed(() => sessionSelectionChange(id.value));

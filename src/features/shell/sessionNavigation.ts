@@ -1,11 +1,10 @@
-import { readonly, shallowRef } from 'vue';
+import { shallowRef } from 'vue';
 import { backLayers } from '../../ui/backLayers.ts';
 import type { Router } from 'vue-router';
 
 // Navigation remembers where a conversation was opened from, including an explicit return to the
 // mobile list. The URL remains the current view's authority.
 const lastSessionParent = shallowRef('/sessions');
-export const sessionParent = readonly(lastSessionParent);
 let parentSessionId: string | undefined;
 
 export function installSessionNavigation(router: Router) {
@@ -31,14 +30,22 @@ export function installSessionNavigation(router: Router) {
   });
 }
 
-/** Use only a recognized in-app route; an external referrer or history.length is not a visit. */
-export function previousVisit(router: Router) {
+// A closed settings tree can leave multiple routes behind a conversation. Only a
+// list or a different conversation is a return visit, never a panel or query change.
+export function previousChatVisit(router: Router) {
   const previous = router.options.history.state.back;
   if (typeof previous !== 'string' || !previous.startsWith('/') || previous.startsWith('//')) return null;
   const route = router.resolve(previous);
-  return route.name && route.fullPath !== router.currentRoute.value.fullPath ? route : null;
+  if (route.name === 'sessions' || route.name === 'all-sessions') return route;
+  return route.name === 'chat' && route.params.id !== router.currentRoute.value.params.id ? route : null;
 }
-export function backToVisit(router: Router) {
+
+/** Android Back, browser Back, keyboard and the conversation header share one policy. */
+export function backFromChat(router: Router, parentId: string | null) {
+  if (!previousChatVisit(router)) {
+    void router.replace(parentId ? { name: 'chat', params: { id: parentId } } : lastSessionParent.value);
+    return;
+  }
   const layers = backLayers();
   if (layers)
     layers.backToVisit(

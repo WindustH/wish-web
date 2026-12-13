@@ -105,7 +105,10 @@ watch(
   { flush: 'sync' },
 );
 onBeforeUnmount(() => clearTimeout(overlayExitTimer));
-provide(closeOverlayKey, () => router.push(backgroundRoute.value.fullPath));
+// Closing a mobile page is a return, not another visit with Settings immediately behind it.
+provide(closeOverlayKey, () =>
+  isMobile.value ? router.replace(backgroundRoute.value.fullPath) : router.push(backgroundRoute.value.fullPath),
+);
 const { exitRequested, confirmExit } = useMobileBackNavigation(router, isMobile, () => backgroundRoute.value.fullPath);
 const overlayOpen = computed(() => isOverlay(route));
 const documentVisible = useDocumentVisible();

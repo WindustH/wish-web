@@ -1,6 +1,6 @@
 import { nextTick, onScopeDispose, ref, watch, type Ref } from 'vue';
 import type { Router } from 'vue-router';
-import { backToVisit, previousVisit } from './sessionNavigation.ts';
+import { backFromChat } from './sessionNavigation.ts';
 import { chat } from '../../core/state/chatSlice.ts';
 import { backLayers } from '../../ui/backLayers.ts';
 import { pageBackTarget } from './pageBackTarget.ts';
@@ -21,16 +21,9 @@ export function useMobileBackNavigation(router: Router, mobile: Ref<boolean>, ba
   function returnFromChat() {
     const route = router.currentRoute.value;
     if (route.name !== 'chat') return false;
-    if (previousVisit(router)) {
-      backToVisit(router);
-      return true;
-    }
     const snapshot = chat.snapshot.value;
-    if (snapshot?.id === route.params.id && snapshot?.parent_id) {
-      void router.replace({ name: 'chat', params: { id: snapshot.parent_id } });
-      return true;
-    }
-    return false;
+    backFromChat(router, snapshot?.id === route.params.id ? (snapshot?.parent_id ?? null) : null);
+    return true;
   }
   navigation?.setKeyboardPageBack(() => {
     const route = router.currentRoute.value;
