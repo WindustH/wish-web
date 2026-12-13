@@ -19,6 +19,7 @@ type Subscription = {
   mode: string;
   enabled: boolean;
   agent: boolean;
+  has_token?: boolean;
   due?: number;
   dropped: number;
 };
@@ -48,7 +49,8 @@ const tab = ref<'overview' | 'new' | 'policy'>('overview');
 const busy = ref(false),
   error = ref(''),
   secret = ref(''),
-  deleting = ref('');
+  deleting = ref(''),
+  rotating = ref('');
 const timer = computed(() => rule.value.kind === 'timer.fired');
 const scoped = computed(() => !['timer.fired', 'external.received', 'session.created'].includes(rule.value.kind));
 const modes = computed(() => [
@@ -63,13 +65,15 @@ async function request(action?: Record<string, unknown>) {
   if (busy.value) return;
   busy.value = true;
   error.value = '';
+  rotating.value = '';
+  deleting.value = '';
   try {
     if (action) {
       const result = await automation(props.session, action);
+      secret.value = '';
       if (result.token)
         secret.value = `POST /api/event-sources/${result.id}/events\nAuthorization: Bearer ${result.token}`;
       tab.value = 'overview';
-      deleting.value = '';
       if (action.action === 'subscribe') rule.value = fresh();
     }
     const next = await automation(props.session, { action: 'list' });
@@ -80,6 +84,14 @@ async function request(action?: Record<string, unknown>) {
   } finally {
     busy.value = false;
   }
+}
+function issueToken(s: Subscription) {
+  if (s.has_token && rotating.value !== s.id) {
+    rotating.value = s.id;
+    deleting.value = '';
+    return;
+  }
+  void request({ action: 'rotate_token', id: s.id });
 }
 function subscribe() {
   const { name, kind, mode, source, after, interval, instruction, filter, once, equals } = rule.value;
@@ -139,6 +151,21 @@ onMounted(() => request());
                   >{{ s.enabled ? (s.due ? date(s.due) : s.kind) : tr('已结束', 'Finished') }}
                   {{ s.dropped ? tr(`丢弃 ${s.dropped}`, `${s.dropped} dropped`) : '' }}</small
                 >
+                <button
+                  v-if="s.enabled && s.kind === 'external.received' && s.has_token !== undefined"
+                  type="button"
+                  class="btn"
+                  data-event="token"
+                  @click="issueToken(s)"
+                >
+                  {{
+                    !s.has_token
+                      ? tr('签发令牌', 'Issue token')
+                      : rotating === s.id
+                        ? tr('确认使旧令牌失效？', 'Invalidate old token?')
+                        : tr('重置令牌', 'Reset token')
+                  }}
+                </button>
                 <button
                   type="button"
                   class="btn"
