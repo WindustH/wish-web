@@ -76,15 +76,6 @@ const saved = props.standalone
       () => runningCount.value,
     ).saved;
 const ReadOnlyTranscript = defineAsyncComponent(() => import('./ReadOnlyTranscript.vue'));
-const childPreview = ref<ChildRow>();
-const showingChildren = computed(() => props.open && parentActive.value && saved.value.tab === 'subagents');
-watch(
-  [showingChildren, () => props.session],
-  () => {
-    childPreview.value = undefined;
-  },
-  { flush: 'sync' },
-);
 const terminalMounted = ref(saved.value.tab === 'terminal');
 watch(
   () => saved.value.tab,
@@ -112,6 +103,21 @@ watch(
     saved.value.tab = 'background';
     saved.value.selected = taskId;
     launchOpen.value = false;
+  },
+  { immediate: true },
+);
+// These tabs share one task pane. Keep a visited subagent view until its tab
+// closes, but only let the visible preview own the header and back action.
+const showingChildren = computed(() => props.open && parentActive.value && saved.value.tab === 'subagents');
+const childrenMounted = ref(false);
+const selectedChild = ref<ChildRow>();
+const childPreview = computed(() => (showingChildren.value ? selectedChild.value : undefined));
+watch(
+  [showingChildren, () => props.retainChildren, parentActive],
+  ([showing, retain, pageActive]) => {
+    if (showing) childrenMounted.value = true;
+    else if (!retain || !pageActive) childrenMounted.value = false;
+    if (!showing && !retain) selectedChild.value = undefined;
   },
   { immediate: true },
 );
@@ -400,7 +406,7 @@ function jumpBottom() {
 
 function tryStepBack(): boolean {
   if (childPreview.value) {
-    childPreview.value = undefined;
+    selectedChild.value = undefined;
     return true;
   }
   if (visit.back()) return true;
@@ -421,7 +427,7 @@ defineExpose({ goBack: tryStepBack });
 useBackLayer(
   () => !props.embedded && props.open && props.mobile,
   () => {
-    if (childPreview.value) childPreview.value = undefined;
+    if (childPreview.value) selectedChild.value = undefined;
     else if (!visit.back()) emit('close');
   },
   () => 45,
@@ -429,6 +435,7 @@ useBackLayer(
 watch(
   () => props.session,
   () => {
+    selectedChild.value = undefined;
     output.value = '';
     outputBytes.value = 0;
     windowStart.value = 0;
@@ -636,14 +643,20 @@ const usesHostHeaderActions = computed(
       </div>
     </div>
     <SessionSubagents
-      v-if="showingChildren || (retainChildren && parentActive)"
+      v-if="childrenMounted"
       v-show="showingChildren && !childPreview"
       :active="showingChildren && !childPreview"
-      @preview="childPreview = $event"
+      @preview="selectedChild = $event"
       :session="session"
       @opening="emit('openingChild', $event)"
     />
-    <ReadOnlyTranscript v-if="showingChildren && childPreview" :key="childPreview.id" :session="childPreview.id" />
+    <ReadOnlyTranscript
+      v-if="selectedChild"
+      v-show="showingChildren"
+      :key="selectedChild.id"
+      :session="selectedChild.id"
+      :active="showingChildren"
+    />
     <SessionTerminal
       v-if="terminalMounted"
       v-show="saved.tab === 'terminal'"

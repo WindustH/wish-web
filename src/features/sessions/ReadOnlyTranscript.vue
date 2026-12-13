@@ -5,20 +5,22 @@ import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { replyContextKey } from '../../domain/references/context.ts';
 import { fileMentionKey } from '../../domain/references/useFileMention.ts';
-import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
+import { pageActivityKey, usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useDocumentVisible } from '../../ui/composables/useDocumentVisible.ts';
 import ChatLog from './ChatLog.vue';
 import { previewChatKey } from './transcriptChat.ts';
 
-const props = defineProps<{ session: string }>();
+const props = withDefaults(defineProps<{ session: string; active?: boolean }>(), { active: true });
 const preview = createChat({ previewOnly: true });
 provide(previewChatKey, preview);
 provide(replyContextKey, undefined);
 provide(fileMentionKey, undefined);
 const page = usePageActivity();
+const paneActive = computed(() => page.value && props.active);
+provide(pageActivityKey, paneActive);
 const visible = useDocumentVisible();
 watch(
-  computed(() => page.value && visible.value),
+  computed(() => paneActive.value && visible.value),
   (active) => {
     preview.setVisible(active);
     if (active) preview.reconnectNow();

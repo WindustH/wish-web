@@ -877,7 +877,7 @@ defineExpose({
               :show-header-actions="open && activeTab.kind === 'background' && !switcherOpen"
               :snapshot="snapshot?.id === session ? snapshot : null"
               :command-tab="taskCommandTab"
-              :retain-children="target?.panel === 'subagents' && tabStore.hasKind('subagents')"
+              :retain-children="tabStore.hasKind('subagents')"
               @list-active="emit('taskListActive', $event)"
               :selected-task-id="activeTaskId"
               :session="session"
