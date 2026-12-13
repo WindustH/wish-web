@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SkillMention } from '../../core/skillMentions.ts';
 import { isSidebarCycle, keyBinding, navigationAction } from '../../core/shortcuts.ts';
 import { nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { handledShortcut } from '../../ui/shortcutEvents.ts';
@@ -17,7 +18,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   focus: [];
-  skill: [name: string];
+  skill: [skill: SkillMention];
   file: [file: QuickFileSelection];
   scroll: [direction: -1 | 1, message: boolean];
   selectModel: [value: ModelSelection];
@@ -38,10 +39,10 @@ function open() {
 watch([() => props.sessionId, active], () => {
   opened.value = undefined;
 });
-async function insertSkill(name: string) {
+async function insertSkill(skill: SkillMention) {
   const owner = props.sessionId;
   await nextTick();
-  if (active.value && props.sessionId === owner && props.skills?.enabled) emit('skill', name);
+  if (active.value && props.sessionId === owner && props.skills?.enabled) emit('skill', skill);
 }
 function keydown(event: KeyboardEvent) {
   const nav = shortcuts.value.value.navigation;

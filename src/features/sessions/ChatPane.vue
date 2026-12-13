@@ -212,7 +212,7 @@ const composerRef = ref<{
   reference: (reference: ReplyReference, image?: Blob) => Promise<void>;
   mention: (reference: StoredAttachmentReference) => Promise<void>;
   mentionDirectory: (path: string) => void;
-  mentionSkill: (name: string) => void;
+  mentionSkill: InstanceType<typeof Composer>['mentionSkill'];
 } | null>(null);
 // The composer floats over the log's foot, so the pane tells its styles how tall that island is:
 // the log keeps its last line clear of it, the fade above it and the jump button stand on its top.

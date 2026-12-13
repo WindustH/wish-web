@@ -159,8 +159,8 @@ function render(text: string, restore?: Selection) {
         chip.prepend('⚠ ');
         token.setAttribute('aria-invalid', 'true');
       }
-      chip.dataset.hint = isSkill ? `Skill: ${label}` : part.attachment?.name || label;
-      token.setAttribute('aria-label', isSkill ? chip.dataset.hint : label);
+      chip.dataset.hint = isSkill ? part.path : part.attachment?.name || label;
+      token.setAttribute('aria-label', isSkill ? `Skill: ${label}` : label);
       token.append(chip);
       fragment.append(token);
     }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { expandSkillPaths } from '../../core/skillMentions.ts';
 import { computed } from 'vue';
 import type { PendingMessage } from '../../core/state/pendingMessages.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
@@ -8,7 +9,7 @@ import Icon from '../../ui/components/Icon.vue';
 const props = defineProps<{ message: PendingMessage; compact?: boolean; busy?: boolean }>();
 const emit = defineEmits<{ edit: [id: string]; remove: [id: string]; retry: [id: string]; check: [] }>();
 const text = computed(() => {
-  let value = props.message.draft.text;
+  let value = expandSkillPaths(props.message.draft.text);
   for (const item of props.message.draft.attachments)
     if (item.placeholder) value = value.replaceAll(item.placeholder, '');
   return value.trim();

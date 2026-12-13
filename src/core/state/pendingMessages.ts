@@ -4,6 +4,7 @@ import { outcomeUnknown } from '../errors.ts';
 import { messageSend } from '../api/endpoints.ts';
 import { uploadAttachments, type AttachmentInput } from '../attachments.ts';
 import { splitAttachmentText } from '../attachmentPlaceholders.ts';
+import { expandSkillPaths } from '../skillMentions.ts';
 import { expandPastedText } from '../pastedText.ts';
 import type { InputMode } from '../api/types.ts';
 import type { ContentBlock } from '../api/userContent.ts';
@@ -65,7 +66,7 @@ export function releaseMessageDraft(draft: MessageDraft) {
 }
 
 export function pendingUserContent(owner: string, draft: MessageDraft): ContentBlock[] {
-  const { text, attachments } = expandPastedText(draft.text, draft.attachments);
+  const { text, attachments } = expandPastedText(expandSkillPaths(draft.text), draft.attachments);
   const block = (item: AttachmentInput): ContentBlock =>
     item.reply
       ? { type: 'reply', reference: item.reply }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SkillMention } from '../../core/skillMentions.ts';
 import { sessionPackageActions } from './sessionPackages.ts';
 import type { ModelSelection } from './useSessionSelection.ts';
 import { isNavigationFailure, NavigationFailureType, useRouter } from 'vue-router';
@@ -46,7 +47,7 @@ const props = withDefaults(
 );
 const emit = defineEmits<{
   close: [];
-  skill: [name: string];
+  skill: [skill: SkillMention];
   file: [file: QuickFileSelection];
   btw: [];
   selectModel: [value: ModelSelection];
@@ -198,7 +199,7 @@ const parsed = computed(() => parseSessionCommand(query.value));
 const completingSkill = computed(
   () => !!props.skills && searchingCommands.value && parsed.value.name === 'skill' && /\s/.test(normalized.value),
 );
-const skillOptions = ref<{ value: string; label: string; hint: string }[]>([]);
+const skillOptions = ref<{ dir: string; value: string; label: string; hint: string }[]>([]);
 const skillsLoading = ref(false);
 const skillsError = ref('');
 const skillRetry = ref(0);
@@ -217,8 +218,9 @@ watch(
       const result = await api.skillsList({ signal: request.signal }, cwd);
       if (!request.signal.aborted)
         skillOptions.value = result.skills
-          .filter((skill) => !skill.disabled && skill.standing === 'used')
+          .filter((skill) => !!skill.dir && !skill.disabled && skill.standing === 'used')
           .map((skill) => ({
+            dir: skill.dir,
             value: `skill ${skill.name}`,
             label: skill.name,
             hint: [skill.category, skill.description].filter(Boolean).join(' · '),
@@ -426,12 +428,13 @@ function complete(index = selected.value) {
 }
 async function insertSkill(index = selected.value) {
   const choice = shown.value[index];
-  if (!choice || !props.skills?.enabled || skillsLoading.value) return;
+  if (!choice || !('dir' in choice) || typeof choice.dir !== 'string' || !props.skills?.enabled || skillsLoading.value)
+    return;
   returningToComposer.value = true;
   await nextTick();
   if (!mounted || !completingSkill.value || shown.value[index] !== choice) return;
   emit('close');
-  emit('skill', choice.label);
+  emit('skill', { name: choice.label, dir: choice.dir });
 }
 function choose(index: number) {
   if (completingSkill.value) return insertSkill(index);
