@@ -18,11 +18,6 @@ export interface ScriptPermissions {
   memory?: number;
   directories: { path: string; permissions: number }[];
 }
-export interface EventPermissions {
-  external: boolean;
-  issue_token: boolean;
-  edit_policy: boolean;
-}
 export interface ToolSwitches {
   script_permissions?: ScriptPermissions;
   blob?: boolean;
@@ -43,9 +38,6 @@ export interface ToolSwitches {
   image_generate?: boolean;
   image_generate_delivery?: ToolDelivery;
   skills: boolean;
-  event?: boolean;
-  event_permissions?: EventPermissions;
-  event_delivery?: ToolDelivery;
   sessions: boolean;
   sessions_delivery?: ToolDelivery;
 }

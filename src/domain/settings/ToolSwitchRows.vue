@@ -4,17 +4,13 @@ import { i18n } from '../../core/i18n/index.ts';
 // shell-only switches alongside the engine: they are not tools in the model's list.
 import { computed } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
-import type { EventPermissions, ToolDelivery, ToolSwitches } from '../../core/sessionExecutionTypes.ts';
+import type { ToolDelivery, ToolSwitches } from '../../core/sessionExecutionTypes.ts';
 import SelectField from '../../ui/components/SelectField.vue';
 import Icon from '../../ui/components/Icon.vue';
 import SettingHint from './SettingHint.vue';
-import SwitchRow from './SwitchRow.vue';
 
 type ToolRow = {
-  key: Exclude<
-    keyof ToolSwitches,
-    'mcp' | 'skills' | 'script_permissions' | 'event_permissions' | `${string}_delivery`
-  >;
+  key: Exclude<keyof ToolSwitches, 'mcp' | 'skills' | 'script_permissions' | `${string}_delivery`>;
   name: string;
   hint: string;
   icon?: string;
@@ -30,14 +26,6 @@ const props = defineProps<{
 const tools = defineModel<ToolSwitches>({ required: true });
 const rows = computed(() => {
   const candidates: readonly ToolRow[] = props.extensionRows ?? [
-    {
-      key: 'event',
-      name: 'Event',
-      hint: tr(
-        '允许 Agent 管理自己的订阅。启用后可单独授权，停用将清除授权和它创建的订阅。',
-        'Manage agent subscriptions. Enable to configure grants. Disabling clears grants and agent-created subscriptions.',
-      ),
-    },
     { key: 'shell' as const, name: 'Shell', hint: i18n.t('tools.shell.hint') },
     {
       key: 'browser' as const,
@@ -62,7 +50,6 @@ const rows = computed(() => {
     },
   ];
   return candidates
-    .filter((row) => row.key !== 'event' || tools.value.event !== undefined)
     .filter((row) => !props.include || props.include.includes(row.key))
     .map((row) =>
       row.key === 'web_search' && props.searchAvailable === false
@@ -90,27 +77,11 @@ const taskChoices = computed(() =>
     ? deliveryChoices.value.filter((choice) => choice.value !== 'off')
     : [{ value: 'off', label: i18n.t('tools.shellOff') }],
 );
-// Drafts can share nested references with the defaults or a live session snapshot.
-function setEventGrant(key: keyof EventPermissions, value: boolean) {
-  if (!props.disabled && tools.value.event && tools.value.event_permissions)
-    tools.value.event_permissions = { ...tools.value.event_permissions, [key]: value };
-}
 function setCapability(
-  key:
-    | 'image_generate'
-    | 'browser'
-    | 'ask_user'
-    | 'web_fetch'
-    | 'web_search'
-    | 'blob'
-    | 'history_search'
-    | 'sessions'
-    | 'event',
+  key: 'image_generate' | 'browser' | 'ask_user' | 'web_fetch' | 'web_search' | 'blob' | 'history_search' | 'sessions',
   value: string,
 ) {
   tools.value[key] = value !== 'off';
-  if (key === 'event' && value === 'off' && tools.value.event_permissions)
-    tools.value.event_permissions = { external: false, issue_token: false, edit_policy: false };
   if (value !== 'off') tools.value[deliveryKey(key)] = value as ToolDelivery;
 }
 function deliveryKey(
@@ -123,8 +94,7 @@ function deliveryKey(
     | 'web_search'
     | 'blob'
     | 'history_search'
-    | 'sessions'
-    | 'event',
+    | 'sessions',
 ) {
   return key === 'shell'
     ? ('task_delivery' as const)
@@ -136,8 +106,7 @@ function deliveryKey(
         | 'web_search_delivery'
         | 'blob_delivery'
         | 'history_search_delivery'
-        | 'sessions_delivery'
-        | 'event_delivery');
+        | 'sessions_delivery');
 }
 function delivery(
   key:
@@ -149,14 +118,11 @@ function delivery(
     | 'web_search'
     | 'blob'
     | 'history_search'
-    | 'sessions'
-    | 'event',
+    | 'sessions',
 ): ToolDelivery {
   return (
     tools.value[deliveryKey(key)] ??
-    (key === 'shell' || key === 'event' || key === 'sessions' || key === 'browser' || key === 'blob'
-      ? 'command'
-      : 'tool')
+    (key === 'shell' || key === 'sessions' || key === 'browser' || key === 'blob' ? 'command' : 'tool')
   );
 }
 function capabilityValue(key: Exclude<(typeof rows.value)[number]['key'], 'shell'>) {
@@ -197,47 +163,6 @@ function capabilityValue(key: Exclude<(typeof rows.value)[number]['key'], 'shell
         @update:model-value="setCapability(row.key, $event)"
       />
     </div>
-    <template v-if="row.key === 'event' && tools.event && tools.event_permissions">
-      <SwitchRow
-        data-event-grant="external"
-        :name="tr('创建外部事件订阅', 'Create external subscriptions')"
-        :hint="
-          tr(
-            '仅能为自己创建订阅。未授权签发令牌时，由你在「事件与唤醒」中签发。',
-            'For the agent’s own session. Without token access, you issue the token in Events and wake-ups.',
-          )
-        "
-        :disabled="disabled"
-        :model-value="tools.event_permissions.external"
-        @update:model-value="setEventGrant('external', $event)"
-      />
-      <SwitchRow
-        data-event-grant="issue_token"
-        :name="tr('签发和重置接入令牌', 'Issue and reset access tokens')"
-        :hint="
-          tr(
-            '仅限 Agent 自建的订阅。令牌可能进入模型上下文和历史记录。关闭后，Agent 签发的令牌失效。',
-            'Agent-created subscriptions only. Tokens may enter model requests and history. Turning off revokes agent-issued tokens.',
-          )
-        "
-        :disabled="disabled"
-        :model-value="tools.event_permissions.issue_token"
-        @update:model-value="setEventGrant('issue_token', $event)"
-      />
-      <SwitchRow
-        data-event-grant="edit_policy"
-        :name="tr('修改自动唤醒策略', 'Edit wake policy')"
-        :hint="
-          tr(
-            '允许 Agent 开启、恢复唤醒或设为无限制，可能持续产生费用。关闭此权限不会重置策略。',
-            'Allows enabling, resuming or removing wake limits. May incur ongoing costs. Turning off does not reset the policy.',
-          )
-        "
-        :disabled="disabled"
-        :model-value="tools.event_permissions.edit_policy"
-        @update:model-value="setEventGrant('edit_policy', $event)"
-      />
-    </template>
     <div v-if="row.key === 'shell'" class="set-row" data-tool="task">
       <span class="set-label"
         ><span>Task</span><small>{{ i18n.t('tools.taskHint') }}</small></span

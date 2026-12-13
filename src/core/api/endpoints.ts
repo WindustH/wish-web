@@ -87,7 +87,6 @@ export {
 export type * from './types.ts';
 
 const path = (id: string) => `/sessions/${encodeURIComponent(id)}`;
-export const automation = (id: string, action: unknown) => post(path(id) + '/automation', action);
 // A change that must apply to the revision the caller read carries it as If-Match.
 const revisionOptions = (revision: number | null | undefined, opts?: EndpointOptions) => ({
   ...opts,
@@ -305,7 +304,8 @@ export async function sessionUpdateModel(
     return sessionView(await patch(path(id), { provider: providerId, config }, revisionOptions(revision, opts)));
   }
   const hit = choice?.provider.id === providerId && choice.model.id === modelId ? choice : undefined;
-  const provider = hit?.provider ?? (await get('/providers', opts)).items.find((p: { id: string }) => p.id === providerId);
+  const provider =
+    hit?.provider ?? (await get('/providers', opts)).items.find((p: { id: string }) => p.id === providerId);
   const changed = modelId !== current.model || providerId !== current.provider;
   const model = hit?.model ?? (changed ? await requireAvailableModel(provider, modelId) : provider?.models?.[modelId]);
   // A target with no known levels resolves to `max`, the same default the reasoning picker
@@ -323,9 +323,7 @@ export async function sessionUpdateModel(
     max_output_tokens: model?.max_output_tokens ?? provider?.max_output_tokens ?? null,
     reasoning: effort ? { ...current.config.reasoning, effort } : null,
   };
-  return sessionView(
-    await patch(path(id), { provider: providerId, config }, revisionOptions(revision, opts)),
-  );
+  return sessionView(await patch(path(id), { provider: providerId, config }, revisionOptions(revision, opts)));
 }
 // Replaces the whole session config; the server refuses non-model changes while it runs.
 export const sessionUpdateConfig = async (
@@ -693,7 +691,11 @@ export const proxyEnvironment = (
   opts?: EndpointOptions,
 ): Promise<{ variables: { name: string; value: string; redacted: boolean }[] }> => get('/proxy-environment', opts);
 export const shellCatalog = (opts?: EndpointOptions): Promise<ShellCatalog> => get('/shells', opts);
-export const directoriesList = (path: string, includeFiles = false, opts?: EndpointOptions): Promise<DirectoryListing> =>
+export const directoriesList = (
+  path: string,
+  includeFiles = false,
+  opts?: EndpointOptions,
+): Promise<DirectoryListing> =>
   get('/directories', { ...opts, query: { path, ...(includeFiles ? { include_files: true } : {}) } });
 // Combines requests: saves the default model into the configuration, reading it again when a
 // concurrent save moved its revision.

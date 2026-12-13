@@ -19,8 +19,6 @@ import type { ShellSettings, ToolSwitches } from '../../core/sessionExecutionTyp
 import ServerShellSettings from '../../domain/settings/ServerShellSettings.vue';
 import type { ShellCatalog } from '../../core/api/endpoints.ts';
 import '../../domain/settings/settings.css';
-import SettingsLink from '../../domain/settings/SettingsLink.vue';
-import AutomationSettings from './AutomationSettings.vue';
 import BuiltinToolSettings from '../../domain/settings/BuiltinToolSettings.vue';
 import ModelEffortChip from '../../domain/providers/ModelEffortChip.vue';
 import ModelSettings from './ModelSettings.vue';
@@ -39,7 +37,7 @@ const props = withDefaults(
   { open: true },
 );
 defineEmits<{ close: [] }>();
-const picker = ref<'' | 'model' | 'effort' | 'automation'>('');
+const picker = ref<'' | 'model' | 'effort'>('');
 watch([() => props.open, () => chat.sessionId.value], () => {
   picker.value = '';
 });
@@ -389,23 +387,6 @@ async function act(kind: 'compact' | 'clear') {
       </div>
     </section>
 
-    <section v-if="snapshot && open && tools.event !== undefined" class="set-section">
-      <div class="set-card">
-        <SettingsLink
-          data-setting="automation"
-          :title="tr('事件与唤醒', 'Events and wake-ups')"
-          icon="bell"
-          :hint="tr('订阅、定时器与收件箱', 'Subscriptions, timers and inbox')"
-          @click="picker = 'automation'"
-        />
-      </div>
-      <AutomationSettings
-        v-if="picker === 'automation'"
-        :key="snapshot.id"
-        :session="snapshot.id"
-        @close="picker = ''"
-      />
-    </section>
     <BuiltinToolSettings
       :extension-rows="extensionSwitchRows"
       v-model="tools"
