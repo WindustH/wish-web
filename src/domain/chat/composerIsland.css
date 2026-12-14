@@ -82,13 +82,14 @@ div.chat-pane > .composer.mobile:focus-within {
 /* The editable area ends above the controls so IME scrolling cannot put
    the caret behind them. Only a blank, unfocused phone draft shares one line. */
 div.chat-pane > .composer.mobile {
+  --draft-padding-top: 6.75px;
   padding: 8px 12px;
 }
 .chat-pane .composer.mobile .composer-input {
   min-height: 68px;
   font-size: 15px;
   line-height: 1.5;
-  padding: 6.75px 4px 8px;
+  padding: var(--draft-padding-top) 4px 8px;
   scroll-padding-block: 6px;
   overscroll-behavior-y: contain;
   transition:

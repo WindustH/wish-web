@@ -115,6 +115,31 @@ const sendOnEnter = computed(() => prefs.sendOnEnter.value);
 
 const composerEl = ref<HTMLElement | null>(null);
 const ta = ref<InstanceType<typeof InlineMessageEditor> | null>(null);
+// The mode belongs to the draft, not its editable text. Reserve its measured width on
+// the first line only, and let it scroll out with that line in a long draft.
+const deliveryChip = ref<HTMLElement | null>(null);
+const deliveryWidth = ref(0);
+watch(
+  [deliveryChip, () => ta.value?.el],
+  ([chip, editor], _, cleanup) => {
+    if (!chip || !editor) {
+      deliveryWidth.value = 0;
+      return;
+    }
+    const measure = () => (deliveryWidth.value = chip.offsetWidth);
+    const follow = () => (chip.style.translate = `0 ${-editor.scrollTop}px`);
+    measure();
+    follow();
+    const observer = new ResizeObserver(measure);
+    observer.observe(chip);
+    editor.addEventListener('scroll', follow, { passive: true });
+    cleanup(() => {
+      observer.disconnect();
+      editor.removeEventListener('scroll', follow);
+    });
+  },
+  { flush: 'post' },
+);
 function focusComposerBlank(event: MouseEvent) {
   const target = event.target;
   if (
@@ -459,7 +484,7 @@ async function recorded(bytes: ArrayBuffer) {
 }
 
 // The field grows with its text; the start page's larger one on a desktop keeps its height.
-useAutoGrow(() => ta.value?.el, [editorText, deliveryMode, () => props.mobile], {
+useAutoGrow(() => ta.value?.el, [editorText, deliveryWidth, () => props.mobile], {
   mobile: () => props.mobile,
   fixed: () => props.start && !props.mobile,
 });
@@ -702,8 +727,18 @@ function onKeydown(e: KeyboardEvent) {
       <button class="btn ghost sm" @click="() => chat.reloadCapabilities()">{{ i18n.t('common.retry') }}</button>
     </div>
     <div class="composer-editor">
-      <div class="composer-field" :class="{ 'has-delivery-chip': deliveryMode === 'queue' }">
-        <span v-if="deliveryMode === 'queue'" class="composer-delivery-chip" draggable="false" @dragstart.prevent>
+      <div
+        class="composer-field"
+        :class="{ 'has-delivery-chip': deliveryMode === 'queue' }"
+        :style="{ '--delivery-width': `${deliveryWidth}px` }"
+      >
+        <span
+          v-if="deliveryMode === 'queue'"
+          ref="deliveryChip"
+          class="composer-delivery-chip"
+          draggable="false"
+          @dragstart.prevent
+        >
           <Icon name="queue" />
           <span>queue</span>
           <button

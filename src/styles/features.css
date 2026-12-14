@@ -1357,14 +1357,25 @@ button.sl-row {
   flex: 1;
   min-width: 0;
 }
-/* Keep the mode outside the editable value, but align its label with the first line of the draft. */
+/* A visual prefix, not a second column. A non-empty draft uses an inline spacer
+   so even a wide attachment can wrap to the next line without covering the chip. */
 .composer-field.has-delivery-chip {
-  align-items: baseline;
-  padding-inline-start: 4px;
-  column-gap: 2px;
+  overflow: clip;
+  --delivery-space: calc(var(--delivery-width) + 6px);
+}
+.has-delivery-chip .composer-input:empty {
+  text-indent: var(--delivery-space);
+}
+.has-delivery-chip .composer-input:not(:empty)::before {
+  content: '';
+  display: inline-block;
+  width: var(--delivery-space);
 }
 .composer-delivery-chip {
-  flex: none;
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: 4px;
+  top: var(--draft-padding-top, 2px);
   white-space: nowrap;
   padding-inline: 6px 4px;
   border: 1px solid var(--line-strong);
@@ -1566,7 +1577,7 @@ button.sl-row {
   flex: 1;
   min-height: 36px;
   line-height: 1.5;
-  padding: 2px 4px 6px;
+  padding: var(--draft-padding-top, 2px) 4px 6px;
 }
 .ask-composer .composer-editor {
   gap: 8px;
