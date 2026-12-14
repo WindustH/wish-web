@@ -29,6 +29,10 @@ await browserSession(server, async ({ port, send, js, until, click, exceptions }
   await send('Emulation.setTouchEmulationEnabled',{enabled:true});
   await send('Page.navigate',{url:`http://127.0.0.1:${port}/__tool_switches`});
   await until('!!document.querySelector(".tool-settings-entry")','tools entry');
+  const contextSwitch = '[data-setting=context] [role=switch]';
+  assert.equal(await js(`!!document.querySelector('${contextSwitch}')`), false, 'older server omits context');
+  await js('fixture.tools.value.context=false');
+  await until(`!!document.querySelector('${contextSwitch}')`, 'context capability present');
   const choose = async (key, mode) => {
     await click(`[data-tool="${key}"] .delivery-select`);
     await until(`!!document.querySelector('[role="option"][data-value="${mode}"]')`, 'delivery options');
@@ -39,6 +43,9 @@ await browserSession(server, async ({ port, send, js, until, click, exceptions }
     await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
     await sleep(100);
     assert.ok(await js('!!document.querySelector("[role=switch][aria-label=Shell]") && !document.querySelector(".delivery-select")'),'Shell stays on the parent page');
+    assert.equal(await js('fixture.tools.value.context'), false);
+    await click(contextSwitch);
+    await until('fixture.tools.value.context === true && fixture.tools.value.shell', 'context enabled with shell');
     await click('[data-setting=builtin]');
     const page = '.tool-settings-dialog';
     await until(`document.querySelector('${page}')?.querySelectorAll('.delivery-select').length===6`, 'built-in delivery menus');
@@ -61,6 +68,9 @@ await browserSession(server, async ({ port, send, js, until, click, exceptions }
     await click(back);
     await until('!document.querySelector(".delivery-select")','back to parent');
     await click('[role=switch][aria-label=Shell]');
+    await until('!fixture.tools.value.shell && fixture.tools.value.context', 'changing shell retains context');
+    await click(contextSwitch);
+    await until('!fixture.tools.value.context && !fixture.tools.value.shell', 'context disabled separately');
     assert.ok(await js(`['mcp','skills'].every(key=>{const el=document.querySelector('[data-setting='+key+'] [role=switch]');return el.disabled&&el.getAttribute('aria-checked')==='false'&&fixture.tools.value[key]})`),'shell-only settings are inactive, not forgotten');
     await js(`Object.assign(fixture.tools.value.script_permissions,{mcp:false,skills:false})`);
     for (const key of ['mcp','skills']) {
