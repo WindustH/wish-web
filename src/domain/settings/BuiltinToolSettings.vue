@@ -108,6 +108,20 @@ const engineNote = computed(() => {
       @click="page = 'extensions'"
     />
     <SwitchRow
+      v-if="tools.context !== undefined"
+      data-setting="context"
+      icon="context"
+      v-model="tools.context"
+      :name="tr('上下文编程', 'Context scripting')"
+      :hint="
+        tr(
+          '允许模型用隔离的 JavaScript 保存会话变量、整理上下文，不改写历史。上游计数和压缩可能产生费用。',
+          'Let isolated JavaScript save session state and edit active context without rewriting history. Provider counts and compaction may incur charges.',
+        )
+      "
+      :disabled="locked"
+    />
+    <SwitchRow
       data-setting="mcp"
       icon="mcp"
       v-model="mcp"

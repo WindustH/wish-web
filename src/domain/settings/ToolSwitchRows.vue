@@ -10,7 +10,7 @@ import Icon from '../../ui/components/Icon.vue';
 import SettingHint from './SettingHint.vue';
 
 type ToolRow = {
-  key: Exclude<keyof ToolSwitches, 'mcp' | 'skills' | 'script_permissions' | `${string}_delivery`>;
+  key: Exclude<keyof ToolSwitches, 'mcp' | 'skills' | 'context' | 'script_permissions' | `${string}_delivery`>;
   name: string;
   hint: string;
   icon?: string;

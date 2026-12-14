@@ -18,6 +18,7 @@ export interface ScriptPermissions {
   directories: { path: string; permissions: number }[];
 }
 export interface ToolSwitches {
+  context?: boolean;
   script_permissions?: ScriptPermissions;
   blob?: boolean;
   blob_delivery?: ToolDelivery;
