@@ -44,6 +44,29 @@ await browserSession(server, async ({ port, send, js, until, click, exceptions }
     await sleep(100);
     assert.ok(await js('!!document.querySelector("[role=switch][aria-label=Shell]") && !document.querySelector(".delivery-select")'),'Shell stays on the parent page');
     assert.equal(await js('fixture.tools.value.context'), false);
+    const info = '[data-setting=context] .set-field-heading .setting-help-icon';
+    const point = await js(`(()=>{
+      const button=document.querySelector('${info}'), control=document.querySelector('${contextSwitch}');
+      const box=button.getBoundingClientRect(), row=control.closest('.set-row');
+      const description=document.getElementById(control.getAttribute('aria-describedby'));
+      return {x:box.x+box.width/2,y:box.y+box.height/2,compact:!row.querySelector('small') && box.width>0 &&
+        box.right<control.getBoundingClientRect().left && description?.textContent.includes('JavaScript')};
+    })()`);
+    assert.equal(point.compact,true,'context hint is collapsed into a labelled icon, separate from the switch');
+    const toggleHint=async()=>{
+      await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:point.x,y:point.y}]});
+      await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    };
+    await writeScreenshot(send,`context-compact-${width}.png`);
+    if(width===390) await toggleHint();
+    else await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:point.x,y:point.y});
+    await until(`document.querySelector('.setting-help-popup')?.textContent.match(/产生费用|incur charges/)`, 'cost disclosure on tap or hover');
+    await sleep(220);
+    await writeScreenshot(send,`context-hint-${width}.png`);
+    if(width===390) await toggleHint();
+    else await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+    await until(`!document.querySelector('.setting-help-popup')`, 'context help closes');
+    assert.equal(await js('fixture.tools.value.context'),false,'help does not change the grant');
     await click(contextSwitch);
     await until('fixture.tools.value.context === true && fixture.tools.value.shell', 'context enabled with shell');
     await click('[data-setting=builtin]');
