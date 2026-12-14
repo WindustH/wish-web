@@ -1,0 +1,130 @@
+// An oscillator feeds a real MediaRecorder. No microphone, external API or model is used.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { browserFixture } from './browserFixture.mjs';
+import { writeScreenshot } from '../artifacts.mjs';
+
+const video=process.env.VIDEO_SAMPLE ? await readFile(process.env.VIDEO_SAMPLE) : null;
+let wav;
+const html=`<!doctype html><html lang="zh" data-theme="dark"><meta name="viewport" content="width=device-width,initial-scale=1"><body><div id="app"></div><script type="module">
+import {createApp,h,ref} from 'vue';import {TooltipProvider} from 'reka-ui';
+import {registerBrowserPlatform} from '/src/platform/browser/index.ts';
+import {chat} from '/src/core/state/chatSlice.ts';
+import {uploadAttachments,attachmentDraftsFor} from '/src/core/attachments.ts';
+import {messageSend} from '/src/core/api/endpoints.ts';
+import {fileMentionKey} from '/src/domain/references/useFileMention.ts';
+import AttachmentPreview from '/src/ui/components/AttachmentPreview.vue';
+import Composer from '/src/domain/chat/Composer.vue';
+import UserEntry from '/src/domain/chat/entries/UserEntry.vue';
+import '/src/styles/tokens.css';import '/src/styles/base.css';import '/src/styles/components.css';import '/src/styles/features.css';
+registerBrowserPlatform({namespace:'voice-attachments',version:1});
+const owner=ref('s1'),content=ref([]),mobile=ref(true);
+chat.sessionId.value='s1';
+const setAudio=enabled=>chat.capabilities.value={status:'ok',data:{input_modalities:enabled?['audio']:['text']}};
+setAudio(true);
+const t=window.fixture={chat,owner,content,mobile,setAudio,calls:0,grants:[],draft:()=>attachmentDraftsFor(owner.value)[0]};
+const ctx=new AudioContext();
+navigator.mediaDevices.getUserMedia=async({audio})=>{
+  t.calls++;
+  await ctx.resume();
+  const osc=ctx.createOscillator();const dest=ctx.createMediaStreamDestination();
+  osc.connect(dest);osc.start();osc.stop(ctx.currentTime+5);
+  t.track=dest.stream.getAudioTracks()[0];
+  return dest.stream;
+};
+const original=window.fetch.bind(window);
+window.fetch=async(input,init)=>{
+  const path=new URL(String(input),location.href).pathname;
+  if(path.endsWith('/version'))return Response.json({auto_perceive:t.automatic});
+  if(path.endsWith('/input')){t.sent=JSON.parse(init.body);return Response.json({entry:1,request_id:t.sent.request_id});}
+  if(path.endsWith('/playback')){t.grants.push(path);return Response.json({path:path.includes('movie')?'/movie.webm':'/voice.wav',expires_at:Date.now()/1000+300});}
+  if(path.startsWith('/api/'))return Response.json({items:[]});
+  return original(input,init);
+};
+chat.submitDraft=async(id,text,attachments)=>{
+  const {blocks}=await uploadAttachments(id,attachments,{upload:async(_,buffer)=>({sha256:'c'.repeat(64),byte_count:buffer.byteLength,mime_type:'audio/wav'})});
+  await messageSend(id,{blocks,content:text,request_id:'voice-1'});
+  return false;
+};
+createApp({render:()=>h(TooltipProvider,{},()=>h('div',{class:'chat-pane',style:'height:100dvh'},[
+  h('div',{style:'padding:18px 20px'},[h(UserEntry,{seq:1,content:content.value})]),
+  h(AttachmentPreview), h(Composer,{mobile:mobile.value,owner:owner.value})
+]))}).provide(fileMentionKey,async item=>t.opened=item).mount('#app');
+</script></body></html>`;
+await browserFixture(html,async({js,send,until,click})=>{
+  const resize=width=>send('Emulation.setDeviceMetricsOverride',{width,height:810,deviceScaleFactor:2,mobile:width<900});
+  await resize(390);
+  const start=async()=>{
+    await until('!!document.querySelector(".voice-btn:not(:disabled)")','empty draft offers voice');
+    await click('.voice-btn');
+    await until('!!document.querySelector(".voice-finish")','recording starts');
+  };
+  assert.equal(await js('fixture.calls'),0);
+  await writeScreenshot(send,'idle.png');
+  await start();await click('.voice-cancel');
+  await until('fixture.track.readyState==="ended"&&!fixture.draft()','discard stops capture');
+  await start();await js('window.dispatchEvent(new Event("wish:android-pause"))');
+  await until('fixture.track.readyState==="ended"&&!fixture.draft()','background stops capture');
+  await start();await js('fixture.owner.value="s2"');
+  await until('fixture.track.readyState==="ended"&&!fixture.draft()','session switch stops capture');
+  await js('fixture.owner.value="s1"');
+  await start();
+  await until('document.querySelector(".voice-time").textContent.includes("0:01")','elapsed recording time');
+  assert.ok(await js(`getComputedStyle(document.querySelector('.voice-strip')).backgroundColor==='rgba(0, 0, 0, 0)' && getComputedStyle(document.querySelector('.composer-menu')).visibility==='hidden' && getComputedStyle(document.querySelector('.voice-finish')).visibility==='visible'`),'recorder has no second panel behind its controls');
+  await writeScreenshot(send,'recording.png');
+  await click('.voice-finish');
+  await until('document.querySelector(".inline-attachment-token")','audio token');
+  await click('.inline-attachment-token');
+  await until('fixture.draft()?.mime==="audio/wav" && document.querySelector("#attachment-preview audio")?.duration>0','reviewable native recording');
+  assert.equal(await js('fixture.track.readyState'),'ended');
+  assert.equal(await js('!!fixture.sent'),false);
+  wav=Buffer.from(await js('Array.from(new Uint8Array(fixture.draft().bytes))'));
+  assert.equal(wav.toString('ascii',0,4),'RIFF');assert.equal(wav.readUInt32LE(24),16000);
+  assert.equal(wav.readUInt16LE(22),1);assert.equal(wav.readUInt16LE(34),16);
+  assert.ok(wav.subarray(44).some(n=>n>0));
+  await writeScreenshot(send,'review.png');
+  await click('#attachment-preview .clip-play');
+  await until('!document.querySelector("#attachment-preview audio").paused','preview plays locally');
+  await click('#attachment-preview .clip-play');
+  await js('fixture.setAudio(false)');
+  await until('!document.querySelector(".caps-error, .perception-mode") && !document.querySelector(".send-btn").disabled','unsupported model keeps send enabled without a manual mode switch');
+  await click('.send-btn');
+  await until('!!fixture.sent?.attachments?.length','legacy server receives the file');
+  assert.ok(await js('!fixture.sent.attachments[0].perceive && !fixture.sent.attachments[0].auto_perceive'));
+  await js('fixture.setAudio(true)');
+  await click('.send-btn');
+  await until('fixture.sent?.attachments?.[0]?.perceive','native audio requested');
+  assert.equal(await js('fixture.sent.attachments[0].byte_count'),wav.length);
+  assert.match(await js('fixture.sent.text'),/^<file-[a-f0-9]{64}>$/);
+  await js('fixture.automatic=true');
+  await click('.send-btn');
+  await until('fixture.sent?.attachments?.[0]?.auto_perceive && !fixture.sent.attachments[0].perceive','new server decides natively, without strict mode');
+  await click('[data-token-remove]');
+  await until('!!document.querySelector(".voice-btn")','removing the clip restores voice');
+  await js(`fixture.content.value=[{type:'file',filename:'语音消息.wav',blob_id:'s1/clip',byte_count:${wav.length}}]`);
+  await until('!!document.querySelector(".message-file .clip-play")','history audio');
+  assert.deepEqual(await js('fixture.grants'),[]);
+  await click('.message-file .clip-play');
+  await until('document.querySelector(".message-file audio").currentTime>0','history audio plays inline');
+  await click('.message-file .clip-play');
+  await click('.message-file-preview');
+  assert.equal(await js('fixture.opened.id'),'clip');
+  if(video){
+    await js(`fixture.content.value.push({type:'file',filename:'示例视频.webm',blob_id:'s1/movie',byte_count:${video.length}})`);
+    await until('!!document.querySelector(".message-video img")','poster from shared library thumbnail');
+    await writeScreenshot(send,'history.png');
+    await click('.message-video.cover');
+    await until('document.querySelector(".message-video video")?.currentTime>0','history video plays inline');
+    await writeScreenshot(send,'playing.png');
+  }
+  await js('fixture.mobile.value=false;fixture.content.value=[]');
+  await resize(1100);await start();await click('.voice-cancel');
+  await until('fixture.track.readyState==="ended"','desktop discard');
+  console.log('Synthetic microphone, cancellation, WAV, review, native payload and inline playback passed',{video:!!video});
+},{middleware(req,res,next){
+  const movie=req.url==='/api/movie.webm';
+  if(!movie&&req.url!=='/api/voice.wav')return next();
+  const bytes=movie?video:wav;
+  res.setHeader('Content-Type',movie?'video/webm':'audio/wav');
+  res.setHeader('Content-Length',bytes.length);res.end(bytes);
+}});

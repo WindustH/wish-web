@@ -1,0 +1,347 @@
+{
+  "version": 1,
+  "http": {
+    "running_work": {
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "session.running_work",
+          "message": "session has running work; stop it before deleting",
+          "details": {
+            "busy": [
+              {
+                "kind": "task",
+                "id": "task-a",
+                "label": "Wait for the test process"
+              }
+            ],
+            "busy_omitted": 2
+          }
+        }
+      }
+    },
+    "has_subagents": {
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "session.has_subagents",
+          "message": "session has subagents; archive the group instead",
+          "details": null
+        }
+      }
+    },
+    "tree_changed": {
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "session.tree_changed",
+          "message": "session subagents changed; review and try again",
+          "details": null
+        }
+      }
+    },
+    "archiving": {
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "session.archiving",
+          "message": "session is being archived",
+          "details": null
+        }
+      }
+    },
+    "not_settled": {
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "session.not_settled",
+          "message": "session did not settle; try again",
+          "details": null
+        }
+      }
+    },
+    "folder_changed": {
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "folder.contents_changed",
+          "message": "folder contents changed; review and try again",
+          "details": null
+        }
+      }
+    },
+    "config_changed": {
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "config.changed",
+          "message": "configuration changed; reload before saving",
+          "details": null
+        }
+      }
+    },
+    "session_changed": {
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "session.changed",
+          "message": "session changed; reload before saving",
+          "details": null
+        }
+      }
+    },
+    "link_is_directory": {
+      "status": 400,
+      "body": {
+        "error": {
+          "code": "library.link_is_directory",
+          "message": "linked path must be a regular file",
+          "details": null
+        }
+      }
+    },
+    "catalog_unconfigured": {
+      "status": 400,
+      "body": {
+        "error": {
+          "code": "provider.model_catalog_not_configured",
+          "message": "model_list_path is not configured",
+          "details": null
+        }
+      }
+    },
+    "catalog_unsupported": {
+      "status": 501,
+      "body": {
+        "error": {
+          "code": "provider.model_catalog_unsupported",
+          "message": "unsupported model list on `OpenAI Chat`: was not named when this client was built",
+          "details": {
+            "Unsupported": {
+              "feature": "model list"
+            }
+          }
+        }
+      }
+    },
+    "browser_occupied": {
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "browser.client_already_connected",
+          "message": "a client browser is already connected",
+          "details": null
+        }
+      }
+    },
+    "conflict": {
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "request.conflict",
+          "message": "files are being added to this session",
+          "details": null
+        }
+      }
+    },
+    "delivery_consumed": {
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "input.delivery_consumed",
+          "message": "input has already been consumed or cancelled",
+          "details": null
+        }
+      }
+    },
+    "proxy_credentials": {
+      "status": 400,
+      "body": {
+        "error": {
+          "code": "proxy.url_credentials",
+          "message": "Put credentials in separate fields",
+          "details": null
+        }
+      }
+    },
+    "invalid_config_document": {
+      "status": 400,
+      "body": {
+        "error": {
+          "code": "config.invalid_document",
+          "message": "Invalid configuration document",
+          "details": null
+        }
+      }
+    },
+    "missing_config_secret": {
+      "status": 400,
+      "body": {
+        "error": {
+          "code": "config.secret_missing",
+          "message": "A redacted shell environment value has no stored value",
+          "details": {
+            "field": "shell.env.*"
+          }
+        }
+      }
+    },
+    "invalid_terminal_setting": {
+      "status": 400,
+      "body": {
+        "error": {
+          "code": "config.invalid_field",
+          "message": "Use a terminal font size from 8 to 32",
+          "details": {
+            "field": "terminal.font_size",
+            "reason": "out_of_range"
+          }
+        }
+      }
+    },
+    "login_duplicate_parameter": {
+      "status": 400,
+      "body": {
+        "error": {
+          "code": "login.duplicate_parameter",
+          "message": "Redirect parameter was repeated",
+          "details": {
+            "parameter": "state"
+          }
+        }
+      }
+    },
+    "mcp_connect_failed": {
+      "status": 502,
+      "body": {
+        "error": {
+          "code": "mcp.connect_failed",
+          "message": "Could not connect to the MCP server",
+          "details": {
+            "kind": "connect"
+          }
+        }
+      }
+    }
+  },
+  "batch": {
+    "sessions": {
+      "succeeded": [
+        "leaf-a"
+      ],
+      "failed": [
+        {
+          "id": "session-b",
+          "status": 409,
+          "code": "session.running_work",
+          "error": "session has running work; stop it before deleting",
+          "details": {
+            "busy": [
+              {
+                "kind": "task",
+                "id": "task-a",
+                "label": "Wait for the test process"
+              }
+            ],
+            "busy_omitted": 2
+          }
+        }
+      ]
+    },
+    "library": {
+      "succeeded": [
+        {
+          "id": "blob-a"
+        }
+      ],
+      "failed": [
+        {
+          "id": "missing-blob",
+          "status": 404,
+          "code": "request.not_found",
+          "error": "not found",
+          "details": null
+        }
+      ]
+    }
+  },
+  "delete_preview": {
+    "tree_busy": {
+      "root_id": "session-b",
+      "name": "Root",
+      "included_sessions": 2,
+      "revision": "opaque-revision",
+      "busy": [
+        {
+          "kind": "task",
+          "id": "task-a",
+          "label": "Wait for the test process",
+          "session_id": "session-child",
+          "session_name": "Child"
+        }
+      ],
+      "busy_omitted": 2
+    }
+  },
+  "ws": {
+    "browser_occupied": {
+      "error": "a client browser is already connected",
+      "error_code": "browser.client_already_connected",
+      "error_details": null
+    },
+    "terminal_invalid_size": {
+      "type": "error",
+      "message": "Invalid terminal size",
+      "error_code": "terminal.invalid_size",
+      "error_details": null
+    }
+  },
+  "legacy_sse": {
+    "run_not_streaming": {
+      "title": "run_not_streaming",
+      "status": 409
+    }
+  },
+  "status": {
+    "login_declined": {
+      "status": "failed",
+      "error": "Authorization was declined",
+      "error_code": "login.declined",
+      "error_details": null
+    },
+    "mcp_catalog_failed": {
+      "error": "MCP connection failed",
+      "error_code": "mcp.connect_failed",
+      "error_details": {
+        "kind": "connect"
+      }
+    },
+    "search_disabled": {
+      "available": false,
+      "problem": "Switched off",
+      "problem_code": "search.disabled",
+      "problem_details": null
+    },
+    "media_outcome_unknown": {
+      "status": "outcome_unknown",
+      "error": "Do not resubmit",
+      "error_code": "operation.outcome_unknown",
+      "error_details": {
+        "kind": "unknown"
+      }
+    }
+  },
+  "sse": {
+    "model_stream_failed": {
+      "event": "error",
+      "data": {
+        "message": "The upstream service could not complete the request",
+        "error_code": "upstream.failed",
+        "error_details": {
+          "status": null,
+          "retry_after_ms": null
+        }
+      }
+    }
+  }
+}

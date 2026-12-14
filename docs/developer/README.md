@@ -4,7 +4,7 @@ These notes cover the `wish-web` toolchain, module layering, state/SSE lifecycle
 
 ## Guides
 
-- **This page**: Local setup, `./pnpmw` wrapper, testing with `wish-test`, directory layout, and coding conventions.
+- **This page**: Local setup, `./pnpmw` wrapper, testing with the local `tests/` module, directory layout, and coding conventions.
 - [Architecture](architecture.md) — Import boundaries, state slices, API/SSE sync, caching, routing, PWA, and i18n.
 - [UI design guidelines](design-guidelines.md) — Current visual defaults, component choices, historical corrections and review scenarios.
 - [Interactions & UI](interactions-and-ui.md) — Focus-scoped keyboard routing, mobile Back/dialog ownership, streaming Markdown, virtualization, reply quotes, Library previews, patches, and font generation.
@@ -26,12 +26,15 @@ Vite serves the dev app at `http://127.0.0.1:5173`, proxying `/api` to `WISH_UPS
 | --- | --- |
 | `./pnpmw dev` / `build` / `start` | Dev server, production build (`dist/`), and `serve.ts` |
 | `./pnpmw typecheck` | Strict `vue-tsc --noEmit` |
-| `./pnpmw lint` | Import-boundary and feature-cycle check (`../wish-test/web/run.mjs boundaries`) |
-| `./pnpmw test` | Unit tests (`../wish-test/web/run.mjs unit`) |
+| `./pnpmw lint` | Import-boundary and feature-cycle check (`tests/run.mjs boundaries`) |
+| `./pnpmw test` | Unit tests (`tests/run.mjs unit`) |
 | `./pnpmw format` / `format:check` / `check` | Prettier formatting and combined lint + typecheck + format gate |
 | `./pnpmw selftest:api [url]` | Read-only end-to-end API diagnostics |
 
-Automated unit tests, browser regressions, and fixtures live in the sibling `wish-test/web/` repository (`node web/run.mjs unit`, `typecheck`, `boundaries`, `browser ci`). Browser regressions share Vite's dependency cache and should run sequentially.
+The isolated [tests module](../../tests/README.md) owns all test code and fixtures.
+`./pnpmw test:types` checks tests separately from application type checking.
+Run `./pnpmw test:browser ci` sequentially against the shared test-only Vite cache.
+`./pnpmw test:e2e` needs a compatible App checkout and a built `dist/`. The opt-in real PTY test also uses App.
 
 ## Source assets
 

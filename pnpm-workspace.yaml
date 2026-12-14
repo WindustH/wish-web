@@ -15,7 +15,7 @@ minimumReleaseAgeExclude:
   - '@tokenizer/range@0.15.0'
   - music-metadata@13.0.6
 # Freeze-family fixes: KeepAlive-detach compensation guards, stale-adjustment
-# expiry and in-range scroll writes (see ../wish-test/web/frontend/virtual-clamped-adjustment.test.ts).
+# expiry and in-range scroll writes (see tests/frontend/virtual-clamped-adjustment.test.ts).
 patchedDependencies:
   '@tanstack/virtual-core@3.19.17': patches/@tanstack__virtual-core@3.19.17.patch
   '@xterm/addon-image@0.10.0-beta.335': patches/@xterm__addon-image@0.10.0-beta.335.patch

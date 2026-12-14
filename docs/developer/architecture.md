@@ -16,7 +16,7 @@ backend         wish-app
 
 ## Dependency boundaries
 
-`wish-test/web/frontend/check-boundaries.mjs` parses static and dynamic imports across `src/` to prevent reversed dependencies and feature cycles:
+`tests/frontend/check-boundaries.mjs` parses static and dynamic imports across `src/` to prevent reversed dependencies and feature cycles:
 
 - `core/` cannot import `ui/`, `domain/`, `features/`, or `extensions/`.
 - `platform/` cannot import any upper layer (`core/`, `ui/`, `domain/`, `features/`, `extensions/`).

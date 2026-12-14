@@ -1,0 +1,8 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "paths": { "@wish-web/*": ["../*"] }
+  },
+  "include": ["../src/**/*.ts", "../src/**/*.vue", "frontend/**/*.ts", "source.mjs"]
+}

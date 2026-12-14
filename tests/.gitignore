@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.coverage
+.pytest_cache/
+.cache/
+.artifacts/
+credentials.json
+credentials.json.tmp

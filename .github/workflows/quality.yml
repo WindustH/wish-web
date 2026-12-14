@@ -6,12 +6,6 @@ on:
     - cron: '19 3 * * *'
   workflow_dispatch:
     inputs:
-      test_repository:
-        description: Repository containing the external wish-test suite
-        type: string
-      test_ref:
-        description: Compatible wish-test revision
-        type: string
       browser_suite:
         description: Portable browser coverage
         type: choice
@@ -41,19 +35,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm format:check
-      - uses: actions/checkout@v7
-        if: ${{ inputs.test_repository != '' || vars.WISH_TEST_REPOSITORY != '' }}
-        with:
-          repository: ${{ inputs.test_repository || vars.WISH_TEST_REPOSITORY }}
-          ref: ${{ inputs.test_ref || vars.WISH_TEST_REF || 'main' }}
-          path: wish-test
-      - name: External frontend checks
-        if: ${{ inputs.test_repository != '' || vars.WISH_TEST_REPOSITORY != '' }}
-        working-directory: wish-test
-        run: |
-          node web/run.mjs boundaries
-          node web/run.mjs typecheck
-          node web/run.mjs unit
+      - run: pnpm test:types
+      - run: pnpm test
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -61,26 +44,25 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y p7zip-full ffmpeg
       - run: pnpm build
       - name: Browser regressions
-        if: ${{ inputs.test_repository != '' || vars.WISH_TEST_REPOSITORY != '' }}
-        working-directory: wish-test
         env:
           CHROME: /usr/bin/google-chrome
-        run: node web/run.mjs browser ${{ inputs.browser_suite || (github.event_name == 'schedule' && 'portable') || 'ci' }}
+        run: node tests/run.mjs browser ${{ inputs.browser_suite || (github.event_name == 'schedule' && 'portable') || 'ci' }}
+      - name: Import boundaries
+        if: ${{ !cancelled() }}
+        run: pnpm lint
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: browser-failures
-          path: wish-test/.artifacts/web
+          path: wish-web/tests/.artifacts
+          include-hidden-files: true
           if-no-files-found: ignore
-      - name: External test checkout not configured
-        if: ${{ inputs.test_repository == '' && vars.WISH_TEST_REPOSITORY == '' }}
-        run: echo '::notice::Set WISH_TEST_REPOSITORY to run the centralized wish-test checks. Only app typecheck, formatting and build ran.'
   integration:
-    if: ${{ inputs.test_repository != '' || vars.WISH_TEST_REPOSITORY != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
       CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
       CHROME: /usr/bin/google-chrome
     steps:
       - uses: actions/checkout@v7
@@ -91,11 +73,6 @@ jobs:
           repository: ${{ vars.WISH_APP_REPOSITORY || 'WindustH/wish-app' }}
           ref: ${{ vars.WISH_APP_REF || 'master' }}
           path: wish-app
-      - uses: actions/checkout@v7
-        with:
-          repository: ${{ inputs.test_repository || vars.WISH_TEST_REPOSITORY }}
-          ref: ${{ inputs.test_ref || vars.WISH_TEST_REF || 'main' }}
-          path: wish-test
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -115,11 +92,12 @@ jobs:
         working-directory: wish-web
       - run: cargo build --locked
         working-directory: wish-app
-      - run: python3 run_tests.py web_e2e -q
-        working-directory: wish-test
+      - run: python3 -B tests/run_e2e.py
+        working-directory: wish-web
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: integration-failures
-          path: wish-test/.artifacts/web
+          path: wish-web/tests/.artifacts
+          include-hidden-files: true
           if-no-files-found: ignore

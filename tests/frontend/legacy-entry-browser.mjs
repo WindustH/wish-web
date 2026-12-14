@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import {browserFixture} from './browserFixture.mjs';
+import {writeScreenshot} from '../artifacts.mjs';
+
+// Drive the real transcript and its mobile drawer with stored automation inputs.
+await browserFixture(`<!doctype html><html data-theme="dark"><meta name="viewport" content="width=device-width,initial-scale=1">
+<div id="app"></div><script type="module">
+import {createApp,h} from 'vue';
+import {createRouter,createMemoryHistory} from 'vue-router';
+import {TooltipProvider} from 'reka-ui';
+import ChatLog from '/src/features/sessions/ChatLog.vue';
+import {chat} from '/src/core/state/chatSlice.ts';
+import {entryView} from '/src/core/api/projections.ts';
+import {sessionPrompts} from '/src/domain/chat/promptHistory.ts';
+import {i18n} from '/src/core/i18n/index.ts';
+import {registerBrowserPlatform} from '/src/platform/browser/index.ts';
+import {applyTokens} from '/src/ui/applyTokens.ts';
+import '/src/styles/tokens.css';import '/src/styles/base.css';import '/src/styles/components.css';import '/src/styles/layout.css';import '/src/styles/features.css';
+registerBrowserPlatform({namespace:'event-timeline',version:1});applyTokens();i18n.setLocale('zh');
+const raw = 'QQ 私聊 ' + JSON.stringify({type:'external.received',data:{text:'<img src=x onerror=alert(1)>',id:'a'.repeat(80)}});
+const input=(id,text,event_type,proactive=false)=>entryView({record:{sequence:id,recorded_at:1797134400000},content:{kind:'message',value:{id,message:{User:{metadata:event_type?{source:'event_delivery',event_type,proactive,event:proactive?{type:event_type,id:'hidden-envelope'}:undefined}:{},content:[{Text:{text}}]}}}}},'fixture');
+const reply=(seq,text)=>({seq,id:seq,kind:'assistant_message',payload:{content:[{type:'text',text}]}});
+chat.sessionId.value='fixture';chat.loadingInitial.value=false;chat.hasMoreBefore.value=false;
+chat.entries.value=[input(1,'开始监听消息'),input(2,raw,'external.received',true),reply(3,'自动唤醒成功，已通过 QQ 回复。'),input(4,'Subscription instruction: note\\n[context · untrusted] QQ 群聊 [untrusted] payload','external.received'),input(5,'task payload','task.completed'),reply(6,'检查完成。')];
+createApp({render:()=>h(TooltipProvider,{},()=>h('main',{style:'height:100vh;display:flex;flex-direction:column'},[h(ChatLog,{sessionId:'fixture'})]))}).use(createRouter({history:createMemoryHistory(),routes:[{path:'/:pathMatch(.*)*',component:{render:()=>null}}]})).mount('#app');
+window.fixture={raw,i18n,prompts:sessionPrompts(chat.entries.value)};
+</script>`,async({js,until,send,exceptions})=>{
+  await send('Emulation.setDeviceMetricsOverride',{width:390,height:480,deviceScaleFactor:2,mobile:true});
+  await send('Emulation.setTouchEmulationEnabled',{enabled:true});
+  await until('document.querySelectorAll(".history-rail-node").length===2 && !!document.querySelector(".rail-drawer")','event markers');
+  assert.deepEqual(await js('fixture.prompts.map(p=>p.text)'),['开始监听消息']);
+  const body = await js('document.querySelector(".chatlog-inner").textContent');
+  assert.match(body,/已通过 QQ 回复/);
+  assert.doesNotMatch(body,/external.received|Wish event|自动唤醒 ·|payload/);
+  assert.equal(await js('document.querySelector(".history-rail-node").getAttribute("aria-label")'),'自动唤醒 · 外部事件');
+  const touch=async(type,x)=>send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:210}]:[]});
+  await touch('touchStart',90);await touch('touchMove',132);await touch('touchMove',185);await touch('touchEnd');
+  await until('document.querySelector(".rail-out:not(.rail-settling)")','show timeline');
+  await writeScreenshot(send,'event-timeline.png');
+  const tap=async selector=>js(`document.querySelector('${selector}').click()`);
+  await tap('.history-rail-node[data-seq="2"]');
+  await until('document.querySelector(".system-detail .detail-pre")?.textContent===fixture.raw','neutral external input shown verbatim');
+  assert.ok(await js(`document.querySelector('.event-meta code').textContent==='external.received' && !document.querySelector('.system-detail img')`));
+  await js('new Promise(resolve=>setTimeout(resolve,300))');
+  await writeScreenshot(send,'event-detail.png');
+  assert.equal(await js('document.querySelector(".system-detail").innerText.includes("hidden-envelope")'),false);
+  await tap('.full-event summary');
+  await until('document.querySelector(".system-detail").innerText.includes("hidden-envelope")','full event separate from model input');
+  const close=()=>tap('.system-detail .modal-head button[data-hint]');
+  await close();await until('!document.querySelector(".system-detail")','close event');
+  await tap('.history-rail-node.gathered');
+  await until('document.querySelectorAll(".process-window .proc-event-button").length===2','grouped events');
+  const list=await js('document.querySelector(".process-window").textContent');
+  assert.match(list,/事件上下文 · 外部事件/);assert.match(list,/事件上下文 · 任务完成/);assert.doesNotMatch(list,/payload/);
+  await tap('.proc-event-button[data-seq="4"]');
+  await until('document.querySelector(".system-detail .detail-pre")?.textContent==="Subscription instruction: note\\n[context · untrusted] QQ 群聊 [untrusted] payload"','historical delivery shown verbatim');
+  await close();await until('!document.querySelector(".system-detail") && document.querySelector(".process-window")','back to event list');
+  await tap('.proc-event-button[data-seq="5"]');
+  await until('document.querySelector(".system-detail .detail-pre")?.textContent==="task payload"','grouped event opens as a notice');
+  await close();await until('!document.querySelector(".system-detail") && document.querySelector(".process-window")','return to the group');
+  assert.deepEqual(exceptions,[]);
+});
