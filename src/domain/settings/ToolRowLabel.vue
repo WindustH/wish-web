@@ -1,13 +1,19 @@
 <script setup lang="ts">
 import Icon from '../../ui/components/Icon.vue';
-defineProps<{ title: string; icon?: string; hint?: string }>();
+import { tr } from '../../core/i18n/tr.ts';
+import SettingHint from './SettingHint.vue';
+defineProps<{ title: string; icon?: string; hint?: string; hintId?: string }>();
 </script>
 
 <template>
   <span class="set-label" :class="{ 'tool-row-label': icon }">
     <Icon v-if="icon" :name="icon" :size="18" />
-    <span>{{ title }}</span>
-    <small v-if="hint">{{ hint }}</small>
+    <span v-if="hint && hintId" class="set-field-heading">
+      {{ title }}
+      <SettingHint icon-only :id="hintId" :text="hint" :label="tr(`${title}说明`, `About ${title}`)" />
+    </span>
+    <span v-else>{{ title }}</span>
+    <small v-if="hint && !hintId">{{ hint }}</small>
   </span>
 </template>
 

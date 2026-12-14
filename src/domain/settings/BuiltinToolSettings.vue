@@ -112,6 +112,7 @@ const engineNote = computed(() => {
       data-setting="context"
       icon="context"
       v-model="tools.context"
+      hint-icon
       :name="tr('上下文编程', 'Context scripting')"
       :hint="
         tr(
