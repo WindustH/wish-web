@@ -141,6 +141,38 @@ await browserFixture(html,async({js,send,until,click})=>{
   await lineVisible();
   await resize(1100);
   await until('!!document.querySelector(".chatbar .model-chip") && !document.querySelector(".composer-model")','desktop keeps its existing header selector');
+  // The delivery control isn't part of the contenteditable. It occupies the start of
+  // the first line only and must scroll out of the way along with that line.
+  for(const width of [390,1100]) {
+    await resize(width);
+    await until(`!!document.querySelector('.composer.${width<900?'mobile':'desktop'}')`,'composer breakpoint');
+    const draft=await js(`document.querySelector('.composer-input').textContent`);
+    await js(`fixture.chat.setDraftInputMode('s1','queue')`);
+    await until(`document.querySelector('.composer-delivery-chip')?.offsetWidth>0`,'queued draft');
+    await frames();
+    await js(`document.querySelector('.composer-input').scrollTop=0`);
+    await frames();
+    const rows=await js(`(()=>{
+      const e=document.querySelector('.composer-input'), chip=document.querySelector('.composer-delivery-chip').getBoundingClientRect();
+      const r=document.createRange(); r.selectNodeContents(e);
+      const lines=[...r.getClientRects()].filter(b=>b.width>1);
+      return {first:lines[0].left,second:lines.find(b=>b.top>lines[0].top+5)?.left,left:chip.left,right:chip.right};
+    })()`);
+    assert.ok(rows.first>=rows.right && rows.first-rows.right<12,`first line follows queue: ${JSON.stringify(rows)}`);
+    assert.ok(Math.abs(rows.second-rows.left)<1,`second line reclaims queue width: ${JSON.stringify(rows)}`);
+    assert.equal(await js(`document.querySelector('.composer-input').textContent`),draft);
+    await writeScreenshot(send,`queue-wrap-${width}.png`);
+    if(width<900){
+      await js(`document.querySelector('.composer-input').scrollTop=1000`);
+      await frames();
+      assert.ok(await js(`document.querySelector('.composer-delivery-chip').getBoundingClientRect().bottom<=document.querySelector('.composer-input').getBoundingClientRect().top`),'queue scrolls out with line one');
+      await js(`document.querySelector('.composer-input').scrollTop=0`);
+      await frames();
+    }
+    await (width<900 ? tap : click)('.composer-delivery-clear');
+    await until(`!document.querySelector('.composer-delivery-chip')`,'clear queued mode');
+    assert.equal(await js(`document.querySelector('.composer-input').textContent`),draft);
+  }
   await checkFooter(1100);
   await click('.menu-pop .menu-item:last-child');
   await until('!!document.querySelector(".session-settings-intro")','desktop opens this conversation settings');
