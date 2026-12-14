@@ -16,7 +16,7 @@ const fields = () => [
   },
   {
     key: 'segment_tokens',
-    label: tr('触发分段摘要的 Token 阈值', 'Segment summary token threshold'),
+    label: tr('压缩时每段的 Token 阈值', 'Tokens per segment at compaction'),
   },
 ];
 </script>
