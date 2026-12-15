@@ -7,7 +7,9 @@ defineProps<{ name: 'bell' | 'queue'; count: number; dot?: boolean }>();
 <template>
   <span class="badged-icon" aria-hidden="true">
     <Icon :name="name" :size="name === 'queue' ? 20 : 16" />
-    <span v-if="count || dot" class="icon-badge">{{ count > 99 ? '99+' : count || '' }}</span>
+    <span v-if="count || dot" class="icon-badge">
+      <span v-if="count">{{ count > 99 ? '99+' : count }}</span>
+    </span>
   </span>
 </template>
 <style scoped>
@@ -32,10 +34,14 @@ defineProps<{ name: 'bell' | 'queue'; count: number; dot?: boolean }>();
   color: var(--accent-fg);
   box-shadow: 0 0 0 1.5px var(--badge-surface, var(--bg));
   font: var(--weight-latin-semibold) 9px/1 var(--font);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
   white-space: nowrap;
   letter-spacing: 0;
   pointer-events: none;
+}
+/* Center the digits between cap height and baseline, not the font's full line box. */
+.icon-badge > span {
+  text-box: trim-both cap alphabetic;
 }
 .icon-badge:empty {
   bottom: calc(50% + 5px);
