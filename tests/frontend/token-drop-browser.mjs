@@ -168,7 +168,7 @@ await browserFixture(html.replace('createApp({render:', `
   await js(`fixture.text.value=''`);
   await until(`!editor.childNodes.length`,'empty editor');
   await js(`(()=>{editor.focus();const m=fixture.editorRef.value.createInsertion();m.insert(fixture.token);m.dispose()})()`);
-  const aligned=`(()=>{const box=chip()?.getBoundingClientRect(),s=getSelection();if(!box||!s.rangeCount)return false;
+  const aligned=`(()=>{const box=[...editor.querySelectorAll('[data-attachment-token]')].at(-1)?.getBoundingClientRect(),s=getSelection();if(!box||!s.rangeCount)return false;
     const r=s.getRangeAt(0).getBoundingClientRect();return r.height>0 && Math.abs(r.left-box.right)<1.5 && r.top+r.height/2>=box.top && r.top+r.height/2<=box.bottom})()`;
   await until(aligned,'caret is immediately beside the only attachment');
   await js(`editor.style.width='710px'`);

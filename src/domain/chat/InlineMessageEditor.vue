@@ -531,7 +531,13 @@ watch(
   () => props.attachments.map((a) => `${a.placeholder}:${!!a.restoring}:${!!a.unavailable}`).join('|'),
   () => {
     tokenDrag.cancel();
-    if (!composing.value) render(value, document.activeElement === el.value ? selection() : undefined);
+    if (composing.value) return;
+    // A picker can leave WebKit's selection in the draft while the system
+    // owns focus. Preserve it when metadata turns the placeholder into a chip.
+    const ownsCaret =
+      document.activeElement === el.value ||
+      (needsTokenCaret && el.value?.contains(window.getSelection()?.anchorNode ?? null));
+    render(value, ownsCaret ? selection() : undefined);
   },
 );
 watch(
