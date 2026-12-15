@@ -94,6 +94,12 @@ const html = computed(() =>
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
+/* Clip the ink inside the page padding, not at the outer thumbnail edge. */
+.document-page > pre,
+.document-markdown {
+  display: block;
+  overflow: clip;
+}
 .document-page pre {
   margin: 0;
   white-space: pre;
