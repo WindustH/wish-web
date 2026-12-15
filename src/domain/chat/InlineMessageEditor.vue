@@ -434,9 +434,11 @@ const tokenDrag = useAttachmentTokenDrag(el, (chip, node, offset) => {
   if (document.activeElement === el.value) setSelection(caret);
   else lastSelection = { start: caret, end: caret };
 });
-function createInsertion() {
+function createInsertion(mode: 'replace' | 'after' = 'replace') {
   const mark = { ...selection() },
     scope = props.scope;
+  // Dropping files should never erase selected draft text.
+  if (mode === 'after') mark.start = mark.end;
   bookmarks.add(mark);
   return {
     insert(text: string) {

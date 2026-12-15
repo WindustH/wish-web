@@ -40,7 +40,8 @@ import type { MessageDraft } from '../../core/state/pendingMessages.ts';
 import { prefs } from '../../core/state/prefsSlice.ts';
 import { toast } from '../../ui/toast.ts';
 import Icon from '../../ui/components/Icon.vue';
-import { useComposerAttachments, type Attachment } from './useComposerAttachments.ts';
+import ComposerFileDrop from './ComposerFileDrop.vue';
+import { transferAttachment, useComposerAttachments, type Attachment } from './useComposerAttachments.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { expandSkillPaths, skillReference, type SkillMention } from '../../core/skillMentions.ts';
 import { isSendKey } from '../../ui/sendKey.ts';
@@ -59,6 +60,7 @@ const props = defineProps<{
   /** Whose drafts these are: the open session's id or the start page's own key. */
   owner: string;
   mobile: boolean;
+  dropZone?: HTMLElement | null;
   openSettings?: () => void;
   settingsDisabled?: boolean;
   inputModalities?: string[] | null;
@@ -341,6 +343,13 @@ function onEditorInput(value: string) {
   if (historyLoading.value) resetPromptHistory();
   syncAttachmentTags(text.value, value);
   setTextOwned(value);
+}
+function onFileDrop(files: File[]) {
+  const editor = ta.value;
+  if (!editor) return;
+  editor.focusSelection();
+  const insertion = editor.createInsertion('after');
+  void readAttachments(files.map(transferAttachment), insertion.insert).finally(insertion.dispose);
 }
 function onEditorPaste(event: ClipboardEvent) {
   const insertion = ta.value?.createInsertion();
@@ -710,6 +719,11 @@ function onKeydown(e: KeyboardEvent) {
       { 'composer-start': start, 'composer-empty': !editorText && !attachments.length },
     ]"
   >
+    <ComposerFileDrop
+      v-if="activePage"
+      :target="disabled || sending || historyLoading ? null : (dropZone ?? composerEl)"
+      @files="onFileDrop"
+    />
     <div v-if="inlineFailures.length" class="composer-recovery" :aria-label="tr('待处理草稿', 'Drafts to review')">
       <PendingMessageCard
         v-for="message in inlineFailures"

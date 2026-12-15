@@ -457,6 +457,7 @@ onScopeDispose(() => {
       />
       <Composer
         ref="composer"
+        :drop-zone="page"
         owner="new-session"
         :mobile="mobile"
         start

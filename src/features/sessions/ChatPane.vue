@@ -758,6 +758,7 @@ watch(
           <ChatLog ref="logRef" :session-id="id" />
           <Composer
             ref="composerRef"
+            :drop-zone="paneEl"
             :owner="id"
             :mobile="isMobile"
             :open-settings="() => openSidebar('settings')"

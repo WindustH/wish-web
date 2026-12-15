@@ -35,6 +35,17 @@ export interface AttachmentLimits {
   fileCount: number;
 }
 
+// Unlike the explicit file picker, neither paste nor drop chooses an attachment mode.
+export function transferAttachment(file: File): PickedAttachment {
+  return {
+    kind: supportedModelImageMime(file.type) ? 'image' : 'file',
+    name: file.name || undefined,
+    mime: file.type || 'application/octet-stream',
+    size: file.size,
+    read: () => file.arrayBuffer(),
+  };
+}
+
 function attachmentUrl(item: AttachmentInput) {
   if (item.unavailable || (!item.previewBlob && !item.bytes.byteLength && (item.stored || item.reply))) return '';
   return URL.createObjectURL(item.previewBlob ?? new Blob([item.bytes], { type: item.mime }));
@@ -403,13 +414,7 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
 
   async function onPaste(event: ClipboardEvent, inserted?: (placeholder: string) => void) {
     const text = event.clipboardData?.getData('text/plain') ?? '';
-    const files: PickedAttachment[] = Array.from(event.clipboardData?.files ?? []).map((file) => ({
-      kind: supportedModelImageMime(file.type) ? 'image' : 'file',
-      name: file.name || undefined,
-      mime: file.type || 'application/octet-stream',
-      size: file.size,
-      read: () => file.arrayBuffer(),
-    }));
+    const files = Array.from(event.clipboardData?.files ?? [], transferAttachment);
     if (shouldAttachPastedText(text)) {
       for (const item of [...attachments.value, ...deletedAttachments.values()]) {
         const match = /^Pasted Text (\d+)$/.exec(item.name ?? '');
