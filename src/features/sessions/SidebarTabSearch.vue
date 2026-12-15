@@ -24,7 +24,12 @@ const cursor = ref(0);
 const title = computed(() => tr('搜索标签页', 'Search tabs'));
 
 function reveal() {
-  results.value?.children[cursor.value]?.scrollIntoView({ block: 'nearest' });
+  const list = results.value;
+  const row = list?.children[cursor.value];
+  if (!list || !(row instanceof HTMLElement)) return;
+  const bottom = row.offsetTop + row.offsetHeight;
+  if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
+  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
 }
 function opened() {
   cursor.value = Math.max(
@@ -32,7 +37,7 @@ function opened() {
     props.items.findIndex((tab) => tab.id === props.activeId),
   );
   field.value?.focus();
-  reveal();
+  requestAnimationFrame(reveal);
 }
 watch(open, (shown) => {
   if (!shown) query.value = '';
@@ -167,9 +172,9 @@ function keydown(event: KeyboardEvent) {
   background: var(--bg-active);
   color: var(--fg);
 }
-.tab-search-pop {
+:global(.tab-search-pop) {
   width: min(342px, calc(100vw - 20px));
-  max-height: min(480px, var(--reka-popover-content-available-height));
+  max-height: min(480px, var(--reka-popover-content-available-height, 75vh));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -188,11 +193,11 @@ function keydown(event: KeyboardEvent) {
   font-variant-numeric: tabular-nums;
 }
 .tab-results {
+  position: relative;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 6px 6px;
-  scroll-padding: 6px;
 }
 .tab-result {
   display: flex;
