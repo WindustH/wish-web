@@ -13,14 +13,14 @@ import {saveApiFile,savePackage} from '/src/ui/download.ts';
 import {setBaseUrl,absUrl} from '/src/core/api/client.ts';
 import {vNotificationPull} from '/src/ui/notificationPull.ts';
 import ToastHost from '/src/ui/components/ToastHost.vue';
-import Bell from '/src/ui/components/NotificationBell.vue';
+import AppMenu from '/src/features/shell/AppMenu.vue';
 import {toast,recordNotice,recent,ongoing,unread,notificationsOpen} from '/src/ui/toast.ts';
 import '/src/styles/tokens.css';import '/src/styles/base.css';import '/src/styles/components.css';
 applyTokens();registerBrowserPlatform({namespace:'notifications',version:1});i18n.setLocale('zh');
 const router=createRouter({history:createMemoryHistory(),routes:[{name:'chat',path:'/s/:id',component:{render:()=>null}}]});
 await router.push('/s/home');
 createApp({render:()=>h(TooltipProvider,{},()=>[
-  withDirectives(h('header',{style:'display:flex;align-items:center;justify-content:space-between;padding:6px 12px;height:56px'},['Wish',h(Bell)]),[[vNotificationPull]]),h(ToastHost)])}).use(router).mount('#app');
+  withDirectives(h('header',{style:'display:flex;align-items:center;justify-content:space-between;padding:6px 12px;height:56px'},['Wish',h(AppMenu,{placement:'header'})]),[[vNotificationPull]]),h(ToastHost)])}).use(router).mount('#app');
 let controller;
 const saved=[];
 HTMLAnchorElement.prototype.click=function(){saved.push(this.download)};
@@ -105,13 +105,65 @@ await browserFixture(html, async ({ js, until, send, click }) => {
     'error',
   ]);
   await js(`fixture.toast('另一个会话有消息',{sessionId:'other'})`);
-  await click('.shade-group .toast-actions a');
+  assert.equal(
+    await js(`document.querySelector('.shade-group a.toast-main').closest('.toast').querySelector('.toast-actions')`),
+    null,
+  );
+  await click('.shade-group a.toast-main');
   await until(
     `!document.querySelector('.notice-shade') && fixture.router.currentRoute.value.path==='/s/other'`,
     'open the matching session',
   );
-  await click('.notification-bell');
-  await until(`!!${visible}`, 'the desktop bell opens the same history');
+  assert.deepEqual(
+    await js('fixture.recent.value.map(n=>n.sessionId??null)'),
+    [null, null],
+    'only the opened item is consumed',
+  );
+  await js(`fixture.toast('会话结束',{sessionId:'banner'});void 0`);
+  await until(`!!document.querySelector('.toast-region a.toast-main')`, 'linked banner');
+  assert.equal(await js('fixture.unread.value'), 1);
+  await settle();
+  await writeScreenshot(send, 'session-banner.png');
+  await click('.toast-region a.toast-main');
+  await until(
+    `fixture.router.currentRoute.value.path==='/s/banner' && fixture.unread.value===0`,
+    'banner opens and consumes its unread notification',
+  );
+  assert.equal(await js('fixture.recent.value.length'), 2);
+  await settle();
+  await js(`fixture.recordNotice({text:'previous',tone:'warning'})`);
+  await click('.app-menu-button');
+  await until(
+    `document.querySelector('.app-menu-notifications .icon-badge')?.textContent==='1'`,
+    'menu shows unread count',
+  );
+  await settle();
+  const icons = await js(
+    `Array.from(document.querySelectorAll('.app-menu .menu-item svg'),icon=>{const box=icon.getBoundingClientRect();return [box.x+box.width/2,box.width,box.height]})`,
+  );
+  assert.equal(icons.length, 6);
+  assert.ok(
+    icons.every(([center, w, h]) => center === icons[0][0] && w === 16 && h === 16),
+    'bell and menu icons share a centerline and size',
+  );
+  await js(`for(let i=1;i<12;i++)fixture.recordNotice({text:'item '+i})`);
+  await until(`document.querySelector('.app-menu-notifications .icon-badge')?.textContent==='12'`, 'two unread digits');
+  assert.ok(
+    await js(
+      `(()=>{const badge=document.querySelector('.app-menu-notifications .icon-badge');return badge.scrollHeight<=badge.clientHeight+1 && badge.clientWidth>badge.clientHeight;})()`,
+    ),
+    'two digits stay on one line',
+  );
+  await writeScreenshot(send, 'menu.png');
+  await click('.app-menu-notifications');
+  await until(`!!${visible} && !document.querySelector('.app-menu')`, 'app menu opens the same history');
+  await settle();
+  assert.ok(
+    await js(
+      `(()=>{const r=document.querySelector('.notice-shade').getBoundingClientRect();return Math.abs(r.x+r.width/2-innerWidth/2)<1 && Math.abs(r.y+r.height/2-innerHeight/2)<1})()`,
+    ),
+    'desktop notifications use centered modal positioning',
+  );
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' });
   await until(`!document.querySelector('.notice-shade')`, 'Escape closes the shade');

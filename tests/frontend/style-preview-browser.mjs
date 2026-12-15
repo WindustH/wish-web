@@ -62,10 +62,23 @@ await browserSession(server, async ({ port, send, js, until, exceptions }) => {
 
   }
   await openSample('notifications');
+  await until(`document.querySelectorAll('.badge-examples .badged-icon').length===8`,'bell and queue share the badge preview');
+  assert.deepEqual(await js(`[...document.querySelectorAll('.badge-examples .badged-icon')].map(e=>e.textContent.trim())`),['','1','8','24','','1','8','24']);
+  await sleep(350);
+  await writeScreenshot(send,'notification-badges.png');
+  await js(`document.querySelector('.notice-center-play').click()`);
+  await until(`document.querySelectorAll('.notice-shade .toast').length===4`, 'inert preview with live components');
+  await sleep(350);
+  await writeScreenshot(send,'notification-list.png');
+  assert.equal(await js(`document.querySelectorAll('.notice-shade a').length`),0,'never link to fake sessions');
+  await js(`document.querySelector('.notice-shade .modal-head-actions button').click()`);
+  await until(`document.querySelectorAll('.notice-shade .toast').length===1`,'sample clear keeps the transfer');
+  await js(`document.querySelector('.notice-shade .modal-head-actions button:last-child').click()`);
+  await until(`!document.querySelector('.notice-shade')`,'sample shade closes');
   for (const width of [390,1200]) {
     await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width===390});
     const colors = new Map();
-    const notices = {retry:'warning',recovery:'warning',failed:'error',question:'info',idle:'success','subagents-done':'success',update:'info'};
+    const notices = {retry:'warning',recovery:'warning',failed:'error',question:'info',idle:'success','subagents-done':'success',update:'info',download:'info'};
     for(const [kind,tone] of Object.entries(notices)) {
       await js("document.querySelector('[data-preview=notifications] .control-select').focus()");
       await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
@@ -78,7 +91,8 @@ await browserSession(server, async ({ port, send, js, until, exceptions }) => {
       await js("document.querySelector('[data-preview=notifications] .notice-play').click()");
       await until(`document.querySelector('.toast-region .toast[data-tone="${tone}"]')`,'preview plays '+tone);
       assert.ok(await js('(()=>{const style=getComputedStyle(document.querySelector(".toast-region .toast"));return style.borderLeftWidth===style.borderTopWidth && style.borderLeftWidth===style.borderRightWidth && parseFloat(style.borderLeftWidth)<=1;})()'),'card uses one fine border on every edge');
-      colors.set(tone,await js('getComputedStyle(document.querySelector(".toast-mark")).color'));
+      if(kind!=='download') colors.set(tone,await js('getComputedStyle(document.querySelector(".toast-mark")).color'));
+      else assert.equal(await js(`document.querySelector('.toast-region [role=progressbar]').getAttribute('aria-valuenow')`),'62');
       if (kind==='idle') assert.match(await js('document.querySelector(".toast-copy").textContent'),/工作已完成|Work completed/);
       const bounds=await js("document.querySelector('.toast-region').getBoundingClientRect().toJSON()");
       assert.ok(width===390 ? bounds.top<30 && bounds.width<=390 : bounds.bottom>800 && bounds.left>750,'notification edge follows layout');

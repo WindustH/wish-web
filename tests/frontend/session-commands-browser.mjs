@@ -11,6 +11,7 @@ import KeymapEditor from '/src/features/settings/KeymapEditor.vue';
 import ShortcutSettings from '/src/features/settings/ShortcutSettings.vue';import Modal from '/src/ui/components/Modal.vue';
 import Composer from '/src/domain/chat/Composer.vue';import ChatLog from '/src/features/sessions/ChatLog.vue';
 import {accountDialogOpen} from '/src/features/account/accountDialog.ts';
+import {notificationsOpen} from '/src/ui/toast.ts';
 import {chat} from '/src/core/state/chatSlice.ts';import {shortcuts} from '/src/core/state/shortcutsSlice.ts';
 import {installShortcuts} from '/src/features/shell/shortcuts.ts';
 import {btwSession,saveBtw} from '/src/domain/chat/btwSessions.ts';
@@ -55,7 +56,7 @@ createApp({setup(){return()=>h(TooltipProvider,{},()=>starting.value?h(KeepAlive
  h('div',{style:'height:500px;min-height:0;position:relative;display:flex'},[h(ChatLog,{ref:log,sessionId:id.value,mobile:mobile.value})]),
  h(Composer,{ref:composer,owner:id.value,mobile:mobile.value}),
 ]))}}).use(router).mount('#app');
-window.fixture={side,starting,accountDialogOpen,router,settings,id,mobile,chat,shortcuts,commands,log,btwSession,saveBtw};
+window.fixture={side,starting,accountDialogOpen,notificationsOpen,router,settings,id,mobile,chat,shortcuts,commands,log,btwSession,saveBtw};
 window.delta=(text)=>streams.at(-1).enqueue(new TextEncoder().encode('event: model_event\ndata: '+JSON.stringify({TextDelta:{delta:text}})+'\n\n'));
 window.finish=()=>{streams.at(-1).enqueue(new TextEncoder().encode('event: done\ndata: {}\n\n'));streams.at(-1).close()};
 </script></body></html>`;
@@ -342,6 +343,12 @@ await browserFixture(html, async ({ click, js, until, send }) => {
   await enter("rename A renamed session");
   await until('!document.querySelector(".session-commands")', 'rename applied');
   assert.equal(await js('fixture.chat.snapshot.value.name'), 'A renamed session');
+  await open();await enter('notification extra');
+  await until('document.querySelector(".command-feedback.error")?.textContent.includes("不接受参数")','notification rejects arguments');
+  assert.equal(await js('fixture.notificationsOpen.value'),false);
+  await enter(':notification');
+  await until('fixture.notificationsOpen.value && !document.querySelector(".session-commands")','notification opens the desktop notification center');
+  await js('fixture.notificationsOpen.value=false');
   for (const [name, prefix] of [['status', 'statu'], ['usage', 'usa']]) {
     await open();
     await setQuery(prefix);
@@ -540,6 +547,9 @@ await browserFixture(html, async ({ click, js, until, send }) => {
     mobile: true,
   });
   await js("fixture.mobile.value=true");
+  await open(); await enter(':notification');
+  await until('fixture.notificationsOpen.value && !document.querySelector(".session-commands")', 'notification also opens from a mobile palette');
+  await js('fixture.notificationsOpen.value=false');
   await open(); await enter(':debug');
   await until('fixture.router.currentRoute.value.fullPath === "/settings?section=debug" && !document.querySelector(".session-commands")', 'mobile debug opens the Debug section');
   await open(); await enter(':usage');
@@ -584,7 +594,7 @@ await browserFixture(html, async ({ click, js, until, send }) => {
   await mentionSkill(true);
   await press('Escape');
   await open();
-  assert.deepEqual(await js('Array.from(document.querySelectorAll(".completion-name"),el=>el.textContent)'), ['new','config','debug','storage','stats','status','usage','skill <name>','model <model> [effort]','effort <level>']);
+  assert.deepEqual(await js('Array.from(document.querySelectorAll(".completion-name"),el=>el.textContent)'), ['new','config','debug','storage','stats','notification','status','usage','skill <name>','model <model> [effort]','effort <level>']);
   const requestCount=await js('requests.length');
   for(const text of ['rename blocked','clear','compact','btw question']){
     await enter(text);
