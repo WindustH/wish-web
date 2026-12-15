@@ -85,6 +85,35 @@ await browserFixture(html, async ({js, until, click, send}) => {
   await until('!!document.querySelector("[data-blob-id]")', 'initial Library');
   const key=(key,mod=false)=>js(`(()=>{const e=new KeyboardEvent('keydown',{key:${JSON.stringify(key)},ctrlKey:${mod},shiftKey:${mod},bubbles:true,cancelable:true});document.activeElement.dispatchEvent(e);return e.defaultPrevented})()`);
   await js('document.querySelector("#message").focus()');
+  // Incidental focus never turns a toolbar action into the next Space/Enter target.
+  await js(`(() => {
+    const group = document.createElement('div');group.id='focus-probe';
+    group.innerHTML='<button id="act">Action</button><button role="combobox" id="pick">Pick</button>' +
+      '<span id="random" tabindex="0">Extra</span><input id="typed"><button id="after-input">Next</button>' +
+      '<div role="dialog"><button id="inner">Dialog</button></div>';
+    document.querySelector('#message').prepend(group);
+    window.pressed=0;group.querySelector('#act').onclick=()=>pressed++;
+    document.querySelector('#first-row').insertAdjacentHTML('afterend',
+      '<button class="sl-row" id="fake">Action</button><button data-workspace-item disabled>Disabled</button>' +
+      '<button data-workspace-item hidden>Hidden</button><button data-workspace-item inert>Inert</button>');
+  })()`);
+  await click('#act');
+  await until('pressed===1 && document.activeElement.id==="message"','action clicks once, then leaves focus in pane');
+  for(const id of ['random','pick','act']) {
+    await js(`document.getElementById('${id}').focus()`);
+    assert.equal(await js('document.activeElement.id'),'message','ignore incidental focus on '+id);
+  }
+  await js(`document.querySelector('#act').focus();document.querySelector('#typed').focus()`);
+  assert.equal(await js('document.activeElement.id'),'typed','new input wins over a queued redirect');
+  assert.equal(await key('h'),false,'typing h does not leave a field');
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+  assert.equal(await js('document.activeElement.id'),'after-input','explicit native traversal still reaches actions');
+  await js(`document.querySelector('#inner').focus()`);
+  assert.equal(await js('document.activeElement.id'),'inner','dialog owns its own focus');
+  await js(`fixture.shortcuts.setNavigation({...fixture.shortcuts.value.value.navigation,enabled:false});document.querySelector('#random').focus()`);
+  assert.equal(await js('document.activeElement.id'),'random','no focus policy with navigation off');
+  await js(`fixture.shortcuts.reset();document.querySelector('#focus-probe').remove();document.querySelector('#message').focus()`);
   // Moving focus is separate from changing the layout, with or without a desktop toggle.
   await js(`(() => {
     const root=document.querySelector('.sessions-split');

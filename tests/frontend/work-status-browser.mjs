@@ -57,7 +57,9 @@ await browserFixture(html, async ({ send, js, until }) => {
   await send('Input.dispatchKeyEvent', {type:'keyDown', key:'Tab', code:'Tab', windowsVirtualKeyCode:9});
   await send('Input.dispatchKeyEvent', {type:'keyUp', key:'Tab', code:'Tab', windowsVirtualKeyCode:9});
   assert.equal(await js(`document.activeElement.closest('[data-session-id]')?.dataset.sessionId`), 'unread');
-  await until(`document.querySelector('[role=tooltip]')?.textContent.includes('Completed, not viewed')`, 'keyboard focus describes unread');
+  assert.equal(await js(`document.activeElement.querySelector('.sl-status')?.ariaLabel`), 'Completed, not viewed');
+  await new Promise(resolve=>setTimeout(resolve,550));
+  assert.equal(await js(`!!document.querySelector('[role=tooltip]')`), false, 'keyboard navigation keeps adjacent rows clear');
   await js(`document.activeElement.blur()`);
   await until(`!document.querySelector('[role=tooltip]')`, 'tooltip dismissed');
   for (const width of [1100, 390]) {
