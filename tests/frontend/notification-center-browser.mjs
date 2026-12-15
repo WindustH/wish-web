@@ -134,6 +134,7 @@ await browserFixture(html, async ({ js, until, send, click }) => {
   );
   assert.equal(await js('fixture.recent.value.length'), 2);
   await settle();
+  await size(390);
   await js(`fixture.recordNotice({text:'previous',tone:'warning'})`);
   await click('.app-menu-button');
   await until(
@@ -158,6 +159,7 @@ await browserFixture(html, async ({ js, until, send, click }) => {
   await until(`!document.querySelector('.help-dialog')`, 'back closes help');
   await click('.app-menu-button');
   await until(`!!document.querySelector('.app-menu-notifications')`, 'app menu reopens');
+  await size(1100);
   await js(`for(let i=1;i<12;i++)fixture.recordNotice({text:'item '+i})`);
   await until(`document.querySelector('.app-menu-notifications .icon-badge')?.textContent==='12'`, 'two unread digits');
   assert.ok(
