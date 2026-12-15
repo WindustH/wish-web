@@ -582,6 +582,7 @@ defineExpose({
           :active-id="activeId"
           @activate="tabStore.activate"
           @close-tab="handleCloseTab"
+          @close-all="confirmCloseAll = true"
         />
         <div
           ref="stripRef"

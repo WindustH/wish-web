@@ -11,7 +11,7 @@ import TabSearchField from './TabSearchField.vue';
 import { filterTabs, type TabSearchItem } from './sidebarTabs.ts';
 
 const props = defineProps<{ items: TabSearchItem[]; activeId: string }>();
-const emit = defineEmits<{ activate: [id: string]; closeTab: [id: string] }>();
+const emit = defineEmits<{ activate: [id: string]; closeTab: [id: string]; closeAll: [] }>();
 const { label: shortcut, aria } = useShortcutHint('searchSidebarTabs');
 const layer = useDialogLayer(() => 75);
 const open = ref(false);
@@ -59,6 +59,10 @@ function choose(id: string) {
 function closeTab(id: string) {
   emit('closeTab', id);
   field.value?.focus();
+}
+function closeAll() {
+  open.value = false;
+  emit('closeAll');
 }
 function keydown(event: KeyboardEvent) {
   if (event.isComposing || event.keyCode === 229 || !matches.value.length) return;
@@ -110,6 +114,16 @@ function keydown(event: KeyboardEvent) {
         <div class="tab-search-heading">
           {{ tr('打开的标签页', 'Open tabs') }}
           <span>{{ query.trim() ? `${matches.length} / ` : '' }}{{ items.length }}</span>
+          <button
+            type="button"
+            class="tab-search-close-all"
+            aria-haspopup="dialog"
+            :disabled="!!query.trim()"
+            :aria-label="tr('关闭全部标签页', 'Close all tabs')"
+            @click="closeAll"
+          >
+            {{ tr('全部关闭', 'Close all') }}
+          </button>
         </div>
         <div :id="listId" ref="results" role="grid" :aria-label="tr('打开的标签页', 'Open tabs')" class="tab-results">
           <div
@@ -134,7 +148,6 @@ function keydown(event: KeyboardEvent) {
                   <span><MatchText :text="row.label" :query="query" /></span>
                   <small v-if="row.sub"><MatchText :text="row.sub" :query="query" /></small>
                 </span>
-                <Icon v-if="row.id === activeId" name="check" :size="14" class="tab-current" />
               </button>
             </div>
             <div role="gridcell">
@@ -185,8 +198,9 @@ function keydown(event: KeyboardEvent) {
 }
 .tab-search-heading {
   display: flex;
-  justify-content: space-between;
-  padding: 10px 15px 6px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px 2px 15px;
   color: var(--fg-subtle);
   font-size: 12px;
   font-weight: 500;
@@ -248,8 +262,26 @@ function keydown(event: KeyboardEvent) {
   font-weight: 400;
   color: var(--fg-subtle);
 }
-.tab-current {
-  color: var(--accent);
+.tab-search-close-all {
+  margin-inline-start: auto;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.tab-search-close-all:disabled {
+  color: var(--fg-faint);
+  cursor: default;
+}
+.tab-search-close-all:enabled:is(:hover, :focus-visible, :active) {
+  background: var(--bg-hover);
+  color: var(--danger);
+}
+.tab-result[aria-current='page'] {
+  background: var(--bg-active);
 }
 .tab-result-close.btn {
   width: 26px;

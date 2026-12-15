@@ -64,7 +64,11 @@ await browserFixture(
     await until(focused, 'trigger focuses tab search');
     await js(`document.fonts.ready.then(()=>new Promise(r=>setTimeout(r,200)))`);
     await writeScreenshot(send, 'desktop.png');
+    assert.equal(await js(`!!document.querySelector('.tab-current')`),false,'no redundant current-tab tick');
+    await key('ArrowUp',38);
+    assert.ok(await js(`getComputedStyle(document.querySelector('.tab-result[aria-current]')).backgroundColor!==getComputedStyle(document.querySelector('.tab-result[aria-selected=true]')).backgroundColor`),'current tab is distinct from keyboard cursor');
     await search('missing');
+    assert.ok(await js(`document.querySelector('.tab-search-close-all').disabled`),'filtered results cannot close unrelated tabs');
     await until(`!!document.querySelector('.tab-search-empty')`, 'no results');
     await search('readMe');
     assert.equal(await js(`document.querySelectorAll('.tab-result').length`), 2);
@@ -116,6 +120,17 @@ await browserFixture(
     await until(ready, 'reopen');
     assert.equal(await js(`document.querySelectorAll('.sp-switcher-card').length`), 10);
     await writeScreenshot(send, 'all-mobile.png');
+    await js(`fixture.mobile.value=false`);
+    await send('Emulation.setDeviceMetricsOverride',{width:1100,height:800,deviceScaleFactor:1,mobile:false});
+    await until(`!!document.querySelector('.tab-search-toggle')`,'desktop tabs');
+    for(const action of ['cancel','confirm']){
+      await click('.tab-search-toggle');await until(focused,'search popup reopens');
+      await click('.tab-search-close-all');
+      await until(`!document.querySelector('.tab-search-pop') && !!document.querySelector('.confirm-close-tabs')`,'close all asks for confirmation');
+      await js(`document.querySelector('.${action}-close-tabs').click()`);
+      await until(`!document.querySelector('.confirm-close-tabs')`,'confirmation dismissed');
+      assert.equal(await js(`document.querySelectorAll('.sp-tab').length`),action==='cancel'?10:1,'cancel keeps tabs, confirm returns to one empty tab');
+    }
   },
   { plugins: [fileProbe] },
 );
