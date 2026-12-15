@@ -11,7 +11,7 @@ import KeyCaps from '../../ui/components/KeyCaps.vue';
 import Modal from '../../ui/components/Modal.vue';
 import { useKeyboardScope } from '../../ui/composables/useKeyboardScope.ts';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
-import { appActions, navigationActions } from '../settings/keymapActions.ts';
+import { appActions, navigationActions } from './keymapActions.ts';
 
 const emit = defineEmits<{ close: [] }>();
 const mobile = useIsMobile();

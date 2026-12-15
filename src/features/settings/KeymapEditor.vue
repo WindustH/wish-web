@@ -19,7 +19,7 @@ import {
   type NavigationKey,
   type KeyBinding,
 } from '../../core/shortcuts.ts';
-import { appActions, navigationActions } from './keymapActions.ts';
+import { appActions, navigationActions } from '../shell/keymapActions.ts';
 import Icon from '../../ui/components/Icon.vue';
 import KeymapNavigationOptions from './KeymapNavigationOptions.vue';
 import KeyCaps from '../../ui/components/KeyCaps.vue';
