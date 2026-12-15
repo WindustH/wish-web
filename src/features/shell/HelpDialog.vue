@@ -157,7 +157,7 @@ const groups = computed(() => {
         :placeholder="tr('搜索用法、操作或按键…', 'Search topics, actions or keys…')"
       />
     </label>
-    <div ref="results" class="modal-scroll-region help-results" tabindex="0" data-initial-focus>
+    <div ref="results" class="modal-scroll-region edge-scroll help-results" tabindex="0" data-initial-focus>
       <section v-if="topics.length">
         <h3>{{ tr('使用指南', 'Quick guide') }}</h3>
         <AnimatedDetails v-for="topic in topics" :key="topic.icon" :open="!!term">
@@ -198,16 +198,10 @@ const groups = computed(() => {
   width: min(92vw, 38rem);
   height: 44rem;
 }
-/* The list owns the full width; only its contents and the fixed search are inset. */
 :global(.modal-card.help-dialog > .modal-body) {
-  padding-inline: 0;
   padding-bottom: 0;
 }
-:global(.help-dialog.modal-page) {
-  --help-inset: 20px;
-}
 .help-search {
-  margin-inline: var(--help-inset, var(--window-inset));
   display: flex;
   align-items: center;
   gap: 9px;
@@ -233,17 +227,11 @@ const groups = computed(() => {
   padding: 0;
 }
 .help-results {
-  padding: 0 var(--help-inset, var(--window-inset)) 14px;
+  padding-bottom: 14px;
   overflow: auto;
   overscroll-behavior: contain;
   outline: none;
   font-size: 14px;
-}
-.help-results::-webkit-scrollbar {
-  width: 4px;
-}
-.help-results::-webkit-scrollbar-thumb {
-  border: 0;
 }
 h3 {
   margin: 18px 0 6px;

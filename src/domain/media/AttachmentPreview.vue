@@ -219,12 +219,16 @@ onBeforeUnmount(() => {
   max-width: min(600px, calc(100vw - 24px));
   max-height: 70dvh;
   box-sizing: border-box;
-  padding: 14px 16px;
+  padding-block: 14px;
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--popover-radius);
   isolation: isolate;
   transform-origin: var(--preview-origin);
+}
+.attachment-preview-pop header,
+.attachment-preview-content {
+  padding-inline: 16px;
 }
 .attachment-preview-pop header {
   flex: none;

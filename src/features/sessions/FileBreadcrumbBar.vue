@@ -453,7 +453,7 @@ onBeforeUnmount(() => {
           />
         </div>
         <p v-if="listing?.path" class="fb-mobile-path">{{ listing.path }}</p>
-        <div class="fb-mobile-list">
+        <div class="fb-mobile-list edge-scroll">
           <p v-if="loading" class="fb-dd-state">{{ tr('加载中…', 'Loading…') }}</p>
           <p v-else-if="loadError" class="fb-dd-state err">{{ loadError }}</p>
           <template v-else>
@@ -738,6 +738,7 @@ onBeforeUnmount(() => {
   text-align: left;
 }
 .fb-mobile-list {
+  --body-inset: calc(var(--window-inset) + 4px);
   flex: 1;
   min-height: 0;
   overflow-y: auto;

@@ -70,47 +70,6 @@
   min-height: 0;
   padding: 0 8px;
 }
-/* Keep the gutter stable, revealing only the thumb on scroll or hover. Non-auto
-   scrollbar-color/width would bring back Chromium's native arrow buttons. */
-.sl-scroll::-webkit-scrollbar-button {
-  display: none;
-}
-.sl-scroll::-webkit-scrollbar-thumb {
-  background-color: transparent;
-  background-clip: padding-box;
-  border-color: transparent;
-  transition: background-color var(--dur-slow) var(--ease-out);
-}
-.sl-scroll.scrolling::-webkit-scrollbar-thumb {
-  background-color: var(--line-strong);
-}
-@media (hover: hover) {
-  .sl-scroll:hover::-webkit-scrollbar-thumb {
-    background-color: var(--line-strong);
-  }
-}
-@supports not selector(::-webkit-scrollbar) {
-  .sl-scroll {
-    scrollbar-color: transparent transparent;
-    transition: scrollbar-color var(--dur-slow) var(--ease-out);
-  }
-  .sl-scroll.scrolling {
-    scrollbar-color: var(--line-strong) transparent;
-  }
-  @media (hover: hover) {
-    .sl-scroll:hover {
-      scrollbar-color: var(--line-strong) transparent;
-    }
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sl-scroll {
-    transition-duration: var(--dur-reduced);
-  }
-  .sl-scroll::-webkit-scrollbar-thumb {
-    transition-duration: var(--dur-reduced);
-  }
-}
 .sl-item {
   display: flex;
   align-items: flex-start;

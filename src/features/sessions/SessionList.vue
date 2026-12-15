@@ -568,7 +568,7 @@ onMounted(sessions.reopen);
     </div>
     <div
       ref="listEl"
-      class="sl-scroll"
+      class="sl-scroll scroll-reveal"
       :style="{ '--sl-top-fade': `${topFade}px` }"
       :class="{
         scrolling,

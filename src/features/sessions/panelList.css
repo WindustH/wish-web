@@ -66,10 +66,6 @@
 .panel-list-scroll::-webkit-scrollbar-track:vertical {
   margin: 8px 0;
 }
-.panel-list-scroll::-webkit-scrollbar-thumb {
-  border-color: transparent;
-  background-clip: padding-box;
-}
 .panel-list-row {
   position: relative;
   display: flex;

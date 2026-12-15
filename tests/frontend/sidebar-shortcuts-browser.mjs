@@ -152,6 +152,10 @@ await browserFixture(html, async ({ js, until, send }) => {
     const list=document.querySelector('.help-results'), dialog=list.closest('.help-dialog');
     return list.scrollHeight>list.clientHeight && Math.abs(list.getBoundingClientRect().right-dialog.getBoundingClientRect().right)<=1;
   })()`),'help scrollport reaches the right edge');
+  assert.deepEqual(await js(`(()=>{
+    const list=document.querySelector('.help-results'), thumb=getComputedStyle(list,'::-webkit-scrollbar-thumb');
+    return [getComputedStyle(list,'::-webkit-scrollbar').width,thumb.borderLeftWidth,thumb.borderRightWidth,thumb.backgroundClip];
+  })()`),['8px','2px','2px','padding-box'],'same inset and thumb as the conversation');
   await writeScreenshot(send,'desktop-help.png');
   await js('document.querySelector(".help-search input").focus()');
   await send('Input.insertText',{text:'btw'});

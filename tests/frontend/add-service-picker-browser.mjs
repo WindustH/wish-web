@@ -24,6 +24,12 @@ await browserFixture(html,async({js,until,send,click,exceptions})=>{
      await until('document.querySelectorAll(".picker-dialog .picker-label small").length>=5','choices');
      await new Promise(r=>setTimeout(r,260));
      await writeScreenshot(send,section+'-'+width+'.png');
+     assert.ok(await js(`(()=>{
+       const list=document.querySelector('.picker-dialog .picker-list');
+       const edge=list.closest('.picker-dialog').getBoundingClientRect().right;
+       return Math.abs(list.getBoundingClientRect().right-edge)<=1 && list.scrollWidth<=list.clientWidth+1;
+     })()`), `${section} ${width}: scrollport reaches the edge without horizontal overflow`);
+     assert.equal(await js(`getComputedStyle(document.querySelector('.settings-nav-scroll')).scrollbarWidth`),'auto','use shared scrollbar instead of Chromium native thin controls');
      const gaps=await js(`(()=>{const rows=[...document.querySelectorAll('.picker-option .picker-label')].map(el=>el.getBoundingClientRect());return rows.slice(1).map((box,i)=>box.top-rows[i].bottom)})()`);
      assert.ok(gaps.length >= 4 && Math.min(...gaps) >= 12, `${section} ${width}: separate adjacent title/subtitle pairs`);
      assert.ok(await js(`Array.from(document.querySelectorAll('.picker-row')).every(el=>{

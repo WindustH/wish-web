@@ -350,11 +350,15 @@ onActivated(() => {
               <DialogTitle class="settings-title page-bar-title">{{ tr('设置', 'Settings') }}</DialogTitle>
             </header>
             <div
-              class="settings-sidebar-body"
+              class="settings-sidebar-body scroll-reveal"
               :class="{ scrolling: sidebarScrolling }"
               @scroll.passive="showSidebarScrollbar"
             >
-              <div class="settings-nav-scroll" @scroll.passive="showSidebarScrollbar">
+              <div
+                class="settings-nav-scroll scroll-reveal"
+                :class="{ scrolling: sidebarScrolling }"
+                @scroll.passive="showSidebarScrollbar"
+              >
                 <div class="settings-search" role="search">
                   <Icon name="search" />
                   <input
@@ -597,28 +601,6 @@ onActivated(() => {
   min-height: 0;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-  transition: scrollbar-color var(--dur-slow) var(--ease-out);
-}
-.settings-sidebar-body.scrolling {
-  scrollbar-color: var(--line-strong) transparent;
-}
-.settings-sidebar-body::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-color: transparent;
-  transition: background var(--dur-slow) var(--ease-out);
-}
-.settings-sidebar-body.scrolling::-webkit-scrollbar-thumb {
-  background: var(--line-strong);
-}
-@media (hover: hover) {
-  .settings-sidebar-body:hover {
-    scrollbar-color: var(--line-strong) transparent;
-  }
-  .settings-sidebar-body:hover::-webkit-scrollbar-thumb {
-    background: var(--line-strong);
-  }
 }
 .settings-search {
   display: flex;
@@ -859,12 +841,6 @@ onActivated(() => {
   .settings-save-enter-from {
     transform: none;
   }
-  .settings-sidebar-body {
-    transition-duration: var(--dur-reduced);
-  }
-  .settings-sidebar-body::-webkit-scrollbar-thumb {
-    transition-duration: var(--dur-reduced);
-  }
 }
 .settings-footer .btn {
   display: inline-flex;
@@ -933,7 +909,6 @@ onActivated(() => {
     overscroll-behavior: contain;
     min-height: 0;
     padding: 0 12px;
-    scrollbar-width: thin;
   }
   .settings-search {
     position: sticky;

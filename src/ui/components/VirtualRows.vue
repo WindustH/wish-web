@@ -15,6 +15,7 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ resize: [width: number] }>();
 const viewport = ref<HTMLElement>();
+const space = ref<HTMLElement>();
 const height = ref(480),
   offset = ref(Math.max(0, props.locateIndex ?? 0) * props.rowSize);
 const range = computed(() => virtualWindow(props.count, props.rowSize, height.value, offset.value, props.overscan));
@@ -27,7 +28,8 @@ function measure() {
   if (!el?.clientWidth || !el.clientHeight) return;
   height.value = el.clientHeight;
   offset.value = el.scrollTop;
-  emit('resize', el.clientWidth);
+  // Row estimates use the space inside the scrollport padding.
+  if (space.value) emit('resize', space.value.clientWidth);
 }
 function scrollToIndex(index: number) {
   const el = viewport.value;
@@ -74,7 +76,7 @@ defineExpose({ scrollToIndex });
     :style="{ height: `min(${range.total}px, 60dvh, 520px)` }"
     @scroll="offset = ($event.target as HTMLElement).scrollTop"
   >
-    <div class="virtual-rows-space" role="presentation" :style="{ height: `${range.total}px` }">
+    <div ref="space" class="virtual-rows-space" role="presentation" :style="{ height: `${range.total}px` }">
       <div
         v-for="index in indices"
         :key="itemKey?.(index) ?? index"

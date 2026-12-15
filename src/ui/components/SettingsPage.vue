@@ -152,7 +152,8 @@ defineExpose({ close });
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 8px 24px 24px;
+  --body-inset: 24px;
+  padding: 8px var(--body-inset) 24px;
 }
 .settings-subpage-content:has(> .picker) {
   display: flex;

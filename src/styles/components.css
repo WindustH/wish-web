@@ -265,7 +265,8 @@ select.input {
   gap: 4px;
 }
 .modal-body {
-  padding: 20px;
+  --body-inset: 20px;
+  padding: 20px var(--body-inset);
   min-width: 0;
   min-height: 0;
   overflow: auto;
@@ -287,6 +288,12 @@ select.input {
   flex: 1 1 auto;
   min-height: 0;
 }
+/* With a fixed header or search field the nested viewport, not its parent,
+   must reach the window edge. Put the same inset back inside the scrollport. */
+.edge-scroll {
+  margin-inline: calc(-1 * var(--body-inset));
+  padding-inline: var(--body-inset);
+}
 .modal-body > :first-child {
   margin-top: 0;
 }
@@ -302,13 +309,15 @@ select.input {
   margin: 0;
 }
 .content-window > .modal-body {
-  padding: 0 var(--window-inset) 14px;
+  --body-inset: var(--window-inset);
+  padding: 0 var(--body-inset) 14px;
 }
 .content-window.has-footer > .modal-body {
   padding-bottom: 0;
 }
 .modal-card.compact > .modal-body {
-  padding: 14px var(--window-inset) 0;
+  --body-inset: var(--window-inset);
+  padding: 14px var(--body-inset) 0;
 }
 .modal-flow-title {
   font: var(--dialog-heading);
@@ -726,7 +735,6 @@ select.input {
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  scrollbar-width: thin;
   contain: paint;
   margin: 0.9em 0;
   border: 1px solid var(--line);
@@ -739,39 +747,11 @@ select.input {
   border-collapse: collapse;
   font: inherit;
 }
-/* Sideways scrollbars on tables and code sit on the card they belong to, thin and rounded,
-   with no square end buttons; the thumb is a line until hover warms it up. */
-.markdown .markdown-table-scroll,
-.markdown pre,
-.code-block pre {
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
-}
-.markdown .markdown-table-scroll::-webkit-scrollbar,
-.markdown pre::-webkit-scrollbar,
-.code-block pre::-webkit-scrollbar {
-  height: 8px;
-}
-.markdown .markdown-table-scroll::-webkit-scrollbar-track,
-.markdown pre::-webkit-scrollbar-track,
-.code-block pre::-webkit-scrollbar-track {
-  background: transparent;
-}
-.markdown .markdown-table-scroll::-webkit-scrollbar-thumb,
-.markdown pre::-webkit-scrollbar-thumb,
-.code-block pre::-webkit-scrollbar-thumb {
-  background: var(--line-strong);
-  border-radius: 999px;
-}
+/* Use the standard gutter on tables and code too, with a stronger hover. */
 .markdown .markdown-table-scroll::-webkit-scrollbar-thumb:hover,
 .markdown pre::-webkit-scrollbar-thumb:hover,
 .code-block pre::-webkit-scrollbar-thumb:hover {
-  background: var(--fg-faint);
-}
-.markdown .markdown-table-scroll::-webkit-scrollbar-button,
-.markdown pre::-webkit-scrollbar-button,
-.code-block pre::-webkit-scrollbar-button {
-  display: none;
+  background-color: var(--fg-faint);
 }
 .markdown th,
 .markdown td {

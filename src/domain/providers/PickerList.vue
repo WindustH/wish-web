@@ -161,6 +161,13 @@ const listFingerprint = computed(() => `${rowHeight.value}:${pickerFingerprint(f
   outline: none;
   font: inherit;
 }
+/* Only the results scroll. The search box stays aligned with the window heading. */
+.picker.modal-scroll-region .picker-viewport {
+  margin-inline: calc(-1 * var(--body-inset));
+}
+.picker.modal-scroll-region .picker-list {
+  padding-inline: var(--body-inset);
+}
 .picker-viewport {
   min-height: 0;
   flex-shrink: 1;

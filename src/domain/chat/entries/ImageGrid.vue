@@ -70,7 +70,11 @@ watch(
   flex-direction: column;
   overflow: hidden;
 }
+.album-thumbnails.modal-scroll-region {
+  margin-inline: calc(-1 * var(--body-inset));
+}
 .album-thumbnails :deep(.virtual-rows) {
+  padding-inline: var(--body-inset);
   min-height: 0;
   flex-shrink: 1;
 }
