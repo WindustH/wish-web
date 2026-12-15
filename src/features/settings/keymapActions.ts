@@ -15,12 +15,12 @@ export const appActions = computed(() => [
   {
     id: 'focusRegionLeft' as const,
     label: tr('聚焦左侧区域', 'Focus region to the left'),
-    hint: tr('会话工作区', 'Session workspace'),
+    hint: tr('仅切换已展开的区域', 'Only between open panels'),
   },
   {
     id: 'focusRegionRight' as const,
     label: tr('聚焦右侧区域', 'Focus region to the right'),
-    hint: tr('会话工作区', 'Session workspace'),
+    hint: tr('仅切换已展开的区域', 'Only between open panels'),
   },
   { id: 'quickSwitchSessions' as const, label: tr('快速切换会话', 'Quick switch sessions') },
   {

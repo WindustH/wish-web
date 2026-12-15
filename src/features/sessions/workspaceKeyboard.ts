@@ -159,22 +159,11 @@ export function navigateWorkspace(event: KeyboardEvent) {
     const next = order[order.indexOf(here) + (app === 'focusRegionLeft' ? -1 : 1)];
     if (!next) return consume();
     if (!event.repeat) {
-      if (next === 'list' && !panel(root, 'list')) {
-        const toggle = root.querySelector<HTMLButtonElement>('.session-list-toggle');
-        if (!toggle) {
-          root.dispatchEvent(new Event('workspace-open-list'));
-          return consume();
-        }
-        toggle.click();
-      }
+      // Moving focus never opts into a hidden panel. Only explicit toggles open one.
+      if (next !== 'chat' && !panel(root, next)) return consume();
       if (next === 'chat' && !panel(root, 'chat')) {
         root.dispatchEvent(new Event('workspace-return-chat'));
         return consume();
-      }
-      if (next === 'side' && !panel(root, 'side')) {
-        const toggle = root.querySelector<HTMLButtonElement>('[data-sidebar-toggle]');
-        if (!toggle) return false;
-        toggle.click();
       }
       if (next === 'chat' && current?.matches('.island-drawer,.island-sheet'))
         root.querySelector<HTMLButtonElement>('[data-sidebar-toggle]')?.click();
