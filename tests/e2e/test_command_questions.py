@@ -10,6 +10,10 @@ from .proxy import WebServeFixture
 
 class CommandQuestionTests(ServerTestCase):
     def test_command_question_cards(self):
+        settings = self.api('GET', '/api/config')
+        settings['config']['defaults'].update(provider='mock', model='simple-command')
+        settings['config']['providers']['mock']['models'] = {'simple-command': {}}
+        self.api('PUT', '/api/config', settings)
         web = WebServeFixture(self)
         for mode in ('now', 'later', 'skip'):
             with self.subTest(mode=mode):

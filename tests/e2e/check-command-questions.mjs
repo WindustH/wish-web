@@ -17,7 +17,8 @@ await browserSession(null, async ({ send, js, until, click }) => {
   const kind = { now: 'answered', later: 'late', skip: 'skipped' }[mode];
   const closed = `!!document.querySelector('.question-card.is-${kind}:not(.answerable)')`;
   await until(closed, 'decision shown on original card');
+  await js('window.beforeQuestionReload = true');
   await send('Page.reload');
-  await until(`document.readyState==='complete' && ${closed}`, 'decision survives reload');
+  await until(`!window.beforeQuestionReload && document.readyState==='complete' && ${closed}`, 'decision survives reload');
   if (mode !== 'skip') await until(`document.querySelector('.question-card')?.textContent.includes('Here')`, 'same answer');
 });
