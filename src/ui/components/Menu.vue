@@ -22,6 +22,7 @@ export function closeMenus() {
 // browser's. With `selectsText`, a finger held on the text itself selects it (see TouchSelection),
 // and only one held on the blank around it opens the menu. With `selectionItems`, a right click or a
 // long press on text already selected opens those items instead, for what was selected.
+import { keepComposerFocus } from '../composerFocus.ts';
 import { observeLayout } from '../observeLayout.ts';
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import {
@@ -61,6 +62,7 @@ const props = withDefaults(
     contentClass?: string;
     portalTarget?: HTMLElement;
     within?: string;
+    keepComposer?: boolean;
     selectsText?: boolean;
     selectionItems?: MenuItem[];
     selectionText?: (range: Range, root: Element, fallback: string) => string;
@@ -416,7 +418,9 @@ onBeforeUnmount(() => {
         :side-offset="context ? 2 : 6"
         :collision-padding="8"
         @copy="copySelected"
-        @close-auto-focus="context && $event.preventDefault()"
+        @open-auto-focus="keepComposer && keepComposerFocus($event)"
+        @mousedown="keepComposer && keepComposerFocus($event)"
+        @close-auto-focus="context ? $event.preventDefault() : keepComposer && keepComposerFocus($event)"
       >
         <div :aria-orientation="horizontal ? 'horizontal' : 'vertical'">
           <DropdownMenuLabel v-if="heading" class="menu-heading">{{ heading }}</DropdownMenuLabel>

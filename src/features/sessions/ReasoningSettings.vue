@@ -126,7 +126,7 @@ async function apply(value: string) {
 </script>
 
 <template>
-  <CommandPanel ref="panel" :title="i18n.t('reasoning.title')" @close="emit('close')">
+  <CommandPanel ref="panel" keep-composer :title="i18n.t('reasoning.title')" @close="emit('close')">
     <PickerList
       v-model="selected"
       v-model:query="query"

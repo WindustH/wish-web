@@ -25,6 +25,7 @@ import * as api from '../../core/api/endpoints.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { errorText, outcomeUnknown } from '../../core/errors.ts';
 import { useSendNotices } from '../../domain/chat/useSendNotices.ts';
+import { keepComposerFocus } from '../../ui/composerFocus.ts';
 import { useIsMobile } from '../../ui/composables/useMedia.ts';
 import { pageActivityKey, usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { useModelCatalog } from '../../domain/providers/useModelCatalog.ts';
@@ -471,6 +472,7 @@ onScopeDispose(() => {
         <template #tools>
           <div
             class="start-model-controls model-selection"
+            @mousedown="keepComposerFocus"
             :class="{ unread: !manuallySelected && (!defaultsKnown || (!selection.model && catalog.pending.value)) }"
           >
             <Hint :text="i18n.t('model.title')"

@@ -814,7 +814,7 @@ function onKeydown(e: KeyboardEvent) {
     </div>
     <div class="composer-footer">
       <div class="composer-actions">
-        <Menu :items="menuItems" side="top" align="start" @select="chooseAction">
+        <Menu :items="menuItems" keep-composer side="top" align="start" @select="chooseAction">
           <template #trigger>
             <button
               type="button"

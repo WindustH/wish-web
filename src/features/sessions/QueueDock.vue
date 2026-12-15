@@ -30,6 +30,7 @@ import { prefersReducedMotion, REDUCED_FADE_MS, useReducedMotion } from '../../u
 import { snapReorderDrag } from '../../ui/motion/reorderMotion.ts';
 import { awaitsAnswer } from '../../core/questionWatch.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
+import { activeMobileComposer, keepComposerFocus } from '../../ui/composerFocus.ts';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
 
 import { pendingUserContent, type PendingMessage } from '../../core/state/pendingMessages.ts';
@@ -104,6 +105,7 @@ watch(count, (count) => {
 });
 const label = computed(() => tr(`待发送消息（${count.value} 条）`, `Queued messages (${count.value})`));
 function closedFocus(event: Event) {
+  if (activeMobileComposer()) return event.preventDefault();
   if (count.value) return;
   // The trigger is about to leave the toolbar; do not return keyboard focus
   // to a button that no longer exists. Leave focus elsewhere untouched.
@@ -347,6 +349,7 @@ async function edit(item: QueuedDelivery) {
         :side-offset="10"
         :collision-padding="16"
         :aria-busy="busy"
+        @mousedown="keepComposerFocus"
         @open-auto-focus.prevent
         @close-auto-focus="closedFocus"
       >

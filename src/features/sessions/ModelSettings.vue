@@ -372,7 +372,7 @@ onBeforeUnmount(clearFlyoutTimer);
 </script>
 
 <template>
-  <CommandPanel ref="panel" :title="i18n.t('model.title')" @close="emit('close')">
+  <CommandPanel ref="panel" keep-composer :title="i18n.t('model.title')" @close="emit('close')">
     <div class="mp-root">
       <div class="mp-search">
         <Icon name="search" :size="15" aria-hidden="true" />

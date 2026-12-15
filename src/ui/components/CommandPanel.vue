@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { activeMobileComposer } from '../composerFocus.ts';
 import { scrimSurface } from '../androidScrim.ts';
 import Icon from './Icon.vue';
 import { onBeforeUnmount, ref, watch } from 'vue';
@@ -11,9 +12,23 @@ import { useDialogLayer } from '../composables/useDialogLayer.ts';
 import { useDialogFocus } from '../composables/useDialogFocus.ts';
 import { useBackLayer } from '../composables/useBackLayer.ts';
 
-const props = defineProps<{ title: string; busy?: boolean }>();
+const props = defineProps<{ title: string; busy?: boolean; keepComposer?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 const focus = useDialogFocus();
+// A modal focus trap would hide the focused composer from accessibility and
+// dismiss its IME. Keep the scrim, but only move focus on explicit search.
+const editor = props.keepComposer ? activeMobileComposer() : null;
+let caret: Range | undefined;
+function onPress(event: MouseEvent) {
+  if (!editor) return;
+  if (!(event.target instanceof HTMLInputElement)) {
+    event.preventDefault();
+    return;
+  }
+  const selection = window.getSelection();
+  if (selection?.rangeCount && editor.contains(selection.anchorNode) && editor.contains(selection.focusNode))
+    caret = selection.getRangeAt(0).cloneRange();
+}
 const layer = useDialogLayer();
 const hasChildDialog = useDialogNesting(() => pageActive.value);
 useBackLayer(
@@ -38,6 +53,14 @@ function close() {
   if (props.busy || closing.value) return;
   closeCompleted = false;
   closing.value = true;
+  if (editor?.isConnected && document.activeElement?.closest('.command-panel')) {
+    editor.focus({ preventScroll: true });
+    if (caret && editor.contains(caret.commonAncestorContainer)) {
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(caret);
+    }
+  }
   // An interrupted CSS animation must never leave an invisible modal mounted.
   closeTimer = setTimeout(finishClose, 300);
 }
@@ -61,6 +84,7 @@ defineExpose({ close, layer });
 
 <template>
   <DialogRoot
+    :modal="!editor"
     :open="pageActive && !closing"
     @update:open="
       (open) => {
@@ -69,7 +93,15 @@ defineExpose({ close, layer });
     "
   >
     <DialogPortal v-if="pageActive">
-      <DialogOverlay :as="scrimSurface" class="modal-overlay" :style="{ zIndex: layer }" />
+      <component
+        v-if="editor"
+        :is="scrimSurface"
+        class="modal-overlay"
+        :style="{ zIndex: layer }"
+        :data-state="closing ? 'closed' : 'open'"
+        @mousedown.prevent
+      />
+      <DialogOverlay v-else :as="scrimSurface" class="modal-overlay" :style="{ zIndex: layer }" />
       <!-- The fixed overlay owns pointer isolation. Avoid a document-wide pointer lock:
            cached routes can outlive a picker and must remain independently interactive. -->
       <DialogContent
@@ -79,8 +111,9 @@ defineExpose({ close, layer });
         :style="{ zIndex: layer + 1 }"
         :aria-describedby="undefined"
         :aria-busy="busy"
-        @open-auto-focus="focus.opened"
-        @close-auto-focus="focus.closed"
+        @mousedown="onPress"
+        @open-auto-focus="editor ? $event.preventDefault() : focus.opened($event)"
+        @close-auto-focus="editor ? $event.preventDefault() : focus.closed($event)"
         @escape-key-down="
           (event) => {
             if (busy) event.preventDefault();

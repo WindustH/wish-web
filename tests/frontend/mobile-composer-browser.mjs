@@ -77,28 +77,51 @@ await browserFixture(html,async({js,send,until,click})=>{
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:426,deviceScaleFactor:2,mobile:true});
   await until('document.querySelector(".composer-queue")?.offsetWidth>0','queue ready');
   await js(`new Promise(done=>setTimeout(done,280))`);
-  for(const [button,popup] of [['.composer-queue','.queue-bubble'],['.composer-menu','.menu-pop']]){
-    await js(`document.querySelector('.composer-input').focus()`);
-    await tap(button);
-    await until(`!!document.querySelector('${popup}')`,'first keyboard-up tap opens '+button);
-    await tap('.menu-backdrop');
-    await until(`!document.querySelector('${popup}')`,'dismiss '+button);
-  }
-  await js(`fixture.chat.deliveries.value=[];document.querySelector('.composer-input').focus()`);
-  await resize(390);
-  await until('!document.querySelector(".composer-queue")','queue removed');
-  const pick=async selector=>{
+  // A blur followed by a focus is too late: Android already hid the IME.
+  await js(`window.blurs=0;document.querySelector('.composer-input').addEventListener('blur',()=>window.blurs++)`);
+  const retained=async label=>assert.deepEqual(await js(`[document.activeElement.matches('.composer-input'),window.blurs]`),[true,0],label);
+  const checkTools=async()=>{
+    for(const [button,popup] of [['.composer-queue','.queue-bubble'],['.composer-menu','.menu-pop']]){
+      await tap(button);
+      await until(`!!document.querySelector('${popup}')`,'first keyboard-up tap opens '+button);
+      if(button==='.composer-queue')await tap('.queue-item');
+      await retained('opening '+button);
+      await tap('.menu-backdrop');
+      await until(`!document.querySelector('${popup}')`,'dismiss '+button);
+      await retained('closing '+button);
+    }
+  };
+  const openPicker=async()=>{
     await tap('.composer-model');
     await until('document.querySelectorAll(".mp-row").length===2 && !document.querySelector(".command-panel").getAnimations().length','picker opened with one tap');
+    await retained('opening model picker');
+  };
+  const pick=async selector=>{
+    await openPicker();
     await tap(selector);
     await until('!document.querySelector(".command-panel")','picker closed');
+    await retained('closing model picker');
   };
+  await checkTools();
   await pick('.command-close');
   assert.deepEqual(await js('fixture.changes'),[]);
-  await js('document.querySelector(".composer-input").focus()');
   await send('Input.insertText',{text:'帮我整理一下这段笔记'});
   await until('!document.querySelector(".send-btn").disabled && document.querySelector(".send-btn .send-arrow")','send ready');
+  await js(`getSelection().collapse(document.querySelector('.composer-input').firstChild,3)`);
+  await checkTools();
   await pick('.mp-row:not(.current) .mp-row-name');
+  assert.equal(await js('getSelection().focusOffset'),3,'toolbar taps preserve the caret inside a draft');
+  await openPicker();
+  await tap('.mp-search input');
+  await until(`document.activeElement.matches('.mp-search input')`,'explicit search takes focus');
+  await send('Input.insertText',{text:'two'});
+  await until(`document.querySelectorAll('.mp-row').length===1`,'model search works');
+  await tap('.command-close');
+  await until(`!document.querySelector('.command-panel') && document.activeElement.matches('.composer-input')`,'search hands focus back');
+  assert.equal(await js('getSelection().focusOffset'),3,'return to the same caret after search');
+  await js(`fixture.chat.deliveries.value=[]`);
+  await resize(390);
+  await until('!document.querySelector(".composer-queue")','queue removed');
   await until('document.querySelector(".composer-model").textContent.trim()==="MODEL TWO" && !document.querySelector(".send-btn").disabled','selection updated');
   assert.deepEqual(await js('fixture.changes'),['model-two']);
   assert.equal(await js('document.querySelector(".composer-input").textContent'),'帮我整理一下这段笔记');
