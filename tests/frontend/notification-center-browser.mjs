@@ -154,6 +154,10 @@ await browserFixture(html, async ({ js, until, send, click }) => {
   await until(`!!document.querySelector('.help-dialog.modal-page') && !document.querySelector('.app-menu')`, 'phone menu opens help as a page');
   await settle();
   assert.equal(await js(`document.activeElement.matches('input')`),false,'phone help does not summon the keyboard');
+  assert.ok(await js(`(()=>{
+    const list=document.querySelector('.help-results'), dialog=list.closest('.help-dialog');
+    return list.scrollHeight>list.clientHeight && Math.abs(list.getBoundingClientRect().right-dialog.getBoundingClientRect().right)<=1;
+  })()`),'help scrollport reaches the right edge');
   await writeScreenshot(send, 'mobile-help.png');
   await click('.help-dialog .modal-head > button');
   await until(`!document.querySelector('.help-dialog')`, 'back closes help');

@@ -148,6 +148,10 @@ await browserFixture(html, async ({ js, until, send }) => {
   assert.equal((await browserKey('F1'))[0].prevented,true,'F1 in the composer replaces browser help');
   await until('document.activeElement.matches(".help-results")','help owns focus');
   await js('new Promise(resolve=>setTimeout(resolve,300))');
+  assert.ok(await js(`(()=>{
+    const list=document.querySelector('.help-results'), dialog=list.closest('.help-dialog');
+    return list.scrollHeight>list.clientHeight && Math.abs(list.getBoundingClientRect().right-dialog.getBoundingClientRect().right)<=1;
+  })()`),'help scrollport reaches the right edge');
   await writeScreenshot(send,'desktop-help.png');
   await js('document.querySelector(".help-search input").focus()');
   await send('Input.insertText',{text:'btw'});
