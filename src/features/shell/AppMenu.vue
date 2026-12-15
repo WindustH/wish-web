@@ -7,6 +7,8 @@ import { computed, ref } from 'vue';
 import { useShortcutHint } from '../../ui/composables/useShortcutHint.ts';
 import { useRouter } from 'vue-router';
 import Icon from '../../ui/components/Icon.vue';
+import BadgedIcon from '../../ui/components/BadgedIcon.vue';
+import { openNotifications, unread, ongoing } from '../../ui/toast.ts';
 import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
 import SignOutDialog from '../connection/SignOutDialog.vue';
@@ -30,6 +32,7 @@ const items = computed<MenuItem[]>(() => [
   },
   { key: 'stats', icon: 'stats', label: i18n.t('nav.stats') },
   { key: 'data', icon: 'storage', label: tr('存储', 'Storage') },
+  { key: 'notification', label: tr('通知中心', 'Notifications') },
   { key: 'account', icon: 'account', label: tr('账户状态', 'Account status') },
   { key: 'sign-out', icon: 'log-out', label: tr('退出登录', 'Sign out'), separator: true },
 ]);
@@ -37,6 +40,7 @@ function choose(key: string) {
   if (key === 'settings') void router.push('/settings');
   else if (key === 'stats') void router.push('/stats');
   else if (key === 'data') void router.push('/data');
+  else if (key === 'notification') openNotifications();
   // A phone shows account status as a page of its own; a desktop as a window over the app.
   else if (key === 'account' && props.placement === 'header') void router.push('/account');
   else if (key === 'account') accountDialogOpen.value = true;
@@ -53,6 +57,17 @@ function choose(key: string) {
     :align="placement === 'sidebar' ? 'start' : 'end'"
     @select="choose"
   >
+    <template #label="{ item }">
+      <span v-if="item.key === 'notification'" class="app-menu-notifications">
+        <BadgedIcon name="bell" :count="unread" :dot="!!ongoing.length" />
+        {{ item.label }}
+        <span v-if="unread" class="visually-hidden">{{ tr(`${unread} 条未读`, `${unread} unread`) }}</span>
+        <span v-if="ongoing.length" class="visually-hidden">{{
+          tr(`${ongoing.length} 项进行中`, `${ongoing.length} ongoing`)
+        }}</span>
+      </span>
+      <template v-else>{{ item.label }}</template>
+    </template>
     <template #trigger>
       <button v-if="placement === 'sidebar'" type="button" class="app-menu-row">
         <span class="visually-hidden">{{ tr(`菜单 · ${server}`, `Menu · ${server}`) }}</span>
@@ -105,5 +120,20 @@ function choose(key: string) {
   width: max-content;
   min-width: 176px;
   max-width: min(280px, calc(100vw - 24px));
+}
+.app-menu-notifications {
+  display: flex;
+  align-items: center;
+}
+.app-menu .menu-item,
+.app-menu-notifications {
+  gap: 16px;
+}
+.app-menu .badged-icon {
+  width: 16px;
+  color: var(--fg-muted);
+}
+.app-menu .menu-item[data-highlighted] {
+  --badge-surface: var(--bg-hover);
 }
 </style>

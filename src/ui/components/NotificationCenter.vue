@@ -65,9 +65,6 @@ const clock = computed(() => new Intl.DateTimeFormat(intlLocale(), { hour: '2-di
 <style scoped>
 :global(.modal-card.notice-shade) {
   width: min(410px, calc(100vw - 24px));
-  top: calc(var(--viewport-top, 0px) + 10px + env(safe-area-inset-top));
-  left: 12px;
-  transform: none;
   border-radius: 16px;
   max-height: min(
     calc(var(--viewport-height, 100dvh) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),
@@ -82,13 +79,15 @@ const clock = computed(() => new Intl.DateTimeFormat(intlLocale(), { hour: '2-di
 }
 @media (max-width: 899px) {
   :global(.modal-card.notice-shade) {
+    top: calc(var(--viewport-top, 0px) + 10px + env(safe-area-inset-top));
+    transform: none;
     left: 0;
     right: 0;
     margin-inline: auto;
     width: min(460px, calc(100vw - 16px));
   }
 }
-@media (prefers-reduced-motion: no-preference) {
+@media (max-width: 899px) and (prefers-reduced-motion: no-preference) {
   :global(.modal-card.notice-shade:not([data-state='closed'])) {
     animation: shade-in 200ms var(--ease-out);
   }

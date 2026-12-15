@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { prefs } from '../../core/state/prefsSlice.ts';
-import NotificationBell from '../../ui/components/NotificationBell.vue';
 import { vNotificationPull } from '../../ui/notificationPull.ts';
 import { sessionPackageActions } from './sessionPackages.ts';
 import { drawerWorkspaceWidth } from '../../ui/composables/useSidebarResize.ts';
@@ -193,10 +191,7 @@ const pinnedKeys = computed(() => pins.value.keys.split(',').filter(Boolean));
 const visiblePins = computed(() => {
   if (isMobile.value || !Number.isFinite(toolbarWidth.value)) return [];
   // Leave room for the title, model selector and sidebar toggle.
-  const capacity = Math.max(
-    0,
-    Math.floor((toolbarWidth.value - (prefs.sessionListCollapsed.value ? 44 : 0) - (parentId.value ? 448 : 404)) / 44),
-  );
+  const capacity = Math.max(0, Math.floor((toolbarWidth.value - (parentId.value ? 448 : 404)) / 44));
   return pinnedKeys.value.flatMap((key) => sidebarViews.value.filter((v) => v.key === key)).slice(0, capacity);
 });
 const compactModel = computed(() => isMobile.value || toolbarWidth.value < 420);
@@ -725,7 +720,6 @@ watch(
               />
             </template>
           </div>
-          <NotificationBell v-if="isMobile || prefs.sessionListCollapsed.value" />
           <Hint v-for="item in visiblePins" :key="item.key" :text="item.label"
             ><button
               type="button"

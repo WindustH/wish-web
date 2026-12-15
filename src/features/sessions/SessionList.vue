@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import NotificationBell from '../../ui/components/NotificationBell.vue';
 import { vNotificationPull } from '../../ui/notificationPull.ts';
 import SessionListSkeleton from './SessionListSkeleton.vue';
 import { prefersReducedMotion } from '../../ui/motion/reducedMotion.ts';
@@ -480,14 +479,13 @@ onMounted(sessions.reopen);
   <div ref="keyboardRoot" class="sessions-pane" data-workspace-region="list" tabindex="-1">
     <header v-if="!isMobile" class="sl-brand">
       <span class="sl-toggle-space" aria-hidden="true" />
-      <Wordmark class="sl-brand-word" /><NotificationBell style="margin-left: auto" />
+      <Wordmark class="sl-brand-word" />
     </header>
     <header v-if="isMobile" v-notification-pull class="page-bar">
       <button type="button" class="btn ghost icon-only" :aria-label="i18n.t('chatbar.back')" @click="goHome(router)">
         <Icon name="arrow-left" />
       </button>
       <h1 class="page-bar-title">{{ tr('全部会话', 'All sessions') }}</h1>
-      <NotificationBell />
     </header>
     <div class="sl-masthead">
       <div class="sl-head">
@@ -820,7 +818,6 @@ onMounted(sessions.reopen);
   }
 }
 .sl-brand {
-  --badge-surface: var(--bg-sunken);
   display: flex;
   flex: none;
   align-items: center;

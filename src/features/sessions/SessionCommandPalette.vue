@@ -21,7 +21,7 @@ import { chat } from '../../core/state/chatSlice.ts';
 import * as api from '../../core/api/endpoints.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
-import { toast } from '../../ui/toast.ts';
+import { openNotifications, toast } from '../../ui/toast.ts';
 import {
   commandEfforts,
   commandText,
@@ -114,6 +114,7 @@ const globalCommands = computed(() => [
   { value: 'debug', label: 'debug', hint: tr('打开调试设置', 'Open debug settings') },
   { value: 'storage', label: 'storage', hint: tr('打开存储', 'Open storage') },
   { value: 'stats', label: 'stats', hint: tr('打开统计', 'Open statistics') },
+  { value: 'notification', label: 'notification', hint: tr('打开通知中心', 'Open notifications') },
   { value: 'status', label: 'status', hint: tr('打开账户面板', 'Open account status') },
   { value: 'usage', label: 'usage', hint: tr('打开账户面板', 'Open account status') },
   ...(props.skills
@@ -173,6 +174,7 @@ const commandIcons: Record<string, string> = {
   new: 'new-session',
   config: 'settings',
   debug: 'diagnostics',
+  notification: 'bell',
   status: 'account',
   usage: 'account',
   storage: 'storage',
@@ -443,7 +445,7 @@ function choose(index: number) {
     query.value === 'queue' ||
     isPanelCommand(query.value) ||
     navigationRoutes[query.value] ||
-    ['status', 'usage'].includes(query.value)
+    ['status', 'usage', 'notification'].includes(query.value)
   )
     void execute();
 }
@@ -477,10 +479,13 @@ async function execute() {
   const owner = props.sessionId;
   error.value = '';
   try {
-    if (name === 'status' || name === 'usage') {
+    if (name === 'status' || name === 'usage' || name === 'notification') {
       if (args.length) throw new Error(tr(`${name} 不接受参数。`, `${name} does not accept arguments.`));
       busy.value = true;
-      if (isMobile.value) {
+      if (name === 'notification') {
+        emit('close');
+        openNotifications();
+      } else if (isMobile.value) {
         const failure = await router.push('/account');
         if (!failure && mounted) emit('close');
       } else {

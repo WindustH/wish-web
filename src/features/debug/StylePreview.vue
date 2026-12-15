@@ -221,7 +221,7 @@ provide(openActivityKey, (value) => {
 .preview-sample {
   min-width: 0;
 }
-:global(.modal-card.style-sample-window .modal-body) {
+:global(.modal-card.compact.style-sample-window > .modal-body) {
   padding: 12px 16px 16px;
 }
 :global(.modal-card.sample-intrinsic) {

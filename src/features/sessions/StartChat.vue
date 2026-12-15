@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import NotificationBell from '../../ui/components/NotificationBell.vue';
 import { vNotificationPull } from '../../ui/notificationPull.ts';
 import { ApiError, getConnectionScope } from '../../core/api/client.ts';
 import { chat } from '../../core/state/chatSlice.ts';
-import { prefs } from '../../core/state/prefsSlice.ts';
 import {
   captureMessageDraft,
   pendingUserContent,
@@ -430,8 +428,8 @@ onScopeDispose(() => {
     >
       <Icon name="arrow-left" />
     </button>
-    <div v-if="mobile || prefs.sessionListCollapsed.value" v-notification-pull class="home-actions">
-      <NotificationBell /><AppMenu v-if="mobile && home" placement="header" />
+    <div v-if="mobile && home" v-notification-pull class="home-actions">
+      <AppMenu placement="header" />
     </div>
     <section
       v-if="preview && preview.state !== 'failed'"
