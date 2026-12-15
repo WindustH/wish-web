@@ -10,7 +10,7 @@ import Icon from '/src/ui/components/Icon.vue';
 import '/src/styles/tokens.css';import '/src/styles/base.css';import '/src/styles/components.css';
 import '/src/styles/codeHighlight.css';
 const markdown='# 理解 Transformer\n\n## 从输入到注意力\n\n每个词元先经过嵌入层，再加入位置编码。\n\n- Query：当前要查找的内容\n- Key：用于匹配的线索\n- Value：最终聚合的信息\n\n> 注意力让不同位置的信息相互关联。';
-const code='def attention(query, key, value):\n    """Scaled dot-product attention."""\n    scale = query.shape[-1] ** 0.5\n    scores = query @ key.T / scale\n    weights = softmax(scores)\n    return weights @ value\n';
+const code='# '+ 'long_code_line_'.repeat(10)+'\ndef attention(query, key, value):\n    """Scaled dot-product attention."""\n    scale = query.shape[-1] ** 0.5\n    scores = query @ key.T / scale\n    weights = softmax(scores)\n    return weights @ value\n';
 const plain='Project notes\n\nRead the documentation first.\nKeep the original file unchanged.\nLibrary names are display labels.\n';
 const texts=[markdown,code,plain];
 window.requests=[];
@@ -41,6 +41,13 @@ await browserFixture(html, async ({js,until,send,exceptions}) => {
     await js(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
     await until(`document.documentElement.clientWidth===${width}`,'viewport resized');
     assert.ok(await js('document.documentElement.scrollWidth<=innerWidth'),'covers do not widen the page');
+    assert.ok(await js(`(()=>{
+      const page=document.querySelector('#file1 .document-page'),pre=page.querySelector('pre');
+      const sheet=page.getBoundingClientRect(),ink=pre.getBoundingClientRect();
+      return pre.scrollWidth>pre.clientWidth && getComputedStyle(pre).overflowX==='clip' &&
+        ink.left-sheet.left>=9 && sheet.right-ink.right>=9 && Math.abs(ink.left-sheet.left-(sheet.right-ink.right))<1 &&
+        getComputedStyle(document.querySelector('#bookmark .document-markdown')).overflowX==='clip';
+    })()`),'long lines are clipped inside equal paper margins');
     await writeScreenshot(send, `library-documents-${theme}-${width}.png`);
   }
   assert.deepEqual(exceptions,[]);

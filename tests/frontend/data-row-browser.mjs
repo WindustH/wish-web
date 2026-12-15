@@ -6,8 +6,8 @@ import DataRow from '/src/features/data/DataRow.vue';
 import {registerBrowserPlatform} from '/src/platform/browser/index.ts';
 import '/src/styles/tokens.css';import '/src/styles/base.css';import '/src/styles/components.css';
 registerBrowserPlatform({namespace:'audit-data-row',version:1});
-const chosen=ref(false),actions=[],item={kind:'session',id:'fixture',name:'Storage fixture',model:'example',updated_at:0,bytes:{total:4096,blobs:4096}};
-createApp({render:()=>h(TooltipProvider,{},()=>h(DataRow,{item,parts:[{key:'blobs',label:'Files',color:'#888'}],actions:[{key:'inspect',label:'Inspect'}],chosen:chosen.value,onToggle:()=>chosen.value=!chosen.value,onAct:key=>actions.push(key)}))}).mount('#app');
+const chosen=ref(false),actions=[],item={kind:'session',id:'fixture',name:'Storage fixture',model:'example',updated_at:0,bytes:{total:4096,attachments:4096}};
+createApp({render:()=>h(TooltipProvider,{},()=>h(DataRow,{item,metric:'total',maximum:8192,parts:[{key:'attachments',label:'Files',color:'#888'}],actions:[{key:'inspect',label:'Inspect'}],chosen:chosen.value,onToggle:()=>chosen.value=!chosen.value,onAct:key=>actions.push(key)}))}).mount('#app');
 window.fixture={chosen,actions};
 </script></body></html>`;
 await browserFixture(html,async({js,send,until})=>{

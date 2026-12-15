@@ -32,6 +32,7 @@
   "chat-reading-anchor-browser.mjs": "extended",
   "coding-plan-web-browser.mjs": "ci",
   "data-row-browser.mjs": "extended",
+  "storage-scale-browser.mjs": "ci",
   "debug-queue-browser.mjs": "ci",
   "queue-drag-browser.mjs": "ci",
   "debug-windows-browser.mjs": "extended",
