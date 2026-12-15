@@ -9,6 +9,7 @@
   "model-cache-browser.mjs": "ci",
   "session-resume-browser.mjs": "ci",
   "sidebar-navigation-browser.mjs": "ci",
+  "tab-search-browser.mjs": "ci",
   "auto-workspace-browser.mjs": "ci",
   "legacy-entry-browser.mjs": "ci",
   "add-service-picker-browser.mjs": "ci",
