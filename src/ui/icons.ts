@@ -39,6 +39,7 @@ export const ICONS: Record<string, string> = {
     '<path d="M8 17.5c2.4-2.6 4.4-6.5 3-6.5-1.2 0 .2 6.5 4 6.5 2.8 0 .8-3.4-7 0Z" stroke-width="1.5"/>',
   ),
   video: `${wash('M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Z', 'M10 8l6 4-6 4Z')}<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4Z"/>`,
+  camera: `<path d="M3 9a2 2 0 0 1 2-2h2.5l1.7-3h5.6l1.7 3H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" ${SOFT}/><circle cx="12" cy="13" r="3.5"/>`,
   audio: [4, 10, 16, 10, 4]
     .map((height, index) => `<path d="M${4 + 4 * index} ${12 - height / 2}v${height}"/>`)
     .join(''),

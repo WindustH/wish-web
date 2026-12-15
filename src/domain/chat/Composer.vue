@@ -30,6 +30,7 @@ import { attachmentsForMessage } from '../../core/attachmentPlaceholders.ts';
 import {
   attachmentDraftsFor,
   attachmentLimits,
+  type PickedAttachment,
   type StoredAttachmentReference,
   type AttachmentInput,
 } from '../../core/attachments.ts';
@@ -45,6 +46,8 @@ import { transferAttachment, useComposerAttachments, type Attachment } from './u
 import { tr } from '../../core/i18n/tr.ts';
 import { expandSkillPaths, skillReference, type SkillMention } from '../../core/skillMentions.ts';
 import { isSendKey } from '../../ui/sendKey.ts';
+import { isAndroidApp } from '../../platform/native.ts';
+import CameraCapture from './CameraCapture.vue';
 import VoiceRecorder from './VoiceRecorder.vue';
 import { canRecordVoice } from './voiceRecording.ts';
 import ComposerSendButtons from './ComposerSendButtons.vue';
@@ -73,9 +76,16 @@ const props = defineProps<{
   createSession?: () => Promise<void> | void;
 }>();
 
+const systemCamera = computed(() => props.mobile || isAndroidApp());
 const menuItems = computed<MenuItem[]>(() => [
   { key: 'image', icon: 'image', label: i18n.t('chat.image') },
   { key: 'file', icon: 'paperclip', label: i18n.t('chat.attachment') },
+  ...(canRecordVoice()
+    ? [{ key: 'record', icon: 'audio', label: tr('录音', 'Record audio'), disabled: !voiceAvailable.value }]
+    : []),
+  ...(systemCamera.value || typeof navigator.mediaDevices?.getUserMedia === 'function'
+    ? [{ key: 'camera', icon: 'camera', label: tr('相机', 'Camera'), disabled: !canCapture.value }]
+    : []),
   ...(props.openSettings
     ? [{ key: 'settings', icon: 'tune', label: i18n.t('nav.settings'), disabled: props.settingsDisabled }]
     : []),
@@ -83,9 +93,13 @@ const menuItems = computed<MenuItem[]>(() => [
 function chooseAction(key: string) {
   if (key === 'settings') {
     if (!props.settingsDisabled) props.openSettings?.();
-  } else if (key === 'image' || key === 'file') {
+  } else if (key === 'record') {
+    if (voiceAvailable.value) void voice.value?.start();
+  } else if (key === 'camera' && !systemCamera.value) {
+    if (canCapture.value) cameraOpen.value = true;
+  } else if (key === 'image' || key === 'file' || key === 'camera') {
     // Start the picker in the activation event, retaining the editor's last caret.
-    const insertion = ta.value?.createInsertion();
+    const insertion = ta.value?.createInsertion(key === 'camera' ? 'after' : 'replace');
     void attach(key, (token) => insertion?.insert(token)).finally(() => insertion?.dispose());
   }
 }
@@ -458,38 +472,35 @@ const canCreate = computed(
 );
 const queueable = computed(() => running.value && (text.value.trim().length > 0 || attachments.value.length > 0));
 
-const showVoice = computed(
-  () =>
-    activePage.value &&
-    !running.value &&
-    !sending.value &&
-    !props.disabled &&
-    !canCreate.value &&
-    !readingAttachments.value &&
-    !historyLoading.value &&
-    !text.value.trim() &&
-    !attachments.value.length &&
-    canRecordVoice(),
+const voice = ref<InstanceType<typeof VoiceRecorder>>();
+const cameraOpen = ref(false);
+const canCapture = computed(
+  () => activePage.value && !sending.value && !props.disabled && !readingAttachments.value && !historyLoading.value,
 );
-async function recorded(bytes: ArrayBuffer) {
-  if (!showVoice.value) return;
-  const insertion = ta.value?.createInsertion();
+const voiceAvailable = computed(() => canCapture.value && canRecordVoice());
+const showVoice = computed(
+  () => voiceAvailable.value && !running.value && !canCreate.value && !text.value.trim() && !attachments.value.length,
+);
+watch(
+  [submissionKey, canCapture],
+  () => {
+    cameraOpen.value = false;
+  },
+  { flush: 'sync' },
+);
+async function captured(file: PickedAttachment) {
+  cameraOpen.value = false;
+  if (!canCapture.value) return;
+  const insertion = ta.value?.createInsertion('after');
   try {
-    await readAttachments(
-      [
-        {
-          name: `${tr('语音', 'Voice')}-${new Date().toTimeString().slice(0, 8).replace(/:/g, '-')}.wav`,
-          kind: 'file',
-          mime: 'audio/wav',
-          size: bytes.byteLength,
-          read: async () => bytes,
-        },
-      ],
-      (token) => insertion?.insert(token),
-    );
+    await readAttachments([file], (token) => insertion?.insert(token));
   } finally {
     insertion?.dispose();
   }
+}
+function recorded(bytes: ArrayBuffer) {
+  const name = `${tr('语音', 'Voice')}-${new Date().toTimeString().slice(0, 8).replace(/:/g, '-')}.wav`;
+  void captured({ name, kind: 'file', mime: 'audio/wav', size: bytes.byteLength, read: async () => bytes });
 }
 
 // The field grows with its text; the start page's larger one on a desktop keeps its height.
@@ -507,7 +518,7 @@ function mediaMode(item: AttachmentInput) {
 }
 
 async function submit() {
-  if (sending.value || !canSend.value) return;
+  if (voice.value?.active || cameraOpen.value || sending.value || !canSend.value) return;
   const owner = props.owner;
   while (pendingTextEdits.size) {
     await Promise.all([...pendingTextEdits]);
@@ -802,9 +813,16 @@ function onKeydown(e: KeyboardEvent) {
         </Menu>
         <slot name="tools" />
       </div>
-      <VoiceRecorder v-if="showVoice" :key="submissionKey" @recorded="recorded" />
+      <CameraCapture v-if="cameraOpen" @close="cameraOpen = false" @photo="captured(transferAttachment($event))" />
+      <VoiceRecorder
+        v-if="voiceAvailable"
+        ref="voice"
+        :key="submissionKey"
+        :shortcut="showVoice"
+        @recorded="recorded"
+      />
       <ComposerSendButtons
-        v-else
+        v-if="!showVoice"
         :running="running"
         :sending="sending"
         :can-send="canSend"

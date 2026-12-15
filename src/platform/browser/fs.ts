@@ -4,7 +4,7 @@ import type { PickedFile, PickFilesOptions } from '../index.ts';
 export const browserFs = {
   // Metadata is returned before reading bytes so the composer can reject a
   // large file before allocating its buffer. Cancelling does not leave a picker.
-  pickFiles({ multiple = false, accept = '' }: PickFilesOptions = {}): Promise<PickedFile[]> {
+  pickFiles({ multiple = false, accept = '', capture }: PickFilesOptions = {}): Promise<PickedFile[]> {
     return new Promise((resolve, reject) => {
       const input = document.createElement('input');
       input.type = 'file';
@@ -13,6 +13,7 @@ export const browserFs = {
       // Keep this platform hint out of other browsers' MIME filters.
       const androidChromium = /Android/i.test(navigator.userAgent) && /Chrome\//.test(navigator.userAgent);
       input.accept = !accept && androidChromium ? 'application/octet-stream' : accept;
+      if (capture) input.setAttribute('capture', capture);
       input.hidden = true;
       input.multiple = multiple;
       let finished = false;

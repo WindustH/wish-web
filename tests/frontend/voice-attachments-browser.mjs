@@ -28,7 +28,14 @@ const Audio=window.AudioContext;
 window.AudioContext=class extends Audio {
   constructor(){super();t.analysis=this}
 };
-navigator.mediaDevices.getUserMedia=async({audio})=>{
+const chart=document.createElement('canvas');chart.width=180;chart.height=100;
+const pen=chart.getContext('2d');pen.fillStyle='#336699';pen.fillRect(0,0,180,100);
+navigator.mediaDevices.getUserMedia=async({audio,video})=>{
+  if(video){
+    if(audio)throw Error('Camera must not request the microphone');
+    const stream=chart.captureStream(10);t.camera=stream.getVideoTracks()[0];
+    setTimeout(()=>{pen.fillRect(0,0,180,100);t.camera.requestFrame()},150);return stream;
+  }
   t.calls++;
   await ctx.resume();
   const osc=ctx.createOscillator();const dest=ctx.createMediaStreamDestination();
@@ -144,6 +151,46 @@ await browserFixture(html,async({js,send,until,click})=>{
     await until('document.querySelector(".message-video video")?.currentTime>0','history video plays inline');
     await writeScreenshot(send,'playing.png');
   }
+  // The menu remains useful for mixed drafts, not only an empty composer.
+  const select=async label=>{
+    await click('.composer-menu');
+    await until('!!document.querySelector(".menu-pop .menu-item")','capture menu');
+    await js(`Array.from(document.querySelectorAll('.menu-pop .menu-item')).find(el=>el.textContent.trim()===${JSON.stringify(label)}).dataset.captureTest='yes'`);
+    await click('[data-capture-test=yes]');
+    await until('!document.querySelector(".menu-pop")','capture menu closed');
+  };
+  await js(`fixture.content.value=[];fixture.sent=null;document.querySelector('.composer-input').focus()`);
+  await send('Input.insertText',{text:'保留草稿'});
+  await until('!document.querySelector(".voice-btn")','send replaces the quick recorder');
+  await select('录音');
+  await until('!!document.querySelector(".voice-finish")','record from menu');
+  await js('fixture.tone(0.1)');
+  await new Promise(resolve=>setTimeout(resolve,480));
+  await click('.voice-finish');
+  await until('fixture.draft()?.mime==="audio/wav" && !!document.querySelector(".inline-attachment-token")','recording appended');
+  await js(`window.inputClick=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){
+    if(this.type!=='file')return inputClick.call(this);
+    fixture.picker=this;
+  }`);
+  await select('相机');
+  assert.deepEqual(await js('[fixture.picker.accept,fixture.picker.getAttribute("capture"),fixture.picker.multiple]'),['image/*','environment',false]);
+  await js(`(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.of(255,216,255,224,1,2,3,4,5,6,7,8)],'photo.jpg',{type:'image/jpeg'}));fixture.picker.files=dt.files;fixture.picker.dispatchEvent(new Event('change'));})()`);
+  await until('document.querySelectorAll(".inline-attachment-token").length===2','camera photo appended');
+  assert.ok(await js(`document.querySelector('.composer-input').textContent.includes('保留草稿')&&!fixture.sent`));
+  await select('相机');
+  await js(`fixture.picker.dispatchEvent(new Event('cancel'));HTMLInputElement.prototype.click=inputClick`);
+  assert.equal(await js('document.querySelectorAll(".inline-attachment-token").length'),2);
+  await js('fixture.mobile.value=false');await resize(1100);
+  await select('相机');
+  await until('document.querySelector(".camera-preview")?.readyState>=2','live desktop camera');
+  await until('!document.querySelector(".modal-card").getAnimations().length','preview open');
+  await click('.modal-foot button');
+  await until('fixture.camera.readyState==="ended" && document.querySelectorAll(".inline-attachment-token").length===3','desktop camera releases after capture');
+  assert.ok(await js('!fixture.sent'));
+  await select('相机');
+  await until('fixture.camera.readyState==="live"','desktop camera reopens');
+  await js('fixture.owner.value="s3"');
+  await until('fixture.camera.readyState==="ended" && !document.querySelector(".camera-preview") && !fixture.draft()','switch closes camera without attaching a frame');
   await js('fixture.mobile.value=false;fixture.content.value=[]');
   await resize(1100);await start();
   await js("document.documentElement.dataset.theme='light';fixture.phrase()");

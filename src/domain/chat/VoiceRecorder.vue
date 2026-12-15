@@ -8,6 +8,7 @@ import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
 import VoiceWaveform from './VoiceWaveform.vue';
 import { maxVoiceSeconds, voiceWav } from './voiceRecording.ts';
 
+defineProps<{ shortcut: boolean }>();
 const emit = defineEmits<{ recorded: [bytes: ArrayBuffer] }>();
 const state = ref<'idle' | 'requesting' | 'recording' | 'encoding'>('idle');
 const elapsed = ref(0);
@@ -112,9 +113,10 @@ async function start() {
     if (id === generation) failed(error);
   }
 }
+defineExpose({ start, active: computed(() => state.value !== 'idle') });
 </script>
 <template>
-  <Hint :text="tr('录制语音', 'Record audio')">
+  <Hint v-if="shortcut" :text="tr('录制语音', 'Record audio')">
     <button
       type="button"
       class="send-btn voice-btn"

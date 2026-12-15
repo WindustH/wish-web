@@ -58,7 +58,7 @@ await browserFixture(html, async ({ js, until, send }) => {
     await touch('touchEnd');
   }
   await tap('.composer-menu');
-  await until('document.querySelectorAll(".menu-pop .menu-item").length===2', 'composer actions open');
+  await until('document.querySelectorAll(".menu-pop .menu-item").length===4', 'composer actions open');
   assert.equal(await js(`(()=>{const [a,b]=[...document.querySelectorAll('.menu-pop .menu-item')].map(el=>el.getBoundingClientRect());return a.top===b.top && a.right<=b.left && b.right<=innerWidth && a.height>=36;})()`),true,'composer actions share one touch row');
   await writeScreenshot(send, 'composer-strip.png');
   await tap('.menu-backdrop');

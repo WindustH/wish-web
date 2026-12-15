@@ -43,6 +43,7 @@ export interface NotifyAdapter {
 }
 
 export interface PickFilesOptions {
+  capture?: 'environment';
   multiple?: boolean;
   accept?: string;
 }

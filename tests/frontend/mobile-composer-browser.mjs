@@ -56,9 +56,9 @@ await browserFixture(html,async({js,send,until,click})=>{
     assert.ok(await js(`(()=>{const [menu,send,editor]=['.composer-menu','.send-btn','.composer-input'].map(sel=>document.querySelector(sel).getBoundingClientRect());
       return menu.left<send.left && Math.abs(menu.top+menu.height/2-send.top-send.height/2)<1 && editor.bottom<=menu.top && send.right<=innerWidth})()`),'one action row below the draft at '+width);
     await (width<900 ? tap : click)('.composer-menu');
-    await until(`document.querySelectorAll('.menu-pop .menu-item').length===3`,'attachment and settings actions open');
-    assert.deepEqual(await js(`[...document.querySelectorAll('.menu-pop .menu-item')].map(el=>el.textContent.trim())`),['图片','附件','设置']);
-    assert.equal(await js(`document.querySelector('.menu-pop').getAttribute('aria-orientation')`),width<900?'horizontal':'vertical');
+    await until(`document.querySelectorAll('.menu-pop .menu-item').length===5`,'attachment and settings actions open');
+    assert.deepEqual(await js(`[...document.querySelectorAll('.menu-pop .menu-item')].map(el=>el.textContent.trim())`),['图片','附件','录音','相机','设置']);
+    assert.equal(await js(`document.querySelector('.menu-pop').getAttribute('aria-orientation')`),'vertical');
     await js(`new Promise(resolve=>setTimeout(resolve,220))`);
     await writeScreenshot(send,`footer-${width}.png`);
   }

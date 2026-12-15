@@ -395,13 +395,19 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
     saveAttachmentDrafts(attachmentsOwnerId.value, attachments.value);
   }
 
-  async function attach(kind: 'image' | 'file', inserted?: (placeholder: string) => void) {
+  async function attach(action: 'image' | 'file' | 'camera', inserted?: (placeholder: string) => void) {
     const epoch = attachmentEpoch;
     try {
-      const picked = await platform('fs').pickFiles({
-        multiple: true,
-        accept: kind === 'image' ? 'image/png,image/jpeg,image/gif,image/webp,image/bmp,image/tiff,.tif,.tiff' : '',
-      });
+      const kind = action === 'camera' ? 'image' : action;
+      const picked = await platform('fs').pickFiles(
+        action === 'camera'
+          ? { accept: 'image/*', capture: 'environment' }
+          : {
+              multiple: true,
+              accept:
+                kind === 'image' ? 'image/png,image/jpeg,image/gif,image/webp,image/bmp,image/tiff,.tif,.tiff' : '',
+            },
+      );
       if (epoch !== attachmentEpoch) return;
       await readAttachments(
         picked.map((file: Omit<PickedAttachment, 'kind'>) => ({ ...file, kind })),
