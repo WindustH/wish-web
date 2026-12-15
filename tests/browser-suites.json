@@ -122,6 +122,7 @@
   "terminal-columns-browser.mjs": "ci",
   "terminal-kitty-grid-browser.mjs": "ci",
   "terminal-protocol-browser.mjs": "hardware",
+  "terminal-restty-browser.mjs": "hardware",
   "terminal-settings-browser.mjs": "ci",
   "thinking-viewport-browser.mjs": "extended",
   "thumbnail-cache-browser.mjs": "extended",

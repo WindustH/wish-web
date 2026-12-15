@@ -3,6 +3,8 @@ import {browserFixture} from './browserFixture.mjs';
 import {writeScreenshot} from '../artifacts.mjs';
 const html=String.raw`<!doctype html><html data-theme="dark"><meta name="viewport" content="width=device-width,initial-scale=1"><body><div id="app"></div><script type="module">
 import {createApp,h,provide,computed,KeepAlive} from 'vue';import {createRouter,createMemoryHistory,RouterView} from 'vue-router';import {TooltipProvider} from 'reka-ui';
+import {prefs} from '/src/core/state/prefsSlice.ts';
+import {platform} from '/src/platform/index.ts';
 import {i18n} from '/src/core/i18n/index.ts';
 import SettingsView from '/src/features/settings/SettingsView.vue';import {closeOverlayKey} from '/src/ui/composables/overlay.ts';import {registerBrowserPlatform} from '/src/platform/browser/index.ts';import {applyTokens} from '/src/ui/applyTokens.ts';
 import '/src/styles/tokens.css';import '/src/styles/base.css';import '/src/styles/components.css';import '/src/domain/settings/settings.css';
@@ -10,10 +12,21 @@ registerBrowserPlatform({namespace:'terminal-settings',version:1});applyTokens()
 const config={providers:{},accounts:{},defaults:{provider:'',model:'',tools:{shell:false,script_permissions:{blobs:7,shell:7,workspace:63,directories:[]},ask_user:true,history_search:true,blob:true,sessions:true,mcp:true,skills:true,web_search:true}},proxy:{mode:'direct',url:'',username:'',password:''},shell:{program:'',args:null,env:{},use_network_proxy:false},terminal:{shell:'',persistence:'none',per_session:false,session_name:'',font_size:13,colors:{}},search:{order:[],providers:{}}};
 window.fetch=async(input,opts={})=>{const path=new URL(String(input),location.href).pathname;if(path==='/api/config'){if(opts.method==='PUT'){const body=JSON.parse(opts.body);saves.push(body);Object.assign(config,body.config);}return Response.json({config,revision:'1'});}if(path.endsWith('/shells'))return Response.json({default:{program:'/bin/zsh',args:[]},installed:[{program:'/bin/bash',args:[]}]});if(path.endsWith('/proxy-environment'))return Response.json({variables:[]});return Response.json({presets:[],providers:[],available:true});};
 const router=createRouter({history:createMemoryHistory(),routes:[{path:'/settings',component:SettingsView},{path:'/home',component:{render:()=>h('p','Home')}}]});await router.push('/settings?section=terminal');await router.isReady();
-createApp({setup(){provide(closeOverlayKey,()=>router.push('/home'));return()=>h(TooltipProvider,{},()=>h(RouterView,{},({Component})=>h(KeepAlive,{},()=>h(Component))));}}).use(router).mount('#app');window.fixture={router,i18n};
+createApp({setup(){provide(closeOverlayKey,()=>router.push('/home'));return()=>h(TooltipProvider,{},()=>h(RouterView,{},({Component})=>h(KeepAlive,{},()=>h(Component))));}}).use(router).mount('#app');window.fixture={router,i18n,loadEngine(engine){
+  platform('storage').set('pref.terminalEngine',engine);
+  prefs.load();
+  return prefs.terminalEngine.value;
+}};
 </script></body></html>`;
 await browserFixture(html,async({js,until,send,click,exceptions})=>{
  await until('!!document.querySelector(".terminal-preview")','terminal settings');
+ assert.equal(await js("fixture.loadEngine('xterm')"),'xterm');
+ assert.equal(await js("fixture.loadEngine('retired')"),'restty');
+ await click('[data-setting=engine] .control-select');
+ await until('!!document.querySelector(".control-select-option")','terminal engines');
+ assert.deepEqual(await js('[...document.querySelectorAll(".control-select-option")].map(o=>o.dataset.value)'),['restty','xterm']);
+ await click('.control-select-option[data-value=restty]');
+ await until('!document.querySelector(".control-select-option")','engine selected');
  assert.deepEqual(await js('[...document.querySelectorAll(".settings-group-rows")].map(group=>group.children.length)'),[3,5,4,3]);
  assert.equal(await js('!!document.querySelector(".settings-footer")'),false,'clean settings have no save bar');
  const open = async (id) => {
