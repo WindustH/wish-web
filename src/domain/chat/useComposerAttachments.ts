@@ -395,7 +395,10 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
     saveAttachmentDrafts(attachmentsOwnerId.value, attachments.value);
   }
 
-  async function attach(action: 'image' | 'file' | 'camera' | 'video', inserted?: (placeholder: string) => void) {
+  async function attach(
+    action: 'image' | 'file' | 'camera' | 'video' | 'audio',
+    inserted?: (placeholder: string) => void,
+  ) {
     const epoch = attachmentEpoch;
     try {
       const kind = action === 'camera' || action === 'image' ? 'image' : 'file';
@@ -403,11 +406,13 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
         // Native WebViews dispatch still and video capture as distinct system intents.
         action === 'camera' || action === 'video'
           ? { accept: action === 'video' ? 'video/*' : 'image/*', capture: 'environment' }
-          : {
-              multiple: true,
-              accept:
-                kind === 'image' ? 'image/png,image/jpeg,image/gif,image/webp,image/bmp,image/tiff,.tif,.tiff' : '',
-            },
+          : action === 'audio'
+            ? { accept: 'audio/*' }
+            : {
+                multiple: true,
+                accept:
+                  kind === 'image' ? 'image/png,image/jpeg,image/gif,image/webp,image/bmp,image/tiff,.tif,.tiff' : '',
+              },
       );
       if (epoch !== attachmentEpoch) return;
       await readAttachments(

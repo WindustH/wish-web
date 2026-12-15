@@ -11,6 +11,9 @@ body {
 }
 html {
   overscroll-behavior-y: none;
+  /* Keep the same type scale as a fresh load after rotating an iPad. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 /* Touch zoom belongs to media viewers; ordinary UI keeps native one-finger scrolling. */
 @media (pointer: coarse) {

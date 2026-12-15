@@ -186,7 +186,27 @@ await browserFixture(html,async({js,send,until,click})=>{
   await js(`(()=>{const dt=new DataTransfer();dt.items.add(new File(['mock movie'],'clip.mp4',{type:'video/mp4'}));fixture.picker.files=dt.files;fixture.picker.dispatchEvent(new Event('change'));HTMLInputElement.prototype.click=inputClick})()`);
   await until('document.querySelectorAll(".inline-attachment-token").length===3','video attached');
   assert.ok(await js(`fixture.items().some(item=>item.kind==='file'&&item.mime==='video/mp4')&&!fixture.sent`));
-  await js('fixture.mobile.value=false');await resize(1100);
+  // iPadOS can advertise a desktop Mac and cross the layout breakpoint on rotation.
+  await js(`Object.defineProperties(navigator,{platform:{value:'MacIntel',configurable:true},maxTouchPoints:{value:5,configurable:true}});
+    HTMLInputElement.prototype.click=function(){if(this.type==='file')fixture.picker=this;else inputClick.call(this)};fixture.mobile.value=false`);
+  await resize(1100);
+  await select('拍照');
+  assert.deepEqual(await js(`[fixture.picker.accept,fixture.picker.getAttribute('capture')]`),['image/*','environment']);
+  await js(`fixture.picker.dispatchEvent(new Event('cancel'))`);
+  await select('录像');
+  assert.deepEqual(await js(`[fixture.picker.accept,fixture.picker.getAttribute('capture')]`),['video/*','environment']);
+  await js(`fixture.picker.dispatchEvent(new Event('cancel'));fixture.getMedia=navigator.mediaDevices.getUserMedia;navigator.mediaDevices.getUserMedia=undefined;fixture.mobile.value=true`);
+  await resize(820);
+  await select('录音');
+  await until(`!!document.querySelector('.recording-help')`,'unsupported live recording explains the fallback');
+  await js(`document.querySelector('.recording-help .primary').click()`);
+  assert.equal(await js('fixture.picker.accept'),'audio/*');
+  await js(`fixture.picker.dispatchEvent(new Event('cancel'));fixture.mobile.value=false`);
+  await resize(1100);
+  await select('拍照');
+  assert.equal(await js('fixture.picker.accept'),'image/*','no getUserMedia requirement for iPad landscape');
+  await js(`fixture.picker.dispatchEvent(new Event('cancel'));navigator.mediaDevices.getUserMedia=fixture.getMedia;delete navigator.platform;delete navigator.maxTouchPoints;HTMLInputElement.prototype.click=inputClick;fixture.mobile.value=true`);
+  await js('fixture.mobile.value=false');
   await select('相机');
   await until('document.querySelector(".camera-preview")?.readyState>=2','live desktop camera');
   await until('!document.querySelector(".modal-card").getAnimations().length','preview open');

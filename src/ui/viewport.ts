@@ -1,3 +1,5 @@
+import { MOBILE_QUERY, refreshMobileLayout } from './composables/useMedia.ts';
+
 /** Keep the app and its portalled sheets inside the visible (keyboard-sized) viewport.
  * Do not change the layout in response to pinch zoom, or scroll any inner panel.
  */
@@ -6,7 +8,7 @@ export function installViewport(): () => void {
   if (!viewport) return () => {};
   const root = document.documentElement;
   const touch = matchMedia('(any-pointer: coarse)');
-  const phone = matchMedia('(max-width: 899px)');
+  const phone = matchMedia(MOBILE_QUERY);
   let restingWidth = 0,
     restingHeight = 0;
   let frame = 0;
@@ -14,14 +16,23 @@ export function installViewport(): () => void {
   let until = 0;
   let lastEvent = 0;
   let pageHidden = false;
+  let rotatingUntil = 0;
 
   function update() {
     frame = 0;
     clearTimeout(timer);
-    if (pageHidden || document.hidden || Math.abs(viewport!.scale - 1) > 0.01) return;
-    const visible = viewport!.height;
-    if (visible <= 0) return;
+    if (pageHidden || document.hidden) return;
+    const width = root.clientWidth;
+    if (restingWidth && width !== restingWidth) rotate();
+    if (performance.now() < rotatingUntil) refreshMobileLayout();
     const layout = root.clientHeight;
+    const visible = viewport!.height;
+    // On rotation iPadOS can briefly report the old scale, zero height or
+    // the previous orientation's visual viewport. Do not pin that old size.
+    if (Math.abs(viewport!.scale - 1) > 0.01 || visible <= 0 || layout <= 0) {
+      if (performance.now() < rotatingUntil) timer = window.setTimeout(schedule, 100);
+      return;
+    }
     const height = visible >= layout - 1 ? layout : visible;
     const hidden = Math.max(0, layout - height);
     const editing = document.activeElement?.matches(
@@ -30,7 +41,6 @@ export function installViewport(): () => void {
     // Android can resize the layout itself (hidden stays zero), whereas a browser
     // may only shorten the visual viewport. Remember the unoccluded size across
     // focus changes and the closing animation, never across a rotation.
-    const width = root.clientWidth;
     const mobile = phone.matches || touch.matches;
     if (
       !mobile ||
@@ -62,7 +72,8 @@ export function installViewport(): () => void {
     // A notification can precede the geometry it announces. Probe briefly even at
     // full height; while occluded, never mistake repeated keyboard-up samples for
     // convergence. A long-lived keyboard can dismiss silently without blurring.
-    if (now < until && (hidden > 1 || now - lastEvent < 350)) timer = window.setTimeout(schedule, 140);
+    if (now < rotatingUntil || (now < until && (hidden > 1 || now - lastEvent < 350)))
+      timer = window.setTimeout(schedule, 140);
     else if (open) timer = window.setTimeout(schedule, 750);
   }
   function schedule() {
@@ -83,6 +94,13 @@ export function installViewport(): () => void {
     root.style.removeProperty('--resting-height');
     restingWidth = restingHeight = 0;
   }
+  function rotate() {
+    // Discard stale keyboard offsets even if the scale never returns to 1.
+    // CSS 100dvh owns the interim layout; ordinary pinch zoom keeps its pan.
+    reset();
+    rotatingUntil = performance.now() + 1300;
+    settle();
+  }
   function visibility() {
     if (document.hidden) reset();
     else settle();
@@ -101,6 +119,8 @@ export function installViewport(): () => void {
   viewport.addEventListener('resize', settle);
   viewport.addEventListener('scroll', settle);
   window.addEventListener('resize', settle);
+  window.addEventListener('orientationchange', rotate);
+  window.screen.orientation?.addEventListener('change', rotate);
   window.addEventListener('pagehide', hide);
   window.addEventListener('pageshow', show);
   document.addEventListener('visibilitychange', visibility);
@@ -114,6 +134,8 @@ export function installViewport(): () => void {
     viewport.removeEventListener('resize', settle);
     viewport.removeEventListener('scroll', settle);
     window.removeEventListener('resize', settle);
+    window.removeEventListener('orientationchange', rotate);
+    window.screen.orientation?.removeEventListener('change', rotate);
     window.removeEventListener('pagehide', hide);
     window.removeEventListener('pageshow', show);
     document.removeEventListener('visibilitychange', visibility);

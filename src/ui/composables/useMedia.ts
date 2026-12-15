@@ -16,5 +16,24 @@ export function useMedia(query: string) {
 /** The phone layout: narrower than the two-pane desktop shell. */
 export const MOBILE_QUERY = `(max-width: ${cfg.breakpoints.desktop - 1}px)`;
 
-/** Whether the phone layout is showing, as it changes. */
-export const useIsMobile = () => useMedia(MOBILE_QUERY);
+// All panes must cross the breakpoint in one Vue update. In particular,
+// WebKit can deliver individual MediaQueryList events on different frames.
+const mobile = ref(false);
+let query: MediaQueryList | undefined;
+let owners = 0;
+export function refreshMobileLayout() {
+  if (query) mobile.value = query.matches;
+}
+export function useIsMobile() {
+  if (!owners++) {
+    query = matchMedia(MOBILE_QUERY);
+    query.addEventListener('change', refreshMobileLayout);
+    refreshMobileLayout();
+  }
+  onScopeDispose(() => {
+    if (--owners) return;
+    query?.removeEventListener('change', refreshMobileLayout);
+    query = undefined;
+  });
+  return mobile;
+}

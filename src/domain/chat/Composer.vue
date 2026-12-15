@@ -46,7 +46,8 @@ import { transferAttachment, useComposerAttachments, type Attachment } from './u
 import { tr } from '../../core/i18n/tr.ts';
 import { expandSkillPaths, skillReference, type SkillMention } from '../../core/skillMentions.ts';
 import { isSendKey } from '../../ui/sendKey.ts';
-import { isAndroidApp } from '../../platform/native.ts';
+import Modal from '../../ui/components/Modal.vue';
+import { isAndroidApp, isIosDevice } from '../../platform/native.ts';
 import CameraCapture from './CameraCapture.vue';
 import VoiceRecorder from './VoiceRecorder.vue';
 import { canRecordVoice } from './voiceRecording.ts';
@@ -76,12 +77,18 @@ const props = defineProps<{
   createSession?: () => Promise<void> | void;
 }>();
 
-const systemCamera = computed(() => props.mobile || isAndroidApp());
+// A landscape iPad uses desktop layout (and often a Mac user agent), but
+// capture still belongs to the device picker, not the desktop viewfinder.
+const systemCamera = computed(
+  () => props.mobile || isIosDevice() || isAndroidApp() || /Android/i.test(navigator.userAgent),
+);
+const recordingHelp = ref(false);
+const windowSecure = window.isSecureContext;
 const menuItems = computed<MenuItem[]>(() => [
   { key: 'image', icon: 'image', label: i18n.t('chat.image') },
   { key: 'file', icon: 'paperclip', label: i18n.t('chat.attachment') },
-  ...(canRecordVoice()
-    ? [{ key: 'record', icon: 'audio', label: tr('录音', 'Record audio'), disabled: !voiceAvailable.value }]
+  ...(canRecordVoice() || systemCamera.value
+    ? [{ key: 'record', icon: 'audio', label: tr('录音', 'Record audio'), disabled: !canCapture.value }]
     : []),
   ...(systemCamera.value
     ? [
@@ -100,9 +107,10 @@ function chooseAction(key: string) {
     if (!props.settingsDisabled) props.openSettings?.();
   } else if (key === 'record') {
     if (voiceAvailable.value) void voice.value?.start();
+    else if (canCapture.value) recordingHelp.value = true;
   } else if (key === 'camera' && !systemCamera.value) {
     if (canCapture.value) cameraOpen.value = true;
-  } else if (key === 'image' || key === 'file' || key === 'camera' || key === 'video') {
+  } else if (key === 'image' || key === 'file' || key === 'audio' || key === 'camera' || key === 'video') {
     // Start the picker in the activation event, retaining the editor's last caret.
     const insertion = ta.value?.createInsertion(key === 'camera' || key === 'video' ? 'after' : 'replace');
     void attach(key, (token) => insertion?.insert(token)).finally(() => insertion?.dispose());
@@ -500,6 +508,7 @@ watch(
   [submissionKey, canCapture],
   () => {
     cameraOpen.value = false;
+    recordingHelp.value = false;
   },
   { flush: 'sync' },
 );
@@ -829,6 +838,39 @@ function onKeydown(e: KeyboardEvent) {
         </Menu>
         <slot name="tools" />
       </div>
+      <Modal
+        v-if="recordingHelp"
+        :open="true"
+        compact
+        content-class="recording-help"
+        :title="tr('录音', 'Record audio')"
+        @close="recordingHelp = false"
+      >
+        {{
+          windowSecure
+            ? tr(
+                '当前浏览器不支持直接录音，可以选择已有的录音文件。',
+                'This browser cannot record audio here. Choose an existing recording instead.',
+              )
+            : tr(
+                '浏览器只允许在安全连接下使用麦克风。请用 HTTPS 打开 Wish，或选择已有的录音文件。',
+                'Your browser requires a secure connection for the microphone. Open Wish over HTTPS or choose an existing recording.',
+              )
+        }}
+        <template #footer>
+          <button type="button" class="btn ghost" @click="recordingHelp = false">{{ tr('取消', 'Cancel') }}</button>
+          <button
+            type="button"
+            class="btn primary"
+            @click="
+              recordingHelp = false;
+              chooseAction('audio');
+            "
+          >
+            {{ tr('选择录音', 'Choose recording') }}
+          </button>
+        </template>
+      </Modal>
       <CameraCapture v-if="cameraOpen" @close="cameraOpen = false" @capture="captured(transferAttachment($event))" />
       <VoiceRecorder
         v-if="voiceAvailable"

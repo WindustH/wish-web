@@ -54,6 +54,17 @@ await browserFixture(html, async ({ js, until, send }) => {
   assert.equal((await bounds()).height,390,'pinch zoom does not reflow the app');
   await js('fixture.viewport(390)');await flush();
   assert.equal(await js('scrollY'),0);
+  // iPadOS sometimes announces rotation while scale and viewport height still
+  // describe the old orientation. The final metrics need not signal another resize.
+  await js('fixture.viewport(390,0,false,1.25);window.dispatchEvent(new Event("orientationchange"))');
+  await send('Emulation.setDeviceMetricsOverride',{width:820,height:1180,deviceScaleFactor:1,mobile:true});
+  await flush();
+  assert.deepEqual(await bounds(),{top:0,height:1180,bottom:1180},'no stale landscape height during rotation');
+  await js('fixture.viewport(1180,0,false)');
+  await until(`document.documentElement.style.getPropertyValue('--viewport-height')==='1180px'`,'late scale recovery without another event');
+  await send('Emulation.setDeviceMetricsOverride',{width:1180,height:820,deviceScaleFactor:1,mobile:true});
+  await js(`fixture.viewport(820);window.dispatchEvent(new Event('orientationchange'))`);await flush();
+  assert.deepEqual(await bounds(),{top:0,height:820,bottom:820},'tablet landscape after round trip');
   await js('fixture.stop();fixture.viewport(200)');await flush();
   assert.equal(await js('document.documentElement.style.getPropertyValue("--viewport-height")'),'','teardown removes viewport state and pending listeners');
   console.log('Keyboard viewport: resize/pan, editor/dialog bounds, delayed dismissal, focused dismissal, inner scroll, rotation and zoom passed');
