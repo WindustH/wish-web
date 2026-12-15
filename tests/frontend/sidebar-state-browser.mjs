@@ -9,12 +9,15 @@ const quoteJpeg = Buffer.from(
 const html = String.raw`<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><body><div id="app"></div><script type="module">
 import {createApp,h} from 'vue';import {createRouter,createMemoryHistory,RouterView} from 'vue-router';import {TooltipProvider} from 'reka-ui';
 import {createBackLayers,setBackLayers} from '/src/ui/backLayers.ts';
+import {rememberWorkspaceFocus} from '/src/features/sessions/workspaceKeyboard.ts';
+import {shortcuts} from '/src/core/state/shortcutsSlice.ts';
 import ChatPane from '/src/features/sessions/ChatPane.vue';
 import {chat} from '/src/core/state/chatSlice.ts';
 import {orderedUserContent} from '/src/core/api/userContent.ts';
 import {registerBrowserPlatform} from '/src/platform/browser/index.ts';
 import '/src/styles/tokens.css';import '/src/styles/base.css';import '/src/styles/layout.css';import '/src/styles/components.css';import '/src/styles/features.css';
 registerBrowserPlatform({namespace:'audit-sidebar',version:1});
+shortcuts.setNavigation({...shortcuts.value.value.navigation,enabled:true});
 setBackLayers(createBackLayers(window));window.__BUILD_ID__='audit-sidebar';
 const source=Array.from({length:500},(_,i)=>'const line'+i+' = '+i+';').join('\n');
 const file={id:'a'.repeat(64),name:'example.ts',mime_type:'text/plain',byte_count:new TextEncoder().encode(source).byteLength,visible:true,pinned:false,modified_at:0,version:'1'};
@@ -45,12 +48,12 @@ window.fetch=async(input)=>{
 };
 // Session loading is covered by chat lifecycle tests; this fixture exercises
 // real ChatPane, Library, code viewer, information panel and route coordination.
-chat.open=async id=>{chat.sessionId.value=id;chat.snapshot.value={id,name:'Sidebar test',phase:'idle',revision:1,descriptor:{cwd:'/tmp',tools:{}},config:{},metadata:{}};chat.loadingInitial.value=false;chat.entries.value=[42,43].map(seq=>({id:seq,seq,created_at:0,kind:'assistant_message',payload:{content:[{type:'text',text:'Test message '+seq}]}}));};
+chat.open=async id=>{chat.sessionId.value=id;chat.snapshot.value={id,name:'Sidebar test',phase:'idle',revision:1,descriptor:{cwd:'/tmp',tools:{}},config:{},metadata:{}};chat.loadingInitial.value=false;chat.entries.value=[42,43].map(seq=>({id:seq,seq,created_at:0,kind:seq===42?'user_message':'assistant_message',payload:{content:[{type:'text',text:seq===42?'User message text selection':'Assistant response text selection\n\n~~~\ncode message selection\n~~~'}]}}));};
 const router=createRouter({history:createMemoryHistory(),routes:[{path:'/s/:id',name:'chat',component:ChatPane}]});
 await router.push('/s/fixture');
 const errors=[];
 const app=createApp({render:()=>h(TooltipProvider,{},()=>h('main',{
-  class:'sessions-split','data-chat-navigation':'',style:'display:flex;width:100vw;height:100dvh'
+  class:'sessions-split','data-chat-navigation':'',onFocusin:rememberWorkspaceFocus,style:'display:flex;width:100vw;height:100dvh'
 },h(RouterView)))});
 app.config.errorHandler=error=>errors.push(String(error));
 app.use(router).mount('#app');
@@ -69,6 +72,37 @@ await browserFixture(
   async ({ js, send, until, click, exceptions }) => {
     await send('Emulation.setDeviceMetricsOverride', { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
     await until('!!document.querySelector("[data-session-panel=library]")', 'library pin');
+    // Redirecting focus from the message host during mousedown suppresses selectstart.
+    // Exercise native dragging from a focused editor, not a programmatically built selection.
+    for (const selector of ['.markdown p', '.markdown pre code', '.entry.user [data-reply-plain]']) {
+      await until(`!!document.querySelector('${selector}')`, selector);
+      const { start, end, text } = await js(`(() => {
+        document.querySelector('.composer-input').focus();
+        const node=document.createTreeWalker(document.querySelector('${selector}'),NodeFilter.SHOW_TEXT).nextNode();
+        const point=i=>{const r=document.createRange();r.setStart(node,i);r.setEnd(node,i+1);
+          const box=r.getBoundingClientRect();return {x:box.left+1,y:box.top+box.height/2}};
+        return {start:point(0),end:point(10),text:node.data.slice(0,10)};
+      })()`);
+      await send('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        button: 'left',
+        buttons: 1,
+        clickCount: 1,
+        ...start,
+      });
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, ...end });
+      await send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        button: 'left',
+        buttons: 0,
+        clickCount: 1,
+        ...end,
+      });
+      await until('!!document.querySelector("[role=menuitem]")', 'native selection menu for ' + selector);
+      assert.equal(await js('getSelection().toString()'), text, selector);
+      await click('.menu-backdrop');
+      await until('!document.querySelector(".menu-pop")', 'dismiss selection');
+    }
     // A wide desktop can still have a narrow conversation between the two sidebars.
     const header = async (width, child = false, long = false) => {
       await js(`(() => {
