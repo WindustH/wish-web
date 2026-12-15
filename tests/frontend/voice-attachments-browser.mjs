@@ -30,6 +30,7 @@ window.AudioContext=class extends Audio {
 };
 const chart=document.createElement('canvas');chart.width=180;chart.height=100;
 const pen=chart.getContext('2d');pen.fillStyle='#336699';pen.fillRect(0,0,180,100);
+t.paintFrame=()=>{pen.fillStyle=pen.fillStyle==='#336699'?'#327b87':'#336699';pen.fillRect(0,0,180,100)};
 navigator.mediaDevices.getUserMedia=async({audio,video})=>{
   if(video){
     if(audio)throw Error('Camera must not request the microphone');
@@ -189,9 +190,26 @@ await browserFixture(html,async({js,send,until,click})=>{
   await select('相机');
   await until('document.querySelector(".camera-preview")?.readyState>=2','live desktop camera');
   await until('!document.querySelector(".modal-card").getAnimations().length','preview open');
-  await click('.modal-foot button');
+  await click('.camera-photo');
   await until('fixture.camera.readyState==="ended" && document.querySelectorAll(".inline-attachment-token").length===4','desktop camera releases after capture');
   assert.ok(await js('!fixture.sent'));
+  await select('相机');
+  await until('!!document.querySelector(".camera-record:not(:disabled)") && !document.querySelector(".modal-card").getAnimations().length','camera offers video');
+  await click('.camera-record');
+  await until('!!document.querySelector(".camera-stop")','video recording starts');
+  await js(`fixture.phrase();fixture.paint=setInterval(fixture.paintFrame,100)`);
+  await until('document.querySelector(".camera-time").textContent.includes("0:01")','recording timer');
+  await writeScreenshot(send,'web-video.png');
+  await click('.camera-stop');
+  await until('fixture.camera.readyState==="ended" && fixture.track.readyState==="ended" && fixture.items().length===5','video saved and both tracks stopped');
+  await js('clearInterval(fixture.paint)');
+  assert.ok(await js(`(async()=>{
+    const clip=fixture.items().at(-1);
+    if (fixture.sent || !clip.mime.startsWith('video/') || clip.kind!=='file') return false;
+    const v=document.createElement('video');v.muted=true;
+    v.src=URL.createObjectURL(new Blob([clip.bytes],{type:clip.mime}));
+    try {await v.play();return v.videoWidth===180 && v.videoHeight===100} finally {v.pause(); URL.revokeObjectURL(v.src)}
+  })()`),'recorded file is playable in the browser');
   await select('相机');
   await until('fixture.camera.readyState==="live"','desktop camera reopens');
   await js('fixture.owner.value="s3"');

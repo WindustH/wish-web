@@ -829,7 +829,7 @@ function onKeydown(e: KeyboardEvent) {
         </Menu>
         <slot name="tools" />
       </div>
-      <CameraCapture v-if="cameraOpen" @close="cameraOpen = false" @photo="captured(transferAttachment($event))" />
+      <CameraCapture v-if="cameraOpen" @close="cameraOpen = false" @capture="captured(transferAttachment($event))" />
       <VoiceRecorder
         v-if="voiceAvailable"
         ref="voice"
