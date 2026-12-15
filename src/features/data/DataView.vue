@@ -184,17 +184,27 @@ onBeforeUnmount(cancelReads);
 
 // Finding and ordering.
 const query = ref('');
-const order = ref('size');
+const parts = computed(() => [
+  { key: 'history' as const, label: tr('对话', 'History'), color: 'var(--chart-1)' },
+  { key: 'attachments' as const, label: tr('附件', 'Attachments'), color: 'var(--chart-2)' },
+  { key: 'shell' as const, label: tr('输出', 'Output'), color: 'var(--chart-3)' },
+  { key: 'workspace' as const, label: tr('工作区', 'Workspace'), color: 'var(--chart-4)' },
+]);
+const order = ref('total');
 const orders = computed<MenuItem[]>(() =>
   [
-    { key: 'size', icon: 'storage', label: tr('占用最大', 'Largest') },
-    { key: 'oldest', icon: 'clock', label: tr('最久未用', 'Least recently active') },
-    { key: 'updated', icon: 'clock', label: tr('最近活跃', 'Recently active') },
+    { key: 'total', icon: 'storage', label: tr('总占用最大', 'Largest total') },
+    { key: 'history', icon: 'chat', label: tr('对话最大', 'Largest history') },
     { key: 'attachments', icon: 'paperclip', label: tr('附件最大', 'Largest attachments') },
     { key: 'shell', icon: 'terminal', label: tr('输出最大', 'Largest output') },
+    { key: 'workspace', icon: 'folder', label: tr('工作区最大', 'Largest workspace') },
+    { key: 'updated', icon: 'clock', label: tr('最近活跃', 'Recently active') },
+    { key: 'oldest', icon: 'clock', label: tr('最久未用', 'Least recently active') },
   ].map((item) => ({ ...item, checked: item.key === order.value })),
 );
 const orderLabel = computed(() => orders.value.find((item) => item.checked)?.label ?? '');
+const metric = computed(() => parts.value.find((part) => part.key === order.value)?.key ?? 'total');
+const legend = computed(() => parts.value.filter((part) => metric.value === 'total' || part.key === metric.value));
 const shown = computed(() => {
   const terms = query.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   const list = (snapshot.value?.items ?? []).filter((item) => {
@@ -203,15 +213,13 @@ const shown = computed(() => {
       `${item.name} ${item.id} ${(item.kind === 'session' ? (item.tags ?? []) : []).join(' ')}`.toLocaleLowerCase();
     return terms.every((term) => text.includes(term));
   });
-  const by: Record<string, (a: DataItem, b: DataItem) => number> = {
-    updated: (a, b) => b.updated_at - a.updated_at,
-    size: (a, b) => b.bytes.total - a.bytes.total,
-    oldest: (a, b) => a.updated_at - b.updated_at,
-    attachments: (a, b) => b.bytes.attachments - a.bytes.attachments || b.bytes.total - a.bytes.total,
-    shell: (a, b) => b.bytes.shell - a.bytes.shell || b.bytes.total - a.bytes.total,
-  };
-  return [...list].sort(by[order.value] ?? by.updated);
+  if (order.value === 'updated') return list.sort((a, b) => b.updated_at - a.updated_at);
+  if (order.value === 'oldest') return list.sort((a, b) => a.updated_at - b.updated_at);
+  const key = metric.value;
+  return list.sort((a, b) => (b.bytes[key] ?? 0) - (a.bytes[key] ?? 0) || b.bytes.total - a.bytes.total);
 });
+// One linear scale for the entire filtered result, not a separate 100% per row or page.
+const maximum = computed(() => shown.value.reduce((max, row) => Math.max(max, row.bytes[metric.value] ?? 0), 0));
 const batchSize = 40;
 const visibleLimit = ref(batchSize);
 const visibleItems = computed(() => shown.value.slice(0, visibleLimit.value));
@@ -222,13 +230,6 @@ const runningCount = computed(() => snapshot.value?.items.filter((item) => item.
 watch([query, order, view], () => {
   visibleLimit.value = batchSize;
 });
-
-// What a session's bytes are made of, in the order the bars show them.
-const parts = computed(() => [
-  { key: 'history' as const, label: tr('对话记录', 'History'), color: 'var(--chart-1)' },
-  { key: 'attachments' as const, label: tr('附件', 'Attachments'), color: 'var(--chart-2)' },
-  { key: 'shell' as const, label: tr('命令输出', 'Command output'), color: 'var(--chart-3)' },
-]);
 
 // Opening and the same single-session actions available in the session list.
 const previewItem = ref<DataItem>();
@@ -306,9 +307,7 @@ const chosenBytes = computed(() => chosenItems.value.reduce((sum, item) => sum +
 const chosenReclaim = computed(() =>
   estimate.data.value?.sessions.reduce((sum, row) => sum + (chosen.value.has(row.id) ? row.bytes.total : 0), 0),
 );
-const skipped = computed(
-  () => estimate.data.value?.skipped.filter((row) => !chosen.value.size || chosen.value.has(row.id)).length ?? 0,
-);
+const skipped = computed(() => estimate.data.value?.skipped.length ?? 0);
 const cleanupSummary = computed(() => {
   const result = estimate.data.value;
   if (!result)
@@ -349,7 +348,7 @@ function deleted() {
 </script>
 
 <template>
-  <OverlayWindow :title="i18n.t('stats.storage')" max-width="1040px" gutter="clamp(16px, 2.5vw, 28px)">
+  <OverlayWindow :title="i18n.t('stats.storage')" max-width="1100px" gutter="clamp(16px, 2.5vw, 28px)">
     <template #tools><RefreshStamp :at="snapshot?.at" :loading="loading" @refresh="refreshAll" /></template>
     <div class="data-body">
       <p v-if="failed" class="load-error" role="alert">
@@ -358,8 +357,8 @@ function deleted() {
       <Spinner v-if="loading && !snapshot" />
       <template v-if="snapshot">
         <section class="data-summary">
-          <div class="data-total">
-            <div>
+          <div class="data-overview">
+            <div class="data-total">
               <small>{{
                 snapshot.storage ? tr('磁盘占用', 'Disk usage') : tr('会话内容合计', 'Session content total')
               }}</small>
@@ -377,37 +376,42 @@ function deleted() {
                 ></span
               >
             </div>
+            <StorageCard
+              v-if="storageShown"
+              :storage="storageShown"
+              :selected-bytes="view === 'sessions' && chosen.size ? chosenReclaim : undefined"
+              :order="view === 'sessions' ? order : undefined"
+              :archives-open="view === 'archives'"
+              @archives="view = 'archives'"
+              @sort="
+                view = 'sessions';
+                order = $event;
+              "
+            />
           </div>
-          <StorageCard
-            v-if="storageShown"
-            :storage="storageShown"
-            :selected-bytes="view === 'sessions' && chosen.size ? chosenReclaim : undefined"
-            :order="view === 'sessions' ? order : undefined"
-            :archives-open="view === 'archives'"
-            @archives="view = 'archives'"
-            @sort="
-              view = 'sessions';
-              order = $event;
-            "
-          />
-          <div class="cleanup-box" v-if="snapshot.sessions">
-            <h3>{{ tr('安全清理', 'Safe cleanup') }}</h3>
-            <button type="button" class="data-clear" @click="clearing = { targets: null }">
-              <span
-                >{{ tr('过期历史与未引用文件', 'Unused history and files') }}<small>{{ cleanupSummary }}</small></span
-              ><Icon name="chevron-right" />
-            </button>
-            <small v-if="skipped">{{
-              tr('已跳过 ' + skipped + ' 个忙碌会话', skipped + ' busy sessions skipped')
-            }}</small>
+          <div class="data-maintenance" v-if="snapshot.sessions || snapshot.storage">
+            <div class="cleanup-box" v-if="snapshot.sessions">
+              <button type="button" class="data-clear" @click="clearing = { targets: null }">
+                <span>{{ tr('安全清理', 'Safe cleanup') }}</span><Icon name="chevron-right" />
+                <strong>{{ cleanupSummary }}</strong>
+                <small
+                  >{{ tr('过期历史与未引用文件', 'Unused history and files')
+                  }}<template v-if="skipped">
+                    · {{ tr(`跳过 ${skipped} 个忙碌会话`, `${skipped} busy sessions skipped`) }}</template
+                  ></small
+                >
+              </button>
+            </div>
+            <details v-if="snapshot.storage" class="record-tools">
+              <summary>{{ tr('用量记录管理', 'Manage usage records') }}<Icon name="chevron-right" /></summary>
+              <UsageRecords :storage="snapshot.storage" @changed="refresh" />
+            </details>
           </div>
-          <UsageRecords v-if="snapshot.storage" :storage="snapshot.storage" @changed="refresh" />
         </section>
         <section class="data-ranking" :aria-label="tr('会话占用排行', 'Sessions by storage use')">
-          <SelectField v-model="view" :options="views" segmented="always" />
-          <ArchivesList v-if="view === 'archives'" :revision="archiveRevision" @removing="archiveRemoving" />
-          <template v-else>
-            <div class="data-toolbar">
+          <div class="data-controls">
+            <SelectField v-model="view" :options="views" segmented="always" />
+            <div v-if="view === 'sessions'" class="data-toolbar">
               <label class="data-search"
                 ><Icon name="search" /><input
                   v-model="query"
@@ -423,7 +427,9 @@ function deleted() {
                 >
               </Menu>
             </div>
-
+          </div>
+          <ArchivesList v-if="view === 'archives'" :revision="archiveRevision" @removing="archiveRemoving" />
+          <template v-else>
             <p v-if="!shown.length" class="data-empty">
               {{
                 snapshot.items.length
@@ -448,12 +454,27 @@ function deleted() {
                     `Showing ${visibleItems.length} of ${shown.length}`,
                   )
                 }}</small>
+                <div
+                  class="data-legend"
+                  :data-hint="
+                    tr(
+                      `满格为当前结果中的最大值：${fmtBytes(maximum)}`,
+                      `Full bar: largest matching value, ${fmtBytes(maximum)}`,
+                    )
+                  "
+                >
+                  <span v-for="part in legend" :key="part.key"
+                    ><i :style="{ background: part.color }" />{{ part.label }}</span
+                  >
+                </div>
               </div>
               <DataRow
                 v-for="item in visibleItems"
                 :key="item.id"
                 :item="item"
                 :parts="parts"
+                :metric="metric"
+                :maximum="maximum"
                 :actions="item.children?.total ? groupActions : sessionActions"
                 :chosen="chosen.has(item.id)"
                 @toggle="(shift) => toggle(item, shift)"
@@ -557,28 +578,15 @@ function deleted() {
 </template>
 
 <style scoped>
-.list-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 12px;
-  background: var(--bg-sunken);
-}
-.list-count {
-  color: var(--fg-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 .data-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   max-width: 1100px;
   margin-inline: auto;
 }
-
-.data-ranking {
+.data-ranking,
+.data-summary {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -587,8 +595,9 @@ function deleted() {
 }
 @media (min-width: 900px) {
   .data-body {
-    grid-template-columns: minmax(250px, 300px) minmax(0, 1fr);
+    grid-template-columns: clamp(256px, 28%, 292px) minmax(0, 1fr);
     align-items: start;
+    gap: 20px;
   }
   .data-body > p {
     grid-column: 1 / -1;
@@ -600,91 +609,151 @@ function deleted() {
     overflow-y: auto;
   }
 }
-.cleanup-box {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-}
-.cleanup-box h3 {
-  font-size: 13px;
-  margin: 0 0 6px;
-}
-.cleanup-box small {
-  display: block;
-  font-size: 12px;
-  color: var(--fg-subtle);
-}
-.cleanup-box .data-clear {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 8px 0;
-  font: inherit;
-  font-size: 13px;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  text-align: start;
-  color: var(--fg);
-}
-.cleanup-box .data-clear:hover {
-  color: var(--accent);
-}
-.data-summary,
+.data-overview,
+.data-maintenance,
 .data-list {
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--bg-raised);
 }
-.data-summary {
-  padding: 14px 16px;
-  display: grid;
-  gap: 12px;
-}
-.data-total > div {
-  display: flex;
-  align-items: center;
-  align-items: start;
-  flex-direction: column;
-  gap: 4px;
+.data-overview {
+  padding: 16px 16px 10px;
 }
 .data-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 14px;
+  color: var(--fg-muted);
+  font-size: 12px;
 }
 .data-total small {
-  flex-basis: 100%;
-  color: var(--fg-muted);
+  font-size: inherit;
 }
 .data-total strong {
-  font: 600 30px/1.15 var(--font);
+  order: 1;
+  width: 100%;
+  color: var(--fg);
+  font: 600 28px/1.2 var(--font);
   font-variant-numeric: tabular-nums;
 }
-.data-total span,
-.page-select {
-  font-size: 12px;
-  color: var(--fg-subtle);
+.data-maintenance {
+  padding: 0 16px;
 }
-.data-clear .icon {
+.cleanup-box + .record-tools {
+  border-top: 1px solid var(--line);
+}
+.cleanup-box .data-clear,
+.record-tools summary {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 0;
+  font: 500 13px/1.5 var(--font);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: start;
+  color: var(--fg);
+}
+.record-tools summary::-webkit-details-marker {
+  display: none;
+}
+.cleanup-box .data-clear:hover,
+.record-tools summary:hover {
+  color: var(--accent);
+}
+.data-maintenance .icon {
   width: 15px;
   height: 15px;
+  color: var(--fg-subtle);
 }
-.page-select {
-  display: flex;
-  padding: 10px 0;
+.record-tools[open] {
+  padding-bottom: 10px;
 }
-@media (max-width: 599px) {
-  .page-select {
-    --check-column: 24px;
-  }
+.record-tools[open] .icon {
+  transform: rotate(90deg);
+}
+.cleanup-box small,
+.cleanup-box strong {
+  grid-column: 1 / -1;
+}
+.cleanup-box strong {
+  color: var(--ok);
+  font-size: 14px;
+  font-weight: 550;
+}
+.cleanup-box small {
+  color: var(--fg-subtle);
+  font-size: 12px;
+  font-weight: 400;
 }
 .data-list {
+  container-type: inline-size;
   overflow: hidden;
 }
+.list-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 9px 12px;
+  color: var(--fg-subtle);
+  font-size: 12px;
+}
+.page-select {
+  --check-column: 24px;
+  min-height: 24px;
+  color: var(--fg-muted);
+}
+.list-count {
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.data-legend,
+.data-legend span {
+  display: flex;
+  align-items: center;
+}
+.data-legend {
+  margin-left: auto;
+  gap: 5px 12px;
+  flex-wrap: wrap;
+}
+.data-legend span {
+  gap: 5px;
+  white-space: nowrap;
+}
+.data-legend i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+@container (max-width:555px) {
+  .list-heading {
+    padding: 8px 10px 9px 6px;
+    justify-content: space-between;
+  }
+  .data-legend {
+    margin-left: 33px;
+    width: 100%;
+  }
+}
+.data-controls,
 .data-toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+.data-toolbar {
+  flex: 1 1 314px;
+  min-width: 0;
 }
 .data-search {
   display: flex;
@@ -788,13 +857,40 @@ function deleted() {
 
 @media (max-width: 899px) {
   .data-list,
-  .data-summary {
+  .data-maintenance,
+  .data-overview {
     background: var(--bg-group);
     border-radius: 16px;
   }
-  .data-toolbar {
-    flex-wrap: wrap;
+  .data-summary {
+    gap: 8px;
   }
+  .data-overview {
+    padding: 12px 14px 6px;
+  }
+  .data-total {
+    margin-bottom: 10px;
+  }
+  .cleanup-box .data-clear {
+    grid-template-columns: auto 1fr auto;
+    gap: 3px 8px;
+    padding: 10px 0;
+  }
+  .cleanup-box .icon {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .cleanup-box strong {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    text-align: end;
+    font-size: 13px;
+  }
+  .record-tools summary {
+    padding-block: 10px;
+  }
+
   .data-search {
     height: 40px;
     border-radius: 12px;

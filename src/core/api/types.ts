@@ -475,8 +475,9 @@ export interface StorageKind {
   kind: string;
   bytes: number;
 }
-/** What one session keeps: its history in the database, its attachments and its commands' output. */
+/** Per-session storage. Earlier snapshots may predate workspace accounting. */
 export interface SessionBytes {
+  workspace?: number;
   history: number;
   attachments: number;
   shell: number;

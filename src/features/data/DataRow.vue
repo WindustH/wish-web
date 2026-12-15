@@ -14,21 +14,25 @@ import { modelLabel } from '../../domain/providers/modelLabel.ts';
 export type DataItem = { kind: 'session' } & SessionStorage;
 const props = defineProps<{
   item: DataItem;
-  // What the bytes can be made of, with the legend's colors.
+  metric: keyof SessionBytes;
+  maximum: number;
   parts: { key: keyof SessionBytes; label: string; color: string }[];
   actions: MenuItem[];
   chosen: boolean;
 }>();
 const emit = defineEmits<{ toggle: [shift: boolean]; act: [key: string] }>();
-const shownParts = computed(() => props.parts.filter((part) => props.item.bytes[part.key] > 0));
-const largest = computed(() =>
-  shownParts.value.reduce<(typeof props.parts)[number] | undefined>(
-    (best, part) => (!best || props.item.bytes[part.key] > props.item.bytes[best.key] ? part : best),
-    undefined,
+const amount = computed(() => props.item.bytes[props.metric] ?? 0);
+const width = computed(() => (props.maximum ? `${(amount.value / props.maximum) * 100}%` : '0%'));
+const shownParts = computed(() =>
+  props.parts.filter(
+    (part) => (props.metric === 'total' || part.key === props.metric) && (props.item.bytes[part.key] ?? 0) > 0,
   ),
 );
 const breakdown = computed(() =>
-  props.parts.map((part) => part.label + ' ' + fmtBytes(props.item.bytes[part.key] ?? 0)).join(' · '),
+  [
+    `${tr('合计', 'Total')} ${fmtBytes(props.item.bytes.total)}`,
+    ...props.parts.map((part) => part.label + ' ' + fmtBytes(props.item.bytes[part.key] ?? 0)),
+  ].join(' · '),
 );
 // Show the session's model before its stored parts.
 const about = computed(() => modelLabel(props.item.model ?? '') || props.item.model || '');
@@ -64,17 +68,18 @@ const tags = computed(() => (props.item.kind === 'session' ? (props.item.tags ??
         >
       </div>
     </div>
-    <div class="composition" :data-hint="breakdown">
-      <strong class="data-figure">{{ fmtBytes(item.bytes.total) }}</strong>
-      <span class="data-meter" role="img" :aria-label="breakdown"
-        ><i
+    <span class="data-meter" :data-hint="breakdown" role="img" :aria-label="breakdown">
+      <span class="data-fill" :style="{ width }">
+        <i
           v-for="part in shownParts"
           :key="part.key"
           :style="{ flexGrow: item.bytes[part.key], background: part.color }"
-      /></span>
-      <small>{{
-        largest ? largest.label + ' ' + fmtBytes(item.bytes[largest.key]) : tr('没有内容', 'Nothing stored')
-      }}</small>
+        />
+      </span>
+    </span>
+    <div class="composition" :data-hint="breakdown">
+      <strong class="data-figure">{{ fmtBytes(amount) }}</strong>
+      <small v-if="metric !== 'total'">{{ tr('共 ', 'Total ') + fmtBytes(item.bytes.total) }}</small>
     </div>
     <span class="data-row-menu" @click.stop
       ><Menu
@@ -88,10 +93,11 @@ const tags = computed(() => (props.item.kind === 'session' ? (props.item.tags ??
 <style scoped>
 .data-row {
   display: grid;
-  grid-template-columns: var(--check-column, 28px) minmax(0, 1fr) clamp(90px, 18%, 132px) auto;
+  --check-column: 24px;
+  grid-template-columns: var(--check-column) minmax(0, 1fr) 22% 6.75rem 32px;
   align-items: center;
   gap: 10px;
-  padding: 11px 12px;
+  padding: 10px 12px;
   border-top: 1px solid var(--line);
   cursor: pointer;
 }
@@ -140,7 +146,7 @@ const tags = computed(() => (props.item.kind === 'session' ? (props.item.tags ??
   background: none;
   color: inherit;
   font: inherit;
-  font-weight: 600;
+  font-weight: 550;
   text-align: start;
   cursor: pointer;
 }
@@ -186,41 +192,54 @@ const tags = computed(() => (props.item.kind === 'session' ? (props.item.tags ??
   font-variant-numeric: tabular-nums;
 }
 .data-figure {
-  font-size: 15px;
-  line-height: 1.15;
+  font-size: 14px;
+  line-height: 1.2;
+  font-weight: 600;
   white-space: nowrap;
 }
 .data-meter {
-  display: flex;
-  width: 100%;
-  height: 4px;
-  border-radius: 4px;
-  background: var(--bg-sunken);
+  display: block;
+  height: 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
   overflow: hidden;
 }
-.data-meter i {
+.data-fill {
+  display: flex;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.data-fill i {
   flex-basis: 0;
 }
 .data-row-menu {
   display: flex;
   align-items: center;
+  justify-content: center;
 }
-@media (max-width: 599px) {
+.data-row-menu :deep(button) {
+  flex: none;
+  width: 32px;
+  padding: 0;
+}
+@container (max-width: 555px) {
   .data-row {
-    --check-column: 24px;
-    grid-template-columns: 24px minmax(0, 1fr) minmax(80px, 26%) 28px;
-    gap: 6px;
-    padding: 10px 6px;
+    grid-template-columns: 24px minmax(0, 1fr) 6.3rem 28px;
+    gap: 7px 6px;
+    padding: 10px 6px 12px;
   }
-  .data-row-menu :deep(button) {
-    min-width: 28px;
-    width: 28px;
-    height: 40px;
-    padding: 0;
+  .data-meter {
+    grid-column: 2 / 4;
+    grid-row: 2;
+    height: 4px;
   }
   .composition small,
   .data-context {
     font-size: 11px;
+  }
+  .data-figure {
+    font-size: 13px;
   }
   .data-meta {
     flex-wrap: wrap;

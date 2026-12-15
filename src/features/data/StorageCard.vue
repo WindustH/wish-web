@@ -19,7 +19,7 @@ const props = defineProps<{
   order?: string;
   archivesOpen: boolean;
 }>();
-const emit = defineEmits<{ sort: [key: 'attachments' | 'shell']; archives: [] }>();
+const emit = defineEmits<{ sort: [key: 'attachments' | 'shell' | 'workspace']; archives: [] }>();
 const number = computed(() => new Intl.NumberFormat(i18n.locale.value).format);
 const percent = computed(
   () => new Intl.NumberFormat(i18n.locale.value, { style: 'percent', maximumFractionDigits: 1 }).format,
@@ -51,6 +51,7 @@ const parts = computed(() =>
     },
     {
       key: 'workspaces',
+      sort: 'workspace' as const,
       name: tr('会话工作区', 'Session workspaces'),
       what: tr('自动分配的专属目录中的文件', 'Files in automatically allocated workspaces'),
       bytes: props.storage.bytes.workspaces ?? 0,
@@ -128,6 +129,11 @@ const databaseKinds = computed(() => ({
 const failed = ref<unknown>(null);
 let detailController = new AbortController();
 onBeforeUnmount(() => detailController.abort());
+function choose(part: (typeof parts.value)[number]) {
+  if (part.key === 'archives') emit('archives');
+  else if (part.database) void toggle(part.database);
+  else if (part.sort) emit('sort', part.sort);
+}
 async function toggle(database: Database) {
   detailController.abort();
   const own = (detailController = new AbortController());
@@ -169,7 +175,7 @@ async function toggle(database: Database) {
           :data-hint="part.what"
           :aria-pressed="part.key === 'archives' ? archivesOpen : part.sort ? order === part.sort : undefined"
           :aria-expanded="part.database ? opened === part.database : undefined"
-          @click="part.database ? toggle(part.database) : part.sort ? emit('sort', part.sort) : emit('archives')"
+          @click="choose(part)"
         >
           <i class="storage-dot" aria-hidden="true" />
           <span class="storage-part-text">{{ part.name }}</span>
@@ -232,9 +238,8 @@ async function toggle(database: Database) {
 }
 .storage-bar {
   display: flex;
-  gap: 2px;
-  height: 6px;
-  margin: 0 0 6px;
+  height: 9px;
+  margin: 0 0 10px;
   overflow: hidden;
   border-radius: 999px;
   background: var(--bg-sunken);
@@ -242,13 +247,12 @@ async function toggle(database: Database) {
 .storage-active-bar {
   position: relative;
   display: flex;
-  gap: 2px;
   min-width: 0;
   flex: 0 1 0;
 }
 .storage-bar span {
   flex: 0 1 0;
-  min-width: 4px;
+  min-width: 0;
 }
 .storage-parts {
   display: grid;
@@ -263,7 +267,8 @@ async function toggle(database: Database) {
   grid-template-columns: 8px minmax(0, 1fr) auto 15px;
   gap: 3px 6px;
   width: 100%;
-  padding: 7px 0;
+  padding: 6px 0;
+  min-height: 34px;
   background: none;
   border: 0;
   font: inherit;
@@ -296,10 +301,15 @@ button.storage-part:hover {
 .storage-figure strong {
   font-weight: 550;
   color: var(--fg);
-  font-size: 14px;
+  font-size: 13px;
+  white-space: nowrap;
 }
 .storage-part[aria-pressed='true'] {
-  color: var(--accent);
+  color: var(--fg);
+  font-weight: 600;
+}
+.storage-part[aria-pressed='true'] .storage-chevron {
+  color: var(--part-color);
 }
 .storage-chevron {
   grid-row: 1;
