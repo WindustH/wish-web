@@ -430,8 +430,15 @@ provide(replyContextKey, {
     }
     if (reference.blob) {
       focusedReference.value = undefined;
-      await openSidebar('library');
-      libraryTarget.value = { request: ++openingFile, target: reference };
+      const fileRequest = ++openingFile;
+      visitingLibrary.value = undefined;
+      sidebarOpen.value = true;
+      await nextTick();
+      if (request !== locating || session !== id.value || fileRequest !== openingFile) return;
+      sidePaneRef.value?.openFile(
+        { owner: session, id: reference.blob, name: reference.fileName || reference.label },
+        { request: fileRequest, focusReference: reference },
+      );
     }
   },
   async links(source, signal) {

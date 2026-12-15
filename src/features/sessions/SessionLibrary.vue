@@ -114,7 +114,7 @@ async function openTarget(
   withinVisit = childRequest !== undefined,
 ) {
   const enter = (change: () => void) => (withinVisit ? navigate(change) : change());
-  const owner = 'owner' in target ? target.owner : target.session;
+  const { owner } = target;
   if ('image' in target) {
     if (owner !== props.session) return;
     opening++;
@@ -136,20 +136,19 @@ async function openTarget(
     });
     return;
   }
-  const id = 'owner' in target ? target.id : target.blob;
+  const { id, name } = target;
   if (!id || owner !== props.session) return;
   const request = childRequest ?? ++opening;
-  const quickTarget = 'owner' in target ? target : null;
   let blob;
   try {
     blob = await blobMetadata(`${owner}/${id}`);
   } catch (cause) {
     if (cause instanceof ApiError && cause.status === 404) {
-      if (quickTarget?.linkedFolder && quickTarget.linkedPath) {
-        const reopened = await openLinkedFolderFile(owner, quickTarget.linkedFolder, quickTarget.linkedPath);
+      if (target.linkedFolder && target.linkedPath) {
+        const reopened = await openLinkedFolderFile(owner, target.linkedFolder, target.linkedPath);
         blob = await blobMetadata(`${owner}/${reopened.id}`);
-      } else if (quickTarget?.localPath) {
-        const relinked = await linkSessionFile(owner, quickTarget.localPath, true);
+      } else if (target.localPath) {
+        const relinked = await linkSessionFile(owner, target.localPath, true);
         blob = await blobMetadata(`${owner}/${relinked.id}`);
       } else {
         forgetFileVisit(owner, id);
@@ -160,24 +159,22 @@ async function openTarget(
     }
   }
   if (request !== opening || owner !== props.session) return;
-  const name = 'owner' in target ? target.name : (target.fileName ?? target.label);
   enter(() => {
     if (childRequest === undefined) localTrail.value = [];
     if (name) uploadedNames.value.set(blob.id, name);
     selectBlob(
       { ...blob, modified_at: 0 },
-      quickTarget?.linkedFolder && quickTarget.linkedPath
-        ? { linkedFolder: quickTarget.linkedFolder, linkedPath: quickTarget.linkedPath }
+      target.linkedFolder && target.linkedPath
+        ? { linkedFolder: target.linkedFolder, linkedPath: target.linkedPath }
         : undefined,
     );
-    if (quickTarget?.linkedFolder && quickTarget.linkedPath) {
-      linkedSelection.value = { folder: quickTarget.linkedFolder, path: quickTarget.linkedPath };
+    if (target.linkedFolder && target.linkedPath) {
+      linkedSelection.value = { folder: target.linkedFolder, path: target.linkedPath };
     }
   });
   await nextTick();
   if (request !== opening || owner !== props.session) return;
-  if ('owner' in target) previewRef.value?.locateFile(target, view);
-  else previewRef.value?.locate(target);
+  previewRef.value?.locateFile(target, view);
 }
 
 const linkFormId = useId();

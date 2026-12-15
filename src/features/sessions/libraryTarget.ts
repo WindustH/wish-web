@@ -4,7 +4,6 @@ import { directoriesList, linkSessionFile } from '../../core/api/endpoints.ts';
 import type { DirectoryListing } from '../../core/api/types.ts';
 import type { BlobMention, FileMention } from '../../core/blobMentions.ts';
 import { tr } from '../../core/i18n/tr.ts';
-import type { ReplyReference } from '../../core/replyReferences.ts';
 
 type DirectoryTarget = { owner: string; directory: DirectoryListing };
 export type QuickBlobTarget = BlobMention & {
@@ -16,7 +15,7 @@ export type LibraryTarget = {
   request: number;
   withinVisit?: boolean;
   view?: 'image';
-  target: QuickBlobTarget | DirectoryTarget | ReplyReference | { owner: string; image: InlineImage };
+  target: QuickBlobTarget | DirectoryTarget | { owner: string; image: InlineImage };
 };
 
 export async function openLocalMention(
