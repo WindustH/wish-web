@@ -71,6 +71,22 @@ await browserFixture(html,async({js,send,until,click})=>{
   await tap('.composer-input');
   await until('document.querySelector(".composer-input").offsetHeight>=68 && document.querySelector(".composer-input").getBoundingClientRect().bottom<=document.querySelector(".composer-actions").getBoundingClientRect().top && document.querySelector(".composer-model").offsetWidth>0','expanded toolbar');
   await writeScreenshot(send,'focused.png');
+  // With an empty focused draft, blur changes the footer's layout between
+  // mousedown and click. The first tap must still reach the original action.
+  await js(`fixture.chat.deliveries.value=[{id:'q',mode:'queue',text:'next',attachments:[]}]`);
+  await send('Emulation.setDeviceMetricsOverride',{width:390,height:426,deviceScaleFactor:2,mobile:true});
+  await until('document.querySelector(".composer-queue")?.offsetWidth>0','queue ready');
+  await js(`new Promise(done=>setTimeout(done,280))`);
+  for(const [button,popup] of [['.composer-queue','.queue-bubble'],['.composer-menu','.menu-pop']]){
+    await js(`document.querySelector('.composer-input').focus()`);
+    await tap(button);
+    await until(`!!document.querySelector('${popup}')`,'first keyboard-up tap opens '+button);
+    await tap('.menu-backdrop');
+    await until(`!document.querySelector('${popup}')`,'dismiss '+button);
+  }
+  await js(`fixture.chat.deliveries.value=[];document.querySelector('.composer-input').focus()`);
+  await resize(390);
+  await until('!document.querySelector(".composer-queue")','queue removed');
   const pick=async selector=>{
     await tap('.composer-model');
     await until('document.querySelectorAll(".mp-row").length===2 && !document.querySelector(".command-panel").getAnimations().length','picker opened with one tap');
@@ -91,7 +107,7 @@ await browserFixture(html,async({js,send,until,click})=>{
   await tap('.menu-backdrop');
   await until('!document.querySelector(".menu-pop")','phone menu dismisses');
   await js(`fixture.chat.snapshot.value={...fixture.chat.snapshot.value,model:'long-name-'.repeat(20)};
-    fixture.chat.deliveries.value=[{id:'q',mode:'queue',text:'next'}]`);
+    fixture.chat.deliveries.value=[{id:'q',mode:'queue',text:'next',attachments:[]}]`);
   await resize(320);
   await until('document.querySelector(".queue-dock-slot")?.offsetWidth===36','queue appears');
   assert.ok(await js(`(()=>{

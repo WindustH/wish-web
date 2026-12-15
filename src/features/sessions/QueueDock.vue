@@ -326,7 +326,14 @@ async function edit(item: QueuedDelivery) {
     <!-- A hint through data-hint, not Hint: a tooltip's popper around the trigger would take the anchor from the popover. -->
     <PopoverTrigger as-child>
       <slot name="trigger">
-        <button ref="trigger" type="button" class="btn ghost composer-queue" :aria-label="label" :data-hint="label">
+        <button
+          ref="trigger"
+          type="button"
+          @mousedown.prevent
+          class="btn ghost composer-queue"
+          :aria-label="label"
+          :data-hint="label"
+        >
           <BadgedIcon name="queue" :count="count" />
         </button>
       </slot>

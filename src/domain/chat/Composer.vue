@@ -809,6 +809,7 @@ function onKeydown(e: KeyboardEvent) {
             <button
               type="button"
               class="btn ghost icon-only composer-menu"
+              @mousedown.prevent
               :class="{ configured: !!createSession }"
               :aria-label="i18n.t('chatbar.more')"
             >

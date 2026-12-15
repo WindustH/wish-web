@@ -114,6 +114,8 @@ div.chat-pane > .composer.mobile {
       .composer-input:focus,
       .composer-model:focus,
       .composer-model[aria-expanded='true'],
+      .composer-menu[aria-expanded='true'],
+      .composer-queue[aria-expanded='true'],
       .caps-error,
       .has-delivery-chip,
       .composer-recovery
