@@ -121,7 +121,6 @@ const clock = computed(() => new Intl.DateTimeFormat(intlLocale(), { hour: '2-di
   min-height: 30px;
   font-size: 12px;
   gap: 3px;
-  color: var(--accent);
 }
 .shade-empty {
   min-height: 160px;
