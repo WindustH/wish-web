@@ -1,5 +1,6 @@
 {
   "draft-files-browser.mjs": "ci",
+  "file-drop-browser.mjs": "ci",
   "keyboard-composer-browser.mjs": "ci",
   "token-drop-browser.mjs": "ci",
   "setup-saved-secret-browser.mjs": "ci",
