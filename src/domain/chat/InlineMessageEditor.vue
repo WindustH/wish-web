@@ -610,7 +610,7 @@ defineExpose({
   width: 22px;
   display: grid;
   place-items: center;
-  color: var(--fg-muted);
+  color: inherit;
 }
 .composer-input :deep([data-token-remove]::before) {
   content: '×';
@@ -618,7 +618,7 @@ defineExpose({
   line-height: 1;
 }
 .composer-input :deep([data-token-remove]:hover) {
-  color: var(--fg);
+  font-weight: 600;
 }
 .composer-input.dragging-token,
 .composer-input.dragging-token :deep(.inline-attachment-token) {
