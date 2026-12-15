@@ -46,7 +46,7 @@ window.wishPackageDownload={};let handler,exited=0;
 window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{if(cmd==='plugin:app|register_listener'&&args.event==='back-button') handler=args.handler; else if(cmd==='plugin:app|exit') exited++;}};
 registerBrowserPlatform({namespace:'restore-native-test',version:1});setConnectionScope('fixture');platform('storage').set('sessions.last-open.fixture','remembered');
 const layers=createBackLayers(window,()=>location.hash==='#'+router.currentRoute.value.fullPath);setBackLayers(layers);
-const router=createRouter({history:createWebHashHistory(),routes:[{path:'/',redirect:'/sessions'},{path:'/sessions',name:'sessions',component:{}},{path:'/sessions/all',name:'all-sessions',component:{}},{path:'/s/:id',name:'chat',component:{}}]});
+const router=createRouter({history:createWebHashHistory(),routes:[{path:'/',redirect:'/sessions'},{path:'/sessions',name:'sessions',component:{}},{path:'/sessions/all',name:'all-sessions',component:{}},{path:'/new',name:'new-chat',component:{}},{path:'/s/:id',name:'chat',component:{}}]});
 const tickets=new WeakMap();router.beforeEach(async(to,from)=>{if(to.fullPath!==from.fullPath)tickets.set(to,await layers.beforeNavigation());});router.afterEach((to,from,err)=>{if(tickets.has(to))layers.afterNavigation(!err,tickets.get(to));});installSessionNavigation(router);
 const grant=beginPairing(); const scope=effectScope(); const nav=scope.run(()=>{useLastConversation(router);return useMobileBackNavigation(router,ref(true),()=>'/sessions');});
 await router.push('/');approvePairing(grant);
@@ -64,5 +64,12 @@ window.fixture={router,nav,back:()=>handler.onmessage({canGoBack:false}),ready:(
   await until('location.hash==="#/sessions/all" && visits.length>0','native Back from selected chat returns directly to All sessions');
   assert.deepEqual(await js('visits'),['/sessions/all']);
   assert.equal(await js('fixture.nav.exitRequested.value || fixture.exited()!==0'),false,'list return does not request exit');
+  await js(`(async()=>{await fixture.router.push('/new?folder=work');await fixture.router.replace('/new');fixture.back()})()`);
+  await until(`location.hash==='#/sessions/all'`,'native Back from new after removing the folder returns to All sessions');
+  await js(`(async()=>{await fixture.router.push('/new');await fixture.router.replace('/s/created');fixture.back()})()`);
+  await until(`location.hash==='#/sessions/all'`,'native Back after creating a session returns to All sessions');
+  await js(`(async()=>{await fixture.router.push('/sessions');await fixture.router.push('/new');fixture.back()})()`);
+  await until(`location.hash==='#/sessions'`,'new from Home does not inherit a previous list origin');
+
 
 });

@@ -1,5 +1,6 @@
 package io.github.windusth.wish
 
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -34,6 +35,22 @@ class MainActivity : TauriActivity() {
     super.onPause()
   }
 
+  // Only a fresh launcher intent, not returning from the camera or a file picker.
+  private var launcherReturn = false
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    launcherReturn = intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+  }
+
+  override fun onWindowFocusChanged(hasFocus: Boolean) {
+    super.onWindowFocusChanged(hasFocus)
+    if (hasFocus && launcherReturn) {
+      launcherReturn = false
+      hostWebView?.evaluateJavascript("window.dispatchEvent(new Event('wish:android-launch'))", null)
+    }
+  }
+
   override fun onResume() {
     super.onResume()
     hostWebView?.evaluateJavascript("window.dispatchEvent(new Event('wish:android-resume'))", null)
@@ -66,6 +83,16 @@ class MainActivity : TauriActivity() {
     super.onWebViewCreate(webView)
     hostWebView = webView
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+    WebViewCompat.addWebMessageListener(
+      webView, "wishKeyboard", setOf("http://tauri.localhost", "https://tauri.localhost")
+    ) { view, message, _, mainFrame, _ ->
+      if (!mainFrame || message.data != "show") return@addWebMessageListener
+      view.postOnAnimation {
+        if (view === hostWebView && view.hasWindowFocus() && view.hasFocus()) {
+          WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.ime())
+        }
+      }
+    }
     packageDownloads.install(webView)
     ExternalBrowser(this).install(webView)
     browser = DeviceBrowser(this, webView).also { it.install(); it.resetOnHostReload() }

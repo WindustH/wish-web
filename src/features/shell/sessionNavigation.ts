@@ -8,26 +8,44 @@ const lastSessionParent = shallowRef('/sessions');
 let parentSessionId: string | undefined;
 
 export function installSessionNavigation(router: Router) {
+  let newChatParent = '/sessions';
   router.afterEach((to, from, failure) => {
     if (failure) return;
-    if (!to.params.id) return;
     const saved = router.options.history.state.sessionParent;
+    if (to.name === 'new-chat') {
+      // Keep the origin through folder changes, settings round trips and the
+      // replacement of this draft by its first sent message.
+      if (from.name === 'all-sessions') newChatParent = '/sessions/all';
+      else if (saved === '/sessions/all' || saved === '/sessions') newChatParent = saved;
+      else if (from.name !== 'new-chat' && from.meta.section === 'sessions') newChatParent = '/sessions';
+      router.options.history.replace(to.fullPath, { sessionParent: newChatParent });
+      return;
+    }
+    if (!to.params.id) return;
     const id = String(to.params.id);
     const parent =
       saved === '/sessions' || saved === '/sessions/all'
         ? saved
         : from.name === 'all-sessions'
           ? '/sessions/all'
-          : from.name === 'sessions' || from.name === 'new-chat'
-            ? '/sessions'
-            : from.params.id || id === parentSessionId
-              ? lastSessionParent.value
-              : '/sessions';
+          : from.name === 'new-chat'
+            ? newChatParent
+            : from.name === 'sessions'
+              ? '/sessions'
+              : from.params.id || id === parentSessionId
+                ? lastSessionParent.value
+                : '/sessions';
     lastSessionParent.value = parent;
     parentSessionId = id;
     // Keep the source with this history entry, including reload and browser Back.
     router.options.history.replace(to.fullPath, { sessionParent: parent });
   });
+}
+
+export function backFromNewChat(router: Router) {
+  const { sessionParent, back } = router.options.history.state;
+  const toList = sessionParent === '/sessions/all' || (!sessionParent && back === '/sessions/all');
+  void router.replace(toList ? '/sessions/all' : '/sessions');
 }
 
 // A closed settings tree can leave multiple routes behind a conversation. Only a

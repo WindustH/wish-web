@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { focusRegion, readWorkspaceRegion, rememberWorkspaceFocus } from './workspaceKeyboard.ts';
+import { showComposerKeyboard } from '../../platform/native.ts';
 import { topSurface } from '../../ui/keyboardNavigation.ts';
 import { shortcuts } from '../../core/state/shortcutsSlice.ts';
 import SessionListToggle from './SessionListToggle.vue';
@@ -73,11 +74,11 @@ watch(
   (name, previous) => {
     if (isMobile.value && previous === 'all-sessions' && route.params.id)
       listOffset.value = split.value?.querySelector<HTMLElement>('#session-list .sl-scroll')?.scrollTop ?? 0;
-    else if (name === 'sessions' || name === 'new-chat') listOffset.value = 0;
+    else if (name === 'sessions') listOffset.value = 0;
   },
   { flush: 'sync' },
 );
-const home = computed(() => route.name === 'sessions' || route.name === 'all-sessions');
+const home = computed(() => route.name === 'sessions' || route.name === 'new-chat' || route.name === 'all-sessions');
 useRecentsSheet(split);
 const returnChat = ref('');
 async function openWorkspaceList() {
@@ -107,12 +108,35 @@ watch(
   },
   { immediate: true },
 );
+// Only launch and deliberate New visits request the keyboard. Ordinary chat
+// navigation, returning from a picker and uncovering Home must not steal focus.
+function focusMobileInput() {
+  if (!isMobile.value || !split.value?.isConnected || router.currentRoute.value.fullPath !== route.fullPath) return;
+  if (route.name !== 'sessions' && route.name !== 'new-chat' && route.name !== 'chat') return;
+  const editor = split.value.querySelector<HTMLElement>('.content-pane [data-workspace-region="chat"] .composer-input');
+  if (!editor?.getClientRects().length || editor.closest('[inert]') || getComputedStyle(editor).visibility === 'hidden')
+    return;
+  const surface = topSurface();
+  if (surface && surface.dataset.state !== 'closed') return;
+  editor.focus({ preventScroll: true });
+  if (document.activeElement === editor) showComposerKeyboard();
+}
+watch(
+  () => route.name,
+  (name) => {
+    if (name === 'new-chat') focusMobileInput();
+  },
+  { flush: 'post' },
+);
 onMounted(() => {
   applySavedListWidth();
+  focusMobileInput();
+  window.addEventListener('wish:android-launch', focusMobileInput);
   if (typeof route.params.id === 'string' && split.value) {
     split.value.dataset.focusRegion = readWorkspaceRegion(route.params.id);
   }
 });
+onBeforeUnmount(() => window.removeEventListener('wish:android-launch', focusMobileInput));
 onDeactivated(cancelListResize);
 onBeforeUnmount(cancelListResize);
 </script>

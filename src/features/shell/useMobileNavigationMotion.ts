@@ -13,7 +13,8 @@ export function useMobileNavigationMotion() {
   function depth(route: RouteLocationNormalized) {
     if (route.meta.section === 'settings') return route.query.section ? 4 : 3;
     if (route.params.id) return 2;
-    if (route.name === 'sessions' || route.name === 'new-chat') return 0;
+    if (route.name === 'new-chat') return 2;
+    if (route.name === 'sessions') return 0;
     return 1;
   }
   function stop() {

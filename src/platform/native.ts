@@ -152,6 +152,12 @@ export function installExternalLinks(onError: (error: unknown) => void) {
   return () => document.removeEventListener('click', click);
 }
 
+// WebView may focus a contenteditable without showing its IME on cold start.
+export function showComposerKeyboard() {
+  const bridge = (window as Window & { wishKeyboard?: { postMessage(message: string): void } }).wishKeyboard;
+  bridge?.postMessage('show');
+}
+
 export function androidSystemBars() {
   return (globalThis as typeof globalThis & { wishSystemBars?: { postMessage(colors: string): void } }).wishSystemBars;
 }

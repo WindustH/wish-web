@@ -20,7 +20,8 @@ const SLOP = 6; // px a finger moves before it drags rather than taps
 const MAX_STRETCH = 96; // px the recent rows stretch at most
 const SPRING = { type: 'spring', bounce: 0, visualDuration: 0.24 } as const;
 
-const restOf = (name: unknown) => (name === 'all-sessions' ? 1 : name === 'sessions' ? 0 : undefined);
+const restOf = (name: unknown) =>
+  name === 'all-sessions' ? 1 : name === 'sessions' || name === 'new-chat' ? 0 : undefined;
 
 /** Back to the home page: back through history when that is where the list was opened from. */
 export function goHome(router: Router) {
@@ -177,7 +178,7 @@ export function useRecentsSheet(split: Ref<HTMLElement | null>) {
     const name = route.value.name;
     let kind: Drag['kind'] | undefined;
     if (moving()) kind = 'hold';
-    else if (name === 'sessions' && !progress.get() && at.closest('.recent-sessions')) kind = 'open';
+    else if (restOf(name) === 0 && !progress.get() && at.closest('.recent-sessions')) kind = 'open';
     else if (name === 'all-sessions' && progress.get() === 1 && at.closest('#session-list')) {
       const list = sheet()?.querySelector<HTMLElement>('.sl-scroll');
       if (!at.closest('.sl-scroll') || !list || list.scrollTop <= 0) kind = 'close';
@@ -363,7 +364,13 @@ export function useRecentsSheet(split: Ref<HTMLElement | null>) {
     // Only animate between the two sheet routes. Returning from a conversation
     // restores an already-open list; painting it closed first reveals Home.
     const rest = restOf(to.name);
-    if (!failure && rest !== undefined && restOf(from.name) === undefined) {
+    // New chat uses the home layout but is a separate visit. Reveal it immediately
+    // so its input isn't inert when the tap that opened it requests the IME.
+    if (
+      !failure &&
+      rest !== undefined &&
+      (restOf(from.name) === undefined || to.name === 'new-chat' || from.name === 'new-chat')
+    ) {
       target = rest;
       progress.jump(rest);
     }

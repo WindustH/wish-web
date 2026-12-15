@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { backFromNewChat } from '../shell/sessionNavigation.ts';
 import { vNotificationPull } from '../../ui/notificationPull.ts';
 import { ApiError, getConnectionScope } from '../../core/api/client.ts';
 import { chat } from '../../core/state/chatSlice.ts';
@@ -47,8 +48,6 @@ import type { EffectiveConfig, StartOverrides } from '../../core/api/types.ts';
 const route = useRoute(),
   router = useRouter();
 const mobile = useIsMobile();
-// All sessions opens as a sheet over the home page, which stays laid out beneath it.
-const home = computed(() => route.name === 'sessions' || route.name === 'all-sessions');
 // The folder the new session goes in, when the list asked for one (`/new?folder=`), and its name.
 const folder = computed(() =>
   route.name === 'new-chat' && typeof route.query.folder === 'string' ? route.query.folder : null,
@@ -409,7 +408,7 @@ onScopeDispose(() => {
     class="start-chat"
     tabindex="-1"
     :data-workspace-region="route.name !== 'all-sessions' ? 'chat' : undefined"
-    :class="{ 'mobile-home': mobile && home, forming: preview }"
+    :class="{ forming: preview }"
   >
     <SessionCommands
       v-if="route.name !== 'all-sessions'"
@@ -422,14 +421,14 @@ onScopeDispose(() => {
       @scroll="(direction) => page?.scrollBy({ top: direction * 96 })"
     />
     <button
-      v-if="mobile && !home"
+      v-if="mobile && route.name === 'new-chat'"
       class="btn ghost icon-only start-back"
       :aria-label="i18n.t('chatbar.back')"
-      @click="router.push('/sessions')"
+      @click="backFromNewChat(router)"
     >
       <Icon name="arrow-left" />
     </button>
-    <div v-if="mobile && home" v-notification-pull class="home-actions">
+    <div v-if="mobile" v-notification-pull class="home-actions">
       <AppMenu placement="header" />
     </div>
     <section
@@ -525,7 +524,7 @@ onScopeDispose(() => {
           <RouterLink class="btn ghost sm" to="/settings">{{ i18n.t('nav.settings') }}</RouterLink>
         </div>
       </template>
-      <RecentSessions v-if="mobile && home" />
+      <RecentSessions v-if="mobile" />
     </div>
     <StartSessionSettings
       v-if="settingsOpen && baseSettings"
@@ -678,9 +677,11 @@ onScopeDispose(() => {
 }
 @media (max-width: 899px) {
   .start-chat {
-    --start-foot: 16px;
-    align-items: flex-start;
-    padding: 48px 16px var(--start-foot);
+    --start-foot: 24px;
+    align-items: center;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: 52px 16px var(--start-foot);
     overflow-anchor: none;
     scrollbar-width: none;
   }
@@ -696,7 +697,9 @@ onScopeDispose(() => {
   .start-surface {
     max-width: var(--mobile-content-width);
     min-height: 100%;
-    padding-block: 16px calc(var(--resting-height, 100dvh) * 0.08);
+    flex-shrink: 0;
+    margin: auto;
+    padding: 0;
     display: flex;
     flex-direction: column;
     justify-content: safe center;
@@ -724,18 +727,6 @@ onScopeDispose(() => {
     bottom: calc(10px - var(--start-foot));
     z-index: 1;
   }
-  .mobile-home {
-    --start-foot: 24px;
-    align-items: center;
-    flex-direction: column;
-    justify-content: flex-start;
-    padding: 52px 16px var(--start-foot);
-  }
-  .mobile-home .start-surface {
-    flex-shrink: 0;
-    margin: auto;
-    padding: 0;
-  }
   .start-model-controls .model-chip {
     max-width: none;
   }
@@ -744,23 +735,13 @@ onScopeDispose(() => {
     max-width: 96px;
   }
   .start-brand {
-    gap: 14px;
-    margin-bottom: 24px;
-  }
-  .start-mark {
-    height: 43px;
-  }
-  .start-wordmark {
-    height: 30px;
-  }
-  .mobile-home .start-brand {
     gap: 12px;
     margin-bottom: 16px;
   }
-  .mobile-home .start-mark {
+  .start-mark {
     height: 37px;
   }
-  .mobile-home .start-wordmark {
+  .start-wordmark {
     height: 26px;
   }
   :deep(.composer-start.mobile) {

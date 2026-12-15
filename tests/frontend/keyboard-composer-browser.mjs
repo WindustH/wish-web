@@ -5,11 +5,13 @@ import { writeScreenshot } from "../artifacts.mjs";
 // Real start page and conversation, using only local session data. Shrink the
 // layout itself as Android WebView does, not just the visual viewport.
 const html = `<!doctype html><html data-theme="dark"><meta name="viewport" content="width=device-width,initial-scale=1"><body><div id="app"></div><script type="module">
-import {createApp,h,KeepAlive} from 'vue';
-import {createRouter,createMemoryHistory,RouterView} from 'vue-router';
+import {createApp,h} from 'vue';
+import {createRouter,createWebHashHistory,RouterView} from 'vue-router';
 import {TooltipProvider} from 'reka-ui';
 import {registerBrowserPlatform} from '/src/platform/browser/index.ts';
 import {installViewport} from '/src/ui/viewport.ts';
+import SessionsView from '/src/features/sessions/SessionsView.vue';
+import {installSessionNavigation} from '/src/features/shell/sessionNavigation.ts';
 import ChatPane from '/src/features/sessions/ChatPane.vue';
 import StartChat from '/src/features/sessions/StartChat.vue';
 import {chat} from '/src/core/state/chatSlice.ts';
@@ -21,6 +23,7 @@ window.__BUILD_ID__='fixture';installViewport();
 const defaults={cwd:'/tmp',provider:'mock',model:'static'};
 window.fetch=async input=>{
  const path=new URL(String(input),location.href).pathname;
+ if(path.endsWith('/folders'))return Response.json([]);
  if(path==='/api/providers')return Response.json({items:[{id:'mock',preset:'custom',enabled:true,models:{static:{}}}]});
  if(path==='/api/defaults') return Response.json({defaults,session_config:{}});
  if(path==='/api/config')return Response.json({config:{defaults}});
@@ -32,12 +35,15 @@ chat.open=async id=>{
  chat.snapshot.value=sessionView({session:{id,name:'Conversation',revision:1,provider:'mock'},status:{phase:'Idle',running:false,config:{model:'static'},metadata:{},queue_count:0}});
  chat.entries.value=Array.from({length:28},(_,i)=>({id:i+1,seq:i+1,created_at:0,kind:'assistant_message',payload:{content:[{type:'text',text:'Message '+(i+1)+': keep this text still as the keyboard opens.'}]}}));
 };
-const router=createRouter({history:createMemoryHistory(),routes:[{path:'/sessions',name:'sessions',component:StartChat},{path:'/new',name:'new-chat',component:StartChat},{path:'/s/:id',name:'chat',component:ChatPane}]});
+const router=createRouter({history:createWebHashHistory(),routes:[{path:'/',component:SessionsView,meta:{section:'sessions'},children:[
+ {path:'sessions',name:'sessions',component:StartChat},{path:'sessions/all',name:'all-sessions',component:StartChat},
+ {path:'new',name:'new-chat',component:StartChat},{path:'s/:id',name:'chat',component:ChatPane}]}]});
+installSessionNavigation(router);
 await router.push('/sessions');
-createApp({render:()=>h(TooltipProvider,{},()=>h('div',{class:'shell mobile'},h('main',{class:'sessions-split'},h('div',{class:'content-pane'},h(RouterView,{}, {default:({Component})=>h(KeepAlive, {include:'StartChat'},()=>Component)})))))}).use(router).mount('#app');
-window.fixture={router,chat};
+window.requests=[]; window.wishKeyboard={postMessage:msg=>requests.push([router.currentRoute.value.name,msg])};
+window.fixture={router,chat,mount(){createApp({render:()=>h(TooltipProvider,{},()=>h('div',{class:'shell mobile'},h(RouterView)))}).use(router).mount('#app')}};
 </script></body></html>`;
-await browserFixture(html, async ({ js, send, until }) => {
+await browserFixture(html, async ({ js, send, until, click }) => {
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const resize = async (height) => {
@@ -55,19 +61,35 @@ await browserFixture(html, async ({ js, send, until }) => {
   };
   await send("Emulation.setTouchEmulationEnabled", { enabled: true });
   await resize(844);
+  await js('fixture.mount()');
+  await until(`document.activeElement.matches('.composer-input')`, 'mobile app launch focuses the message box');
+  assert.deepEqual(await js('requests'),[['sessions','show']]);
   const measure = () =>
     js(`(()=>{
  const box=selector=>document.querySelector(selector)?.getBoundingClientRect();
  return {brand:box('.start-brand')?.top,recents:box('.recent-sessions')?.top,left:box('.composer')?.left,right:box('.composer')?.right,top:box('.composer')?.top,bottom:box('.composer')?.bottom, log:box('.chatlog-inner')?.top,header:box('.chatbar')?.top,scroll:document.querySelector('.start-chat')?.scrollTop,focus:document.activeElement?.className,following:document.querySelector('.chatlog')?.dataset.following};
  })()`);
+  let home;
   for (const page of ["sessions", "new"]) {
-    await js(`fixture.router.push('/${page}')`);
+    if (page === 'new') {
+      await click('.recent-all');
+      await until(`!document.querySelector('#session-list').inert && document.querySelector('.content-pane').inert`, 'open all sessions');
+      await pause(450);
+      await click('.sl-new');
+      await until(`document.activeElement.matches('.composer-input') && !!document.querySelector('.start-back')`, 'new session focuses immediately');
+      assert.deepEqual(await js('requests.at(-1)'),['new-chat','show']);
+    }
     await pause(300);
     await until(
       `document.querySelector('.start-chat .composer-input')`,
       "start composer",
     );
     const before = await measure();
+    if(page==='sessions') home=before;
+    else {
+      assert.deepEqual(before,home,'new chat uses the identical composer, logo and recents layout');
+      assert.ok(await js(`!!document.querySelector('.home-actions .app-menu-button')`));
+    }
     await writeScreenshot(send, page + "-before.png");
     await js(`document.querySelector('.composer-input').focus()`);
     for (const height of [650, 490, 395, 320, 844]) {
@@ -78,13 +100,11 @@ await browserFixture(html, async ({ js, send, until }) => {
         return {overflow:root.scrollHeight-root.clientHeight, bottom:content.getBoundingClientRect().bottom,
           gutter:root.offsetWidth-root.clientWidth,bar:getComputedStyle(root,'::-webkit-scrollbar').display};
       })()`);
-      if (page === "new")
-        assert.equal(range.overflow, 0, "no blank range under a lifted input");
       assert.equal(range.gutter, 0);
       assert.equal(range.bar, "none");
       if (height >= 650)
         assert.equal(range.overflow, 0, "no scrolling when the content fits");
-      if (page === "sessions" && height === 395) {
+      if (height === 395) {
         assert.ok(
           range.overflow > 0 && range.overflow <= range.bottom - height + 25,
           "only real recent rows can scroll",
@@ -110,6 +130,9 @@ await browserFixture(html, async ({ js, send, until }) => {
     }
     await js(`document.querySelector('.composer-input').blur()`);
   }
+  await click('.start-back');
+  await until(`location.hash==='#/sessions/all' && !document.querySelector('#session-list').inert`,'back from new returns to All sessions');
+  assert.equal(await js(`document.activeElement.matches('.composer-input')`),false);
   await js(`fixture.router.push('/s/one')`);
   await until(
     `document.querySelector('.chatlog')?.scrollTop>500`,
@@ -118,7 +141,10 @@ await browserFixture(html, async ({ js, send, until }) => {
   await pause(400);
   const before = await measure();
   await writeScreenshot(send, "chat-before.png");
-  await js(`document.querySelector('.composer-input').focus()`);
+  assert.equal(await js(`document.activeElement.matches('.composer-input')`),false,'ordinary visit does not open keyboard');
+  await js(`window.dispatchEvent(new Event('wish:android-launch'))`);
+  await until(`document.activeElement.matches('.composer-input')`, 'launcher opens existing chat ready to type');
+  assert.deepEqual(await js('requests.at(-1)'),['chat','show']);
   await pause(300);
   for (const height of [690, 440, 360, 540, 844]) {
     await resize(height);

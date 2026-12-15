@@ -1,6 +1,6 @@
 import { nextTick, onScopeDispose, ref, watch, type Ref } from 'vue';
 import type { Router } from 'vue-router';
-import { backFromChat } from './sessionNavigation.ts';
+import { backFromChat, backFromNewChat } from './sessionNavigation.ts';
 import { chat } from '../../core/state/chatSlice.ts';
 import { backLayers } from '../../ui/backLayers.ts';
 import { pageBackTarget } from './pageBackTarget.ts';
@@ -20,6 +20,10 @@ export function useMobileBackNavigation(router: Router, mobile: Ref<boolean>, ba
 
   function returnFromChat() {
     const route = router.currentRoute.value;
+    if (route.name === 'new-chat') {
+      backFromNewChat(router);
+      return true;
+    }
     if (route.name !== 'chat') return false;
     const snapshot = chat.snapshot.value;
     backFromChat(router, snapshot?.id === route.params.id ? (snapshot?.parent_id ?? null) : null);
