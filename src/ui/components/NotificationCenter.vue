@@ -70,8 +70,6 @@ const clock = computed(() => new Intl.DateTimeFormat(intlLocale(), { hour: '2-di
     calc(var(--viewport-height, 100dvh) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),
     690px
   );
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
-  backdrop-filter: blur(20px);
 }
 :global(.notice-shade.content-window > .modal-body) {
   padding: 0 10px 10px;
