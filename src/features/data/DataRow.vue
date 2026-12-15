@@ -156,7 +156,7 @@ const parent = computed(() =>
   cursor: pointer;
 }
 .data-running {
-  color: var(--ok);
+  color: var(--fg-muted);
   font-size: 11px;
 }
 .data-parent,

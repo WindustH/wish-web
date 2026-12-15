@@ -701,7 +701,7 @@ function deleted() {
   grid-column: 1 / -1;
 }
 .cleanup-box strong {
-  color: var(--ok);
+  color: var(--fg);
   font-size: 14px;
   font-weight: 550;
 }
