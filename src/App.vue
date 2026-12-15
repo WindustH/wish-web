@@ -19,6 +19,7 @@ import { useRoute, useRouter, type RouteLocationNormalizedLoaded } from 'vue-rou
 import { useIsMobile } from './ui/composables/useMedia.ts';
 import AttachmentPreview from './ui/components/AttachmentPreview.vue';
 import ToastHost from './ui/components/ToastHost.vue';
+import { resetNotifications } from './ui/toast.ts';
 import ImageSidebar from './domain/media/ImageSidebar.vue';
 import TouchSelection from './ui/components/TouchSelection.vue';
 import ErrorDialogHost from './ui/components/ErrorDialogHost.vue';
@@ -46,6 +47,13 @@ defineProps<{ retryConnection: () => void }>();
 const admitted = computed(() => pairing.value.status === 'ready');
 const connecting = computed(() => pairing.value.status === 'pending');
 const signIn = computed(() => ['signed-out', 'locked'].includes(pairing.value.status));
+watch(
+  signIn,
+  (signedOut) => {
+    if (signedOut) resetNotifications();
+  },
+  { flush: 'sync' },
+);
 const connectionError = computed(() => ('error' in pairing.value ? pairing.value.error : undefined));
 const switchingAccount = ref(false);
 async function switchPendingAccount() {

@@ -29,6 +29,10 @@ import java.net.URI
 /** The login's loopback bridge and its signed file streams both belong to the app process. */
 internal class PackageDownloads(private val activity: MainActivity) {
   private class Download(val id: String, val uri: URI, val filename: String, val blob: Boolean, val reply: JavaScriptReplyProxy) {
+    fun report(received: Long, total: Long) {
+      val data = JSONObject().put("id", id).put("progress", true).put("received", received).put("total", total)
+      runCatching { reply.postMessage(data.toString()) }
+    }
     fun finish(field: String, value: Any) {
       // A reloaded/destroyed WebView can lose its reply port without stopping the native save.
       runCatching { reply.postMessage(JSONObject().put("id", id).put(field, value).toString()) }
@@ -43,7 +47,7 @@ internal class PackageDownloads(private val activity: MainActivity) {
   private val packageName = Regex("[A-Za-z0-9_-]+[.]zip")
   private var active: Download? = null
   private var pickerPulse: Job? = null
-  private val progressInterval = 15_000L
+  private val progressInterval = 200L
   // Older Android versions use the system picker, without requesting broad storage access.
   private fun picker(mime: String) = activity.registerForActivityResult(ActivityResultContracts.CreateDocument(mime)) { destination ->
     pickerPulse?.cancel()
@@ -88,7 +92,7 @@ internal class PackageDownloads(private val activity: MainActivity) {
           // A person can legitimately leave the system picker open indefinitely.
           pickerPulse = activity.lifecycleScope.launch {
             while (active === download) {
-              delay(progressInterval)
+              delay(15_000L)
               download.finish("progress", true)
             }
           }
@@ -141,6 +145,7 @@ internal class PackageDownloads(private val activity: MainActivity) {
       }
       destination = output
       val expected = connection.contentLengthLong
+      withContext(Dispatchers.Main) { download.report(0, expected) }
       connection.inputStream.use { input ->
         checkNotNull(resolver.openOutputStream(output)) { "Unable to open destination" }.use { sink ->
           val buffer = ByteArray(64 * 1024)
@@ -155,7 +160,7 @@ internal class PackageDownloads(private val activity: MainActivity) {
             val now = SystemClock.elapsedRealtime()
             if (count > 0 && now - lastProgress >= progressInterval) {
               lastProgress = now
-              withContext(Dispatchers.Main) { download.finish("progress", true) }
+              withContext(Dispatchers.Main) { download.report(written, expected) }
             }
           }
           check(expected < 0 || expected == written) { "Incomplete download" }

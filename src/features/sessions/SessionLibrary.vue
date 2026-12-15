@@ -922,7 +922,10 @@ async function downloadPreview(blob: LibraryBlob) {
   downloadController = request;
   downloading.value = blob.id;
   try {
-    await saveApiFile(blobUrl(`${props.session}/${blob.id}`), blob.name || filename(blob), request.signal);
+    await saveApiFile(blobUrl(`${props.session}/${blob.id}`), blob.name || filename(blob), {
+      signal: request.signal,
+      size: blob.byte_count,
+    });
   } finally {
     if (downloadController === request) {
       downloadController = undefined;

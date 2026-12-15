@@ -76,19 +76,13 @@ export async function exportSessions(rows: Target[]) {
   const [target] = eligible;
   if (!target || exporting.has(JSON.stringify([scope, target.id]))) return;
   const controller = new AbortController();
-  let progress = toast(tr('正在导出 ' + target.name, 'Exporting ' + target.name), {
+  const progress = toast(tr('正在导出 ' + target.name, 'Exporting ' + target.name), {
     icon: 'download',
     persistent: true,
     action: { label: tr('停止等待', 'Stop waiting'), run: () => controller.abort() },
   });
   try {
-    await downloadExport(target, scope, controller.signal, () => {
-      dismissToast(progress);
-      progress = toast(tr('正在下载 ' + target.name, 'Downloading ' + target.name), {
-        icon: 'download',
-        persistent: true,
-      });
-    });
+    await downloadExport(target, scope, controller.signal, () => dismissToast(progress));
   } catch (error) {
     if (!controller.signal.aborted) toast(target.name + ' · ' + describeError(error).message, { tone: 'error' });
   } finally {

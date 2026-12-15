@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import NotificationBell from '../../ui/components/NotificationBell.vue';
+import { ongoing } from '../../ui/toast.ts';
 import { useTemplateRef, computed, provide, defineAsyncComponent, nextTick, ref, watch } from 'vue';
 import type { EntryView, SessionView } from '../../core/api/projections.ts';
 import type { StoredAttachmentReference } from '../../core/attachments.ts';
@@ -551,6 +553,7 @@ defineExpose({
     @back="handleSidebarBack"
   >
     <template #leading>
+      <NotificationBell v-if="mobile && !switcherOpen && ongoing.length" />
       <button
         v-if="mobile && switcherOpen"
         type="button"

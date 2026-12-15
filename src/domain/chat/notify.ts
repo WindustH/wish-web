@@ -4,7 +4,7 @@ import { bus } from '../../core/bus.ts';
 import { sessionNotice, type SessionNotice } from './sessionNotice.ts';
 import { createQuestionWatch } from '../../core/questionWatch.ts';
 import { platform } from '../../platform/index.ts';
-import { toast } from '../../ui/toast.ts';
+import { recordNotice, toast } from '../../ui/toast.ts';
 
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -23,6 +23,7 @@ export function installBackgroundNotify(
       toast(title, { sessionId, detail: body, icon, tone });
       return;
     }
+    recordNotice({ text: title, sessionId, detail: body, icon, tone });
     if (!prefs.notifyOnFailure.value) return;
     const notify = platform('notify');
     if (notify.permission() !== 'granted') return;

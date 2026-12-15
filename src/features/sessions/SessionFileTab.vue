@@ -217,7 +217,9 @@ async function onMoreSelect(key: string) {
   }
   if (key === 'download') {
     try {
-      await saveApiFile(blobUrl(`${props.file.owner}/${props.file.id}`), displayName.value);
+      await saveApiFile(blobUrl(`${props.file.owner}/${props.file.id}`), displayName.value, {
+        size: previewBlob.value.byte_count,
+      });
     } catch (err) {
       toast(describeError(err).message, { tone: 'error' });
     }

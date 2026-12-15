@@ -165,7 +165,7 @@ function videoError() {
           :href="url"
           :download="name"
           :aria-label="tr('下载文件', 'Download file')"
-          @click.stop="url && downloadApiFile($event, url, name)"
+          @click.stop="url && downloadApiFile($event, url, name, bytes)"
           ><Icon name="download" /></a
       ></Hint>
     </div>

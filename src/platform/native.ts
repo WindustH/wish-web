@@ -222,8 +222,14 @@ export async function deviceBrowserProxy(): Promise<string | null> {
 
 type DownloadBridge = { postMessage(data: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const DOWNLOAD_IDLE_MS = 180_000; // Longer than native connect/read limits; never a total transfer deadline.
+export type DownloadProgress = (received: number, total: number) => void;
 type AndroidDownloadState = {
-  active?: { id: string; renew: () => void; finish: (reply: { location?: string; error?: string }) => void };
+  active?: {
+    id: string;
+    progress: DownloadProgress;
+    renew: () => void;
+    finish: (reply: { location?: string; error?: string }) => void;
+  };
 };
 const downloads = new WeakMap<DownloadBridge, AndroidDownloadState>();
 const androidDownloads = () => (window as Window & { wishPackageDownload?: DownloadBridge }).wishPackageDownload;
@@ -232,6 +238,7 @@ export async function saveAndroidDownload(
   url: string,
   filename: string,
   kind: 'blob' | 'package',
+  progress: DownloadProgress,
 ): Promise<string | null> {
   const android = androidDownloads();
   if (!android) throw new Error('Android file saving is unavailable');
@@ -258,7 +265,11 @@ export async function saveAndroidDownload(
         if (typeof reply.error === 'string' && reply.error) active.finish({ error: reply.error });
         else if (typeof reply.location === 'string' && reply.location) active.finish({ location: reply.location });
         else if (reply.cancelled === true) active.finish({});
-        else if (reply.progress === true) active.renew();
+        else if (reply.progress === true) {
+          active.renew();
+          if (Number.isSafeInteger(reply.received) && reply.received >= 0)
+            active.progress(reply.received, Number.isSafeInteger(reply.total) ? reply.total : -1);
+        }
       } catch {
         // Ignore malformed and stale messages; the idle watchdog will release this attempt.
       }
@@ -292,7 +303,7 @@ export async function saveAndroidDownload(
       // While the WebView is backgrounded (e.g. the system picker), replies may be queued.
       if (!document.hidden) timer = setTimeout(expired, DOWNLOAD_IDLE_MS);
     }
-    bound.active = { id, renew, finish };
+    bound.active = { id, renew, finish, progress };
     document.addEventListener('visibilitychange', renew);
     renew();
     try {
@@ -302,7 +313,7 @@ export async function saveAndroidDownload(
     }
   });
 }
-export function saveNativePackage(url: string, filename: string): Promise<string | null> {
-  if (isAndroidApp()) return saveAndroidDownload(url, filename, 'package');
+export function saveNativePackage(url: string, filename: string, progress: DownloadProgress): Promise<string | null> {
+  if (isAndroidApp()) return saveAndroidDownload(url, filename, 'package', progress);
   return import('@tauri-apps/api/core').then(({ invoke }) => invoke<string>('save_session_package', { url }));
 }
