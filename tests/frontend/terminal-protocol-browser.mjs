@@ -12,7 +12,7 @@ import { browserFixture } from "./browserFixture.mjs";
 import { checkTerminalFrames } from "./terminalEngineFrames.mjs";
 import { writeScreenshot } from "../artifacts.mjs";
 const engine = process.env.WISH_ENGINE || "xterm";
-assert.ok(["xterm", "restty", "wraith"].includes(engine));
+assert.ok(["xterm", "restty"].includes(engine));
 const child = spawn(
   "python3",
   [fileURLToPath(new URL("./terminal-protocol-fixture.py", import.meta.url))],
@@ -228,7 +228,7 @@ try {
     plugins: [{
       name: "terminal-worker",
       config: () => ({
-        optimizeDeps: { exclude: ["wraithterm"], include: ["restty"] },
+        optimizeDeps: { include: ["restty"] },
         server: {
           proxy: { "/api": { target: `http://127.0.0.1:${config.port}`, ws: true } },
           allowedHosts: process.env.WISH_TEST_HTTP_HOST ? [process.env.WISH_TEST_HTTP_HOST] : [],

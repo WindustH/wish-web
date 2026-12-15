@@ -116,13 +116,12 @@ async function initialize() {
         isPersistent: () => !!state.value?.persistent,
         isInputBlocked: () => inputBlocked,
       };
-      if (engine !== 'xterm') {
+      if (engine === 'restty') {
         try {
           const { gpuTerminal } = await import('./gpuTerminal.ts');
           if (disposed || !host.value || !slot) return;
           const bridge = callbacks;
           terminal = await gpuTerminal(
-            engine,
             slot,
             settings.value.font_size,
             wishTerminalTheme(settings.value.colors),

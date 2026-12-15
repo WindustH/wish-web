@@ -3,7 +3,7 @@ import { browserFixture } from './browserFixture.mjs';
 import { writeScreenshot } from '../artifacts.mjs';
 import contract from '../fixtures/error_contract/v1.json' with { type: 'json' };
 const engine = process.env.WISH_ENGINE || 'xterm';
-assert.ok(['xterm','restty','wraith'].includes(engine));
+assert.ok(['xterm','restty'].includes(engine));
 const html=String.raw`<!doctype html><html data-theme="dark"><meta name="viewport" content="width=device-width,initial-scale=1"><body><div id="app"></div><script type="module">
 import IslandSidebar from '/src/ui/components/IslandSidebar.vue';
 import {createApp,h,ref} from 'vue';import {TooltipProvider} from 'reka-ui';
@@ -244,5 +244,5 @@ await browserFixture(html,async({js,send,until,click,exceptions})=>{
  console.log('Terminal auto-start, Ctrl-D restart, direct socket input, document-owned lifetime, persistent reconnect, inline tabs and mobile layout passed');
 }, {
  // Prebundle the lazy terminal engines so opening the tab cannot reload the fixture.
- plugins: [{name:'terminal-fixture-engines', config:()=>({optimizeDeps:{include:['restty','wraithterm']}})}],
+ plugins: [{name:'terminal-fixture-engines', config:()=>({optimizeDeps:{include:['restty']}})}],
 });

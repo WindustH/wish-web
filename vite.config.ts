@@ -22,8 +22,6 @@ import { appIcons } from './tools/app-icons.ts';
 import { pdfAssets } from './tools/pdf-assets.ts';
 
 export default defineConfig({
-  // Wraith resolves its module worker and Wasm relative to the published package.
-  optimizeDeps: { exclude: ['wraithterm'] },
   worker: { format: 'es' },
   cacheDir: '.cache/vite',
   // Adjust only the CJK faces, including Fontsource's generated shards.

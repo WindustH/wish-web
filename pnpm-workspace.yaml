@@ -21,7 +21,8 @@ patchedDependencies:
   '@xterm/addon-image@0.10.0-beta.335': patches/@xterm__addon-image@0.10.0-beta.335.patch
   ssh2@1.17.0: patches/ssh2@1.17.0.patch
   reka-ui@2.12.0: patches/reka-ui@2.12.0.patch
-  restty@0.3.0: patches/restty@0.3.0.patch
+  # Remove when https://github.com/wiedymi/restty/pull/41 ships (terminal-restty-browser.mjs).
+  restty@0.3.2: patches/restty@0.3.2.patch
   pdfjs-dist@6.5.438: patches/pdfjs-dist@6.5.438.patch
 # Build the patched image addon from its published TypeScript sources.
 packageExtensions:

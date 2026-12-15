@@ -1,4 +1,4 @@
-// GPU emulators share Wish's existing PTY connection, replay boundary and input queue.
+// Restty shares Wish's existing PTY connection, replay boundary and input queue.
 import type { ITheme } from '@xterm/xterm';
 import { terminalColorNames } from '../../ui/terminalTheme.ts';
 import fontUrl from '../../generated/fonts/MapleMono-NF-CN-Regular.ttf.deflate?url';
@@ -44,7 +44,6 @@ export interface TerminalView {
 }
 
 export async function gpuTerminal(
-  engine: 'restty' | 'wraith',
   host: HTMLElement,
   size: number,
   theme: ITheme,
@@ -52,152 +51,6 @@ export async function gpuTerminal(
   resized: () => void,
 ): Promise<TerminalView> {
   const palette = (t: ITheme) => terminalColorNames.slice(4).map((name) => t[name]!);
-  if (engine === 'wraith') {
-    if (!('gpu' in navigator))
-      throw new Error(window.isSecureContext ? 'WebGPU unavailable' : 'WebGPU requires HTTPS or localhost');
-    const [Wraith, font] = await Promise.all([import('wraithterm').then((m) => m.Wraith), loadTerminalFont()]);
-    const colors = (t: ITheme) => ({
-      foreground: t.foreground,
-      background: t.background,
-      cursor: t.cursor,
-      palette: palette(t),
-    });
-    const term = await Wraith.mount(host, {
-      font,
-      fontSize: size,
-      scrollback: 5000,
-      imageStorageLimit: 32 * 1024 * 1024,
-      commandBlocks: false,
-      theme: colors(theme),
-    });
-    // Wraith focuses its hidden textarea on pointerdown. Chromium's subsequent
-    // native mousedown on the non-focusable canvas would move focus back to body.
-    const inputControl = new AbortController();
-    const { signal } = inputControl;
-    const encoder = new TextEncoder();
-    term.canvas.addEventListener(
-      'mousedown',
-      (event) => {
-        if (event.button === 0) event.preventDefault();
-      },
-      { signal },
-    );
-    // Android soft keyboards leave KeyboardEvent.code empty or emit Unidentified (229)
-    // followed by beforeinput/input deleteContentBackward, which Wraith ignores.
-    let composing = false;
-    let lastSeq = '';
-    let lastSeqAt = 0;
-    const emitSoftKey = (seq: string) => {
-      const now = performance.now();
-      if (seq === lastSeq && now - lastSeqAt <= 50) return;
-      lastSeq = seq;
-      lastSeqAt = now;
-      input(encoder.encode(seq));
-    };
-    const softInputSeq = (type: string) => {
-      if (
-        type === 'deleteContentBackward' ||
-        type === 'deleteWordBackward' ||
-        type === 'deleteSoftLineBackward' ||
-        type === 'deleteHardLineBackward' ||
-        type === 'deleteEntireSoftLine'
-      )
-        return '\x7f';
-      if (
-        type === 'deleteContentForward' ||
-        type === 'deleteWordForward' ||
-        type === 'deleteSoftLineForward' ||
-        type === 'deleteHardLineForward'
-      )
-        return '\x1b[3~';
-      if (type === 'insertLineBreak' || type === 'insertParagraph') return '\r';
-      return '';
-    };
-    term.input.addEventListener(
-      'compositionstart',
-      () => {
-        composing = true;
-      },
-      { capture: true, signal },
-    );
-    term.input.addEventListener(
-      'compositionend',
-      () => {
-        composing = false;
-      },
-      { capture: true, signal },
-    );
-    term.input.addEventListener(
-      'keydown',
-      (event) => {
-        if (composing || event.isComposing || event.key === 'Process' || event.key === 'Dead') return;
-        if (event.key === 'Unidentified' || event.keyCode === 229) {
-          // Stop Wraith's keydown listener from calling preventDefault() on Android IME events.
-          event.stopImmediatePropagation();
-          return;
-        }
-        if (event.code || event.ctrlKey || event.altKey || event.metaKey) return;
-        const seq = {
-          Backspace: '\x7f',
-          Delete: '\x1b[3~',
-          Enter: '\r',
-          Tab: event.shiftKey ? '\x1b[Z' : '\t',
-          Escape: '\x1b',
-          ArrowUp: '\x1b[A',
-          ArrowDown: '\x1b[B',
-          ArrowRight: '\x1b[C',
-          ArrowLeft: '\x1b[D',
-        }[event.key];
-        if (!seq) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        term.input.value = '';
-        emitSoftKey(seq);
-      },
-      { capture: true, signal },
-    );
-    const onSoftInput = (event: Event) => {
-      const inputEvent = event as InputEvent;
-      if (composing || inputEvent.isComposing) return;
-      const seq = softInputSeq(inputEvent.inputType);
-      if (!seq) return;
-      if (event.cancelable) event.preventDefault();
-      event.stopImmediatePropagation();
-      term.input.value = '';
-      emitSoftKey(seq);
-    };
-    term.input.addEventListener('beforeinput', onSoftInput, { capture: true, signal });
-    term.input.addEventListener('input', onSoftInput, { capture: true, signal });
-    term.onBytes(input);
-    term.onResize(resized);
-    return {
-      backend: 'webgpu',
-      get cols() {
-        return term.cols;
-      },
-      get rows() {
-        return term.rows;
-      },
-      fit: () => {
-        if (host.clientWidth > 0 && host.clientHeight > 0) term.fit();
-      },
-      focus: () => term.focus(),
-      reset: () => term.write('\x1bc'),
-      write: (bytes) => term.write(bytes),
-      configure(next, t) {
-        term.setTheme(colors(t));
-        if (next !== size) {
-          size = next;
-          void term.setFontSize(next);
-        }
-      },
-      dispose: () => {
-        inputControl.abort();
-        void term.dispose();
-      },
-    };
-  }
-
   // Select exports inside the import so Vite can omit restty's bundled theme catalog.
   const [{ Restty, parseGhosttyTheme }, font] = await Promise.all([
     import('restty').then(({ Restty, parseGhosttyTheme }) => ({ Restty, parseGhosttyTheme })),

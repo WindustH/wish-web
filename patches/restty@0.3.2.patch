@@ -1,0 +1,136 @@
+diff --git a/dist/chunk-nf84cd60.js b/dist/chunk-nf84cd60.js
+--- a/dist/chunk-nf84cd60.js
++++ b/dist/chunk-nf84cd60.js
+@@ -38613,6 +38613,8 @@
+     const canvas = deps.getCanvas();
+     const dpr = window.devicePixelRatio || 1;
+     const rect = canvas.getBoundingClientRect();
++    if (rect.width <= 0 || rect.height <= 0)
++      return;
+     const nextWidth = Math.max(1, Math.floor(rect.width * dpr));
+     const nextHeight = Math.max(1, Math.floor(rect.height * dpr));
+     const sizeChanged = nextWidth !== canvas.width || nextHeight !== canvas.height || dpr !== deps.getCurrentDpr();
+@@ -50338,6 +50340,15 @@
+   };
+ }
+ 
++// src/runtime/create-runtime/render-tick-cursor.ts
++function resolveCursorCell(position, { rows, cols, wide }) {
++  const { row, col, wideTail } = position;
++  if (wideTail && col > 0)
++    return { row, col: col - 1, wide: true };
++  const wideLead = row >= 0 && row < rows && col >= 0 && col + 1 < cols && wide?.[row * cols + col] === 1;
++  return { row, col, wide: wideLead };
++}
++
+ // src/runtime/fonts/fallback-layout.ts
+ var fallbackFaceMetricsCache = new WeakMap;
+ function positive(value) {
+@@ -50594,17 +50605,7 @@
+     preedit: Boolean(imeState.preedit),
+     blinkVisible
+   }) : null;
+-  let cursorCell = null;
+-  if (cursorStyle !== null && cursorPos) {
+-    let col = cursorPos.col;
+-    const row = cursorPos.row;
+-    let wideCell = false;
+-    if (cursorPos.wideTail && col > 0) {
+-      col -= 1;
+-      wideCell = true;
+-    }
+-    cursorCell = { row, col, wide: wideCell };
+-  }
++  const cursorCell = cursorStyle !== null && cursorPos ? resolveCursorCell(cursorPos, render) : null;
+   let imeCursorPos = cursorPos;
+   if (cursor?.visible === 0 && wasmExports?.restty_active_cursor_x && wasmExports?.restty_active_cursor_y && wasmHandle) {
+     const activeCol = wasmExports.restty_active_cursor_x(wasmHandle);
+@@ -50782,7 +50783,6 @@
+     useLinearBlending,
+     useLinearCorrection,
+     blinkVisible,
+-    cursorPos,
+     cursorStyle,
+     cursorCell,
+     cursorImeAnchor,
+@@ -51263,7 +51263,6 @@
+     rows,
+     cols,
+     cursor,
+-    cursorPos,
+     cursorStyle,
+     cursorCell,
+     cursorImeAnchor,
+@@ -51408,14 +51407,9 @@
+       }
+     }
+   }
+-  if (cursorStyle !== null && cursorPos) {
+-    let cursorCol = cursorPos.col;
+-    let cursorRow = cursorPos.row;
+-    let cursorWidth = cellW;
+-    if (cursorPos.wideTail && cursorCol > 0) {
+-      cursorCol -= 1;
+-      cursorWidth = cellW * 2;
+-    }
++  if (cursorStyle !== null && cursorCell) {
++    const { col: cursorCol, row: cursorRow } = cursorCell;
++    const cursorWidth = cursorCell.wide ? cellW * 2 : cellW;
+     if (cursorRow < rows && cursorCol < cols) {
+       const x = cursorCol * cellW;
+       const y = cursorRow * cellH;
+@@ -52711,7 +52705,7 @@
+     state,
+     frame,
+     cursor,
+-    cursorPos,
++    cursorCell,
+     cursorStyle,
+     rows,
+     cols,
+@@ -52776,14 +52770,9 @@
+     baselineOffset,
+     primaryScale
+   });
+-  if (cursorStyle !== null && cursorPos) {
+-    let cursorCol = cursorPos.col;
+-    let cursorRow = cursorPos.row;
+-    let cursorWidth = cellW;
+-    if (cursorPos.wideTail && cursorCol > 0) {
+-      cursorCol -= 1;
+-      cursorWidth = cellW * 2;
+-    }
++  if (cursorStyle !== null && cursorCell) {
++    const { col: cursorCol, row: cursorRow } = cursorCell;
++    const cursorWidth = cursorCell.wide ? cellW * 2 : cellW;
+     if (cursorRow < rows && cursorCol < cols) {
+       const x = cursorCol * cellW;
+       const y = cursorRow * cellH;
+@@ -53307,17 +53296,7 @@
+     preedit: Boolean(imeState.preedit),
+     blinkVisible
+   }) : null;
+-  let cursorCell = null;
+-  if (cursorStyle !== null && cursorPos) {
+-    let col = cursorPos.col;
+-    const row = cursorPos.row;
+-    let wideCell = false;
+-    if (cursorPos.wideTail && col > 0) {
+-      col -= 1;
+-      wideCell = true;
+-    }
+-    cursorCell = { row, col, wide: wideCell };
+-  }
++  const cursorCell = cursorStyle !== null && cursorPos ? resolveCursorCell(cursorPos, render) : null;
+   let imeCursorPos = cursorPos;
+   if (cursor?.visible === 0 && wasmExports?.restty_active_cursor_x && wasmExports?.restty_active_cursor_y && wasmHandle) {
+     const activeCol = wasmExports.restty_active_cursor_x(wasmHandle);
+@@ -53402,7 +53381,7 @@
+     state,
+     frame,
+     cursor,
+-    cursorPos,
++    cursorCell,
+     cursorStyle,
+     rows,
+     cols,

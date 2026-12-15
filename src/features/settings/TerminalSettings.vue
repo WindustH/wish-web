@@ -159,7 +159,6 @@ function fontCommit(event: Event) {
             :options="[
               { value: 'restty', label: 'restty · WebGPU / WebGL2' },
               { value: 'xterm', label: 'xterm.js' },
-              { value: 'wraith', label: 'Wraith · WebGPU' },
             ]"
           />
         </div>

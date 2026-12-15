@@ -24,7 +24,7 @@ function toggle(key: string, fallback: boolean) {
   };
 }
 
-export type TerminalEngine = 'xterm' | 'restty' | 'wraith';
+export type TerminalEngine = 'xterm' | 'restty';
 export const DEFAULT_BROWSER_HOMEPAGE = 'https://www.google.com/';
 
 export function normalizeBrowserHomepage(raw: string): string | null {
@@ -156,7 +156,7 @@ export const prefs = (() => {
     shortcuts.load();
     gestures.load();
     const engine = platform('storage').get('pref.terminalEngine');
-    terminalEngine.value = engine === 'xterm' || engine === 'wraith' ? engine : 'restty';
+    terminalEngine.value = engine === 'xterm' ? 'xterm' : 'restty';
     const savedHomepage = platform('storage').get(BROWSER_HOMEPAGE);
     browserHomepage.value =
       (savedHomepage != null ? normalizeBrowserHomepage(savedHomepage) : null) ?? DEFAULT_BROWSER_HOMEPAGE;

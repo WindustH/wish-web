@@ -10,17 +10,6 @@ export async function checkTerminalFrames({ js, until, send }, config, engine) {
   const actual = await js(
     "document.querySelector('.terminal-host').dataset.engine",
   );
-  const insecure = !(await js("window.isSecureContext"));
-  if (insecure && engine === "wraith") {
-    assert.equal(actual, "xterm");
-    assert.match(
-      await js("document.querySelector('[role=status]').textContent"),
-      /HTTPS/,
-    );
-    await until("window.ptySeen", "fallback terminal connects");
-    console.log("Wraith on HTTP correctly falls back to xterm");
-    return;
-  }
   assert.equal(actual, engine);
   console.log(
     engine,
