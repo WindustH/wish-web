@@ -233,7 +233,7 @@ const composerRef = ref<{
   focus: () => void;
   focusSelection: () => void;
   fill: InstanceType<typeof Composer>['fill'];
-  reference: (reference: ReplyReference, image?: Blob) => Promise<void>;
+  reference: (reference: ReplyReference | ReplyReference[], image?: Blob) => Promise<void>;
   mention: (reference: StoredAttachmentReference) => Promise<void>;
   mentionDirectory: (path: string) => void;
   mentionSkill: InstanceType<typeof Composer>['mentionSkill'];
@@ -394,7 +394,8 @@ provide(replyContextKey, {
   version: (source) => (replyVersions.value.get(source) ?? 0) + replyRevision.value,
   focus: focusedReference,
   async add(reference, image) {
-    if (reference.session !== id.value) return;
+    const parts = Array.isArray(reference) ? reference : [reference];
+    if (parts.some((part) => part.session !== id.value)) return;
     if (isMobile.value) sidebarOpen.value = false;
     await composerRef.value?.reference(reference, image);
   },

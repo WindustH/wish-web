@@ -6,6 +6,7 @@ import Hint from '../../ui/components/Hint.vue';
 import { useMedia } from '../../ui/composables/useMedia.ts';
 import { useRailProximity } from './useRailProximity.ts';
 import { computed, inject, nextTick, onUnmounted, provide, ref, watch } from 'vue';
+import { copyMessageSelection } from '../../domain/chat/messageSelection.ts';
 import { replyContextKey } from '../../domain/references/context.ts';
 import { useConversationDocument } from './useConversationDocument.ts';
 import { useTranscriptChat } from './transcriptChat.ts';
@@ -662,7 +663,7 @@ watch(
             <div class="skeleton-reply" aria-hidden="true"><span v-for="n in 3" :key="n" class="chat-skeleton" /></div>
           </div>
           <div v-else-if="!groups.length && !running" class="chat-empty hint">{{ i18n.t('chat.empty') }}</div>
-          <div ref="innerEl" class="chatlog-inner">
+          <div ref="innerEl" class="chatlog-inner" data-selection-group @copy="copyMessageSelection">
             <template v-for="v in tiles" :key="`${sessionId}:${v.key}`">
               <div
                 v-if="v.spacer != null"

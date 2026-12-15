@@ -5,7 +5,7 @@
 // selected.
 import { computed, inject, ref, watch } from 'vue';
 import { replyContextKey } from '../../references/context.ts';
-import { markdownSelectionPieces } from '../../../ui/markdownSelection.ts';
+import { copyMessageSelection, messageSelection } from '../messageSelection.ts';
 import { replyReferenceId, type ReplyReference } from '../../../core/replyReferences.ts';
 import { apiFetch } from '../../../core/api/client.ts';
 import Menu from '../../../ui/components/Menu.vue';
@@ -13,7 +13,6 @@ import type { MenuItem } from '../../../ui/menuTypes.ts';
 import { toast } from '../../../ui/toast.ts';
 import { describeError } from '../../../core/i18n/errorMessages.ts';
 import { tr } from '../../../core/i18n/tr.ts';
-import { markdownSelection } from '../../../ui/markdownSelection.ts';
 import { copyText } from '../../../ui/clipboard.ts';
 import { saveBlob } from '../../../ui/download.ts';
 
@@ -78,47 +77,18 @@ const selectionItems = computed<MenuItem[]>(() => [
     : []),
 ]);
 function captureSelection(range: Range, root: Element, fallback: string) {
-  selectedReferences = [];
-  const pieces = markdownSelectionPieces(range, root);
-  for (const piece of pieces) {
-    const host = piece.owner.closest<HTMLElement>('[data-reply-seq]');
-    if (!host || !replies) continue;
-    selectedReferences.push({
-      id: replyReferenceId(),
-      session: replies.session.value,
-      source: `message_${host.dataset.replySeq}`,
-      seq: Number(host.dataset.replySeq),
-      block: Number(host.dataset.replyBlock),
-      start: piece.start,
-      end: piece.end,
-      text: piece.source.slice(piece.start, piece.end),
-      label: fallback.replace(/\s+/g, ' ').slice(0, 70),
-    });
-  }
-  // Plain user bubbles have one text node; capture offsets without searching its value.
-  if (!pieces.length && replies && root.contains(range.commonAncestorContainer)) {
-    const host = range.startContainer.parentElement?.closest<HTMLElement>('[data-reply-seq]');
-    const text = host?.querySelector('[data-reply-plain]');
-    if (host && text?.contains(range.commonAncestorContainer)) {
-      const prefix = range.cloneRange();
-      prefix.selectNodeContents(text);
-      prefix.setEnd(range.startContainer, range.startOffset);
-      const start = prefix.toString().length;
-      selectedReferences.push({
+  const { text, excerpts } = messageSelection(range, root, fallback);
+  selectedReferences = replies
+    ? excerpts.map((excerpt) => ({
+        ...excerpt,
         id: replyReferenceId(),
         session: replies.session.value,
-        source: `message_${host.dataset.replySeq}`,
-        seq: Number(host.dataset.replySeq),
-        block: Number(host.dataset.replyBlock),
-        start,
-        end: start + range.toString().length,
-        text: range.toString(),
-        label: range.toString().replace(/\s+/g, ' ').slice(0, 70),
-      });
-    }
-  }
+        source: `message_${excerpt.seq}`,
+        label: excerpt.text.replace(/\s+/g, ' ').slice(0, 70),
+      }))
+    : [];
   canReply.value = selectedReferences.length > 0;
-  return markdownSelection(range, root, fallback);
+  return text;
 }
 async function choose(key: string, selection?: string) {
   if (key === 'bookmark-message' || key === 'bookmark-selection') {
@@ -129,9 +99,14 @@ async function choose(key: string, selection?: string) {
         : selectedReferences
             .filter((reference) => reference.seq !== undefined)
             .map(({ seq, block, start, end }) => ({ seq: seq!, block, start, end }));
+    const session = replies.session.value;
+    if (key === 'bookmark-selection' && selectedReferences.some((r) => r.session !== session)) return;
     savingBookmark.value = true;
     try {
-      for (const target of targets) await replies.bookmark(target);
+      for (const target of targets) {
+        if (replies.session.value !== session) return;
+        await replies.bookmark(target);
+      }
       if (targets.length) toast(tr('已添加到库的书签中', 'Added to Library bookmarks'));
     } catch (cause) {
       toast(describeError(cause).message, { tone: 'error' });
@@ -143,25 +118,10 @@ async function choose(key: string, selection?: string) {
     replies?.sideQuestion?.(selection);
     window.getSelection()?.removeAllRanges();
   } else if (key === 'reply') {
-    if (!selectedReferences.length) {
-      toast(tr('请选择同一消息中的文本', 'Select text within one message'), { tone: 'warning' });
-      return;
-    }
-    for (const reference of [...selectedReferences]) await replies?.add(reference);
+    if (!selectedReferences.length) return;
+    await replies?.add(selectedReferences.length === 1 ? selectedReferences[0] : selectedReferences);
   } else if (key === 'copy-selection') void copyText(selection ?? '');
   else void (key === 'save' ? saveImage() : copyMessage());
-}
-
-function copySelection(event: ClipboardEvent) {
-  const root = event.currentTarget as HTMLElement;
-  if ((event.target as Element)?.closest('input, textarea, [contenteditable="true"]')) return;
-  const selection = root.ownerDocument.getSelection();
-  if (!selection?.rangeCount || selection.isCollapsed || !event.clipboardData) return;
-  const range = selection.getRangeAt(0);
-  if (!root.contains(range.commonAncestorContainer)) return;
-  const text = markdownSelection(range, root, selection.toString());
-  event.clipboardData.setData('text/plain', text);
-  event.preventDefault();
 }
 
 async function saveImage() {
@@ -206,7 +166,7 @@ const copyMessage = () => copyText(props.text);
       data-workspace-focus
       :class="kind"
       :tabindex="hasMenu ? 0 : undefined"
-      @copy="copySelection"
+      @copy="copyMessageSelection"
       @contextmenu.capture="captureMessage"
       @pointerdown.capture="captureMessage"
     >

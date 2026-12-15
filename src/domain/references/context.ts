@@ -5,7 +5,7 @@ export interface ReplyContext {
   revision: Ref<number>;
   version?(source: string): number;
   focus?: Ref<ReplyReference | undefined>;
-  add(reference: ReplyReference, image?: Blob): Promise<void>;
+  add(reference: ReplyReference | ReplyReference[], image?: Blob): Promise<void>;
   sideQuestion?(text: string): void;
   bookmark?(target: { seq: number; block?: number; start?: number; end?: number }): Promise<void>;
   locate(reference: ReplyReference): void;

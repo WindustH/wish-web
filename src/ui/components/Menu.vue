@@ -240,10 +240,19 @@ function followMouseSelection(event: PointerEvent) {
       const text = selectionAt(root);
       if (!pageActive.value || !root.isConnected || !text?.trim()) return;
       if (text === previous && Math.hypot(released.clientX - startX, released.clientY - startY) < 3) return;
-      const seen = sightOf(part, clipsOf(part));
+      // A drag can end several messages away. Anchor near the release, not
+      // back on the first bubble, and use the same clipping/scroll policy.
+      const target = released.target instanceof Element ? released.target : null;
+      const group = root.closest('[data-selection-group]');
+      const end =
+        group && !root.contains(target) && target?.closest('[data-selection-group]') === group
+          ? target.closest<HTMLElement>('[data-selection-host]')
+          : null;
+      const anchor = end ?? part;
+      const seen = sightOf(anchor, clipsOf(anchor));
       if (!seen) return;
       openAt(
-        part,
+        anchor,
         Math.max(seen.left, Math.min(released.clientX, seen.right - 1)),
         Math.max(seen.top, Math.min(released.clientY, seen.bottom - 1)),
         text,
@@ -307,7 +316,8 @@ function onTouchSelection(event: CustomEvent<SelectionActionRequest>) {
   if (!props.selectsText || !props.selectionItems || props.disabled || !pageActive.value) return;
   const root = event.currentTarget as Element;
   const range = event.detail.range;
-  if (!root.contains(range.commonAncestorContainer) || range.collapsed) return;
+  const scope = root.closest('[data-selection-group]') ?? root;
+  if (!scope.contains(range.commonAncestorContainer) || range.collapsed) return;
   const text = props.selectionText?.(range, root, range.toString()) ?? range.toString();
   event.detail.actions = {
     // Capturing a selection can enable an owner's reply action on Vue's next render.

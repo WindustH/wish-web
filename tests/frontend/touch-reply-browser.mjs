@@ -23,11 +23,11 @@ window.references=[];
 const source='First **same** then second **same**.',plain='Alpha beta gamma delta.';
 const composer=ref(null),shown=ref(true);
 const Chat={setup(){provide(replyContextKey,{session:ref('s'),revision:ref(0),
-  sideQuestion:text=>window.quote=text,bookmark:async selection=>window.bookmark=selection,
-  add:async reference=>{window.references.push(reference);await composer.value.reference(reference)},
+  sideQuestion:text=>window.quote=text,bookmark:async selection=>{window.bookmark=selection;window.bookmarks?.push(selection)},
+  add:async reference=>{window.references.push(...[reference].flat());await composer.value.reference(reference)},
   locate:()=>{},jump:()=>{},links:async()=>[],preview:async()=>''});
  return()=>h('main',[
-  h('div',{id:'scroll','data-selection-viewport':'',style:'height:440px;overflow:auto;position:relative;padding:0 20px;font:17px/1.5 sans-serif'},[
+  h('div',{id:'scroll','data-selection-viewport':'','data-selection-group':'',style:'height:440px;overflow:auto;position:relative;padding:0 20px;font:17px/1.5 sans-serif'},[
     h('div',{style:'height:80px'}),
     shown.value?h('div',{id:'message',class:'entry assistant'},[h(MessageContext,{text:source,kind:'assistant'},()=>h('div',{class:'body'},[
       h(ReplyText,{seq:42,block:0,text:source},()=>h(Markdown,{text:source,'data-selectable-text':''}))]))]):null,
@@ -125,9 +125,44 @@ await browserFixture(html, async ({ js, until, send }) => {
   await hold('#message strong:last-of-type');
   await tap('[data-selection-action=bookmark-selection]');
   await until('window.bookmark?.seq===42','rightmost action bookmarks the selection');
+  await hold('#message strong:last-of-type');
+  const across = await js(`(()=>{const handle=document.querySelector('.ts-handle.end'),knob=handle.querySelector('.ts-knob'),b=knob.getBoundingClientRect(),h=handle.getBoundingClientRect(),r=document.createRange();
+    r.setStart(document.querySelector('#user [data-reply-plain]').firstChild,10);const to=r.getBoundingClientRect();
+    return {from:{x:b.x+b.width/2,y:b.y+b.height/2},to:{x:to.x,y:to.y+to.height/2+b.y+b.height/2-h.y-h.height/2}}})()`);
+  await touch('touchStart',across.from);await touch('touchMove',across.to);await touch('touchEnd');
+  await until('document.querySelectorAll("[data-selection-action]").length===4','mixed touch selection offers all actions');
+  await tap('[data-selection-action=reply]');
+  await until('document.querySelectorAll(".reply-reference-token").length===2','quote across messages');
+  assert.deepEqual(await js('references.slice(-2).map(r=>[r.seq,r.start,r.text])'),[[42,27,'**same**.'],[43,0,'Alpha beta']]);
   await hold('#fallback');
   assert.equal(await js('!!document.querySelector("[data-selection-action=reply]")'),false,'unreferenced text does not inherit a stale reply action');
   await tap('[data-selection-action=copy]');
   await until('window.copied==="Fallback"','generic selection still copies');
+  // Drag in both directions across a Markdown block and a plain user bubble.
+  await send('Emulation.setTouchEmulationEnabled', {enabled:false});
+  await send('Emulation.setDeviceMetricsOverride',{width:1100,height:800,deviceScaleFactor:1,mobile:false});
+  await js(`document.querySelector('#scroll').scrollTop=0;window.bookmarks=[]`);
+  async function cross(action,reverse=false){
+    const [a,b]=await js(`(()=>{
+      function point(node,i){const r=document.createRange();r.setStart(node,i);r.collapse(true);const rect=r.getBoundingClientRect();return {x:rect.left+0.5,y:rect.top+rect.height/2}}
+      return [point(document.createTreeWalker(document.querySelector('#message strong:last-of-type'),NodeFilter.SHOW_TEXT).nextNode(),0),point(document.querySelector('#user [data-reply-plain]').firstChild,10)]
+    })()`);
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...(reverse?b:a)});
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,...(reverse?a:b)});
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...(reverse?a:b)});
+    await until('document.querySelectorAll(".menu-pop [role=menuitem]").length===4','four cross-message actions');
+    await js(`document.querySelectorAll('.menu-pop [role=menuitem]')[${action}].click()`);
+    await until('!document.querySelector(".menu-pop")','selection action dismissed');
+    await js('getSelection().removeAllRanges()');
+  }
+  await cross(0);
+  assert.equal(await js('window.copied'),'**same**.\n\nAlpha beta');
+  await cross(2,true);
+  assert.equal(await js('window.quote'),'**same**.\n\nAlpha beta');
+  await cross(3);
+  assert.deepEqual(await js('bookmarks.map(b=>[b.seq,b.block,b.start,b.end])'),[[42,0,27,36],[43,0,0,10]]);
+  await cross(1,true);
+  await until('document.querySelectorAll(".reply-reference-token").length===4','desktop mixed quote');
+  assert.deepEqual(await js('references.slice(-2).map(r=>[r.seq,r.text])'),[[42,'**same**.'],[43,'Alpha beta']]);
   console.log('Mobile text selection: touch reply, exact Markdown/plain offsets, handle drag, outgoing references, copy and synchronous scroll passed');
 });

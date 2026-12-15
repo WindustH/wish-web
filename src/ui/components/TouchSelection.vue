@@ -50,7 +50,8 @@ function attach(textRoot: HTMLElement, node: Text) {
   root = textRoot;
   // ReplyText supplies a host outside rendered Markdown, preserving its DOM/source
   // mapping and first/last-child paragraph layout. Other text can host its own marks.
-  host.value = node.parentElement?.closest<HTMLElement>('[data-selection-host]') ?? textRoot;
+  const local = node.parentElement?.closest<HTMLElement>('[data-selection-host]');
+  host.value = local?.closest<HTMLElement>('[data-selection-group]') ?? local ?? textRoot;
   if (getComputedStyle(host.value).position === 'static') {
     relativeHost = host.value;
     relativeHost.classList.add('touch-selection-host');
@@ -101,6 +102,12 @@ function textBoxes(current: Range): DOMRect[] {
   const boxes: DOMRect[] = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (!current.intersectsNode(node)) continue;
+    if (
+      host.value?.hasAttribute('data-selection-group') &&
+      (!node.parentElement?.closest('[data-selection-host]') ||
+        node.parentElement.closest('button, .code-head, annotation'))
+    )
+      continue;
     piece.selectNodeContents(node);
     if (node === current.startContainer) piece.setStart(node, current.startOffset);
     if (node === current.endContainer) piece.setEnd(node, current.endOffset);
@@ -198,7 +205,7 @@ let measurePending = false;
 const placeSoon = (event: Event) => {
   // A nested code/table scroller can move glyphs within the message. Outer
   // transcript scrolling only needs to reposition the floating action bar.
-  measurePending ||= !!root && event.target instanceof Node && root.contains(event.target);
+  measurePending ||= !!host.value && event.target instanceof Node && host.value.contains(event.target);
   if (range.value && !frame)
     frame = requestAnimationFrame(() => {
       frame = 0;
@@ -226,7 +233,10 @@ function onPointerDown(event: PointerEvent) {
   if (!event.isPrimary) return;
   // Whatever the last press was, this one is new: only a hold of its own may keep its click.
   quietUntil = 0;
-  if (event.pointerType !== 'touch') return;
+  if (event.pointerType !== 'touch') {
+    if (event.pointerType === 'mouse') lastTouch = -Infinity;
+    return;
+  }
   lastTouch = performance.now();
   if (press?.timer) clearTimeout(press.timer);
   press = undefined;
@@ -331,13 +341,24 @@ function onHandleDown(edge: 'start' | 'end', event: PointerEvent) {
 }
 function onHandleMove(event: PointerEvent) {
   if (!drag || !root) return;
-  if (!root.isConnected || !drag.node.isConnected || !root.contains(drag.node)) {
+  const group = host.value?.hasAttribute('data-selection-group') ? host.value : null;
+  if (!root.isConnected || !drag.node.isConnected || !(group ?? root).contains(drag.node)) {
     drag = undefined;
     clear();
     return;
   }
-  const caret = caretAt(event.clientX, event.clientY - drag.dy, root);
-  if (!caret || !(caret.node instanceof Text) || !root.contains(caret.node)) return;
+  const x = event.clientX,
+    y = event.clientY - drag.dy;
+  const target = group
+    ? document
+        .elementsFromPoint(x, y)
+        .find((el) => !el.closest('.ts-layer'))
+        ?.closest(ROOTS)
+    : root;
+  if (!target || (group && target.closest('[data-selection-group]') !== group)) return;
+  const caret = caretAt(x, y, target);
+  if (!caret || !(caret.node instanceof Text) || !target.contains(caret.node)) return;
+  if (group && !caret.node.parentElement?.closest('[data-selection-host]')) return;
   const next = document.createRange();
   try {
     const length = drag.node instanceof Text ? drag.node.length : drag.node.childNodes.length;

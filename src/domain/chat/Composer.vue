@@ -219,9 +219,13 @@ async function mention(reference: StoredAttachmentReference) {
   }
 }
 const replies = inject(replyContextKey, undefined);
-async function reference(reference: ReplyReference, image?: Blob) {
-  if (reference.session !== props.owner || !live.value) return;
-  if (attachments.value.filter((a) => a.reply).length >= 8 || reference.text.length > 16000) {
+async function reference(input: ReplyReference | ReplyReference[], image?: Blob) {
+  const parts = Array.isArray(input) ? input : [input];
+  if (!parts.length || parts.some((part) => part.session !== props.owner) || !live.value) return;
+  if (
+    attachments.value.filter((a) => a.reply).length + parts.length > 8 ||
+    parts.some((part) => part.text.length > 16000)
+  ) {
     toast(tr('引用过多或选区过长，请缩小范围', 'Too many quotes or selection too long'), { tone: 'warning' });
     return;
   }
@@ -236,26 +240,32 @@ async function reference(reference: ReplyReference, image?: Blob) {
   }
   const bytes = image ? await image.arrayBuffer() : new ArrayBuffer(0);
   if (owner !== props.owner || !live.value) return;
-  if (image) reference = { ...reference, imageId: await attachmentDigest(bytes) };
+  const imageId = image ? await attachmentDigest(bytes) : undefined;
   if (owner !== props.owner || !live.value) return;
   if (image && attachments.value.filter((a) => a.kind === 'image').length >= limits.value.imageCount) {
     toast(tr('选区图片超过附件限制', 'Selected image exceeds attachment limits'), { tone: 'warning' });
     return;
   }
-  const placeholder = `<reply-${reference.id}>`;
-  attachments.value.push({
-    reply: reference,
-    kind: image ? 'image' : 'file',
-    name: reference.label,
-    mime: image?.type ?? 'text/plain',
-    bytes,
-    localUrl: image ? URL.createObjectURL(image) : '',
-    placeholder,
+  // One selection is one editor operation: validate every part before adding
+  // any tokens, keep source order and let a single Undo remove them all.
+  const tokens = parts.map((part) => {
+    const placeholder = `<reply-${part.id}>`;
+    attachments.value.push({
+      reply: imageId ? { ...part, imageId } : part,
+      kind: image ? 'image' : 'file',
+      name: part.label,
+      mime: image?.type ?? 'text/plain',
+      bytes,
+      localUrl: image ? URL.createObjectURL(image) : '',
+      placeholder,
+    });
+    return placeholder;
   });
   saveAttachmentDrafts(owner, attachments.value);
   await nextTick();
+  if (owner !== props.owner || !live.value) return;
   const insertion = ta.value?.createInsertion();
-  insertion?.insert(placeholder);
+  insertion?.insert(tokens.join(''));
   insertion?.dispose();
   ta.value?.focus();
 }
