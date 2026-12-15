@@ -1,15 +1,35 @@
-import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, type Ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch, type Ref } from 'vue';
 import { animateTabFrame, prefersReducedMotion } from './sidebarTabAnimations.ts';
 import './tabSwitcher.css';
+import { filterTabs, type TabSearchItem } from './sidebarTabs.ts';
 
 type Origin = 'tab' | 'add-row' | 'reset';
 
-export function useTabSwitcher(mobile: () => boolean, activeId: Readonly<Ref<string>>, activate: (id: string) => void) {
+export function useTabSwitcher(
+  mobile: () => boolean,
+  activeId: Readonly<Ref<string>>,
+  items: Readonly<Ref<TabSearchItem[]>>,
+  activate: (id: string) => void,
+) {
   const switcherOpen = ref(false);
   const morphing = ref<'to-switcher' | 'from-switcher' | null>(null);
   const frameRef = useTemplateRef<HTMLElement>('frameRef');
   const switcherRef = useTemplateRef<HTMLElement>('switcherRef');
   const switcherListRef = ref<HTMLElement>();
+  const tabQuery = ref('');
+  const filtering = computed(() => !!tabQuery.value.trim());
+  const mobileTabs = computed(() => filterTabs(items.value, tabQuery.value));
+  watch(switcherOpen, (shown) => {
+    if (!shown) tabQuery.value = '';
+  });
+  watch(tabQuery, () => {
+    switcherListRef.value?.scrollTo(0, 0);
+  });
+  function submitSearch(event: KeyboardEvent) {
+    if (!filtering.value || event.isComposing || event.keyCode === 229) return;
+    const first = mobileTabs.value[0];
+    if (first) void closeSwitcherTo(first.id);
+  }
   // Keep the old highlight while the tapped row expands, even for an inactive tab.
   const previous = ref('');
   const creating = ref(false);
@@ -36,6 +56,7 @@ export function useTabSwitcher(mobile: () => boolean, activeId: Readonly<Ref<str
     }
     resetMorph();
     const version = seq;
+    if (origin === 'add-row') tabQuery.value = '';
     previous.value = origin === 'add-row' && id ? id : activeId.value;
     if (id && id !== activeId.value) activate(id);
     if (!mobile() || prefersReducedMotion() || !frameRef.value || (!opening && !switcherOpen.value)) {
@@ -81,6 +102,10 @@ export function useTabSwitcher(mobile: () => boolean, activeId: Readonly<Ref<str
   }
   return {
     switcherListRef,
+    tabQuery,
+    filtering,
+    mobileTabs,
+    submitSearch,
     switcherOpen,
     switcherActive,
     creating,

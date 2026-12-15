@@ -22,6 +22,7 @@ import SessionFileTab from './SessionFileTab.vue';
 import { hasDeviceBrowser, type SessionPanel } from './sidebarViews.ts';
 import {
   tabMeta,
+  tabSearchItem,
   useSidebarTabs,
   type FileTabNavigation,
   type SidebarFileData,
@@ -34,6 +35,8 @@ import {
   playTabStripDiff,
   prefersReducedMotion,
 } from './sidebarTabAnimations.ts';
+import SidebarTabSearch from './SidebarTabSearch.vue';
+import TabSearchField from './TabSearchField.vue';
 import TabCloseNotice from './TabCloseNotice.vue';
 import CloseTabsDialog from './CloseTabsDialog.vue';
 import { useTabSwitcher } from './useTabSwitcher.ts';
@@ -70,6 +73,7 @@ const emit = defineEmits<{
 const sessionRef = computed(() => props.session);
 const tabStore = useSidebarTabs(sessionRef);
 const { tabs, activeId, activeTab } = tabStore;
+const searchItems = computed(() => tabs.value.map(tabSearchItem));
 provide(detailTabKey, tabStore.openDetail);
 const infoRef = ref<InstanceType<typeof InfoPane>>();
 const FileExplorer = defineAsyncComponent(() => import('./FileExplorer.vue'));
@@ -102,6 +106,10 @@ const pageActive = usePageActivity();
 
 const {
   switcherListRef,
+  tabQuery,
+  filtering,
+  mobileTabs,
+  submitSearch,
   switcherOpen,
   switcherActive,
   creating,
@@ -109,7 +117,7 @@ const {
   resetMorph,
   toggleSwitcher,
   closeSwitcherTo,
-} = useTabSwitcher(() => props.mobile, activeId, tabStore.activate);
+} = useTabSwitcher(() => props.mobile, activeId, searchItems, tabStore.activate);
 
 watch(
   () => props.open,
@@ -156,7 +164,7 @@ const closeNotice = useTemplateRef<InstanceType<typeof TabCloseNotice>>('closeNo
 const switcherReorder = useSwitcherReorder({
   onDismiss: closeEntry,
   listRef: switcherListRef,
-  itemCount: () => tabs.value.length,
+  canReorder: () => !filtering.value && tabs.value.length > 1,
   onMove: (tabId, toIndex) => tabStore.moveTab(tabId, toIndex),
 });
 
@@ -556,7 +564,7 @@ defineExpose({
         type="button"
         class="btn ghost danger icon-only sp-mobile-btn sp-switcher-clear"
         data-sheet-drag-ignore
-        :disabled="!!morphing"
+        :disabled="!!morphing || filtering"
         :aria-label="tr('关闭全部标签页', 'Close all tabs')"
         aria-haspopup="dialog"
         @click="confirmCloseAll = true"
@@ -567,6 +575,14 @@ defineExpose({
     <template #title>
       <!-- Desktop / Tablet: Antigravity-style horizontal tab strip -->
       <div v-if="!mobile" ref="desktopBarRef" class="sp-desktop-bar" data-sheet-drag-ignore @keydown="onPaneKeydown">
+        <SidebarTabSearch
+          v-if="open && pageActive"
+          :key="session"
+          :items="searchItems"
+          :active-id="activeId"
+          @activate="tabStore.activate"
+          @close-tab="handleCloseTab"
+        />
         <div
           ref="stripRef"
           class="sp-strip"
@@ -702,9 +718,10 @@ defineExpose({
         class="sp-switcher"
         :aria-label="tr('已打开的标签页', 'Open tabs')"
       >
+        <TabSearchField v-model="tabQuery" @keydown.enter="submitSearch" />
         <div ref="switcherListRef" class="sp-switcher-list">
           <div
-            v-for="tab in tabs"
+            v-for="tab in mobileTabs"
             :key="tab.id"
             :data-tab-id="tab.id"
             class="sp-switcher-card"
@@ -717,18 +734,12 @@ defineExpose({
             @pointerdown="switcherReorder.onCardPointerDown($event, tab.id)"
             @click="onSwitcherCardClick(tab.id)"
           >
-            <FileTypeIcon
-              v-if="tab.kind === 'file'"
-              :name="tabMeta(tab).label"
-              :mime="tab.file?.mime_type"
-              :size="18"
-              class="sp-tab-icon"
-            />
-            <Icon v-else :name="tabMeta(tab).icon" :size="18" class="sp-tab-icon" />
+            <FileTypeIcon v-if="tab.isFile" :name="tab.label" :mime="tab.mime" :size="18" class="sp-tab-icon" />
+            <Icon v-else :name="tab.icon" :size="18" class="sp-tab-icon" />
             <div class="sp-switcher-text">
-              <span class="sp-switcher-name">{{ tabMeta(tab).label }}</span>
-              <small v-if="tab.file?.linked_path || tab.browserUrl" class="sp-switcher-sub">
-                {{ tab.file?.linked_path || tab.browserUrl }}
+              <span class="sp-switcher-name">{{ tab.label }}</span>
+              <small v-if="tab.sub" class="sp-switcher-sub">
+                {{ tab.sub }}
               </small>
             </div>
             <button
@@ -740,7 +751,10 @@ defineExpose({
               <Icon name="x" :size="16" />
             </button>
           </div>
-          <button v-if="!creating" type="button" class="tab-switcher-add" @click="handleOpenLauncher">
+          <p v-if="!mobileTabs.length" class="tab-search-empty" role="status">
+            {{ tr('没有匹配的标签页', 'No matching tabs') }}
+          </p>
+          <button v-if="!creating && !filtering" type="button" class="tab-switcher-add" @click="handleOpenLauncher">
             <Icon name="plus" :size="18" />
             <span>{{ tr('新标签页', 'New tab') }}</span>
           </button>

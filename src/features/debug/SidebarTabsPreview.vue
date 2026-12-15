@@ -11,6 +11,8 @@ import {
   playTabStripDiff,
   prefersReducedMotion,
 } from '../sessions/sidebarTabAnimations.ts';
+import SidebarTabSearch from '../sessions/SidebarTabSearch.vue';
+import TabSearchField from '../sessions/TabSearchField.vue';
 import TabCloseNotice from '../sessions/TabCloseNotice.vue';
 import CloseTabsDialog from '../sessions/CloseTabsDialog.vue';
 import { useTabSwitcher } from '../sessions/useTabSwitcher.ts';
@@ -181,6 +183,7 @@ function initialTabsFor(mode: SidebarPreviewMode): { tabs: MockTab[]; active: st
 
 const tabs = ref<MockTab[]>([]);
 const activeId = ref('');
+const searchItems = computed(() => tabs.value.map((tab) => ({ ...tab, isFile: isFileKind(tab.kind) })));
 const browserLoading = ref(true);
 const browserUrl = ref('https://www.google.com/');
 const browserFocused = ref(false);
@@ -196,6 +199,10 @@ const countBoxRef = ref<HTMLElement>();
 
 const {
   switcherListRef,
+  tabQuery,
+  filtering,
+  mobileTabs,
+  submitSearch,
   switcherOpen,
   switcherActive,
   creating,
@@ -206,6 +213,7 @@ const {
 } = useTabSwitcher(
   () => isMobile.value,
   activeId,
+  searchItems,
   (id) => {
     activeId.value = id;
     breadcrumbMenuOpen.value = false;
@@ -260,7 +268,7 @@ const closeNotice = useTemplateRef<InstanceType<typeof TabCloseNotice>>('closeNo
 const switcherReorder = useSwitcherReorder({
   onDismiss: closeEntry,
   listRef: switcherListRef,
-  itemCount: () => tabs.value.length,
+  canReorder: () => !filtering.value && tabs.value.length > 1,
   onMove: movePreviewTab,
 });
 
@@ -323,6 +331,10 @@ watch(
 
 const activeTab = computed(() => tabs.value.find((t) => t.id === activeId.value) ?? tabs.value[0]);
 
+watch(activeId, async () => {
+  await nextTick();
+  stripRef.value?.querySelector('.stp-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+});
 function activate(id: string) {
   if (switcherOpen.value) {
     void closeSwitcherTo(id);
@@ -555,6 +567,7 @@ function isFileKind(kind: MockTab['kind']) {
     <header class="stp-header">
       <template v-if="!isMobile">
         <div ref="desktopLeftRef" class="stp-desktop-left">
+          <SidebarTabSearch :items="searchItems" :active-id="activeId" @activate="activate" @close-tab="closeTab" />
           <div
             ref="stripRef"
             class="stp-strip"
@@ -631,7 +644,7 @@ function isFileKind(kind: MockTab['kind']) {
           type="button"
           class="btn ghost danger icon-only sm stp-switcher-clear"
           data-sheet-drag-ignore
-          :disabled="!!morphing"
+          :disabled="!!morphing || filtering"
           :aria-label="tr('关闭全部标签页', 'Close all tabs')"
           aria-haspopup="dialog"
           @click="confirmCloseAll = true"
@@ -706,9 +719,10 @@ function isFileKind(kind: MockTab['kind']) {
     <div class="stp-stage">
       <!-- Mobile Tab Switcher Overlay -->
       <section :inert="!!morphing" v-if="isMobile && switcherOpen" ref="switcherRef" class="stp-switcher">
+        <TabSearchField v-model="tabQuery" @keydown.enter="submitSearch" />
         <div ref="switcherListRef" class="stp-switcher-list">
           <div
-            v-for="tab in tabs"
+            v-for="tab in mobileTabs"
             :key="tab.id"
             :data-tab-id="tab.id"
             class="stp-switcher-card"
@@ -721,7 +735,7 @@ function isFileKind(kind: MockTab['kind']) {
             @pointerdown="switcherReorder.onCardPointerDown($event, tab.id)"
             @click="onPreviewCardClick(tab.id)"
           >
-            <FileTypeIcon v-if="isFileKind(tab.kind)" :name="tab.label" :mime="tab.mime" :size="17" />
+            <FileTypeIcon v-if="tab.isFile" :name="tab.label" :mime="tab.mime" :size="17" />
             <Icon v-else :name="tab.icon" :size="17" />
             <div class="stp-switcher-text">
               <span>{{ tab.label }}</span>
@@ -731,7 +745,10 @@ function isFileKind(kind: MockTab['kind']) {
               <Icon name="x" :size="15" />
             </button>
           </div>
-          <button v-if="!creating" type="button" class="tab-switcher-add" @click="openLauncher">
+          <p v-if="!mobileTabs.length" class="tab-search-empty" role="status">
+            {{ tr('没有匹配的标签页', 'No matching tabs') }}
+          </p>
+          <button v-if="!creating && !filtering" type="button" class="tab-switcher-add" @click="openLauncher">
             <Icon name="plus" :size="18" />
             <span>{{ tr('新标签页', 'New tab') }}</span>
           </button>
@@ -1445,6 +1462,7 @@ function isFileKind(kind: MockTab['kind']) {
 .stp-switcher-list {
   position: relative;
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 10px;
   display: flex;

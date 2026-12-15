@@ -7,6 +7,7 @@ export const defaultBindings = {
   focusRegionRight: { key: 'l' },
   toggleLeftSidebar: { key: 'Tab', shift: true },
   searchSessions: null,
+  searchSidebarTabs: { key: 'a', ctrl: true, shift: true },
   openSettings: { key: ',', ctrl: true },
   newSession: { key: 'o', ctrl: true, shift: true },
   quickSwitchSessions: { key: ';' },

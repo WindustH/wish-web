@@ -97,10 +97,11 @@ export function navigateWorkspace(event: KeyboardEvent) {
   const binding = keyBinding(event);
   const app = shortcutAction(prefs, binding);
   const switchPane = app === 'focusRegionLeft' || app === 'focusRegionRight';
+  const searchTabs = app === 'searchSidebarTabs';
   const leaveTerm = app === 'leaveTerminal';
   const nav = prefs.navigation;
   const action = nav.enabled && navigationAction(nav, binding);
-  if (!switchPane && !leaveTerm && (!action || action === 'command' || action === 'exit')) return false;
+  if (!switchPane && !searchTabs && !leaveTerm && (!action || action === 'command' || action === 'exit')) return false;
   const consume = () => {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -140,6 +141,17 @@ export function navigateWorkspace(event: KeyboardEvent) {
   const surface = topSurface();
   if (surface && !surface.matches('.island-sheet,.island-drawer')) return false;
   if (event.target instanceof Element && event.target.closest('[data-navigation-ignore]')) return false;
+  if (searchTabs) {
+    if (
+      active?.closest('[data-terminal-input],[data-keyboard-boundary]') ||
+      (!hasPrimaryModifier(binding) && inProtected(active, event))
+    )
+      return false;
+    const button = panel(root, 'side')?.querySelector<HTMLButtonElement>('.tab-search-toggle');
+    if (!button || !visible(button)) return false;
+    if (!event.repeat) button.click();
+    return consume();
+  }
   const remembered = root.dataset.focusRegion as Region;
   const here = surface?.matches('.island-sheet,.island-drawer')
     ? 'side'

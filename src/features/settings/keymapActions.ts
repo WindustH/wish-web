@@ -22,6 +22,11 @@ export const appActions = computed(() => [
     label: tr('聚焦右侧区域', 'Focus region to the right'),
     hint: tr('仅切换已展开的区域', 'Only between open panels'),
   },
+  {
+    id: 'searchSidebarTabs' as const,
+    label: tr('搜索侧栏标签页', 'Search sidebar tabs'),
+    hint: tr('桌面端右侧栏已打开时', 'While the desktop right sidebar is open'),
+  },
   { id: 'quickSwitchSessions' as const, label: tr('快速切换会话', 'Quick switch sessions') },
   {
     id: 'quickSwitchFiles' as const,

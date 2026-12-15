@@ -36,7 +36,7 @@ const core = {
 const sessions = {
   workspace:
     'SessionsView ChatPane SessionSidePane SessionSideQuestion useSessionRequests useSessionSelection workspaceKeyboard sidebarCommands SessionBrowser useSessionBrowser',
-  'session-tabs': 'CloseTabsDialog FileBreadcrumbBar SessionFileTab SessionLauncherTab TabCloseNotice sidebarTabAnimations sidebarTabs useTabStrip useTabSwitcher',
+  'session-tabs': 'CloseTabsDialog FileBreadcrumbBar SessionFileTab SessionLauncherTab SidebarTabSearch TabSearchField TabCloseNotice sidebarTabAnimations sidebarTabs useTabStrip useTabSwitcher',
   'sidebar-chrome': 'SessionSidebarTitle sidebarViews',
   'session-list':
     'SessionList SessionListRow SessionListToggle SessionListAction FolderListRow FolderReleaseDialog MoveDialog NewFolderDialog RecentSessions recentsTransition listWidth SelectionStatus useListDrag useRecentsSheet useSessionMotion useTouchRangeSelection SessionListSkeleton recentSessionCache',

@@ -364,7 +364,7 @@ export function useTabStrip(options: TabStripOptions) {
 
 export interface SwitcherReorderOptions {
   listRef: Ref<HTMLElement | undefined>;
-  itemCount: () => number;
+  canReorder: () => boolean;
   onDismiss: (tabId: string) => boolean;
   onMove: (tabId: string, toIndex: number) => void;
 }
@@ -418,7 +418,7 @@ export function useSwitcherReorder(options: SwitcherReorderOptions) {
   }
 
   function updateVisualAndSwap() {
-    if (!drag || !drag.active) return;
+    if (!drag || !drag.active || !options.canReorder()) return;
     const list = options.listRef.value;
     if (!list) return;
     const desiredTop = desiredTopFor(drag);
@@ -512,7 +512,7 @@ export function useSwitcherReorder(options: SwitcherReorderOptions) {
   }
 
   function activateDrag(state: VerticalDrag) {
-    if (state.active) return;
+    if (state.active || !options.canReorder()) return;
     const list = options.listRef.value;
     if (!list) return;
     const rect = list.getBoundingClientRect();
@@ -584,7 +584,7 @@ export function useSwitcherReorder(options: SwitcherReorderOptions) {
           drag.el.setPointerCapture(event.pointerId);
           drag.el.dataset.swiping = '';
           drag.swipe = { width: drag.el.offsetWidth, distance: 0, time: event.timeStamp, velocity: 0 };
-        } else if (touch || Math.abs(dx) > Math.abs(dy) || options.itemCount() < 2) {
+        } else if (touch || Math.abs(dx) > Math.abs(dy) || !options.canReorder()) {
           // Once the finger chooses vertical scrolling it cannot become a close.
           abort();
           return;
@@ -672,7 +672,7 @@ export function useSwitcherReorder(options: SwitcherReorderOptions) {
     drag = state;
 
     if (event.pointerType === 'touch') {
-      if (options.itemCount() > 1)
+      if (options.canReorder())
         state.holdTimer = setTimeout(() => {
           if (drag === state && !state.active) activateDrag(state);
         }, TOUCH_HOLD_MS);

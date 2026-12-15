@@ -97,6 +97,42 @@ export function tabMeta(tab: SidebarTab): { label: string; icon: string } {
   return { label: tab.title || i18n.t('library.title'), icon: tab.icon || 'file' };
 }
 
+export interface TabSearchItem {
+  id: string;
+  label: string;
+  icon: string;
+  sub?: string;
+  mime?: string;
+  isFile: boolean;
+}
+
+export function tabSearchItem(tab: SidebarTab): TabSearchItem {
+  const file = tab.file;
+  const meta = tabMeta(tab);
+  const sub =
+    file?.localPath ||
+    file?.linked_path ||
+    [file?.folderName, file?.linkedPath].filter(Boolean).join('/') ||
+    tab.browserUrl;
+  return {
+    id: tab.id,
+    ...meta,
+    sub: sub === meta.label ? undefined : sub,
+    isFile: tab.kind === 'file',
+    mime: file?.mime_type,
+  };
+}
+
+// Follow strip order. No remote lookup or second tab history, even for linked files.
+export function filterTabs(items: TabSearchItem[], query: string) {
+  const terms = query.trim().toLocaleLowerCase().split(/\s+/);
+  if (!terms[0]) return items;
+  return items.filter(({ label, sub }) => {
+    const text = `${label} ${sub ?? ''}`.toLocaleLowerCase();
+    return terms.every((term) => text.includes(term));
+  });
+}
+
 function makeLauncherTab(): SidebarTab {
   return { id: `launcher:${randomUuid()}`, kind: 'launcher' };
 }
