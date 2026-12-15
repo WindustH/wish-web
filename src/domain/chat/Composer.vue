@@ -83,9 +83,14 @@ const menuItems = computed<MenuItem[]>(() => [
   ...(canRecordVoice()
     ? [{ key: 'record', icon: 'audio', label: tr('录音', 'Record audio'), disabled: !voiceAvailable.value }]
     : []),
-  ...(systemCamera.value || typeof navigator.mediaDevices?.getUserMedia === 'function'
-    ? [{ key: 'camera', icon: 'camera', label: tr('相机', 'Camera'), disabled: !canCapture.value }]
-    : []),
+  ...(systemCamera.value
+    ? [
+        { key: 'camera', icon: 'camera', label: tr('拍照', 'Take photo'), disabled: !canCapture.value },
+        { key: 'video', icon: 'video', label: tr('录像', 'Record video'), disabled: !canCapture.value },
+      ]
+    : typeof navigator.mediaDevices?.getUserMedia === 'function'
+      ? [{ key: 'camera', icon: 'camera', label: tr('相机', 'Camera'), disabled: !canCapture.value }]
+      : []),
   ...(props.openSettings
     ? [{ key: 'settings', icon: 'tune', label: i18n.t('nav.settings'), disabled: props.settingsDisabled }]
     : []),
@@ -97,9 +102,9 @@ function chooseAction(key: string) {
     if (voiceAvailable.value) void voice.value?.start();
   } else if (key === 'camera' && !systemCamera.value) {
     if (canCapture.value) cameraOpen.value = true;
-  } else if (key === 'image' || key === 'file' || key === 'camera') {
+  } else if (key === 'image' || key === 'file' || key === 'camera' || key === 'video') {
     // Start the picker in the activation event, retaining the editor's last caret.
-    const insertion = ta.value?.createInsertion(key === 'camera' ? 'after' : 'replace');
+    const insertion = ta.value?.createInsertion(key === 'camera' || key === 'video' ? 'after' : 'replace');
     void attach(key, (token) => insertion?.insert(token)).finally(() => insertion?.dispose());
   }
 }

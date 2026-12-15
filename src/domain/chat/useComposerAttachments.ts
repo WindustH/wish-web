@@ -395,13 +395,14 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
     saveAttachmentDrafts(attachmentsOwnerId.value, attachments.value);
   }
 
-  async function attach(action: 'image' | 'file' | 'camera', inserted?: (placeholder: string) => void) {
+  async function attach(action: 'image' | 'file' | 'camera' | 'video', inserted?: (placeholder: string) => void) {
     const epoch = attachmentEpoch;
     try {
-      const kind = action === 'camera' ? 'image' : action;
+      const kind = action === 'camera' || action === 'image' ? 'image' : 'file';
       const picked = await platform('fs').pickFiles(
-        action === 'camera'
-          ? { accept: 'image/*', capture: 'environment' }
+        // Native WebViews dispatch still and video capture as distinct system intents.
+        action === 'camera' || action === 'video'
+          ? { accept: action === 'video' ? 'video/*' : 'image/*', capture: 'environment' }
           : {
               multiple: true,
               accept:

@@ -58,8 +58,10 @@ await browserFixture(html, async ({ js, until, send }) => {
     await touch('touchEnd');
   }
   await tap('.composer-menu');
-  await until('document.querySelectorAll(".menu-pop .menu-item").length===4', 'composer actions open');
-  assert.equal(await js(`(()=>{const [a,b]=[...document.querySelectorAll('.menu-pop .menu-item')].map(el=>el.getBoundingClientRect());return a.top===b.top && a.right<=b.left && b.right<=innerWidth && a.height>=36;})()`),true,'composer actions share one touch row');
+  await until('document.querySelectorAll(".menu-pop .menu-item").length===5', 'composer actions open');
+  assert.ok(await js(`Array.from(document.querySelectorAll('.menu-pop .menu-item')).every(item=>{
+    const r=item.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight && r.height>=36;
+  })`),'all capture actions fit the phone and have touch-sized targets');
   await writeScreenshot(send, 'composer-strip.png');
   await tap('.menu-backdrop');
   await until('!document.querySelector(".menu-pop")', 'dismiss actions');
