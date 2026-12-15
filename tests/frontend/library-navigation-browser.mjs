@@ -85,6 +85,27 @@ await browserFixture(html, async ({js, until, click, send}) => {
   await until('!!document.querySelector("[data-blob-id]")', 'initial Library');
   const key=(key,mod=false)=>js(`(()=>{const e=new KeyboardEvent('keydown',{key:${JSON.stringify(key)},ctrlKey:${mod},shiftKey:${mod},bubbles:true,cancelable:true});document.activeElement.dispatchEvent(e);return e.defaultPrevented})()`);
   await js('document.querySelector("#message").focus()');
+  // Moving focus is separate from changing the layout, with or without a desktop toggle.
+  await js(`(() => {
+    const root=document.querySelector('.sessions-split');
+    const list=root.querySelector('[data-workspace-region=list]');
+    list.classList.add('is-collapsed');
+    window.attempts=0;
+    root.addEventListener('workspace-open-list',()=>attempts++);
+    for (const attr of [{class:'session-list-toggle'},{'data-sidebar-toggle':''}]) {
+      const button=document.createElement('button');
+      for(const [key,value] of Object.entries(attr)) button.setAttribute(key,value);
+      button.hidden=true; button.onclick=()=>attempts++; root.append(button);
+    }
+    document.querySelector('#session-sidebar').removeAttribute('data-workspace-region');
+  })()`);
+  await key('h'); await key('l');
+  await js(`document.querySelector('.session-list-toggle').remove()`);
+  await key('h');
+  assert.deepEqual(await js('[attempts,document.activeElement.id]'),[0,'message'],'hidden panes never open on focus shortcuts');
+  await js(`document.querySelector('[data-sidebar-toggle]').remove();
+    document.querySelector('#session-sidebar').dataset.workspaceRegion='side';
+    document.querySelector('[data-workspace-region=list]').classList.remove('is-collapsed')`);
   await key('h');
   await until('document.activeElement.id==="first-row"','focus left pane');
   await key('j');

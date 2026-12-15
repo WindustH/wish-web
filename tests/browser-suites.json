@@ -4,6 +4,7 @@
   "token-drop-browser.mjs": "ci",
   "setup-saved-secret-browser.mjs": "ci",
   "library-download-browser.mjs": "ci",
+  "notification-center-browser.mjs": "ci",
   "model-selection-browser.mjs": "ci",
   "model-cache-browser.mjs": "ci",
   "session-resume-browser.mjs": "ci",

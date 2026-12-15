@@ -55,6 +55,7 @@ await browserFixture(html, async api => {
   await js(`fixture.target.value={request:1,target:{owner:'fixture',id:'a'.repeat(64),name:'hidden.txt'}}`);
   await until('!!document.querySelector(".source-scroll")','model-referenced hidden file opens');
   const previewAction=async label=>{
+    await until('!!document.querySelector(".library-preview-menu-trigger")', 'preview menu mounted after viewport change');
     await click('.library-preview-menu-trigger');
     const item=`[...document.querySelectorAll('.library-preview-menu .menu-item')].find(e=>new RegExp(${JSON.stringify(label)}).test(e.textContent))`;
     await until(`!!(${item})`,'preview action '+label);
