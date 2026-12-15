@@ -36,22 +36,35 @@ const label = computed(() =>
   flex: none;
   color: var(--fg-muted);
 }
+/* Anchor to the bell, not the varying size of its hit area. Extra digits grow outward. */
 .bell-badge {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  bottom: calc(50% + 3px);
+  left: calc(50% + 3px);
+  display: grid;
+  place-items: center;
+  min-width: 1.55em;
+  height: 1.55em;
+  padding-inline: 0.32em;
+  border-radius: 999px;
   background: var(--accent);
   color: var(--accent-fg);
-  font: 600 10px/15px var(--font);
-  min-width: 15px;
-  padding: 0 3px;
-  border-radius: 30px;
-  text-align: center;
+  box-shadow: 0 0 0 1.5px var(--bell-surface, var(--bg));
+  font: var(--weight-latin-semibold) 9px/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  pointer-events: none;
 }
 .bell-badge:empty {
-  min-width: 8px;
-  height: 8px;
-  top: 6px;
-  right: 6px;
+  bottom: calc(50% + 5px);
+  left: calc(50% + 5px);
+  min-width: 7px;
+  height: 7px;
+  padding: 0;
+}
+@media (hover: hover) {
+  .notification-bell:hover {
+    --bell-surface: var(--bg-hover);
+  }
 }
 </style>
