@@ -9,7 +9,7 @@ export interface BackLayerBrowser {
 const MARK = '__wishBackLayer';
 type Layer = { close: () => unknown; priority: () => number };
 
-export function createBackLayers(browser: BackLayerBrowser, canArm = () => true) {
+export function createBackLayers(browser: BackLayerBrowser, canArm = () => true, nativeSwipe = false) {
   // A local Back/Forward pair dismisses a sheet; it is not a visit to the old
   // reading position saved with either entry. Set this before the first pushState
   // so both entries inherit manual restoration. Cached routes own their own scroll.
@@ -18,7 +18,10 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
   let visitTimer: ReturnType<typeof setTimeout> | undefined;
   let pageBack: (() => unknown) | undefined;
   let keyboardPageBack: (() => unknown) | undefined;
-  let sentinel: { token: string; url: string } | undefined;
+  // A reload may still be sitting on a dialog or a pre-upgrade page boundary.
+  const initialToken = browser.history.state?.[MARK];
+  let sentinel: { token: string; url: string } | undefined =
+    nativeSwipe && typeof initialToken === 'string' ? { token: initialToken, url: browser.location.href } : undefined;
   let cleanup: { promise: Promise<void>; resolve: () => void; url: string; state: Record<string, unknown> } | undefined;
   let queuedPop: ReturnType<typeof setTimeout> | undefined;
   let navigating: Layer[] | undefined;
@@ -84,7 +87,7 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
     // on its way reads as a rival navigation and the router drops the push - every chat-bar tab
     // went dead behind a menu that had been opened once. A navigation that starts first takes the
     // entry over (beforeNavigation abandons it) and this pop is cancelled.
-    if (handling) browser.history.back();
+    if (handling || (nativeSwipe && navigating)) browser.history.back();
     else
       queuedPop = setTimeout(() => {
         queuedPop = undefined;
@@ -147,6 +150,18 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
         sentinel = undefined;
         pending.resolve();
         arm();
+        return;
+      }
+      // On iOS the gesture has already revealed the page under this window.
+      // Consume its entry in place rather than bouncing forward and back again.
+      // A nested or vetoed window still needs a boundary after its close handler.
+      if (nativeSwipe && browser.location.href === sentinel.url) {
+        sentinel = undefined;
+        try {
+          topLayer()?.close();
+        } finally {
+          queueMicrotask(arm);
+        }
         return;
       }
       // Reuse the boundary already in forward history. Pushing a replacement after a Back
@@ -227,6 +242,9 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
     // The page boundary uses the same history entry as local dialogs. It is not a dialog:
     // route changes must not invoke it as part of dismissing the previous page's windows.
     setPageBack(handler: (() => unknown) | undefined) {
+      // WebKit previews the preceding history item while the finger is down.
+      // A page sentinel would show the current page and swallow the real visit.
+      if (nativeSwipe) return;
       pageBack = handler;
       if (handler) arm();
       else if (!layers.length) void removeSentinel();
@@ -261,6 +279,12 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true)
       if (restorationFinished) await restorationFinished;
       const ticket = ++navigation;
       navigating ??= [...layers];
+      // A link chosen inside a window must not leave a duplicate of its source
+      // behind. Consume the local pop before Vue Router commits the new URL.
+      if (nativeSwipe && sentinel) {
+        await removeSentinel();
+        return ticket;
+      }
       // Do not traverse while the router is navigating. A replacement retains the current
       // boundary token; a push creates a new route entry. afterNavigation distinguishes them
       // so replacements after native Back never push an extra entry without activation.

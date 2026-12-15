@@ -58,6 +58,12 @@ body {
   text-autospace: normal;
   letter-spacing: 0.01em;
 }
+@supports (-webkit-touch-callout: none) {
+  /* Leave horizontal edge navigation to iOS, including wide iPads. */
+  body {
+    overscroll-behavior-x: auto;
+  }
+}
 #app {
   position: fixed;
   inset: var(--viewport-top, 0px) 0 auto;

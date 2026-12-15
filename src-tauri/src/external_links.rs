@@ -88,11 +88,20 @@ pub fn create_main_window(app: &App) -> tauri::Result<()> {
     false
   });
   let handle = app.handle().clone();
-  window
+  let _main = window
     .on_new_window(move |url, _| {
       open_navigation(&handle, &url);
       NewWindowResponse::Deny
     })
     .build()?;
+  #[cfg(target_os = "ios")]
+  _main.with_webview(|webview| {
+    // SAFETY: Tauri runs this callback on the main thread with a live WKWebView.
+    // Let WebKit own the interactive gesture, including cancellation and previews.
+    unsafe {
+      let view = webview.inner().cast::<objc2::runtime::AnyObject>();
+      let _: () = objc2::msg_send![view, setAllowsBackForwardNavigationGestures: true];
+    }
+  })?;
   Ok(())
 }

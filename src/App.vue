@@ -28,7 +28,8 @@ import { useProviderGate } from './domain/providers/useProviderGate.ts';
 import { tr } from './core/i18n/tr.ts';
 import { API_CONTRACT, pairing } from './core/api/pairing.ts';
 import { refreshApp } from './ui/pwa.ts';
-import { isNativeApp } from './platform/native.ts';
+import { returnToPage } from './features/shell/iosNavigation.ts';
+import { isIosDevice, isNativeApp } from './platform/native.ts';
 import { helpOpen } from './features/shell/help.ts';
 import { accountDialogOpen } from './features/account/accountDialog.ts';
 import SignOutButton from './features/connection/SignOutButton.vue';
@@ -117,7 +118,9 @@ watch(
 onBeforeUnmount(() => clearTimeout(overlayExitTimer));
 // Closing a mobile page is a return, not another visit with Settings immediately behind it.
 provide(closeOverlayKey, () =>
-  isMobile.value ? router.replace(backgroundRoute.value.fullPath) : router.push(backgroundRoute.value.fullPath),
+  isMobile.value || isIosDevice()
+    ? returnToPage(router, backgroundRoute.value.fullPath)
+    : router.push(backgroundRoute.value.fullPath),
 );
 const { exitRequested, confirmExit } = useMobileBackNavigation(router, isMobile, () => backgroundRoute.value.fullPath);
 const overlayOpen = computed(() => isOverlay(route));

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isIosDevice } from '../../platform/native.ts';
 import { scrimSurface } from '../androidScrim.ts';
 import { inject, provide, computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { usePageActivity } from '../composables/usePageActivity.ts';
@@ -88,8 +89,11 @@ watch(
   },
   { immediate: true, flush: 'sync' },
 );
+// A committed iOS swipe has already consumed this dialog's history item.
+// Don't re-register it just to play its CSS exit.
+const ownsBack = isIosDevice() ? contentOpen : mounted;
 useBackLayer(
-  () => props.backLayer && mounted.value && !reveal.value,
+  () => props.backLayer && ownsBack.value && !reveal.value,
   () => {
     if (props.dismissable) return props.page && props.back ? props.back() : requestClose();
   },

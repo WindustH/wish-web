@@ -1,3 +1,4 @@
+import { returnToPage } from './iosNavigation.ts';
 import { shallowRef } from 'vue';
 import { backLayers } from '../../ui/backLayers.ts';
 import type { Router } from 'vue-router';
@@ -46,7 +47,7 @@ export function installSessionNavigation(router: Router) {
 export function backFromNewChat(router: Router) {
   const { sessionParent, back } = router.options.history.state;
   const toList = sessionParent === '/sessions/all' || (!sessionParent && back === '/sessions/all');
-  void router.replace(toList ? '/sessions/all' : '/sessions');
+  void returnToPage(router, toList ? '/sessions/all' : '/sessions');
 }
 
 // A closed settings tree can leave multiple routes behind a conversation. Only a

@@ -1,3 +1,4 @@
+import { isIosTraversal } from '../shell/iosNavigation.ts';
 import { nextTick, onBeforeUnmount } from 'vue';
 import { useRouter, type RouteLocationNormalized } from 'vue-router';
 import { navigationDeadline } from '../../ui/motion/navDeadline.ts';
@@ -53,6 +54,7 @@ export function useSessionMotion() {
     const current = ++revision;
     pending = undefined;
     stop();
+    if (isIosTraversal(to)) return;
     if (matchMedia(MOBILE_QUERY).matches || !page(to) || !page(from) || page(to) === page(from)) return;
     const chatOnly = !!to.params.id && !!from.params.id;
     pending = { path: to.fullPath, revision: current, chatOnly };

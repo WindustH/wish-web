@@ -1,3 +1,4 @@
+import { returnToPage } from './iosNavigation.ts';
 import { nextTick, onScopeDispose, ref, watch, type Ref } from 'vue';
 import type { Router } from 'vue-router';
 import { backFromChat, backFromNewChat } from './sessionNavigation.ts';
@@ -34,7 +35,7 @@ export function useMobileBackNavigation(router: Router, mobile: Ref<boolean>, ba
     if (returnFromChat()) return;
     const parent = pageBackTarget(route.path, route.query, backgroundPath());
     // q returns within Wish; only the system Back flow offers to exit the frontend.
-    if (parent && parent !== route.fullPath) void router.replace(parent);
+    if (parent && parent !== route.fullPath) void returnToPage(router, parent);
   });
 
   function back() {

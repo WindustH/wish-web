@@ -1,3 +1,4 @@
+import { isIosTraversal } from '../shell/iosNavigation.ts';
 import { onBeforeUnmount, watch, type Ref } from 'vue';
 import { useRouter, type Router } from 'vue-router';
 import { animate, motionValue, type AnimationPlaybackControls, type MotionValue } from 'motion-v';
@@ -369,7 +370,7 @@ export function useRecentsSheet(split: Ref<HTMLElement | null>) {
     if (
       !failure &&
       rest !== undefined &&
-      (restOf(from.name) === undefined || to.name === 'new-chat' || from.name === 'new-chat')
+      (isIosTraversal(to) || restOf(from.name) === undefined || to.name === 'new-chat' || from.name === 'new-chat')
     ) {
       target = rest;
       progress.jump(rest);

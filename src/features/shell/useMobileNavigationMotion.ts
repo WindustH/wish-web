@@ -1,3 +1,4 @@
+import { isIosTraversal } from './iosNavigation.ts';
 import { nextTick, onBeforeUnmount } from 'vue';
 import { useRouter, type RouteLocationNormalized } from 'vue-router';
 import { MOBILE_QUERY } from '../../ui/composables/useMedia.ts';
@@ -29,6 +30,7 @@ export function useMobileNavigationMotion() {
     stop();
     if (
       failure ||
+      isIosTraversal(to) ||
       isSilentRestoreNavigation(to) ||
       to.fullPath === from.fullPath ||
       (to.params.id && from.params.id && to.params.id === from.params.id) ||

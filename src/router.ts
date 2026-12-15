@@ -1,4 +1,6 @@
 // Hash routing (works from any static host, no server rewrites).
+import { isIosDevice } from './platform/native.ts';
+import { markIosTraversal } from './features/shell/iosNavigation.ts';
 import { createRouter, createWebHashHistory } from 'vue-router';
 import SessionsView from './features/sessions/SessionsView.vue';
 import { installSessionNavigation } from './features/shell/sessionNavigation.ts';
@@ -18,6 +20,7 @@ const windows = createBackLayers(
   () =>
     new URL(router.options.history.createHref(router.currentRoute.value.fullPath), window.location.href).href ===
     window.location.href,
+  isIosDevice(),
 );
 setBackLayers(windows);
 
@@ -76,6 +79,7 @@ export const router = createRouter({
 
 const windowNavigations = new WeakMap<object, number>();
 router.beforeEach(async (to, from) => {
+  markIosTraversal(router, to, from);
   if (to.fullPath !== from.fullPath) windowNavigations.set(to, await windows.beforeNavigation());
 });
 router.afterEach((to, from, failure) => {
