@@ -1,12 +1,9 @@
-import { isNativeApp } from '../../platform/native.ts';
+import { isIosDevice, isNativeApp } from '../../platform/native.ts';
 import { computed } from 'vue';
 import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
 
-export const hasDeviceBrowser =
-  isNativeApp() &&
-  !/iPad|iPhone|iPod/.test(navigator.userAgent) &&
-  !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const hasDeviceBrowser = isNativeApp() && !isIosDevice();
 export type SessionPanel =
   | 'library'
   | 'explorer'

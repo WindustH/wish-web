@@ -2,6 +2,7 @@ import { absUrl, apiFetch, grantUrl, needsAccessToken } from '../core/api/client
 import { mediaPlayback } from '../core/api/endpoints.ts';
 import {
   isAndroidApp,
+  isIosDevice,
   isNativeApp,
   saveAndroidDownload,
   saveNativePackage,
@@ -117,13 +118,7 @@ function saveUrl(url: string, filename: string) {
 
 /** The signed HTTPS or loopback URL lets the download manager stream the file directly. */
 export async function savePackage(url: string, filename: string) {
-  if (
-    isNativeApp() &&
-    !(
-      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-    )
-  ) {
+  if (isNativeApp() && !isIosDevice()) {
     const { progress, finish } = downloading(filename);
     try {
       const location = await saveNativePackage(url, filename, progress);

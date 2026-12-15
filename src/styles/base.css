@@ -28,6 +28,19 @@ html {
     font-size: calc(106.25% * var(--text-size, 1));
   }
 }
+/* iPhone WebKit zooms small fields when focusing them. Keep pinch zoom
+   available and avoid changing the user's scale as the keyboard opens. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 899px) {
+    .composer.mobile .composer-input[contenteditable],
+    .sl-head input[type='search'],
+    .command-panel input[type='search'],
+    .help-dialog input[type='search'] {
+      --ios-input-min: 16px;
+      font-size: max(var(--ios-input-min), 0.9375rem) !important;
+    }
+  }
+}
 body {
   position: fixed;
   inset: 0;

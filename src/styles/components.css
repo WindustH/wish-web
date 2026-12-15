@@ -956,6 +956,7 @@ select.input {
 @media (max-width: 899px) {
   /* The page under its bar is the settings' own: its cards and groups one step above it. */
   .modal-card.modal-page {
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
     background: var(--bg-sunken);
   }
   .page-bar,

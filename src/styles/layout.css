@@ -92,7 +92,8 @@ html.keyboard-open {
 }
 .shell.mobile {
   --shell-bottom-inset: var(--viewport-safe-bottom);
-  padding-bottom: var(--shell-bottom-inset);
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) var(--shell-bottom-inset)
+    env(safe-area-inset-left, 0px);
 }
 .session-list-edge {
   position: relative;
@@ -136,7 +137,7 @@ html.resizing * {
 }
 
 @media (max-width: 899px) {
-  .shell.mobile .sessions-pane > :is(.sl-masthead, .sl-filters, .sl-scroll) {
+  .shell.mobile .sessions-pane > :is(.sl-masthead, .sl-new, .sl-path, .sl-filters, .sl-scroll) {
     width: 100%;
     max-width: var(--mobile-content-width);
     margin-inline: auto;

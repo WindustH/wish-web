@@ -8,6 +8,7 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -31,12 +32,31 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onPause() {
+    pendingKeyboard = false
     hostWebView?.evaluateJavascript("window.dispatchEvent(new Event('wish:android-pause'))", null)
     super.onPause()
   }
 
   // Only a fresh launcher intent, not returning from the camera or a file picker.
   private var launcherReturn = false
+  private var pendingKeyboard = false
+
+  private fun showComposerKeyboard(view: WebView) {
+    if (view !== hostWebView) return
+    pendingKeyboard = !view.hasWindowFocus()
+    if (pendingKeyboard) return
+    // A DOM focus on cold launch may leave the DecorView serving the IME.
+    // Give the host WebView native focus, then let it create the input connection.
+    view.isFocusableInTouchMode = true
+    if (!view.requestFocus()) return
+    view.postOnAnimation {
+      if (view !== hostWebView || !view.hasWindowFocus() || !view.hasFocus()) return@postOnAnimation
+      val input = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+      if (!input.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)) {
+        WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.ime())
+      }
+    }
+  }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
@@ -45,6 +65,7 @@ class MainActivity : TauriActivity() {
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
+    if (hasFocus && pendingKeyboard) hostWebView?.let { showComposerKeyboard(it) }
     if (hasFocus && launcherReturn) {
       launcherReturn = false
       hostWebView?.evaluateJavascript("window.dispatchEvent(new Event('wish:android-launch'))", null)
@@ -87,11 +108,7 @@ class MainActivity : TauriActivity() {
       webView, "wishKeyboard", setOf("http://tauri.localhost", "https://tauri.localhost")
     ) { view, message, _, mainFrame, _ ->
       if (!mainFrame || message.data != "show") return@addWebMessageListener
-      view.postOnAnimation {
-        if (view === hostWebView && view.hasWindowFocus() && view.hasFocus()) {
-          WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.ime())
-        }
-      }
+      showComposerKeyboard(view)
     }
     packageDownloads.install(webView)
     ExternalBrowser(this).install(webView)

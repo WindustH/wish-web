@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { focusRegion, readWorkspaceRegion, rememberWorkspaceFocus } from './workspaceKeyboard.ts';
-import { showComposerKeyboard } from '../../platform/native.ts';
+import { focusMobileComposer } from '../../platform/native.ts';
 import { topSurface } from '../../ui/keyboardNavigation.ts';
 import { shortcuts } from '../../core/state/shortcutsSlice.ts';
 import SessionListToggle from './SessionListToggle.vue';
@@ -118,8 +118,7 @@ function focusMobileInput() {
     return;
   const surface = topSurface();
   if (surface && surface.dataset.state !== 'closed') return;
-  editor.focus({ preventScroll: true });
-  if (document.activeElement === editor) showComposerKeyboard();
+  focusMobileComposer(editor);
 }
 watch(
   () => route.name,

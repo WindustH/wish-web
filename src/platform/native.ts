@@ -4,6 +4,9 @@ import { randomUuid } from './uuid.ts';
 
 export const isNativeApp = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
+export const isIosDevice = () =>
+  /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
 type AndroidBrowserBridge = {
   postMessage(data: string): void;
   onmessage: ((event: MessageEvent<string>) => void) | null;
@@ -152,8 +155,26 @@ export function installExternalLinks(onError: (error: unknown) => void) {
   return () => document.removeEventListener('click', click);
 }
 
-// WebView may focus a contenteditable without showing its IME on cold start.
-export function showComposerKeyboard() {
+// Prefer the original tap on mobile browsers. On cold start WKWebView can
+// instead grant keyboard focus to a call from the embedding application.
+export function focusMobileComposer(editor: HTMLElement) {
+  if (isNativeApp() && isIosDevice() && !navigator.userActivation?.isActive) {
+    const owner = document.activeElement;
+    const controller = new AbortController();
+    const focus = () => {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      if (editor.isConnected && document.activeElement === owner && !editor.closest('[inert]'))
+        editor.focus({ preventScroll: true });
+    };
+    window.addEventListener('wish:ios-composer-focus', focus, { signal: controller.signal });
+    const timeout = setTimeout(focus, 800);
+    controller.signal.addEventListener('abort', () => clearTimeout(timeout));
+    void import('@tauri-apps/api/core').then(({ invoke }) => invoke('focus_ios_composer')).catch(focus);
+    return;
+  }
+  editor.focus({ preventScroll: true });
+  if (document.activeElement !== editor) return;
   const bridge = (window as Window & { wishKeyboard?: { postMessage(message: string): void } }).wishKeyboard;
   bridge?.postMessage('show');
 }

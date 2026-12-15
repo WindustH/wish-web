@@ -17,7 +17,8 @@ export function installSessionNavigation(router: Router) {
       // replacement of this draft by its first sent message.
       if (from.name === 'all-sessions') newChatParent = '/sessions/all';
       else if (saved === '/sessions/all' || saved === '/sessions') newChatParent = saved;
-      else if (from.name !== 'new-chat' && from.meta.section === 'sessions') newChatParent = '/sessions';
+      else if (from.name !== 'new-chat' && !['settings', 'stats', 'data'].includes(from.meta.section ?? ''))
+        newChatParent = '/sessions';
       router.options.history.replace(to.fullPath, { sessionParent: newChatParent });
       return;
     }

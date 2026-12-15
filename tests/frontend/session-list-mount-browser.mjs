@@ -62,7 +62,7 @@ await browserFixture(html, async ({ js, until, send, click }) => {
   await js('fixture.mounted.value=false');
   await until('!document.querySelector(".sessions-pane")', 'list unmounts');
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await js('document.querySelector(".shell").style.width="390px";document.querySelector(".shell").classList.add("mobile")');
+  await js('document.querySelector(".shell").style.width="100vw";document.querySelector(".shell").classList.add("mobile")');
   await js('fixture.mounted.value=true');
   await until('document.querySelectorAll(".sl-item").length===2', 'populated mobile list remounts');
   assert.ok(await js(`(()=>{
@@ -73,6 +73,12 @@ await browserFixture(html, async ({ js, until, send, click }) => {
       rect.bottom<=document.querySelector('.sl-scroll').getBoundingClientRect().top;
   })()`),'mobile new session has its own full touch row between search and the scrolling list');
   await writeScreenshot(send,'mobile-new-session.png');
+  await send('Emulation.setDeviceMetricsOverride', {width:820,height:1100,deviceScaleFactor:1,mobile:true});
+  await until(`(()=>{const boxes=['.sl-masthead','.sl-new','.sl-scroll'].map(sel=>document.querySelector(sel).getBoundingClientRect());
+    return innerWidth===820 && boxes.every(r=>r.width===640 && r.left===90)})()`,'tablet new row is centered with search and list');
+  await writeScreenshot(send,'tablet-new-session.png');
+  await send('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await until(`document.querySelector('.sl-new').offsetWidth===390`,'phone row stretches again');
   await click('.sl-add');
   await until('!!document.querySelector(".menu-pop .menu-item")','mobile creation menu');
   assert.deepEqual(await labels('.menu-pop'),['新建文件夹']);

@@ -979,7 +979,8 @@ onMounted(sessions.reopen);
 @media (max-width: 899px) {
   .sl-new {
     min-height: 44px;
-    margin: 0 16px 4px;
+    margin-block: 0 4px;
+    padding-inline: 24px;
   }
   .shell .sessions-pane > .sl-select-bar {
     width: calc(100% - 24px);

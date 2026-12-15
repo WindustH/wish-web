@@ -1,3 +1,4 @@
+import { isIosDevice } from '../../platform/native.ts';
 import { computed, nextTick, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue';
 import { cfg } from '../../core/config.ts';
 
@@ -53,8 +54,7 @@ export function useConversationDocument(options: {
   let touching = false;
   let owed = 0;
   let resumeFrame = 0;
-  const ios =
-    /iP(ad|hone|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const ios = isIosDevice();
   function clearHold() {
     if (!owed) return;
     const stage = inner.value?.closest<HTMLElement>('.chatlog-stage');

@@ -37,6 +37,16 @@ async fn native_logout(
   Ok(())
 }
 
+// WKWebView distinguishes focus initiated by its embedding app from page
+// scripts. Ask the page to focus its pending field via the public eval API.
+#[cfg(target_os = "ios")]
+#[tauri::command]
+fn focus_ios_composer(webview: tauri::Webview) -> Result<(), String> {
+  webview
+    .eval("window.dispatchEvent(new Event('wish:ios-composer-focus'))")
+    .map_err(|error| error.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   let handlers: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
@@ -45,6 +55,8 @@ pub fn run() {
     #[cfg(desktop)]
     package_download::save_session_package,
     external_links::open_external_url,
+    #[cfg(target_os = "ios")]
+    focus_ios_composer,
     #[cfg(desktop)]
     external_links::focus_main_window,
     oauth_relay::start_oauth_callback_relay,
