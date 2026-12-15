@@ -5,12 +5,14 @@ import { toast } from '../../ui/toast.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Hint from '../../ui/components/Hint.vue';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
+import VoiceWaveform from './VoiceWaveform.vue';
 import { maxVoiceSeconds, voiceWav } from './voiceRecording.ts';
 
 const emit = defineEmits<{ recorded: [bytes: ArrayBuffer] }>();
 const state = ref<'idle' | 'requesting' | 'recording' | 'encoding'>('idle');
 const elapsed = ref(0);
 const clock = computed(() => Math.floor(elapsed.value / 60) + ':' + String(elapsed.value % 60).padStart(2, '0'));
+let started = 0;
 let generation = 0,
   timer = 0;
 let recorder: MediaRecorder | undefined;
@@ -100,7 +102,7 @@ async function start() {
     capture.start(1000);
     elapsed.value = 0;
     state.value = 'recording';
-    const started = performance.now();
+    started = performance.now();
     timer = window.setInterval(() => {
       elapsed.value = Math.floor((performance.now() - started) / 1000);
       if (elapsed.value >= maxVoiceSeconds) finish();
@@ -132,7 +134,7 @@ async function start() {
     >
       <Icon name="x" />
     </button>
-    <span v-if="state === 'recording'" class="voice-time"><Icon name="audio" />{{ clock }} <small>/ 4:00</small></span>
+    <span v-if="state === 'recording'" class="voice-time">{{ clock }} <small>/ 4:00</small></span>
     <span v-else role="status">{{
       state === 'requesting' ? tr('等待麦克风…', 'Waiting for microphone…') : tr('正在准备音频…', 'Preparing audio…')
     }}</span>
@@ -146,41 +148,58 @@ async function start() {
       <Icon name="square" />
     </button>
     <Icon v-else name="loader-circle" class="spin" />
+    <VoiceWaveform v-if="state === 'recording' && recorder" :stream="recorder.stream" :started="started" />
   </div>
 </template>
 <style scoped>
 .voice-wave {
   stroke-width: 2.5;
 }
-/* Keep the composer's border, radius and shadow. Its content still determines
-   the height; the recorder replaces the controls without painting a second panel. */
+/* Keep the existing island and its controls' footprint; use the full width for the signal. */
 :global(.composer:has(.voice-strip) > *) {
   visibility: hidden;
+}
+:global(.composer:has(.voice-timeline)) {
+  min-height: 126px;
 }
 .voice-strip {
   visibility: visible;
   position: absolute;
   inset: 1px;
-  display: flex;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  align-content: center;
   align-items: center;
-  justify-content: space-between;
+  justify-items: center;
+  row-gap: 4px;
   padding: 0 11px;
   z-index: 5;
   font-size: 13px;
 }
+.voice-timeline {
+  grid-column: 1 / -1;
+}
 .voice-time {
   display: flex;
-  gap: 8px;
-  align-items: center;
+  gap: 7px;
+  align-items: baseline;
   font-variant-numeric: tabular-nums;
+  font-size: 19px;
+  line-height: 1.2;
   font-weight: 600;
+}
+.voice-time::before {
+  content: '';
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
 }
 .voice-time small {
   color: var(--fg-subtle);
+  font-size: 12px;
   font-weight: 400;
-}
-.voice-time .icon {
-  color: var(--danger);
 }
 .voice-finish {
   display: grid;
@@ -197,22 +216,5 @@ async function start() {
 .voice-finish :deep(rect) {
   fill: currentColor;
   fill-opacity: 1;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .voice-time :deep(path) {
-    transform-origin: center;
-    animation: voice-wave 580ms ease-in-out infinite alternate;
-  }
-  .voice-time :deep(path:nth-child(even)) {
-    animation-delay: -580ms;
-  }
-}
-@keyframes voice-wave {
-  from {
-    transform: scaleY(0.45);
-  }
-  to {
-    transform: scaleY(1.1);
-  }
 }
 </style>

@@ -24,11 +24,19 @@ const setAudio=enabled=>chat.capabilities.value={status:'ok',data:{input_modalit
 setAudio(true);
 const t=window.fixture={chat,owner,content,mobile,setAudio,calls:0,grants:[],draft:()=>attachmentDraftsFor(owner.value)[0]};
 const ctx=new AudioContext();
+const Audio=window.AudioContext;
+window.AudioContext=class extends Audio {
+  constructor(){super();t.analysis=this}
+};
 navigator.mediaDevices.getUserMedia=async({audio})=>{
   t.calls++;
   await ctx.resume();
   const osc=ctx.createOscillator();const dest=ctx.createMediaStreamDestination();
-  osc.connect(dest);osc.start();osc.stop(ctx.currentTime+5);
+  const level=ctx.createGain();
+  level.gain.value=0;
+  t.tone=gain=>{level.gain.cancelScheduledValues(ctx.currentTime);level.gain.setValueAtTime(gain,ctx.currentTime)};
+  t.phrase=()=>[0.01,0.06,0.25,0.04,0.008,0,0.005,0.02,0.1,0.03,0.02,0,0.015,0.1,0.25,0.11,0,0.01,0.002,0,0.01,0.03,0.18,0.03,0.01,0,0.12,0.3,0.07,0.01,0].forEach((gain,i)=>level.gain.setValueAtTime(gain,ctx.currentTime+i/16));
+  osc.connect(level).connect(dest);osc.start();osc.stop(ctx.currentTime+15);
   t.track=dest.stream.getAudioTracks()[0];
   return dest.stream;
 };
@@ -61,7 +69,10 @@ await browserFixture(html,async({js,send,until,click})=>{
   };
   assert.equal(await js('fixture.calls'),0);
   await writeScreenshot(send,'idle.png');
-  await start();await click('.voice-cancel');
+  await start();
+  await until('fixture.analysis?.state==="running"','analysis is live');
+  await click('.voice-cancel');
+  await until('fixture.analysis.state==="closed"','discard releases analysis');
   await until('fixture.track.readyState==="ended"&&!fixture.draft()','discard stops capture');
   await start();await js('window.dispatchEvent(new Event("wish:android-pause"))');
   await until('fixture.track.readyState==="ended"&&!fixture.draft()','background stops capture');
@@ -69,7 +80,22 @@ await browserFixture(html,async({js,send,until,click})=>{
   await until('fixture.track.readyState==="ended"&&!fixture.draft()','session switch stops capture');
   await js('fixture.owner.value="s1"');
   await start();
+  // Read only the newest completed bars, above the quiet baseline. A looped
+  // animation would not follow the gain changes on the recorded stream.
+  await js(`fixture.signal=()=>{
+    const canvas=document.querySelector('.voice-timeline canvas');
+    const scale=canvas.width/canvas.clientWidth;
+    const data=canvas.getContext('2d').getImageData(canvas.width/2-14*scale,5*scale,12*scale,10*scale).data;
+    return data.some((value,i)=>i%4===3 && value>100);
+  }`);
   await until('document.querySelector(".voice-time").textContent.includes("0:01")','elapsed recording time');
+  assert.equal(await js('fixture.signal()'),false,'silence stays flat');
+  await js('fixture.tone(0.5)');
+  await until('fixture.signal()','loud input raises the envelope');
+  await js('fixture.tone(0)');
+  await until('!fixture.signal()','returning to silence settles the waveform');
+  await js('fixture.phrase()');
+  await new Promise(resolve=>setTimeout(resolve,1900));
   assert.ok(await js(`getComputedStyle(document.querySelector('.voice-strip')).backgroundColor==='rgba(0, 0, 0, 0)' && getComputedStyle(document.querySelector('.composer-menu')).visibility==='hidden' && getComputedStyle(document.querySelector('.voice-finish')).visibility==='visible'`),'recorder has no second panel behind its controls');
   await writeScreenshot(send,'recording.png');
   await click('.voice-finish');
@@ -77,6 +103,7 @@ await browserFixture(html,async({js,send,until,click})=>{
   await click('.inline-attachment-token');
   await until('fixture.draft()?.mime==="audio/wav" && document.querySelector("#attachment-preview audio")?.duration>0','reviewable native recording');
   assert.equal(await js('fixture.track.readyState'),'ended');
+  assert.equal(await js('fixture.analysis.state'),'closed');
   assert.equal(await js('!!fixture.sent'),false);
   wav=Buffer.from(await js('Array.from(new Uint8Array(fixture.draft().bytes))'));
   assert.equal(wav.toString('ascii',0,4),'RIFF');assert.equal(wav.readUInt32LE(24),16000);
@@ -118,8 +145,16 @@ await browserFixture(html,async({js,send,until,click})=>{
     await writeScreenshot(send,'playing.png');
   }
   await js('fixture.mobile.value=false;fixture.content.value=[]');
-  await resize(1100);await start();await click('.voice-cancel');
+  await resize(1100);await start();
+  await js("document.documentElement.dataset.theme='light';fixture.phrase()");
+  await new Promise(resolve=>setTimeout(resolve,1850));
+  await writeScreenshot(send,'desktop.png');
+  await click('.voice-cancel');
   await until('fixture.track.readyState==="ended"','desktop discard');
+  await js('window.AudioContext=undefined');
+  await start();
+  assert.ok(await js('!document.querySelector(".voice-timeline") && !!document.querySelector(".voice-time")'),'analysis is optional');
+  await click('.voice-cancel');
   console.log('Synthetic microphone, cancellation, WAV, review, native payload and inline playback passed',{video:!!video});
 },{middleware(req,res,next){
   const movie=req.url==='/api/movie.webm';
