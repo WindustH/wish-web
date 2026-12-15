@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { useKeyboardScope } from '../composables/useKeyboardScope.ts';
+import { useKeyboardScope } from '../../ui/composables/useKeyboardScope.ts';
 import { ref, watch, onBeforeUnmount, nextTick } from 'vue';
-import { attachmentPreview } from '../attachmentPreview.ts';
+import { attachmentPreview } from '../../ui/attachmentPreview.ts';
 import { apiFetch } from '../../core/api/client.ts';
-import AudioClip from '../../domain/media/AudioClip.vue';
-import BubbleSurface from './BubbleSurface.vue';
+import AudioClip from './AudioClip.vue';
+import BubbleSurface from '../../ui/components/BubbleSurface.vue';
 import { tr } from '../../core/i18n/tr.ts';
-import { useBackLayer } from '../composables/useBackLayer.ts';
+import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
 useBackLayer(
   () => !!attachmentPreview.value,
   () => {

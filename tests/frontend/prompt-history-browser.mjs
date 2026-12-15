@@ -10,7 +10,7 @@ const html = `<!doctype html><html data-theme="dark"><meta name="viewport" conte
 import {createApp,h,ref} from 'vue';
 import {TooltipProvider} from 'reka-ui';
 import Composer from '/src/domain/chat/Composer.vue';
-import AttachmentPreview from '/src/ui/components/AttachmentPreview.vue';
+import AttachmentPreview from '/src/domain/media/AttachmentPreview.vue';
 import ImageSidebar from '/src/domain/media/ImageSidebar.vue';
 import {attachmentPreview} from '/src/ui/attachmentPreview.ts';
 import {chat} from '/src/core/state/chatSlice.ts';

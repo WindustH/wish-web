@@ -13,7 +13,7 @@ import {chat} from '/src/core/state/chatSlice.ts';
 import {uploadAttachments,attachmentDraftsFor} from '/src/core/attachments.ts';
 import {messageSend} from '/src/core/api/endpoints.ts';
 import {fileMentionKey} from '/src/domain/references/useFileMention.ts';
-import AttachmentPreview from '/src/ui/components/AttachmentPreview.vue';
+import AttachmentPreview from '/src/domain/media/AttachmentPreview.vue';
 import Composer from '/src/domain/chat/Composer.vue';
 import UserEntry from '/src/domain/chat/entries/UserEntry.vue';
 import '/src/styles/tokens.css';import '/src/styles/base.css';import '/src/styles/components.css';import '/src/styles/features.css';

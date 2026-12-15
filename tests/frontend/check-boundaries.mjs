@@ -7,7 +7,6 @@ import { managedRole, responsibility } from '../dsm-roles.mjs';
 // source/target file pairs may reach core API or state directly; remove a pair
 // when its consumer is moved to a facade or has the dependency injected.
 const existingUiCoreEdges = new Set([
-  'src/ui/components/AttachmentPreview.vue src/core/api/client.ts',
   'src/ui/components/DirectoryPicker.vue src/core/api/endpoints.ts',
   'src/ui/composables/useShortcutHint.ts src/core/state/shortcutsSlice.ts',
   'src/ui/composables/useWorkspaceState.ts src/core/api/client.ts',

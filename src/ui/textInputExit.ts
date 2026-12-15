@@ -1,5 +1,5 @@
-import { ExitSequence, keyBinding, navigationAction } from '../core/shortcuts.ts';
-import { shortcuts } from '../core/state/shortcutsSlice.ts';
+import type { DeepReadonly } from 'vue';
+import { ExitSequence, keyBinding, navigationAction, type NavigationPreferences } from '../core/shortcuts.ts';
 import { handledShortcut } from './shortcutEvents.ts';
 
 type TextField = HTMLInputElement | HTMLTextAreaElement;
@@ -56,7 +56,7 @@ function editableField(target: EventTarget | null): TextField | undefined {
  * Global capture handler so native text <input> / <textarea> elements across the app support
  * exiting focus via the configured navigation exit key (default Escape) or exitSequence combo.
  */
-export function installTextInputExit(): () => void {
+export function installTextInputExit(navigation: () => DeepReadonly<NavigationPreferences>): () => void {
   const sequence = new ExitSequence();
   let previous: TextField | undefined;
   let composing: TextField | undefined;
@@ -82,7 +82,7 @@ export function installTextInputExit(): () => void {
       if (event.key === 'Escape' || event.key === 'Enter') event.stopImmediatePropagation();
       return;
     }
-    const nav = shortcuts.value.value.navigation;
+    const nav = navigation();
     if (field.closest('[data-navigation-ignore]') || handledShortcut(event) || !nav.enabled || event.repeat) {
       sequence.reset();
       return;

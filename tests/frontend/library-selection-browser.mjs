@@ -7,6 +7,7 @@ import { libraryMenu } from './libraryMenu.mjs';
 const html = String.raw`<!doctype html><html><body><div id="app"></div><script type="module">
 import {createApp,h,ref} from 'vue';
 import {TooltipProvider} from 'reka-ui';
+import IslandSidebar from '/src/ui/components/IslandSidebar.vue';
 import Library from '/src/features/sessions/SessionLibrary.vue';
 import {registerBrowserPlatform} from '/src/platform/browser/index.ts';
 import {createBackLayers,setBackLayers} from '/src/ui/backLayers.ts';
@@ -44,8 +45,11 @@ window.fetch=async(input,options={})=>{
  }else if(id)data={...window.files.find(file=>file.id===id),version:'fixture'};
  return new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
 };
+const library=ref();
+function close(){window.libraryClosed++;open.value=false;}
 createApp({render:()=>h(TooltipProvider,{},()=>h('main',{style:'display:flex;justify-content:flex-end;height:100dvh;'},[
- h(Library,{session:session.value,mobile:mobile.value,open:open.value,entries:[],libraryRevision:0,onClose(){window.libraryClosed++;open.value=false;},onMention(files){window.mentions.push(files);}})
+ h(IslandSidebar,{title:'Library',open:open.value,overlay:mobile.value,retainContent:true,onClose:close,onBack:()=>{if(!library.value.goBack())close();}},
+   ()=>h(Library,{ref:library,session:session.value,mobile:mobile.value,open:open.value,entries:[],libraryRevision:0,onClose:close,onMention(files){window.mentions.push(files);}}))
 ]))}).mount('#app');
 window.fixture={session,mobile,open,reset(name){window.files=structuredClone(originals);window.calls=[];window.fail='';window.delay=0;session.value=name;}};
 </script></body></html>`;

@@ -17,7 +17,7 @@ import { defineAsyncComponent, computed, onBeforeUnmount, provide, ref, shallowR
 import { TooltipProvider } from 'reka-ui';
 import { useRoute, useRouter, type RouteLocationNormalizedLoaded } from 'vue-router';
 import { useIsMobile } from './ui/composables/useMedia.ts';
-import AttachmentPreview from './ui/components/AttachmentPreview.vue';
+import AttachmentPreview from './domain/media/AttachmentPreview.vue';
 import ToastHost from './ui/components/ToastHost.vue';
 import { resetNotifications } from './ui/toast.ts';
 import ImageSidebar from './domain/media/ImageSidebar.vue';

@@ -17,7 +17,7 @@ export interface ShortcutCommands {
 }
 export function installShortcuts(commands: ShortcutCommands) {
   const stopTabCapture = trackTabCapture();
-  const stopTextInputExit = installTextInputExit();
+  const stopTextInputExit = installTextInputExit(() => shortcuts.value.value.navigation);
   const localKey = (event: KeyboardEvent, physicalSpace = false, palette = false) =>
     (event.defaultPrevented && !browserBlocked.has(event)) ||
     (!physicalSpace && (event.isComposing || event.keyCode === 229)) ||
