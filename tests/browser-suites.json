@@ -9,6 +9,7 @@
   "model-selection-browser.mjs": "ci",
   "model-cache-browser.mjs": "ci",
   "session-resume-browser.mjs": "ci",
+  "ios-back-browser.mjs": "ci",
   "sidebar-navigation-browser.mjs": "ci",
   "tab-search-browser.mjs": "ci",
   "auto-workspace-browser.mjs": "ci",

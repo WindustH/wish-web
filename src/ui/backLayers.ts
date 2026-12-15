@@ -70,6 +70,7 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true,
   }
   function removeSentinel(): Promise<void> {
     if (cleanup) return cleanup.promise;
+    if (nativeSwipe && restoring && restorationFinished) return restorationFinished;
     if (!sentinel) return Promise.resolve();
     if (browser.location.href !== sentinel.url || browser.history.state?.[MARK] !== sentinel.token) {
       sentinel = undefined;
@@ -152,23 +153,22 @@ export function createBackLayers(browser: BackLayerBrowser, canArm = () => true,
         arm();
         return;
       }
-      // On iOS the gesture has already revealed the page under this window.
-      // Consume its entry in place rather than bouncing forward and back again.
-      // A nested or vetoed window still needs a boundary after its close handler.
-      if (nativeSwipe && browser.location.href === sentinel.url) {
-        sentinel = undefined;
-        try {
-          topLayer()?.close();
-        } finally {
-          queueMicrotask(arm);
-        }
-        return;
-      }
-      // Reuse the boundary already in forward history. Pushing a replacement after a Back
-      // makes Chromium mark all this document's entries skippable by its native Back UI.
-      // Restore before invoking the handler, so route replacements cannot race the traversal.
       const top = topLayer();
+      // WebKit has already revealed the page under this window. A synchronous
+      // release consumes its entry without bouncing forward and back again.
+      const dismissed = nativeSwipe && browser.location.href === sentinel.url;
+      if (dismissed) {
+        const boundary = sentinel;
+        top?.close();
+        if (sentinel !== boundary) return;
+      }
+      // A nested or vetoed window still needs the original boundary. Pushing
+      // one from popstate makes native Back skip visits on WebKit and Chromium.
       restoring = () => {
+        if (dismissed) {
+          if (!layers.length) void removeSentinel();
+          return;
+        }
         if (top) {
           if (layers.includes(top)) top.close();
         } else if (!layers.length) pageBack?.();

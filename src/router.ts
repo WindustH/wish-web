@@ -1,4 +1,5 @@
 // Hash routing (works from any static host, no server rewrites).
+import { defineAsyncComponent, defineComponent, h, type Component } from 'vue';
 import { isIosDevice } from './platform/native.ts';
 import { markIosTraversal } from './features/shell/iosNavigation.ts';
 import { createRouter, createWebHashHistory } from 'vue-router';
@@ -24,7 +25,15 @@ const windows = createBackLayers(
 );
 setBackLayers(windows);
 
-const startChat = () => import('./features/sessions/StartChat.vue');
+// WebKit can skip a visit created after the user's tap has expired (a cold
+// route import can take hundreds of ms). On iOS, commit the route during
+// the tap and load its view at render time. Keep the StartChat cache key.
+function page(load: () => Promise<{ default: Component }>, name?: string) {
+  if (!isIosDevice()) return load;
+  const view = defineAsyncComponent(load);
+  return defineComponent({ name, render: () => h(view) });
+}
+const startChat = page(() => import('./features/sessions/StartChat.vue'), 'StartChat');
 
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -43,14 +52,14 @@ export const router = createRouter({
         { path: 'new', name: 'new-chat', component: startChat },
         {
           path: 's/:id',
-          component: () => import('./features/sessions/ChatPane.vue'),
+          component: page(() => import('./features/sessions/ChatPane.vue')),
           children: [
             { path: '', name: 'chat', component: { render: () => null } },
-            { path: 'info', name: 'chat-info', component: () => import('./features/sessions/InfoPane.vue') },
+            { path: 'info', name: 'chat-info', component: page(() => import('./features/sessions/InfoPane.vue')) },
             {
               path: 'settings',
               name: 'chat-settings',
-              component: () => import('./features/sessions/InfoPane.vue'),
+              component: page(() => import('./features/sessions/InfoPane.vue')),
               props: { initialSection: 'settings' },
             },
           ],
@@ -61,18 +70,23 @@ export const router = createRouter({
       path: '/stats',
       name: 'stats',
       meta: { section: 'stats' },
-      component: () => import('./features/stats/StatsView.vue'),
+      component: page(() => import('./features/stats/StatsView.vue')),
     },
-    { path: '/data', name: 'data', meta: { section: 'data' }, component: () => import('./features/data/DataView.vue') },
+    {
+      path: '/data',
+      name: 'data',
+      meta: { section: 'data' },
+      component: page(() => import('./features/data/DataView.vue')),
+    },
     // Root-owned settings screen (config editor round).
     {
       path: '/settings',
       name: 'settings',
       meta: { section: 'settings' },
-      component: () => import('./features/settings/SettingsView.vue'),
+      component: page(() => import('./features/settings/SettingsView.vue')),
     },
-    { path: '/account', name: 'account', component: () => import('./features/account/AccountView.vue') },
-    { path: '/selftest', name: 'selftest', component: () => import('./features/selftest/SelftestView.vue') },
+    { path: '/account', name: 'account', component: page(() => import('./features/account/AccountView.vue')) },
+    { path: '/selftest', name: 'selftest', component: page(() => import('./features/selftest/SelftestView.vue')) },
     { path: '/:pathMatch(.*)*', redirect: { path: '/sessions', replace: true } },
   ],
 });
