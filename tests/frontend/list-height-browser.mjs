@@ -11,6 +11,7 @@ const html = `<!doctype html><html data-theme="light"><meta name="viewport" cont
 import {createApp,h} from 'vue';import {TooltipProvider} from 'reka-ui';
 import {createRouter,createMemoryHistory} from 'vue-router';
 import SessionList from '/src/features/sessions/SessionList.vue';
+import HoverHintHost from '/src/ui/components/HoverHintHost.vue';
 import {sessions} from '/src/core/state/sessionsSlice.ts';
 import {registerBrowserPlatform} from '/src/platform/browser/index.ts';
 import '/src/styles/tokens.css';import '/src/styles/base.css';import '/src/styles/components.css';import '/src/styles/layout.css';import '/src/styles/features.css';
@@ -24,7 +25,7 @@ window.fetch=async(input,options)=>{
  return rawFetch(input,options);
 };
 await sessions.loadFirst();
-createApp({render:()=>h(TooltipProvider,null,{default:()=>h('div',{style:'width:350px;height:100dvh;display:flex;position:fixed;top:0;left:0;'},[h(SessionList)])})}).use(router).mount('#app');
+createApp({render:()=>h(TooltipProvider,null,{default:()=>h('div',{style:'width:350px;height:100dvh;display:flex;position:fixed;top:0;left:0;'},[h(SessionList),h(HoverHintHost)])})}).use(router).mount('#app');
 </script></body></html>`;
 const server = await createServer({ configFile: false, root: process.cwd(), plugins: [vue(), {name:'pwa-fixture',resolveId(id){if(id==='virtual:pwa-register')return id;},load(id){if(id==='virtual:pwa-register')return 'export const registerSW=()=>()=>{}';}}, {
   name: 'chat-regression', configureServer(server) { server.middlewares.use('/__list_height', async (_, res) => {
@@ -43,6 +44,17 @@ await browserSession(server, async ({ port, send, js, until, exceptions }) => {
   await until(`(()=>{const row=document.activeElement;return row.matches('.sl-row:focus-visible') &&
     getComputedStyle(row).outlineStyle==='none' &&
     getComputedStyle(row.closest('.sl-item')).backgroundColor!=='rgba(0, 0, 0, 0)'})()`, 'keyboard navigation highlights the row with its background alone');
+  const hint = `document.querySelector('.control-tooltip,[role=tooltip]')`;
+  await sleep(550);
+  assert.equal(await js(`!!${hint}`), false, 'keyboard focus never obscures adjacent sessions');
+  const point = await js(`(()=>{const rect=document.activeElement.getBoundingClientRect();
+    return {x:rect.left+55,y:rect.top+rect.height/2}})()`);
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+  await until(`${hint}?.textContent.includes('a long conversation title')`, 'hover still reveals the full title');
+  await js(`document.querySelectorAll('.sl-row')[2].focus()`);
+  await sleep(550);
+  assert.equal(await js(`!!${hint}`),false,'moving to another row clears a mouse hint');
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:600,y:100});
   await js('document.activeElement.blur()');
   assert.deepEqual(await js(`(()=>{
     const el = document.querySelector('.sl-scroll');
@@ -70,7 +82,12 @@ await browserSession(server, async ({ port, send, js, until, exceptions }) => {
     await until(`getComputedStyle(document.querySelector('.sl-scroll')).getPropertyValue('--sl-top-fade')==='${fade}px'`, 'fade tracks actual scroll offset');
   };
   await scrollTo(5,5);
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+  await js(`document.querySelectorAll('.sl-row')[3].focus({preventScroll:true})`);
   await scrollTo(63,20);
+  await sleep(650);
+  assert.equal(await js(`!!${hint}`),false,'scrolling the list under a stationary pointer keeps keyboard focus unobstructed');
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:600,y:100});
   assert.deepEqual(await js(`(()=>{
     const list=document.querySelector('.sl-scroll'), menu=document.querySelector('.app-menu-row');
     const rect=menu.getBoundingClientRect();
