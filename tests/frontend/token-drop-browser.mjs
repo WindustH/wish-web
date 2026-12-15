@@ -7,9 +7,9 @@ import InlineMessageEditor from '/src/domain/chat/InlineMessageEditor.vue';
 import '/src/styles/tokens.css';import '/src/styles/base.css';import '/src/styles/components.css';import '/src/styles/features.css';
 const token = '<file-'+'1'.repeat(64)+'>';
 const original = '第一行\\n测试'+token+'abcdef 🤝 hello\\n另一行 abc\\n'+'more lines\\n'.repeat(24);
-const text=ref(original), attachments=[{name:'notes.txt',kind:'file',placeholder:token}];
-window.fixture={token,original,text,opened:0};
-createApp({render:()=>h(InlineMessageEditor,{text:text.value,attachments,scope:'test',label:'test',placeholder:'',
+const editorRef=ref();const text=ref(original), attachments=[{name:'notes.txt',kind:'file',placeholder:token}];
+window.fixture={token,original,text,opened:0,editorRef,attachments};
+createApp({render:()=>h(InlineMessageEditor,{ref:editorRef,text:text.value,attachments,scope:'test',label:'test',placeholder:'',
 style:'font:18px/30px sans-serif;margin:100px 12px;display:block;max-height:136px;height:136px;overflow:auto;width:355px;border:1px solid gray',
 'onUpdate:text':v=>text.value=v,onActivate:()=>fixture.opened++})}).mount('#app');
 window.editor=document.querySelector('[contenteditable]');window.chip=()=>editor.querySelector('[data-attachment-token]');
@@ -138,6 +138,22 @@ await browserFixture(html, async ({ js, send, until }) => {
   await js('chip().querySelector("[data-token-remove]").click()');
   assert.ok(await js('fixture.text.value===fixture.original.replace(fixture.token,"")'), 'remove one skill');
   await undo();
+  await js(`(()=>{
+    const image='<image-'+'2'.repeat(64)+'>', reply='<reply-'+'3'.repeat(64)+'>';
+    Object.assign(fixture,{image,reply});
+    fixture.attachments.push({kind:'image',placeholder:image},{kind:'file',placeholder:reply,reply:{label:'引用'}});
+    fixture.text.value='你'+image+reply+'好';
+  })()`);
+  await until('editor.querySelectorAll("[data-attachment-token]").length===2 && !!editor.querySelector(".reply-reference-token")','adjacent image and quote');
+  await js(`editor.focus();getSelection().collapse(editor,2);document.execCommand('insertText', false, '中')`);
+  assert.ok(await js(`fixture.text.value==='你'+fixture.image+'中'+fixture.reply+'好'`),'text lands between the two placeholders');
+  await js(`(()=>{const node=editor.querySelector('.reply-reference-token').childNodes[1];getSelection().collapse(node,0);
+    const insertion=fixture.editorRef.value.createInsertion();insertion.insert('前');insertion.dispose()})()`);
+  assert.ok(await js(`fixture.text.value==='你'+fixture.image+'中前'+fixture.reply+'好'`),'a label-start endpoint is before the whole quote, not after it');
+  await js(`fixture.text.value=fixture.image+'\\n'+fixture.reply`);
+  await until(`editor.textContent.includes('\\n')`,'line-start token');
+  await js(`editor.focus();fixture.editorRef.value.moveCaretToEnd();getSelection().modify('move','backward','character');document.execCommand('insertText',false,'行')`);
+  assert.ok(await js(`fixture.text.value===fixture.image+'\\n行'+fixture.reply`),'one step back puts the caret before a line-start quote');
   console.log(
     "Token drag: stationary layout, exact mouse and touch insertion, swipe scroll, hold, undo, cancel and tap passed",
   );

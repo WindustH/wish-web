@@ -60,8 +60,8 @@
   color: var(--accent);
 }
 /* Keep the last action reachable behind the transient Undo notice. */
-:is(.sp-switcher-list, .stp-switcher-list):has(+ .tab-close-notice) :last-child {
-  margin-bottom: 68px;
+:is(.sp-switcher-list, .stp-switcher-list):has(+ .tab-close-notice) {
+  padding-bottom: calc(68px + max(12px, env(safe-area-inset-bottom, 0px)));
 }
 
 .tab-search-empty {

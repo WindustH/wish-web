@@ -99,8 +99,11 @@ await browserFixture(
     await until(`document.querySelectorAll('.sp-switcher-card').length===2`, 'folder matches');
     assert.ok(await js(`document.querySelector('.sp-switcher-clear').disabled`));
     await writeScreenshot(send, 'mobile.png');
+    const height=await js(`document.querySelectorAll('.sp-switcher-card')[1].offsetHeight`);
     await click('.sp-switcher-close');
     await until(`document.querySelectorAll('.sp-switcher-card').length===1`, 'close filtered result');
+    assert.equal(await js(`document.querySelector('.sp-switcher-card').offsetHeight`),height,'the undo notice does not enlarge filtered cards');
+    await writeScreenshot(send,'mobile-undo.png');
     await js(`document.querySelector('.tab-close-notice button').click()`);
     await until(`document.querySelectorAll('.sp-switcher-card').length===2`, 'undo in filtered results');
     await search('排版');

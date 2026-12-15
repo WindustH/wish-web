@@ -186,6 +186,8 @@ await browserFixture(html, async ({ js, send, until }) => {
   assert.ok(await js(`!!document.querySelector('.island-heading .sp-switcher-clear')&&!document.querySelector('.sp-switcher-foot')`));
   await send('Emulation.setTouchEmulationEnabled',{enabled:true});
   const rows=()=>js(`[...document.querySelectorAll('.sp-switcher-card[data-tab-id]')].map(el=>[el.dataset.tabId,el.classList.contains('active')])`);
+  const cardSizes=()=>js(`[...document.querySelectorAll('.sp-switcher-card[data-tab-id]')].map(card=>[card.offsetHeight,card.querySelector('.sp-switcher-close').offsetHeight,card.querySelector('.sp-switcher-text').offsetHeight])`);
+  const originalSizes=await cardSizes();
   const original=await rows();
   const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const touch=(type,p)=>send('Input.dispatchTouchEvent',{type,touchPoints:p?[p]:[]});
@@ -207,6 +209,7 @@ await browserFixture(html, async ({ js, send, until }) => {
   assert.deepEqual(await rows(),original,'cancel cannot close');
   await swipe(158);
   assert.deepEqual(await rows(),original.slice(1),'right swipe closes only one tab');
+  assert.deepEqual(await cardSizes(), originalSizes.slice(1),'Undo leaves each remaining card and its controls at their original height');
   await writeScreenshot(send,'undo.png');
   await js(`document.querySelector('.tab-close-notice button').click()`);
   await pause(280);

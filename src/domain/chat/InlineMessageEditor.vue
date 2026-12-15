@@ -32,6 +32,14 @@ let lastSelection: Selection = { start: value.length, end: value.length };
 let history = [{ text: value, selection: { ...lastSelection } }],
   historyIndex = 0;
 const bookmarks = new Set<Selection>();
+// WebKit skips a line-start non-editable box when moving from the previous
+// line. Give that boundary an editable stop, without inserting a character.
+const webkit = CSS.supports('-webkit-nbsp-mode', 'space');
+function lineStop() {
+  const stop = document.createElement('span');
+  stop.className = 'editor-line-stop';
+  return stop;
+}
 function serialize(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
   if (node instanceof HTMLElement && node.dataset.attachmentToken) return node.dataset.attachmentToken;
@@ -40,10 +48,21 @@ function serialize(node: Node): string {
   return Array.from(node.childNodes).map(serialize).join('');
 }
 function position(node: Node, offset: number) {
-  const range = document.createRange();
-  range.selectNodeContents(el.value!);
-  range.setEnd(node, offset);
-  return serialize(range.cloneContents()).length;
+  // Count the original placeholders, not labels or a partially cloned chip.
+  // WebKit can put an endpoint on a descendant of contenteditable=false.
+  const root = el.value!;
+  let size = node.nodeType === Node.TEXT_NODE ? offset : 0;
+  if (node.nodeType !== Node.TEXT_NODE) {
+    for (let i = 0; i < offset; i++) size += serialize(node.childNodes[i]!).length;
+  }
+  while (node !== root && node.parentNode) {
+    if (node instanceof HTMLElement && node.dataset.attachmentToken)
+      size = size ? node.dataset.attachmentToken.length : 0;
+    for (let sibling = node.previousSibling; sibling; sibling = sibling.previousSibling)
+      size += serialize(sibling).length;
+    node = node.parentNode;
+  }
+  return size;
 }
 function selection(): Selection {
   const s = window.getSelection();
@@ -59,6 +78,11 @@ function point(offset: number): [Node, number] {
     const node = root.childNodes[i]!;
     const length = serialize(node).length;
     if (remaining <= length) {
+      if (remaining === length) {
+        const next = node.nextSibling;
+        if (next instanceof HTMLElement && next.matches('.editor-line-stop:empty')) return [next, 0];
+        if (next instanceof Text && node.nodeType !== Node.TEXT_NODE) return [next, 0];
+      }
       if (node.nodeType === Node.TEXT_NODE) return [node, remaining];
       return [root, i + (remaining > 0 ? 1 : 0)];
     }
@@ -162,6 +186,7 @@ function render(text: string, restore?: Selection) {
       chip.dataset.hint = isSkill ? part.path : part.attachment?.name || label;
       token.setAttribute('aria-label', isSkill ? `Skill: ${label}` : label);
       token.append(chip);
+      if (webkit && part.start && text[part.start - 1] === '\n') fragment.append(lineStop());
       fragment.append(token);
     }
   }
@@ -225,14 +250,27 @@ function input() {
   }
   // Native text/IME edits already changed the correct TextNodes. Rebuild only when an
   // placeholder or skill reference must become (or cease to be) an atomic token.
-  const expected = editorParts(text, props.attachments)
-    .filter((part) => part.type !== 'text')
-    .map((part) => part.text);
-  const actual = [...el.value.querySelectorAll<HTMLElement>('[data-attachment-token]')].map(
-    (node) => node.dataset.attachmentToken,
-  );
-  if (expected.length !== actual.length || expected.some((token, index) => token !== actual[index]))
+  const expected = editorParts(text, props.attachments).filter((part) => part.type !== 'text');
+  const actual = el.value.querySelectorAll<HTMLElement>('[data-attachment-token]');
+  if (
+    expected.length !== actual.length ||
+    expected.some((part, index) => part.text !== actual[index]?.dataset.attachmentToken)
+  ) {
     render(text, selected);
+    return;
+  }
+  if (webkit) {
+    // Typing into a stop turns it into ordinary text. Normalize once after
+    // composition, including native deletes that expose a new line-start chip.
+    const stops = el.value.querySelectorAll('.editor-line-stop');
+    let needed = 0;
+    for (const [index, part] of expected.entries()) {
+      if (text[part.start - 1] !== '\n') continue;
+      needed++;
+      if (actual[index]?.previousSibling !== stops[needed - 1]) return render(text, selected);
+    }
+    if (stops.length !== needed || el.value.querySelector('.editor-line-stop:not(:empty)')) render(text, selected);
+  }
 }
 function rememberSelection() {
   history[historyIndex]!.selection = selection();
@@ -600,6 +638,21 @@ defineExpose({
   margin: 0;
   position: relative;
   padding-right: 24px;
+}
+/* user-select:none on either box makes WebKit skip the chip as a caret
+   stop. It stays atomic via contenteditable=false and the pointer handlers. */
+@supports (-webkit-nbsp-mode: space) {
+  .composer-input :deep(.editor-token),
+  .composer-input :deep(.editor-token .inline-attachment-token) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .composer-input :deep(.editor-line-stop:empty) {
+    display: inline-block;
+    width: 0;
+    height: 1em;
+    vertical-align: middle;
+  }
 }
 .composer-input :deep(.unavailable) {
   color: var(--warn);
