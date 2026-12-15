@@ -203,6 +203,7 @@ const copyMessage = () => copyText(props.text);
   >
     <div
       class="message-context"
+      data-workspace-focus
       :class="kind"
       :tabindex="hasMenu ? 0 : undefined"
       @copy="copySelection"

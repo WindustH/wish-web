@@ -162,7 +162,7 @@ function detailKey(event: KeyboardEvent) {
       }}</span>
       <code v-if="detail.callId" class="generation-call-id">{{ detail.callId }}</code>
     </div>
-    <div class="generation-detail-body" ref="body" tabindex="0" @keydown="detailKey">
+    <div class="generation-detail-body" ref="body" data-workspace-focus tabindex="0" @keydown="detailKey">
       <p v-if="loading" class="hint">{{ tr('正在加载完整内容…', 'Loading full content…') }}</p>
       <p v-else-if="error" role="alert">
         {{ error }} <button class="btn ghost sm" @click="revision++">{{ tr('重试', 'Retry') }}</button>

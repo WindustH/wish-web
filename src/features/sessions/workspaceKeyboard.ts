@@ -36,6 +36,8 @@ export function saveWorkspaceRegion(owner: string, region: Region) {
 // Navigation rows opt in explicitly. A focusable button, a tab stop or a CSS
 // class by itself does not make an element a workspace navigation destination.
 const items = '[data-workspace-item]';
+// Selectable, focusable text hosts must also opt in: redirecting their focus
+// during mousedown aborts native selection before the browser fires selectstart.
 const stops = [
   items,
   '[data-workspace-region]',

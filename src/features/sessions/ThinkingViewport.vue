@@ -58,6 +58,7 @@ onUnmounted(() => {
         <div
           ref="viewport"
           class="live-reasoning hint"
+          data-workspace-focus
           tabindex="0"
           :aria-label="i18n.t('entry.thinking')"
           @scroll="trackScroll"
