@@ -31,8 +31,7 @@ const { chat, readOnly } = useTranscriptChat();
 const questions = computed(() => readForm(props.item.arguments));
 const snapshot = computed(() => (chat.snapshot.value?.id === props.session ? chat.snapshot.value : null));
 const pending = computed(() => snapshot.value?.pending_questions ?? []);
-const running = computed(() => snapshot.value?.phase === 'running' || !!chat.stream.value?.active);
-const state = computed(() => formState(props.item, pending.value, running.value));
+const state = computed(() => formState(props.item, pending.value));
 
 // Drafts outlive the card: the list recycles rows that scroll away.
 const key = `${props.session}:${props.item.callId}`;
@@ -203,6 +202,7 @@ async function submit(skip = false) {
       error,
     });
   } finally {
+    if (chat.sessionId.value === props.session) chat.checkPendingMessage();
     sendingAnswers.delete(key);
   }
 }

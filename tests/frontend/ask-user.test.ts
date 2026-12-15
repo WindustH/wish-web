@@ -48,14 +48,14 @@ test('forms read the way the server reads them', () => {
 test('what became of a form', () => {
   const pending = [{ call_id: 'q', questions: [], asked_at: 0, timeout_seconds: 60, timed_out: false }];
   const item = (payload: unknown, late: unknown = null) => ({ callId: 'q', result: payload ? { payload: { result: payload } } : null, late: late ? { payload: late } : null });
-  assert.equal(formState(item(null), pending, true).kind, 'open');
-  assert.equal(formState(item(null), [], false).kind, 'cancelled');
-  assert.equal(formState(item({ status: 'cancelled' }), [], false).kind, 'cancelled');
-  assert.equal(formState(item({ status: 'success', output: { status: 'skipped' } }), [], false).kind, 'skipped');
-  assert.deepEqual(formState(item({ status: 'success', output: { status: 'timed_out' } }), [{ ...pending[0]!, timed_out: true }], false), { kind: 'timed_out', open: true });
-  assert.deepEqual(formState(item({ status: 'success', output: { status: 'timed_out' } }), [], false), { kind: 'timed_out', open: false });
+  assert.equal(formState(item(null), pending).kind, 'open');
+  assert.equal(formState(item(null), []).kind, 'cancelled');
+  assert.equal(formState(item({ status: 'cancelled' }), []).kind, 'cancelled');
+  assert.equal(formState(item({ status: 'success', output: { status: 'skipped' } }), []).kind, 'skipped');
+  assert.deepEqual(formState(item({ status: 'success', output: { status: 'timed_out' } }), [{ ...pending[0]!, timed_out: true }]), { kind: 'timed_out', open: true });
+  assert.deepEqual(formState(item({ status: 'success', output: { status: 'timed_out' } }), []), { kind: 'timed_out', open: false });
   const answers = [{ question: 'Which database?', type: 'choice', selected: ['SQLite'] }];
-  assert.deepEqual(formState(item({ status: 'success', output: { status: 'timed_out' } }, { metadata: { answers } }), [], false), { kind: 'late', answers });
+  assert.deepEqual(formState(item({ status: 'success', output: { status: 'timed_out' } }, { metadata: { answers } }), []), { kind: 'late', answers });
 });
 
 test('drafts become answers; blanks are skipped and a single choice keeps one pick', () => {

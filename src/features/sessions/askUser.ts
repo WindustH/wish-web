@@ -77,22 +77,23 @@ export interface QuestionSource {
   late: { payload?: unknown } | null;
 }
 
-export function formState(item: QuestionSource, pending: readonly PendingQuestion[], running: boolean): FormState {
+export function formState(item: QuestionSource, pending: readonly PendingQuestion[]): FormState {
   const late = item.late?.payload as Payload | undefined;
   if (late) return { kind: 'late', answers: late.metadata?.answers ?? [] };
   const open = pending.find((form) => form.call_id === item.callId);
   const result = (item.result?.payload as Payload | undefined)?.result;
-  // No result yet: the call is still waiting, unless the run ended without closing it.
-  if (!result) return (open && !open.timed_out) || running ? { kind: 'open' } : { kind: 'cancelled' };
-  const output = result.status === 'success' ? result.output : undefined;
-  if (output?.background && open && !open.timed_out) return { kind: 'open' };
+  // A running session can contain closed forms from older commands. Only the
+  // matching live form authorizes submission; the timeline alone never does.
+  const output = result?.status === 'success' ? result.output : undefined;
+  if (open?.timed_out) return { kind: 'timed_out', open: true };
+  if (open && (!result || output?.background)) return { kind: 'open' };
   switch (output?.status) {
     case 'answered':
       return { kind: 'answered', answers: output.answers ?? [] };
     case 'skipped':
       return { kind: 'skipped' };
     case 'timed_out':
-      return { kind: 'timed_out', open: !!open?.timed_out };
+      return { kind: 'timed_out', open: false };
     default:
       return { kind: 'cancelled' };
   }

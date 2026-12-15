@@ -10,12 +10,12 @@ test('background question remains answerable and completion updates its original
   const result = project(2,{ToolResult:{call_id:'q',name:'ask_user',content:{status:'success',output:{background:true,status:'running'}}}});
   const pending = [{call_id:'q',asked_at:0,timeout_seconds:null,timed_out:false,questions:[]}];
   let card:any = groupEntries([call,result])[0];
-  assert.equal(formState(card,pending,false).kind,'open');
+  assert.equal(formState(card,pending).kind,'open');
   assert.equal(awaitsAnswer({pending_questions:pending,background_tools:[{call_id:'q'}]}),false);
   assert.equal(waitingForms({pending_questions:pending}).length,1);
   const complete = project(3,{User:{metadata:{source:'background_tool_finished',call_id:'q',job_id:'job',tool_name:'ask_user',result:{status:'success',output:{status:'answered',answers:[{text:'Alice'}]}}},content:[{Text:{text:'Background result'}}]}});
   card = groupEntries([call,result,complete])[0];
-  assert.equal(formState(card,[],false).kind,'answered');
+  assert.equal(formState(card,[]).kind,'answered');
   assert.equal(complete.kind,'developer_message');
   assert.equal(complete.payload.background,true);
 });

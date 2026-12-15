@@ -274,11 +274,27 @@ export function entryView(item: any, sessionId: string): EntryView {
           content: [
             {
               type: 'tool_call',
-              id: `cmd-${item.record.sequence}`,
+              // A timeline sequence is only a display key, never a form address.
+              id: sent.name === 'ask_user' && sent.question_id ? sent.question_id : `cmd-${item.record.sequence}`,
               name: sent.name,
               arguments: sent.arguments,
             },
           ],
+        },
+      };
+    }
+    if (sent?.type === 'command_question_finished') {
+      return {
+        seq: item.record.sequence,
+        id: `event-${item.record.sequence}`,
+        created_at: item.record.recorded_at,
+        kind: 'tool_result',
+        payload: {
+          via: 'command',
+          tool_name: 'ask_user',
+          tool_call_id: sent.question_id,
+          result: { status: 'success', output: { status: sent.status, answers: sent.answers } },
+          content: [],
         },
       };
     }
