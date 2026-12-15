@@ -33,6 +33,7 @@ defineProps<{ name: 'bell' | 'queue'; count: number; dot?: boolean }>();
   box-shadow: 0 0 0 1.5px var(--badge-surface, var(--bg));
   font: var(--weight-latin-semibold) 9px/1 var(--font);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   letter-spacing: 0;
   pointer-events: none;
 }
