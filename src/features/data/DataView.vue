@@ -354,7 +354,7 @@ function deleted() {
 </script>
 
 <template>
-  <OverlayWindow :title="i18n.t('stats.storage')" max-width="1100px" gutter="clamp(16px, 2.5vw, 28px)">
+  <OverlayWindow :title="i18n.t('stats.storage')" max-width="1180px" gutter="clamp(16px, 2.5vw, 28px)">
     <template #tools><RefreshStamp :at="snapshot?.at" :loading="loading" @refresh="refreshAll" /></template>
     <div class="data-body">
       <p v-if="failed" class="load-error" role="alert">
@@ -599,7 +599,7 @@ function deleted() {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  max-width: 1100px;
+  max-width: 1140px;
   margin-inline: auto;
 }
 .data-ranking,

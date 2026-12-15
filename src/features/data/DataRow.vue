@@ -36,7 +36,12 @@ const breakdown = computed(() =>
 );
 // Show the session's model before its stored parts.
 const about = computed(() => modelLabel(props.item.model ?? '') || props.item.model || '');
-const tags = computed(() => (props.item.kind === 'session' ? (props.item.tags ?? []) : []));
+const tags = computed(() => props.item.tags ?? []);
+const parent = computed(() =>
+  props.item.parent_id
+    ? `${tr('子代理', 'Subagent')} · ${props.item.parent_name || props.item.parent_id.slice(0, 8)}`
+    : '',
+);
 </script>
 
 <template>
@@ -49,23 +54,27 @@ const tags = computed(() => (props.item.kind === 'session' ? (props.item.tags ??
     />
     <div class="data-main">
       <div class="data-title">
-        <button type="button" :aria-pressed="chosen" @click.stop="emit('toggle', $event.shiftKey)">
+        <button
+          type="button"
+          :aria-pressed="chosen"
+          :data-hint="sessionTitle(item)"
+          @click.stop="emit('toggle', $event.shiftKey)"
+        >
           {{ sessionTitle(item) }}
         </button>
         <span v-if="item.running" class="data-running">{{ tr('运行中', 'Running') }}</span>
+        <span v-if="parent" class="data-parent" :data-hint="parent">
+          <Icon name="subagent" :size="14" />
+          <span class="visually-hidden">{{ parent }}</span>
+          <span aria-hidden="true">{{ item.parent_name || item.parent_id?.slice(0, 8) }}</span>
+        </span>
+        <span v-if="tags.length" class="data-tags" :data-hint="tags.join(' · ')">
+          <Icon name="tag" :size="13" />{{ tags.length }}
+        </span>
       </div>
       <div class="data-meta">
         <small class="data-about" v-if="about" :title="about">{{ about }}</small>
         <time :title="fmtDateTime(item.updated_at)">{{ relTime(item.updated_at, i18n.t) }}</time>
-      </div>
-      <div v-if="item.parent_id || tags.length" class="data-context">
-        <small v-if="item.parent_id" class="parent-label" :title="item.parent_name || item.parent_id">
-          {{ tr('子代理', 'Subagent') }} · {{ item.parent_name || item.parent_id.slice(0, 8) }}
-        </small>
-        <span v-for="tag in tags.slice(0, 2)" :key="tag" class="tag-chip">{{ tag }}</span>
-        <span v-if="tags.length > 2" class="tag-chip" :data-hint="tags.slice(2).join(' · ')"
-          >+{{ tags.length - 2 }}</span
-        >
       </div>
     </div>
     <span class="data-meter" :data-hint="breakdown" role="img" :aria-label="breakdown">
@@ -94,10 +103,10 @@ const tags = computed(() => (props.item.kind === 'session' ? (props.item.tags ??
 .data-row {
   display: grid;
   --check-column: 24px;
-  grid-template-columns: var(--check-column) minmax(0, 1fr) 22% 6.75rem 32px;
+  grid-template-columns: var(--check-column) minmax(0, 1fr) 16% 5.85rem 28px;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 9px;
+  padding: 3px 10px;
   border-top: 1px solid var(--line);
   cursor: pointer;
 }
@@ -110,91 +119,81 @@ const tags = computed(() => (props.item.kind === 'session' ? (props.item.tags ??
   background: var(--accent-soft);
 }
 .data-row-select {
-  height: 40px;
-}
-.data-main,
-.data-title,
-.data-meta,
-.data-context,
-.composition {
-  min-width: 0;
+  height: 36px;
 }
 .data-main {
+  min-width: 0;
   display: grid;
-  gap: 3px;
+  grid-template-columns: minmax(0, 1fr) min(32%, 8.6rem) 4.65rem;
+  gap: 10px;
+  align-items: center;
 }
 .data-title,
-.data-meta,
-.data-context {
+.data-parent,
+.data-tags {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
 }
 .data-title button,
-.data-about,
-.parent-label,
-.tag-chip,
+.data-parent span[aria-hidden],
+.data-meta > *,
 .composition small {
-  overflow: hidden;
+  min-width: 0;
   white-space: nowrap;
   text-overflow: ellipsis;
-  min-width: 0;
+  overflow: hidden;
 }
 .data-title button {
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
-  font: inherit;
-  font-weight: 550;
+  font: 550 13.5px/1.5 var(--font);
   text-align: start;
   cursor: pointer;
-}
-
-.data-meta,
-.data-context,
-.composition small {
-  color: var(--fg-muted);
-  font-size: 12px;
-  line-height: 1.35;
-}
-.data-meta small,
-.parent-label {
-  font-size: inherit;
-}
-.data-meta time {
-  flex: none;
-  white-space: nowrap;
-}
-.data-meta small + time::before {
-  content: '·';
-  margin-inline-end: 6px;
 }
 .data-running {
   color: var(--ok);
   font-size: 11px;
-  white-space: nowrap;
 }
-.data-context {
-  flex-wrap: wrap;
-  gap: 3px 6px;
+.data-parent,
+.data-tags {
+  flex: none;
+  gap: 3px;
+  color: var(--fg-subtle);
+  font-size: 11px;
 }
-.parent-label {
-  max-width: 100%;
+.data-parent {
+  max-width: 38%;
 }
-.tag-chip {
-  max-width: 10em;
+.data-meta {
+  display: contents;
+}
+.data-meta > *,
+.composition small {
+  color: var(--fg-subtle);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.data-meta time {
+  grid-column: 3;
+  font-variant-numeric: tabular-nums;
 }
 .composition {
-  display: grid;
-  gap: 4px;
+  min-width: 0;
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
+.composition small {
+  display: none;
+}
 .data-figure {
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.2;
-  font-weight: 600;
+  font-weight: 550;
   white-space: nowrap;
 }
 .data-meter {
@@ -223,27 +222,43 @@ const tags = computed(() => (props.item.kind === 'session' ? (props.item.tags ??
   width: 32px;
   padding: 0;
 }
+@container (max-width: 650px) {
+  .data-parent span[aria-hidden] {
+    display: none;
+  }
+}
 @container (max-width: 555px) {
   .data-row {
     grid-template-columns: 24px minmax(0, 1fr) 6.3rem 28px;
-    gap: 7px 6px;
-    padding: 10px 6px 12px;
+    gap: 5px 6px;
+    padding: 7px 6px 9px;
   }
   .data-meter {
     grid-column: 2 / 4;
     grid-row: 2;
     height: 4px;
   }
-  .composition small,
-  .data-context {
-    font-size: 11px;
-  }
-  .data-figure {
-    font-size: 13px;
+  .data-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
   }
   .data-meta {
-    flex-wrap: wrap;
-    gap: 2px 5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .data-meta time {
+    flex: none;
+    max-width: 100%;
+  }
+  .data-meta > *,
+  .composition small {
+    font-size: 11px;
+  }
+  .composition small {
+    display: block;
+    margin-top: 3px;
   }
 }
 </style>
