@@ -158,3 +158,26 @@ await browserFixture(html, async ({ js, send, until }) => {
     "Token drag: stationary layout, exact mouse and touch insertion, swipe scroll, hold, undo, cancel and tap passed",
   );
 });
+
+// Exercise the WebKit-only caret anchor with an insertion bookmark just
+// like the file picker. Measure the caret itself, not just the text offset.
+await browserFixture(html.replace('createApp({render:', `
+  const supports=CSS.supports.bind(CSS);
+  CSS.supports=(...args)=>args[0]==='-webkit-nbsp-mode'||supports(...args);
+  createApp({render:`),async({js,until,send})=>{
+  await js(`fixture.text.value=''`);
+  await until(`!editor.childNodes.length`,'empty editor');
+  await js(`(()=>{editor.focus();const m=fixture.editorRef.value.createInsertion();m.insert(fixture.token);m.dispose()})()`);
+  const aligned=`(()=>{const box=chip()?.getBoundingClientRect(),s=getSelection();if(!box||!s.rangeCount)return false;
+    const r=s.getRangeAt(0).getBoundingClientRect();return r.height>0 && Math.abs(r.left-box.right)<1.5 && r.top+r.height/2>=box.top && r.top+r.height/2<=box.bottom})()`;
+  await until(aligned,'caret is immediately beside the only attachment');
+  await js(`editor.style.width='710px'`);
+  assert.ok(await js(aligned),'a wider editor does not move the caret to the right margin');
+  await send('Input.insertText',{text:'继续'});
+  assert.ok(await js(`fixture.text.value===fixture.token+'继续'`),'native typing never submits the caret marker');
+  await js(`fixture.text.value='前文'+fixture.token+fixture.token`);
+  await until(aligned,'caret follows the last adjacent attachment');
+  await js(`editor.dispatchEvent(new InputEvent('beforeinput',{inputType:'deleteContentBackward',cancelable:true,bubbles:true}))`);
+  assert.ok(await js(`fixture.text.value==='前文'+fixture.token`),'backspace removes exactly one attachment');
+  assert.ok(await js(aligned),'remaining token keeps its caret');
+});

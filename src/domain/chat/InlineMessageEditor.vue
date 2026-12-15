@@ -39,8 +39,19 @@ function lineStop() {
   stop.className = 'editor-line-stop';
   return stop;
 }
+// WebKit can paint a caret at the far edge of the editing host when the
+// last child is contenteditable=false. A real, non-wrapping text position
+// gives it the trailing edge of the token instead of a zero-sized DOM range.
+const needsTokenCaret = CSS.supports('-webkit-nbsp-mode', 'space') || CSS.supports('-webkit-touch-callout', 'none');
+const caretMarker = '\u2060';
+function textContent(node: Text, end = node.length) {
+  const text = node.data.slice(0, end);
+  // Strip only the editor-owned marker. Native typing/IME may have inserted
+  // actual message text into this same node, on either side of it.
+  return node.parentElement?.hasAttribute('data-token-caret') ? text.replace(caretMarker, '') : text;
+}
 function serialize(node: Node): string {
-  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+  if (node instanceof Text) return textContent(node);
   if (node instanceof HTMLElement && node.dataset.attachmentToken) return node.dataset.attachmentToken;
   if (node instanceof HTMLElement && node.hasAttribute('data-editor-tail')) return '';
   if (node.nodeName === 'BR') return '\n';
@@ -50,7 +61,7 @@ function position(node: Node, offset: number) {
   // Count the original placeholders, not labels or a partially cloned chip.
   // WebKit can put an endpoint on a descendant of contenteditable=false.
   const root = el.value!;
-  let size = node.nodeType === Node.TEXT_NODE ? offset : 0;
+  let size = node instanceof Text ? textContent(node, offset).length : 0;
   if (node.nodeType !== Node.TEXT_NODE) {
     for (let i = 0; i < offset; i++) size += serialize(node.childNodes[i]!).length;
   }
@@ -79,6 +90,8 @@ function point(offset: number): [Node, number] {
     if (remaining <= length) {
       if (remaining === length) {
         const next = node.nextSibling;
+        if (next instanceof HTMLElement && next.hasAttribute('data-token-caret') && next.firstChild)
+          return [next.firstChild, 0];
         if (next instanceof HTMLElement && next.matches('.editor-line-stop:empty')) return [next, 0];
         if (next instanceof Text && node.nodeType !== Node.TEXT_NODE) return [next, 0];
       }
@@ -189,6 +202,12 @@ function render(text: string, restore?: Selection) {
       fragment.append(token);
     }
   }
+  if (needsTokenCaret && fragment.lastChild instanceof HTMLElement && fragment.lastChild.dataset.attachmentToken) {
+    const caret = document.createElement('span');
+    caret.dataset.tokenCaret = '';
+    caret.textContent = caretMarker;
+    fragment.append(caret);
+  }
   if (text.endsWith('\n')) {
     const tail = document.createElement('br');
     tail.dataset.editorTail = '';
@@ -257,6 +276,13 @@ function input() {
   ) {
     render(text, selected);
     return;
+  }
+  if (needsTokenCaret) {
+    const anchor = el.value.querySelector('[data-token-caret]');
+    const lastToken = expected.at(-1);
+    const endsInToken = lastToken && lastToken.start + lastToken.text.length === text.length;
+    if (endsInToken ? !anchor || anchor !== el.value.lastChild || anchor.textContent !== caretMarker : anchor)
+      return render(text, selected);
   }
   if (expected.length || el.value.querySelector('.editor-line-stop')) {
     // Typing into a stop turns it into ordinary text. Normalize once after
