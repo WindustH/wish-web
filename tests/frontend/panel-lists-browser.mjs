@@ -75,9 +75,7 @@ await browserFixture(html, async ({ js, until, send, click }) => {
   await click('#agents [value=unread]');
   await until('document.querySelectorAll("[data-child-id]").length===7', 'unread filter');
   await click('#agents [value=all]');
-  await js(
-    `{const q=document.querySelector('#agents input');q.value='glm';q.dispatchEvent(new Event('input'))}`,
-  );
+  await js(`{const q=document.querySelector('#agents input');q.value='glm';q.dispatchEvent(new Event('input'))}`);
   await until(
     `document.querySelectorAll('[data-child-id]').length===1 && document.querySelector('[data-child-id=child3]')`,
     'model filter',
@@ -91,9 +89,30 @@ await browserFixture(html, async ({ js, until, send, click }) => {
   assert.equal(await js('window.preview??null'), null);
   await click('.subagent-open');
   assert.equal(await js('window.preview'), 'child3');
-  await js(
-    `{const q=document.querySelector('#agents input');q.value='';q.dispatchEvent(new Event('input'))}`,
-  );
+  await js(`{const q=document.querySelector('#agents input');q.value='';q.dispatchEvent(new Event('input'))}`);
+  const picked = () =>
+    js(
+      `Array.from(document.querySelectorAll('#agents .subagent-open[aria-pressed=true]'),el=>el.closest('li').dataset.childId)`,
+    );
+  const pick = (index, modifier) =>
+    js(
+      `document.querySelector('[data-child-id=child${index}] .subagent-open').dispatchEvent(new MouseEvent('click',{bubbles:true,${modifier}:true}))`,
+    );
+  await until(`document.querySelectorAll('[data-child-id]').length===9`, 'all agents again');
+  await pick(1, 'ctrlKey');
+  await pick(4, 'shiftKey');
+  assert.deepEqual(await picked(), ['child1', 'child2', 'child3', 'child4']);
+  assert.equal(await js('window.preview'), 'child3', 'selecting never previews');
+  await writeScreenshot(send, 'subagents-selected.png');
+  await click('#agents [value=unread]');
+  assert.deepEqual(await picked(), ['child1', 'child2', 'child3'], 'hidden failed child is not an action target');
+  await click('#agents .sl-select-head button:last-child');
+  assert.equal((await picked()).length, 7, 'select all respects filter');
+  await click('#agents .sl-select-head button:last-child');
+  assert.equal((await picked()).length, 0);
+  assert.ok(await js(`document.querySelector('#agents .sl-select-actions .danger').disabled`));
+  await click('#agents .subagent-select');
+  await click('#agents [value=all]');
   for (const width of [392, 280]) {
     await size(width);
     for (const id of ['context', 'agents', 'tasks']) {
@@ -106,6 +125,20 @@ await browserFixture(html, async ({ js, until, send, click }) => {
         id + ' fits ' + width,
       );
       if (width === 392) await writeScreenshot(send, `panel-list-${id}.png`);
+      if (id === 'agents') {
+        await click('#agents .subagent-select');
+        await click('[data-child-id=child1] .subagent-open');
+        await click('[data-child-id=child2] .subagent-open');
+        assert.deepEqual(await picked(), ['child1', 'child2']);
+        assert.ok(
+          await js(
+            `document.querySelector('#agents .sl-select-actions .danger').getBoundingClientRect().right<=innerWidth`,
+          ),
+        );
+        if (width === 392) await writeScreenshot(send, 'subagents-selected-mobile.png');
+        await click('#agents .sl-select-head button:first-child');
+        await until(`!document.querySelector('#agents .sl-select-bar')`, 'exit selection');
+      }
     }
   }
 });

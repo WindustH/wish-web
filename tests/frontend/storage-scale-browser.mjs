@@ -12,6 +12,7 @@ import '/src/styles/tokens.css';import '/src/styles/base.css';import '/src/style
 applyTokens();registerBrowserPlatform({namespace:'storage-scales',version:1});i18n.setLocale('zh');
 const mib=1024**2;
 const sessions=[['工作台',128,32,36,64],['旅行照片',8,160,0,0],['课程笔记',4,80,0,0],['排版实验',8,0,0,128],['图表导出',20,48,8,0],['构建日志',12,0,44,0],['阅读清单',32,0,0,0],['网络调试',12,4,0,0],['参考资料',8,0,0,0],['空会话',0,0,0,0]].map(([name,h,a,s,w],i)=>({id:'s'+i,name,provider:'test',model:'gpt-6.3-astra',updated_at:Date.now()-i*5000000,created_at:0,tags:[],running:i===0,bytes:{history:h*mib,attachments:a*mib,shell:s*mib,workspace:w*mib,total:(h+a+s+w)*mib}}));
+Object.assign(sessions[6],{parent_id:'s0',tags:['资料','稍后读'],name:'阅读清单 · 近期收集的设计与工程参考文档'});
 const bytes=Object.fromEntries(['total','attachments','history','shell','workspace'].map(k=>[k,sessions.reduce((a,s)=>a+s.bytes[k],0)]));
 const original=window.fetch;window.fetch=async (input,opts)=>{
  const path=new URL(String(input),location.href).pathname;
@@ -44,7 +45,36 @@ await browserFixture(html, async ({ js, until, send, click }) => {
   await js(`document.fonts.ready.then(()=>new Promise(r=>setTimeout(r,250)))`);
   assert.deepEqual(await row('工作台'), { ratio: 1, amount: '260.0 MiB', segments: 4 });
   assert.ok(Math.abs((await row('排版实验')).ratio - 136 / 260) < 0.001);
+  const first = `document.querySelector('.data-title button').textContent.trim()`;
+  const flip = async (name) => {
+    await click('.data-direction');
+    await until(`${first}===${JSON.stringify(name)}`, `reversed: ${name}`);
+  };
+  assert.ok(
+    await js(`Array.from(document.querySelectorAll('.data-row')).every(el=>{
+    const center=key=>{const box=el.querySelector(key).getBoundingClientRect();return box.top+box.height/2};
+    return el.clientHeight<=44 && ['.data-about','time','.data-figure','.data-meter'].every(key=>Math.abs(center(key)-center('.data-title button'))<2);
+  })`),
+    'single-line desktop rows including tagged children',
+  );
   await writeScreenshot(send, 'total.png');
+  await click('.data-row-select');
+  await flip('空会话');
+  assert.equal(await js(`document.querySelector('.data-row.chosen .data-title button').textContent.trim()`), '工作台');
+  assert.ok(Math.abs((await row('排版实验')).ratio - 136 / 260) < 0.001);
+  await flip('工作台');
+  await click('.data-row-select');
+  await click('.data-order');
+  await until(`document.querySelectorAll('[role=menuitem]').length===6`, 'one time option');
+  await js(
+    `Array.from(document.querySelectorAll('[role=menuitem]')).find(el=>el.textContent.includes('活跃时间')).click()`,
+  );
+  await until(
+    `document.querySelector('.data-order').textContent.includes('活跃时间') && !document.querySelector('[role=menu]')`,
+    'time order',
+  );
+  await flip('空会话');
+  await flip('工作台');
   await category(2);
   assert.deepEqual(await row('旅行照片'), { ratio: 1, amount: '160.0 MiB', segments: 1 });
   assert.ok(Math.abs((await row('课程笔记')).ratio - 0.5) < 0.001);
@@ -60,6 +90,9 @@ await browserFixture(html, async ({ js, until, send, click }) => {
   assert.deepEqual(await row('排版实验'), { ratio: 1, amount: '128.0 MiB', segments: 1 });
   assert.ok(Math.abs((await row('工作台')).ratio - 0.5) < 0.001);
   await writeScreenshot(send, 'workspaces.png');
+  await flip('空会话');
+  assert.ok(Math.abs((await row('工作台')).ratio - 0.5) < 0.001);
+  await flip('排版实验');
   await size(390);
   await until(`!document.querySelector('.overlay-window-scrim')`, 'mobile layout');
   assert.ok(Math.abs((await row('工作台')).ratio - 0.5) < 0.001);
