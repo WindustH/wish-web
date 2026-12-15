@@ -32,9 +32,8 @@ let lastSelection: Selection = { start: value.length, end: value.length };
 let history = [{ text: value, selection: { ...lastSelection } }],
   historyIndex = 0;
 const bookmarks = new Set<Selection>();
-// WebKit skips a line-start non-editable box when moving from the previous
+// WebKit and Chromium skip a line-start non-editable box when moving from the previous
 // line. Give that boundary an editable stop, without inserting a character.
-const webkit = CSS.supports('-webkit-nbsp-mode', 'space');
 function lineStop() {
   const stop = document.createElement('span');
   stop.className = 'editor-line-stop';
@@ -186,7 +185,7 @@ function render(text: string, restore?: Selection) {
       chip.dataset.hint = isSkill ? part.path : part.attachment?.name || label;
       token.setAttribute('aria-label', isSkill ? `Skill: ${label}` : label);
       token.append(chip);
-      if (webkit && part.start && text[part.start - 1] === '\n') fragment.append(lineStop());
+      if (part.start && text[part.start - 1] === '\n') fragment.append(lineStop());
       fragment.append(token);
     }
   }
@@ -259,7 +258,7 @@ function input() {
     render(text, selected);
     return;
   }
-  if (webkit) {
+  if (expected.length || el.value.querySelector('.editor-line-stop')) {
     // Typing into a stop turns it into ordinary text. Normalize once after
     // composition, including native deletes that expose a new line-start chip.
     const stops = el.value.querySelectorAll('.editor-line-stop');
@@ -647,12 +646,12 @@ defineExpose({
     -webkit-user-select: text;
     user-select: text;
   }
-  .composer-input :deep(.editor-line-stop:empty) {
-    display: inline-block;
-    width: 0;
-    height: 1em;
-    vertical-align: middle;
-  }
+}
+.composer-input :deep(.editor-line-stop:empty) {
+  display: inline-block;
+  width: 0;
+  height: 1em;
+  vertical-align: middle;
 }
 .composer-input :deep(.unavailable) {
   color: var(--warn);
