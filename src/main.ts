@@ -21,6 +21,7 @@ import { quickSwitchOpen } from './features/shell/quickSwitch.ts';
 import { interruptReply } from './domain/chat/interruptReply.ts';
 import { installProviderUnavailableReports } from './domain/chat/providerUnavailable.ts';
 import { navigateWorkspace } from './features/sessions/workspaceKeyboard.ts';
+import { helpOpen } from './features/shell/help.ts';
 import { installShortcuts } from './features/shell/shortcuts.ts';
 import { installTouchGestures } from './features/shell/touchGestures.ts';
 import App from './App.vue';
@@ -228,6 +229,9 @@ stopShortcuts = installShortcuts({
   },
   ...sessionSearchCommands(router),
   ...sessionSidebarCommands(router),
+  openHelp: () => {
+    helpOpen.value = true;
+  },
   openSettings: () => {
     void router.push('/settings');
   },

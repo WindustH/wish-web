@@ -12,6 +12,10 @@ When you open Wish before any model provider is ready, a three-step onboarding w
 
 You can preview this setup screen anytime via **Settings → Debug → First-run setup → Preview**.
 
+## In-app help
+
+Press **F1** or choose **Help** from the app menu (below the session list on desktop or at the top right of the start page on mobile). Search the guide by topic, action or key. The shortcut list reflects your current bindings. Choose **Key bindings** to change or remove **Open help**. If an earlier keymap already uses F1 for another action, that binding is preserved.
+
 ## Starting a conversation
 
 Click **New session** (or press `Ctrl + Shift + O`) to open the start page. Above the composer, pick a **Model** (models that accept images carry a **Vision** badge) and a **Reasoning effort**. Below the composer, choose the **working directory** on the server where commands should run.

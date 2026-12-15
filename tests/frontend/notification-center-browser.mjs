@@ -13,6 +13,8 @@ import {saveApiFile,savePackage} from '/src/ui/download.ts';
 import {setBaseUrl,absUrl} from '/src/core/api/client.ts';
 import {vNotificationPull} from '/src/ui/notificationPull.ts';
 import ToastHost from '/src/ui/components/ToastHost.vue';
+import HelpDialog from '/src/features/shell/HelpDialog.vue';
+import {helpOpen} from '/src/features/shell/help.ts';
 import AppMenu from '/src/features/shell/AppMenu.vue';
 import {toast,recordNotice,recent,ongoing,unread,notificationsOpen} from '/src/ui/toast.ts';
 import '/src/styles/tokens.css';import '/src/styles/base.css';import '/src/styles/components.css';
@@ -20,6 +22,7 @@ applyTokens();registerBrowserPlatform({namespace:'notifications',version:1});i18
 const router=createRouter({history:createMemoryHistory(),routes:[{name:'chat',path:'/s/:id',component:{render:()=>null}}]});
 await router.push('/s/home');
 createApp({render:()=>h(TooltipProvider,{},()=>[
+  helpOpen.value?h(HelpDialog,{onClose:()=>helpOpen.value=false}):null,
   withDirectives(h('header',{style:'display:flex;align-items:center;justify-content:space-between;padding:6px 12px;height:56px'},['Wish',h(AppMenu,{placement:'header'})]),[[vNotificationPull]]),h(ToastHost)])}).use(router).mount('#app');
 let controller;
 const saved=[];
@@ -141,11 +144,20 @@ await browserFixture(html, async ({ js, until, send, click }) => {
   const icons = await js(
     `Array.from(document.querySelectorAll('.app-menu .menu-item svg'),icon=>{const box=icon.getBoundingClientRect();return [box.x+box.width/2,box.width,box.height]})`,
   );
-  assert.equal(icons.length, 6);
+  assert.equal(icons.length, 7);
   assert.ok(
     icons.every(([center, w, h]) => center === icons[0][0] && w === 16 && h === 16),
     'bell and menu icons share a centerline and size',
   );
+  await js(`Array.from(document.querySelectorAll('.app-menu .menu-item')).find(el=>el.textContent.includes('帮助')).click()`);
+  await until(`!!document.querySelector('.help-dialog.modal-page') && !document.querySelector('.app-menu')`, 'phone menu opens help as a page');
+  await settle();
+  assert.equal(await js(`document.activeElement.matches('input')`),false,'phone help does not summon the keyboard');
+  await writeScreenshot(send, 'mobile-help.png');
+  await click('.help-dialog .modal-head > button');
+  await until(`!document.querySelector('.help-dialog')`, 'back closes help');
+  await click('.app-menu-button');
+  await until(`!!document.querySelector('.app-menu-notifications')`, 'app menu reopens');
   await js(`for(let i=1;i<12;i++)fixture.recordNotice({text:'item '+i})`);
   await until(`document.querySelector('.app-menu-notifications .icon-badge')?.textContent==='12'`, 'two unread digits');
   assert.ok(

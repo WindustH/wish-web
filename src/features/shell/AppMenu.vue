@@ -13,6 +13,7 @@ import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
 import SignOutDialog from '../connection/SignOutDialog.vue';
 import AccountMini from '../account/AccountMini.vue';
+import { helpOpen } from './help.ts';
 import { accountDialogOpen } from '../account/accountDialog.ts';
 import { serverName } from '../../core/connection.ts';
 import { i18n } from '../../core/i18n/index.ts';
@@ -22,6 +23,7 @@ const props = defineProps<{ placement: 'sidebar' | 'header' }>();
 const router = useRouter();
 const signingOut = ref(false);
 const server = serverName();
+const helpShortcut = useShortcutHint('openHelp');
 const settingsShortcut = useShortcutHint('openSettings');
 const items = computed<MenuItem[]>(() => [
   {
@@ -34,6 +36,12 @@ const items = computed<MenuItem[]>(() => [
   { key: 'data', icon: 'storage', label: tr('存储', 'Storage') },
   { key: 'notification', label: tr('通知中心', 'Notifications') },
   { key: 'account', icon: 'account', label: tr('账户状态', 'Account status') },
+  {
+    key: 'help',
+    icon: 'question',
+    label: tr('帮助', 'Help'),
+    shortcut: props.placement === 'sidebar' ? helpShortcut.label.value : undefined,
+  },
   { key: 'sign-out', icon: 'log-out', label: tr('退出登录', 'Sign out'), separator: true },
 ]);
 function choose(key: string) {
@@ -44,6 +52,7 @@ function choose(key: string) {
   // A phone shows account status as a page of its own; a desktop as a window over the app.
   else if (key === 'account' && props.placement === 'header') void router.push('/account');
   else if (key === 'account') accountDialogOpen.value = true;
+  else if (key === 'help') helpOpen.value = true;
   else if (key === 'sign-out') signingOut.value = true;
 }
 </script>

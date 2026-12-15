@@ -1,6 +1,6 @@
 // Real keyboard dispatch through the application shortcut handler and mounted sidebar controls.
 import assert from 'node:assert/strict';
-import { writeArtifact } from '../artifacts.mjs';
+import { writeArtifact, writeScreenshot } from '../artifacts.mjs';
 import { browserFixture } from './browserFixture.mjs';
 
 const html = `<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><body><div id="app"></div><script type="module">
@@ -9,6 +9,8 @@ import {createRouter,createMemoryHistory} from 'vue-router';
 import {TooltipProvider} from 'reka-ui';
 import {registerBrowserPlatform} from '/src/platform/browser/index.ts';
 import {prefs} from '/src/core/state/prefsSlice.ts';
+import HelpDialog from '/src/features/shell/HelpDialog.vue';
+import {helpOpen} from '/src/features/shell/help.ts';
 import {installShortcuts} from '/src/features/shell/shortcuts.ts';
 import {sessionSidebarCommands} from '/src/features/sessions/sidebarCommands.ts';
 import SessionListToggle from '/src/features/sessions/SessionListToggle.vue';
@@ -30,7 +32,7 @@ const router=createRouter({history:createMemoryHistory(),routes:[
 await router.push('/s/fixture');
 const right=ref(false),hasRight=ref(true),modal=ref(false),searches=ref(0);
 const draft=ref('leftright'),settingsOpen=ref(false),created=ref(0);
-const stop=installShortcuts({...sessionSidebarCommands(router),openNewSession(){created.value++},openSettings(){},canSearchChat:()=>true,
+const stop=installShortcuts({...sessionSidebarCommands(router),openNewSession(){created.value++},openSettings(){},openHelp(){helpOpen.value=true},canSearchChat:()=>true,
  async focusSessionSearch(){searches.value++},async focusChatSearch(){searches.value++}});
 createApp({setup(){const mobile=useIsMobile();return()=>h(TooltipProvider,{},()=>[
  h('main',{style:'position:relative;display:flex;height:600px;padding:50px'},[
@@ -46,6 +48,7 @@ createApp({setup(){const mobile=useIsMobile();return()=>h(TooltipProvider,{},()=
   h(IslandSidebar,{open:right.value,overlay:mobile.value,title:'Library',width:320},()=>[h('button',{id:'sidebar-first'},'First'),h('button',{id:'sidebar-second'},'Second')]),
  ]),
  settingsOpen.value?[h(ShortcutSettings,{browserPage:router.currentRoute.value.query.advanced==='browser'}),h(KeymapEditor)]:null,
+ helpOpen.value?h(HelpDialog,{onClose:()=>helpOpen.value=false}):null,
  h(Modal,{open:modal.value,title:'Dialog',onClose:()=>modal.value=false},()=>[h('button',{id:'modal-first'},'First'),h('button',{id:'modal-second'},'Second')])
 ]);}}).use(router).mount('#app');
 window.fixture={right,hasRight,modal,searches,prefs,router,stop,draft,shortcuts,settingsOpen,created};
@@ -141,6 +144,23 @@ await browserFixture(html, async ({ js, until, send }) => {
     await send('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:virtualKey,modifiers});
     return js('shortcutEvents.map(e=>({key:e.key,prevented:e.defaultPrevented,trusted:e.isTrusted,composing:e.isComposing}))');
   };
+  await js('document.querySelector("#message-editor").focus()');
+  assert.equal((await browserKey('F1'))[0].prevented,true,'F1 in the composer replaces browser help');
+  await until('document.activeElement.matches(".help-results")','help owns focus');
+  await js('new Promise(resolve=>setTimeout(resolve,300))');
+  await writeScreenshot(send,'desktop-help.png');
+  await js('document.querySelector(".help-search input").focus()');
+  await send('Input.insertText',{text:'btw'});
+  await until('document.querySelectorAll(".help-results details").length===1 && !!document.querySelector(".help-results details[open]")','search also matches and reveals guide text');
+  assert.equal((await browserKey('F1'))[0].prevented,true,'second F1 closes help');
+  await until('document.activeElement.id==="message-editor" && !document.querySelector(".help-dialog")','help returns focus to the composer');
+  await js('fixture.shortcuts.setBinding("openHelp",{key:"F8"})');
+  assert.equal((await browserKey('F1'))[0].prevented,false,'rebinding releases F1');
+  await browserKey('F8');
+  await until('Array.from(document.querySelectorAll(".help-binding kbd")).some(el=>el.textContent==="F8")','help shows current binding');
+  await js('document.querySelector(".help-dialog .modal-head-actions button").click()');
+  await until('!document.querySelector(".help-dialog") && fixture.router.currentRoute.value.query.advanced==="keymap"','edit key bindings from help');
+  await js('fixture.shortcuts.setBinding("openHelp",{key:"F1"});fixture.router.push("/s/fixture")');
   for (const selector of ['#field','#message-editor','#boundary']) {
     await js(`document.querySelector(${JSON.stringify(selector)}).focus()`);
     for(const [key,modifiers] of [['f',2],['F3',0],['F3',8],['g',2],['g',10],['F7',0],['p',2],['s',2],['F12',0],['i',10],['j',10],['c',10],['i',5]]) {

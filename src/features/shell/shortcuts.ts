@@ -12,6 +12,7 @@ export interface ShortcutCommands {
   interruptReply?: () => void;
   openNewSession: () => void;
   openSettings: () => void;
+  openHelp: () => void;
   focusSessionSearch: () => Promise<void>;
   sidebarToggle: (side: 'left' | 'right') => (() => void) | null;
 }
@@ -45,6 +46,8 @@ export function installShortcuts(commands: ShortcutCommands) {
         return commands.focusSessionSearch;
       case 'openSettings':
         return commands.openSettings;
+      case 'openHelp':
+        return commands.openHelp;
       case 'newSession':
         return commands.openNewSession;
     }

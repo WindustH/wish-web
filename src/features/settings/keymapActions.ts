@@ -36,6 +36,7 @@ export const appActions = computed(() => [
   { id: 'interruptReply' as const, label: tr('中断模型回答', 'Interrupt model response') },
   { id: 'searchSessions' as const, label: tr('搜索会话', 'Search sessions') },
   { id: 'openSettings' as const, label: tr('打开设置', 'Open settings') },
+  { id: 'openHelp' as const, label: tr('打开帮助', 'Open help') },
   { id: 'newSession' as const, label: tr('新建会话', 'New session') },
   {
     id: 'leaveTerminal' as const,

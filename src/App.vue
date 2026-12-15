@@ -29,6 +29,7 @@ import { tr } from './core/i18n/tr.ts';
 import { API_CONTRACT, pairing } from './core/api/pairing.ts';
 import { refreshApp } from './ui/pwa.ts';
 import { isNativeApp } from './platform/native.ts';
+import { helpOpen } from './features/shell/help.ts';
 import { accountDialogOpen } from './features/account/accountDialog.ts';
 import SignOutButton from './features/connection/SignOutButton.vue';
 import { signOut } from './core/connection.ts';
@@ -40,6 +41,7 @@ import { sync } from './core/state/syncSlice.ts';
 useMobileNavigationMotion();
 const ProviderSetup = defineAsyncComponent(() => import('./features/onboarding/ProviderSetup.vue'));
 const ConnectView = defineAsyncComponent(() => import('./features/connection/ConnectView.vue'));
+const HelpDialog = defineAsyncComponent(() => import('./features/shell/HelpDialog.vue'));
 const AccountDialog = defineAsyncComponent(() => import('./features/account/AccountDialog.vue'));
 // Signed out, nothing talks to a server until the sign-in page picks one. A server that wants a
 // token this browser does not have shows that page too.
@@ -240,6 +242,7 @@ useCompletionSeen(foregroundConversation, sync.snapshotRevision);
         <TouchSelection />
       </div>
     </div>
+    <HelpDialog v-if="helpOpen" @close="helpOpen = false" />
     <Modal
       v-if="exitRequested && (admitted || native)"
       compact

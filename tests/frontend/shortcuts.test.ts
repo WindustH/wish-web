@@ -187,3 +187,16 @@ test('Space opens the unified palette by default; explicit bindings and disabled
     assert.equal(navigationAction(prefs.navigation, open), undefined);
   }
 });
+
+test('Help defaults to F1 without taking an existing shortcut or navigation key', () => {
+  const key = {key:'F1'};
+  assert.deepEqual(readShortcuts({bindings:{}}).bindings.openHelp,key);
+  assert.equal(readShortcuts({bindings:{openHelp:null}}).bindings.openHelp,null);
+  assert.equal(readShortcuts({bindings:{newSession:key}}).bindings.openHelp,null);
+  const alt = readShortcuts({alternates:[{action:'openSettings',binding:key}]});
+  assert.equal(alt.bindings.openHelp,null);
+  assert.deepEqual(alt.alternates[0]?.binding,key);
+  const nav = readShortcuts({navigation:{keys:{focus:'F1'}}});
+  assert.equal(nav.bindings.openHelp,null);
+  assert.equal(nav.navigation.keys.focus,'F1');
+});

@@ -9,6 +9,7 @@ export const defaultBindings = {
   searchSessions: null,
   searchSidebarTabs: { key: 'a', ctrl: true, shift: true },
   openSettings: { key: ',', ctrl: true },
+  openHelp: { key: 'F1' },
   newSession: { key: 'o', ctrl: true, shift: true },
   quickSwitchSessions: { key: ';' },
   quickSwitchFiles: { key: "'" },
@@ -246,6 +247,9 @@ export function readShortcuts(value: unknown): ShortcutPreferences {
   const result = defaultShortcuts();
   if (!value || typeof value !== 'object') return result;
   const stored = value as Partial<Omit<ShortcutPreferences, 'version'>> & { version?: number };
+  // Older keymaps may already use F1, including as an alternate or a navigation key.
+  const addHelp = stored.bindings?.openHelp === undefined;
+  if (addHelp) result.bindings.openHelp = null;
   for (const id of shortcutIds) {
     let binding: unknown = stored.bindings?.[id];
     // Older preferences merged Control and Meta into `mod` and cannot recover
@@ -363,6 +367,9 @@ export function readShortcuts(value: unknown): ShortcutPreferences {
         key: typeof row.key === 'string' ? row.key : { ...row.key },
       });
   }
+  const helpKey = defaultBindings.openHelp;
+  if (addHelp && !shortcutAction(result, helpKey) && !navigationAction(result.navigation, helpKey))
+    result.bindings.openHelp = { ...helpKey };
   return result;
 }
 
