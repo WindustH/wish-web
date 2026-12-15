@@ -75,7 +75,9 @@ function out(event: PointerEvent) {
 }
 function focus(event: FocusEvent) {
   const el = targetOf(event.target);
-  if (el?.matches(':focus-visible')) show(el);
+  // Moving through a list should also cancel a pending mouse hint from the previous row.
+  if (el?.hasAttribute('data-hint-hover-only')) hide();
+  else if (el?.matches(':focus-visible')) show(el);
 }
 function key(event: KeyboardEvent) {
   if (event.key === 'Escape') hide();

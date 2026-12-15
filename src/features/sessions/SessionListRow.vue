@@ -5,7 +5,6 @@ import { runAttention } from '../../core/state/runAttention.ts';
 import { awaitsAnswer } from '../../core/questionWatch.ts';
 import { sessionStatusGlyph, sessionStatusLabel } from './sessionWorkStatus.ts';
 import FadeText from '../../ui/components/FadeText.vue';
-import Hint from '../../ui/components/Hint.vue';
 import { computed } from 'vue';
 import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
@@ -111,37 +110,34 @@ const linkAttrs = computed(() =>
       :data-parent-session-id="row.parent_id || undefined"
       @click.capture="activate"
     >
-      <Hint :text="`${name} · ${statusLabel} · ${relTime(row.updated_at, i18n.t)}`"
-        ><component
-          :is="link"
-          v-bind="linkAttrs"
-          class="sl-row"
-          :data-testid="`sl-row-${index}`"
-          @click="selecting && !$event.defaultPrevented && emit('toggle')"
-        >
-          <span v-if="selecting" class="sl-check" aria-hidden="true"><Icon v-if="chosen" name="check" /></span>
-          <span v-else class="sl-status" role="img" :aria-label="statusLabel">
-            <WorkGlyph :kind="naming ? 'working' : statusGlyph" :size="18" />
-          </span>
-          <span class="sl-main">
-            <FadeText class="sl-name" :text="name" />
-            <span
-              v-if="parentName"
-              class="sl-tag"
-              :title="tr(`父会话：${parentName}`, `Parent session: ${parentName}`)"
-            >
-              {{ tr('子代理', 'Subagent') }} · {{ parentName }}
-            </span>
-            <Icon
-              v-if="pinMark && arrange && row.pinned"
-              name="pin"
-              class="sl-pin"
-              :aria-label="tr('已置顶', 'Pinned')"
-            />
-            <span v-for="tag in tags" :key="tag" class="sl-tag">{{ tag }}</span>
-          </span>
-        </component></Hint
+      <component
+        :is="link"
+        v-bind="linkAttrs"
+        class="sl-row"
+        data-hint-hover-only
+        :data-hint="`${name} · ${statusLabel} · ${relTime(row.updated_at, i18n.t)}`"
+        :aria-description="relTime(row.updated_at, i18n.t)"
+        :data-testid="`sl-row-${index}`"
+        @click="selecting && !$event.defaultPrevented && emit('toggle')"
       >
+        <span v-if="selecting" class="sl-check" aria-hidden="true"><Icon v-if="chosen" name="check" /></span>
+        <span v-else class="sl-status" role="img" :aria-label="statusLabel">
+          <WorkGlyph :kind="naming ? 'working' : statusGlyph" :size="18" />
+        </span>
+        <span class="sl-main">
+          <FadeText class="sl-name" :text="name" />
+          <span v-if="parentName" class="sl-tag" :title="tr(`父会话：${parentName}`, `Parent session: ${parentName}`)">
+            {{ tr('子代理', 'Subagent') }} · {{ parentName }}
+          </span>
+          <Icon
+            v-if="pinMark && arrange && row.pinned"
+            name="pin"
+            class="sl-pin"
+            :aria-label="tr('已置顶', 'Pinned')"
+          />
+          <span v-for="tag in tags" :key="tag" class="sl-tag">{{ tag }}</span>
+        </span>
+      </component>
       <Menu v-if="withButton && !selecting" :items="actions" @select="act">
         <template #trigger
           ><button type="button" class="sl-menu-trigger" :aria-label="`${i18n.t('manage.title')} · ${name}`">
