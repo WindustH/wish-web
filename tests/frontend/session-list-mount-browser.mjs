@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { writeScreenshot } from '../artifacts.mjs';
 import { browserFixture } from './browserFixture.mjs';
 
 const html = `<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><body><div id="app"></div><script type="module">
@@ -10,7 +11,7 @@ import {sessions} from '/src/core/state/sessionsSlice.ts';
 import {createBackLayers,setBackLayers} from '/src/ui/backLayers.ts';
 import SessionList from '/src/features/sessions/SessionList.vue';
 import '/src/styles/tokens.css';import '/src/styles/base.css';
-import '/src/styles/components.css';import '/src/styles/features.css';
+import '/src/styles/layout.css';import '/src/styles/components.css';import '/src/styles/features.css';
 registerBrowserPlatform({namespace:'session-list-mount-test',version:1});
 const back=createBackLayers(window);setBackLayers(back);
 const data={rows:[],folders:[]};
@@ -26,7 +27,7 @@ const mounted=ref(true),errors=[];
 const app=createApp({render:()=>h(TooltipProvider,{},()=>h('div',{class:'shell',style:'width:256px;height:700px;display:flex'},mounted.value?[h(SessionList)]:[]))});
 app.config.errorHandler=error=>errors.push(String(error));
 app.use(router).mount('#app');
-window.fixture={sessions,mounted,errors,data,back};
+window.fixture={sessions,mounted,errors,data,back,router};
 </script></body></html>`;
 
 await browserFixture(html, async ({ js, until, send, click }) => {
@@ -61,9 +62,22 @@ await browserFixture(html, async ({ js, until, send, click }) => {
   await js('fixture.mounted.value=false');
   await until('!document.querySelector(".sessions-pane")', 'list unmounts');
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await js('document.querySelector(".shell").style.width="390px"');
+  await js('document.querySelector(".shell").style.width="390px";document.querySelector(".shell").classList.add("mobile")');
   await js('fixture.mounted.value=true');
   await until('document.querySelectorAll(".sl-item").length===2', 'populated mobile list remounts');
+  assert.ok(await js(`(()=>{
+    const row=document.querySelector('.sessions-pane > .sl-masthead + .sl-new');
+    const rect=row?.getBoundingClientRect();
+    return row?.textContent.trim()==='新建会话' && rect.height>=44 && rect.width>=innerWidth-32 &&
+      rect.top>=document.querySelector('.sl-head').getBoundingClientRect().bottom &&
+      rect.bottom<=document.querySelector('.sl-scroll').getBoundingClientRect().top;
+  })()`),'mobile new session has its own full touch row between search and the scrolling list');
+  await writeScreenshot(send,'mobile-new-session.png');
+  await click('.sl-add');
+  await until('!!document.querySelector(".menu-pop .menu-item")','mobile creation menu');
+  assert.deepEqual(await labels('.menu-pop'),['新建文件夹']);
+  await click('.menu-backdrop');
+  await until('!document.querySelector(".menu-pop")','creation menu closes');
   await js(`document.querySelector('[data-session-id="second"] .sl-row').dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:true,button:0}))`);
   await until('!!document.querySelector(".sl-select-bar")','mobile selection registers its back layer');
   assert.ok(await dockFits(),'four mobile buttons fit a 390px screen');
@@ -100,6 +114,8 @@ await browserFixture(html, async ({ js, until, send, click }) => {
   await js('history.back()');await until('pageBacks===1','empty list history defers to the page');
   await js('fixture.sessions.open("day")');await until('fixture.sessions.folder.value==="day" && !fixture.sessions.loading.value','programmatic positioning');
   await js('history.back()');await until('pageBacks===2 && fixture.sessions.folder.value==="day"','programmatic location does not claim Back');
+  await click('.sl-new');
+  await until(`fixture.router.currentRoute.value.fullPath==='/new?folder=day'`,'new session keeps the current folder');
   assert.deepEqual(await js('fixture.errors'), []);
   console.log('Session list: empty and populated mount, selection pruning, folding and mobile remount passed');
 });

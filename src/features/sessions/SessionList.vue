@@ -246,16 +246,9 @@ function newSession() {
   void router.push(here.value ? { path: '/new', query: { folder: here.value } } : '/new');
 }
 const creatingFolder = ref(false);
-// What the plus beside the search makes: a folder - and on a phone, where no row
-// offers it, a session too.
 const makeItems = computed<MenuItem[]>(() => [
-  ...(isMobile.value ? [{ key: 'session', icon: 'new-session', label: i18n.t('sessions.new') }] : []),
   { key: 'folder', icon: 'folder-plus', label: tr('新建文件夹', 'New folder') },
 ]);
-function make(key: string) {
-  if (key === 'session') newSession();
-  else creatingFolder.value = true;
-}
 
 // Dragging rows onto folders: the browser's drag and drop with a mouse, a held press with a finger.
 const canDrag = useMedia('(hover: hover) and (pointer: fine)');
@@ -502,14 +495,14 @@ onMounted(sessions.reopen);
           :aria-label="i18n.t('sessions.search')"
         />
       </div>
-      <Menu :items="makeItems" :label="tr('新建', 'New')" @select="make">
+      <Menu :items="makeItems" :label="tr('新建', 'New')" @select="creatingFolder = true">
         <template #trigger
           ><button type="button" class="btn icon-only sl-add" :aria-label="tr('新建', 'New')">
             <Icon name="plus" class="sl-add-glyph" /></button
         ></template>
       </Menu>
     </div>
-    <button v-if="!isMobile" type="button" class="sl-new" @click="newSession">
+    <button type="button" class="sl-new" @click="newSession">
       <span class="sl-new-icon"><Icon name="new-session" class="sl-new-glyph" /></span>{{ i18n.t('sessions.new') }}
     </button>
     <NewFolderDialog v-if="creatingFolder" :parent="here" @close="creatingFolder = false" />
@@ -984,6 +977,10 @@ onMounted(sessions.reopen);
   }
 }
 @media (max-width: 899px) {
+  .sl-new {
+    min-height: 44px;
+    margin: 0 16px 4px;
+  }
   .shell .sessions-pane > .sl-select-bar {
     width: calc(100% - 24px);
     max-width: var(--mobile-content-width);
