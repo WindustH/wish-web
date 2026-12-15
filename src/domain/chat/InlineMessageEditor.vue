@@ -618,7 +618,6 @@ defineExpose({
   line-height: 1;
 }
 .composer-input :deep([data-token-remove]:hover) {
-  background: var(--bg-hover);
   color: var(--fg);
 }
 .composer-input.dragging-token,
