@@ -8,7 +8,9 @@ const props = defineProps<{ target: HTMLElement | null }>();
 const emit = defineEmits<{ files: [files: File[]] }>();
 const hovering = ref(false);
 let entered: EventTarget | null = null;
+let expiry: ReturnType<typeof setTimeout> | undefined;
 function reset() {
+  clearTimeout(expiry);
   entered = null;
   hovering.value = false;
 }
@@ -32,7 +34,11 @@ function transfer(event: DragEvent) {
   // Missing the pane must not navigate away from the draft to a local file.
   event.preventDefault();
   if (event.type !== 'drop') {
-    entered = target;
+    // A cancelled OS drag can end without dragleave or dragend. Dragover
+    // repeats while a file is held over the page, even over a stationary target.
+    clearTimeout(expiry);
+    if (inside) expiry = setTimeout(reset, 1500);
+    entered = inside ? target : null;
     hovering.value = !!inside;
     data.dropEffect = inside ? 'copy' : 'none';
     return;
@@ -61,7 +67,10 @@ onMounted(() => {
   window.addEventListener('dragend', reset, { signal });
   window.addEventListener('blur', reset, { signal });
 });
-onBeforeUnmount(() => controller.abort());
+onBeforeUnmount(() => {
+  clearTimeout(expiry);
+  controller.abort();
+});
 </script>
 
 <template>
