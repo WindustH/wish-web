@@ -714,11 +714,8 @@ onActivated(() => {
   flex: none;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
   color: var(--fg-subtle);
-  transition:
-    background var(--dur-fast),
-    color var(--dur-fast);
+  transition: color var(--dur-fast);
 }
 .settings-section-icon .icon {
   width: 18px;
@@ -741,8 +738,7 @@ onActivated(() => {
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .settings-section.selected .settings-section-icon {
-  background: var(--accent-soft);
-  color: var(--accent);
+  color: inherit;
 }
 .settings-brand {
   display: flex;
@@ -1044,10 +1040,6 @@ onActivated(() => {
     background-color: var(--bg-group-active);
   }
   .settings-section-icon {
-    width: 28px;
-    height: 28px;
-    border-radius: 0;
-    background: none;
     color: var(--fg-muted);
   }
   .settings-section-icon .icon {
