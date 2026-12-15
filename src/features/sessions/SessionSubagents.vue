@@ -7,13 +7,13 @@ import SelectField from '../../ui/components/SelectField.vue';
 import { computed, defineAsyncComponent, ref, onScopeDispose, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { childLists, type ChildRow } from '../../core/state/subagents.ts';
-import { sessionTitle } from '../../core/state/sessionsSlice.ts';
+import { sessionTitle, sessions } from '../../core/state/sessionsSlice.ts';
 import { sessionInterrupt } from '../../core/api/endpoints.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { relTime } from '../../core/util/fmt.ts';
-import { confirmArchive, groupLabel } from './sessionPackages.ts';
+import { confirmArchive, exportSessions, groupLabel } from './sessionPackages.ts';
 import { modelLabel } from '../../domain/providers/modelLabel.ts';
 import { toast } from '../../ui/toast.ts';
 import WorkGlyph from './WorkGlyph.vue';
@@ -21,6 +21,10 @@ import { runAttention } from '../../core/state/runAttention.ts';
 import { sessionStatusGlyph, sessionStatusLabel } from './sessionWorkStatus.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
+import SessionSelectionBar from './SessionSelectionBar.vue';
+import { useTouchRangeSelection } from './useTouchRangeSelection.ts';
+const PruneDialog = defineAsyncComponent(() => import('./PruneDialog.vue'));
+const DeleteSessionsDialog = defineAsyncComponent(() => import('./DeleteSessionsDialog.vue'));
 const SessionListAction = defineAsyncComponent(() => import('./SessionListAction.vue'));
 const deleting = ref<ChildRow>();
 const props = defineProps<{ session: string; active?: boolean }>();
@@ -74,7 +78,9 @@ function tone(kind: ReturnType<typeof glyph>) {
   }
 }
 const rows = computed(() =>
-  page.value.rows.map((row) => ({ row, kind: glyph(row), name: sessionTitle(row), model: modelLabel(row.model) })),
+  page.value.rows
+    .filter((row) => !sessions.removing.value.has(row.id))
+    .map((row) => ({ row, kind: glyph(row), name: sessionTitle(row), model: modelLabel(row.model) })),
 );
 const running = computed(() => rows.value.filter(({ row }) => row.running));
 const unread = computed(() => rows.value.filter(({ kind }) => kind === 'completed'));
@@ -84,7 +90,7 @@ const visible = computed(() => {
   return term ? list.filter(({ name, model }) => `${name} ${model}`.toLocaleLowerCase().includes(term)) : list;
 });
 const openTab = useDetailTab();
-const { setScroll, windowRows, measure, space, reset } = usePanelWindow(
+const { scroll, setScroll, windowRows, measure, space, reset } = usePanelWindow(
   () => visible.value.length,
   (index) => visible.value[index]?.row.id ?? index,
 );
@@ -95,6 +101,90 @@ const rendered = computed(() =>
   }),
 );
 watch([query, filter, () => props.session], reset);
+// Select from the loaded, filtered rows, never just the virtualized DOM slice.
+const selecting = ref(false);
+const chosen = ref(new Set<string>());
+let anchor: string | undefined;
+const ids = computed(() => visible.value.map(({ row }) => row.id));
+const selected = computed(() => visible.value.filter(({ row }) => chosen.value.has(row.id)).map(({ row }) => row));
+const touch = useTouchRangeSelection(scroll, selecting, () => ids.value, chosen, 'data-child-id');
+function stopSelecting() {
+  const wasSelecting = selecting.value;
+  selecting.value = false;
+  anchor = undefined;
+  chosen.value = new Set();
+  return wasSelecting;
+}
+defineExpose({ stopSelecting });
+function toggleAll() {
+  chosen.value = new Set(selected.value.length === ids.value.length ? [] : ids.value);
+  anchor = undefined;
+}
+function pick(row: ChildRow, event?: MouseEvent) {
+  if (event?.defaultPrevented) return;
+  if (event && !selecting.value && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+    anchor = row.id;
+    emit('preview', row);
+    return;
+  }
+  selecting.value = true;
+  if (event?.shiftKey && anchor && ids.value.includes(anchor)) {
+    const from = ids.value.indexOf(anchor),
+      to = ids.value.indexOf(row.id);
+    chosen.value = new Set([...chosen.value, ...ids.value.slice(Math.min(from, to), Math.max(from, to) + 1)]);
+  } else {
+    anchor = row.id;
+    if (!chosen.value.delete(row.id)) chosen.value.add(row.id);
+  }
+}
+watch(ids, (list) => {
+  const current = new Set(list);
+  if (anchor && !current.has(anchor)) anchor = undefined;
+  for (const id of chosen.value) if (!current.has(id)) chosen.value.delete(id);
+  if (!rows.value.length) stopSelecting();
+});
+// Freeze targets when asking for confirmation: live child updates must not retarget an action.
+const batch = ref<{ kind: 'prune' | 'delete'; targets: (ChildRow & { name: string })[] }>();
+function confirmBatch(kind: 'prune' | 'delete') {
+  if (selected.value.length)
+    batch.value = { kind, targets: selected.value.map((row) => ({ ...row, name: sessionTitle(row) })) };
+}
+function batchDone() {
+  batch.value = undefined;
+  stopSelecting();
+}
+function archiveSelected() {
+  const parent = props.session;
+  confirmArchive(batch.value?.targets ?? selected.value, (removed) => {
+    if (props.session !== parent) return;
+    for (const id of removed) chosen.value.delete(id);
+    if (!chosen.value.size) stopSelecting();
+  });
+  batch.value = undefined;
+}
+watch(
+  () => props.session,
+  () => {
+    deleting.value = undefined;
+    batchDone();
+  },
+);
+function rowActions(r: ChildRow) {
+  return [
+    { key: 'open', icon: 'arrow-up-right', label: tr('进入会话', 'Open conversation') },
+    { key: 'select', icon: 'check-square', label: tr('多选', 'Select several') },
+    ...(!r.running
+      ? [{ key: 'archive', icon: 'archive', label: r.children?.total ? groupLabel() : tr('归档', 'Archive') }]
+      : []),
+    { key: 'delete', icon: 'trash-2', danger: true, label: tr('删除', 'Delete') },
+  ];
+}
+function act(key: string, r: ChildRow) {
+  if (key === 'select') pick(r);
+  else if (key === 'open') open(r);
+  else if (key === 'delete') deleting.value = r;
+  else if (key === 'archive') confirmArchive([r]);
+}
 function duration(r: ChildRow) {
   const sec = Math.max(0, Math.floor((now.value - (r.running_since ?? r.updated_at)) / 1000));
   return (r.running_since == null ? '≈' : '') + (sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${sec % 60}s`);
@@ -152,19 +242,31 @@ async function stop(r: ChildRow) {
           page.next == null ? tr('筛选名称或模型…', 'Filter name or model…') : tr('筛选已加载项…', 'Filter loaded…')
         "
       />
-      <button
-        type="button"
-        class="btn ghost icon-only"
-        :disabled="loading"
-        :aria-label="tr('刷新', 'Refresh')"
-        :title="tr('刷新', 'Refresh')"
-        @click="childLists.load()"
-      >
-        <Icon name="refresh-cw" :size="15" :class="{ spin: loading }" />
-      </button>
+      <div class="agent-tools">
+        <button
+          type="button"
+          class="btn ghost icon-only subagent-select"
+          :aria-pressed="selecting"
+          :aria-label="tr('多选', 'Select several')"
+          :data-hint="tr('多选', 'Select several')"
+          @click="selecting ? stopSelecting() : (selecting = true)"
+        >
+          <Icon name="check-square" :size="16" />
+        </button>
+        <button
+          type="button"
+          class="btn ghost icon-only"
+          :disabled="loading"
+          :aria-label="tr('刷新', 'Refresh')"
+          :title="tr('刷新', 'Refresh')"
+          @click="childLists.load()"
+        >
+          <Icon name="refresh-cw" :size="15" :class="{ spin: loading }" />
+        </button>
+      </div>
     </div>
     <div v-if="rows.length || page.next != null" class="panel-list-frame">
-      <ul :ref="setScroll" class="panel-list-scroll">
+      <ul :ref="setScroll" class="panel-list-scroll" :class="{ selecting, 'sl-range-selecting': touch.dragging.value }">
         <li v-if="visible.length" aria-hidden="true" :style="{ height: space.paddingTop }" />
         <li v-if="!visible.length" class="subagent-empty">
           {{
@@ -180,28 +282,35 @@ async function stop(r: ChildRow) {
           :key="r.id"
           :data-child-id="r.id"
           class="panel-list-row"
+          :class="{ chosen: chosen.has(r.id) }"
         >
-          <button
-            class="subagent-open panel-list-open"
-            @mousedown.middle.prevent
-            @auxclick="openTab($event, { panel: 'subagents', childId: r.id, title: name })"
-            @click="emit('preview', r)"
-          >
-            <span class="panel-list-mark" :data-tone="tone(kind)"><WorkGlyph :kind="kind" :size="16" /></span>
-            <span class="panel-list-main">
-              <span class="panel-list-head"
-                ><strong :title="name">{{ name }}</strong></span
-              >
-              <span class="panel-list-meta">
-                <span class="subagent-status" :data-tone="tone(kind)">{{
-                  sessionStatusLabel(kind, kind === 'completed')
-                }}</span>
-                <span v-if="model" class="panel-list-chip">{{ model }}</span>
-                <span>{{ r.running ? duration(r) : relTime(r.updated_at, i18n.t) }}</span>
+          <Menu context :disabled="selecting" :items="rowActions(r)" @select="act($event, r)">
+            <button
+              class="subagent-open panel-list-open"
+              :aria-pressed="selecting ? chosen.has(r.id) : undefined"
+              @mousedown.middle.prevent
+              @auxclick="!selecting && openTab($event, { panel: 'subagents', childId: r.id, title: name })"
+              @click="pick(r, $event)"
+            >
+              <span v-if="selecting" class="sl-check" aria-hidden="true"
+                ><Icon v-if="chosen.has(r.id)" name="check"
+              /></span>
+              <span v-else class="panel-list-mark" :data-tone="tone(kind)"><WorkGlyph :kind="kind" :size="16" /></span>
+              <span class="panel-list-main">
+                <span class="panel-list-head"
+                  ><strong :title="name">{{ name }}</strong></span
+                >
+                <span class="panel-list-meta">
+                  <span class="subagent-status" :data-tone="tone(kind)">{{
+                    sessionStatusLabel(kind, kind === 'completed')
+                  }}</span>
+                  <span v-if="model" class="panel-list-chip">{{ model }}</span>
+                  <span>{{ r.running ? duration(r) : relTime(r.updated_at, i18n.t) }}</span>
+                </span>
               </span>
-            </span>
-          </button>
-          <div class="panel-list-actions">
+            </button>
+          </Menu>
+          <div v-if="!selecting" class="panel-list-actions">
             <button
               v-if="r.running"
               class="btn ghost icon-only"
@@ -213,20 +322,8 @@ async function stop(r: ChildRow) {
             </button>
             <Menu
               :label="tr('子代理操作', 'Subagent actions') + ' · ' + name"
-              :items="[
-                { key: 'open', icon: 'arrow-up-right', label: tr('进入会话', 'Open conversation') },
-                ...(!r.running
-                  ? [
-                      {
-                        key: 'archive',
-                        icon: 'archive',
-                        label: r.children?.total ? groupLabel() : tr('归档', 'Archive'),
-                      },
-                    ]
-                  : []),
-                { key: 'delete', icon: 'trash-2', danger: true, label: tr('删除', 'Delete') },
-              ]"
-              @select="(key) => (key === 'open' ? open(r) : key === 'delete' ? (deleting = r) : confirmArchive([r]))"
+              :items="rowActions(r)"
+              @select="act($event, r)"
               ><Icon name="ellipsis-vertical"
             /></Menu>
             <Icon class="panel-list-chevron" name="chevron-right" :size="14" aria-hidden="true" />
@@ -240,6 +337,33 @@ async function stop(r: ChildRow) {
         </li>
       </ul>
     </div>
+    <SessionSelectionBar
+      v-if="selecting"
+      subagents
+      :partial="page.next != null"
+      :count="selected.length"
+      :total="ids.length"
+      @cancel="stopSelecting"
+      @toggle-all="toggleAll"
+      @export="exportSessions(selected)"
+      @prune="confirmBatch('prune')"
+      @archive="archiveSelected"
+      @delete="confirmBatch('delete')"
+    />
+    <PruneDialog
+      v-if="batch?.kind === 'prune'"
+      :targets="batch.targets"
+      :total="rows.length"
+      @close="batch = undefined"
+      @pruned="batchDone"
+    />
+    <DeleteSessionsDialog
+      v-if="batch?.kind === 'delete'"
+      :targets="batch.targets"
+      @close="batch = undefined"
+      @deleted="batchDone"
+      @archive="archiveSelected"
+    />
     <SessionListAction
       v-if="deleting"
       :key="deleting.id"
@@ -250,6 +374,32 @@ async function stop(r: ChildRow) {
   </section>
 </template>
 <style scoped>
+.agent-tools {
+  display: flex;
+  gap: 2px;
+  margin-inline-start: auto;
+}
+.agent-tools .btn {
+  width: 32px;
+  height: 32px;
+  color: var(--fg-subtle);
+}
+.agent-tools .btn[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.selecting {
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.panel-list-row.chosen {
+  background: var(--accent-soft);
+}
+.sl-select-bar {
+  flex: none;
+  padding: 4px 2px 0;
+}
+
 .panel-list-head strong {
   display: -webkit-box;
   -webkit-line-clamp: 2;

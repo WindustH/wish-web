@@ -110,6 +110,7 @@ watch(
 // closes, but only let the visible preview own the header and back action.
 const showingChildren = computed(() => props.open && parentActive.value && saved.value.tab === 'subagents');
 const childrenMounted = ref(false);
+const childPanel = ref<InstanceType<typeof SessionSubagents>>();
 const selectedChild = ref<ChildRow>();
 const childPreview = computed(() => (showingChildren.value ? selectedChild.value : undefined));
 watch(
@@ -405,6 +406,7 @@ function jumpBottom() {
 }
 
 function tryStepBack(): boolean {
+  if (showingChildren.value && childPanel.value?.stopSelecting()) return true;
   if (childPreview.value) {
     selectedChild.value = undefined;
     return true;
@@ -644,6 +646,7 @@ const usesHostHeaderActions = computed(
     </div>
     <SessionSubagents
       v-if="childrenMounted"
+      ref="childPanel"
       v-show="showingChildren && !childPreview"
       :active="showingChildren && !childPreview"
       @preview="selectedChild = $event"

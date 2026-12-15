@@ -396,7 +396,7 @@ button.sl-row {
     background var(--dur-fast),
     border-color var(--dur-fast);
 }
-.sl-item.chosen .sl-check {
+.chosen .sl-check {
   border-color: var(--accent);
   background: var(--accent);
 }

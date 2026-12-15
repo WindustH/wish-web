@@ -42,5 +42,5 @@ export function usePanelWindow(count: () => number, key: (index: number) => stri
   function setScroll(el: unknown) {
     scroll.value = el instanceof HTMLElement ? el : undefined;
   }
-  return { setScroll, windowRows, space, measure, reset };
+  return { scroll, setScroll, windowRows, space, measure, reset };
 }

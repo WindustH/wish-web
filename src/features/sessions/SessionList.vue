@@ -29,6 +29,7 @@ import {
   type SessionRow,
 } from '../../core/state/sessionsSlice.ts';
 import { i18n } from '../../core/i18n/index.ts';
+import SessionSelectionBar from './SessionSelectionBar.vue';
 import SessionListRow, { type RowAction } from './SessionListRow.vue';
 import type { ActionTarget } from './SessionListAction.vue';
 import FolderListRow, { type FolderAction } from './FolderListRow.vue';
@@ -141,9 +142,6 @@ const chosenRows = computed(() => entries.value.filter((row) => chosen.value.has
 const canMoveChosen = computed(() => chosenRows.value.length > 0 && chosenRows.value.every(canArrangeRow));
 const chosenSessions = computed(() => chosenRows.value.filter((row) => row.kind === 'session'));
 const allChosen = computed(() => entries.value.length > 0 && entries.value.every((row) => chosen.value.has(row.id)));
-const chosenLabel = computed(() =>
-  tr(`已选 ${chosenSessions.value.length} 个会话`, `${chosenSessions.value.length} sessions chosen`),
-);
 function toggle(id: string) {
   const next = new Set(chosen.value);
   if (next.has(id)) next.delete(id);
@@ -665,83 +663,19 @@ onMounted(sessions.reopen);
       </div>
     </div>
     <Transition name="sl-dock">
-      <div v-if="selecting" class="sl-select-bar" role="toolbar" :aria-label="tr('已选的会话', 'Chosen sessions')">
-        <div class="sl-select-head">
-          <Hint :text="tr('退出多选', 'Stop selecting')"
-            ><button
-              type="button"
-              class="btn ghost icon-only"
-              :aria-label="tr('退出多选', 'Stop selecting')"
-              @click="stopSelecting"
-            >
-              <Icon name="x" /></button
-          ></Hint>
-          <span class="sl-chosen"
-            ><span class="sl-chosen-full">{{ chosenLabel }}</span
-            ><span class="sl-chosen-short">{{
-              tr(`已选 ${chosenRows.length} 个`, `${chosenRows.length} chosen`)
-            }}</span></span
-          >
-          <button
-            class="btn ghost icon-only"
-            :aria-label="tr('导出所选会话', 'Export selected sessions')"
-            :data-hint="tr('导出所选会话', 'Export selected sessions')"
-            :disabled="!chosenSessions.length"
-            @click="exportSessions(chosenSessions)"
-          >
-            <Icon name="download" />
-          </button>
-          <button type="button" class="btn ghost" :disabled="!entries.length" @click="chooseAll">
-            {{ allChosen ? tr('取消全选', 'Clear all') : tr('全选', 'Choose all') }}
-          </button>
-        </div>
-        <div class="sl-select-actions">
-          <Hint :text="tr('移动到…', 'Move to…')"
-            ><button
-              type="button"
-              class="btn"
-              :aria-label="tr('移动到…', 'Move to…')"
-              :disabled="!canMoveChosen"
-              @click="moveChosen"
-            >
-              <Icon name="folder" /><span class="sl-action-label">{{ tr('移动到…', 'Move to…') }}</span>
-            </button></Hint
-          >
-          <Hint :text="tr('清理历史', 'Clear history')"
-            ><button
-              type="button"
-              class="btn"
-              :aria-label="tr('清理历史', 'Clear history')"
-              :disabled="!chosenSessions.length"
-              @click="actOnChosen('prune')"
-            >
-              <Icon name="eraser" /><span class="sl-action-label">{{ tr('清理历史', 'Clear history') }}</span>
-            </button></Hint
-          >
-          <Hint :text="tr('归档会话', 'Archive sessions')"
-            ><button
-              type="button"
-              class="btn"
-              :aria-label="tr('归档会话', 'Archive sessions')"
-              :disabled="!chosenSessions.length"
-              @click="confirmArchive(chosenRows, archived)"
-            >
-              <Icon name="archive" /><span class="sl-action-label">{{ tr('归档', 'Archive') }}</span>
-            </button></Hint
-          >
-          <Hint :text="tr('删除', 'Delete')"
-            ><button
-              type="button"
-              class="btn danger solid"
-              :aria-label="tr('删除', 'Delete')"
-              :disabled="!chosenRows.length"
-              @click="actOnChosen('delete')"
-            >
-              <Icon name="trash-2" /><span class="sl-action-label">{{ tr('删除', 'Delete') }}</span>
-            </button></Hint
-          >
-        </div>
-      </div>
+      <SessionSelectionBar
+        v-if="selecting"
+        :count="chosenRows.length"
+        :total="entries.length"
+        :can-move="canMoveChosen"
+        @cancel="stopSelecting"
+        @toggle-all="chooseAll"
+        @export="exportSessions(chosenSessions)"
+        @move="moveChosen"
+        @prune="actOnChosen('prune')"
+        @archive="confirmArchive(chosenRows, archived)"
+        @delete="actOnChosen('delete')"
+      />
     </Transition>
     <footer v-if="!selecting && !isMobile" class="sl-foot"><AppMenu placement="sidebar" /></footer>
     <FolderReleaseDialog
@@ -902,8 +836,6 @@ onMounted(sessions.reopen);
   left: 0;
   right: 0;
   bottom: 10px;
-  display: grid;
-  gap: 6px;
   width: calc(100% - 16px);
   margin-inline: auto;
   padding: 6px 8px 8px;
@@ -912,28 +844,8 @@ onMounted(sessions.reopen);
   background: var(--bg-raised);
   box-shadow: var(--shadow-pop);
 }
-.shell .sessions-pane > .sl-select-bar {
-  container-type: inline-size;
-}
 .sl-scroll.docked {
   padding-bottom: 120px;
-}
-/* A narrow dock says only how many are chosen, and its buttons show their icons alone. */
-.sl-chosen-short {
-  display: none;
-}
-@container (max-width: 340px) {
-  .sl-chosen-full {
-    display: none;
-  }
-  .sl-chosen-short {
-    display: inline;
-  }
-}
-@container (max-width: 460px) {
-  .sl-action-label {
-    display: none;
-  }
 }
 .sl-dock-enter-active,
 .sl-dock-leave-active {
@@ -945,31 +857,6 @@ onMounted(sessions.reopen);
 .sl-dock-leave-to {
   opacity: 0;
   translate: 0 14px;
-}
-.sl-select-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--fg-muted);
-  font-size: 13px;
-}
-.sl-select-head span {
-  flex: 1;
-  min-width: 0;
-  font-variant-numeric: tabular-nums;
-}
-.sl-select-head .btn.icon-only .icon {
-  width: 16px;
-  height: 16px;
-}
-.sl-select-actions {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-.sl-select-actions .btn {
-  padding-inline: 6px;
-  white-space: nowrap;
 }
 /* Where the list is: up one level, then its path as a file's is written, `/` the top, each step
    leading there. */
@@ -1095,19 +982,6 @@ onMounted(sessions.reopen);
     background: var(--bg-hover);
     color: var(--fg);
   }
-}
-.sl-select-actions .btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-.sl-select-actions .icon {
-  width: 16px;
-  height: 16px;
-}
-.sl-select-actions .btn:not(.danger) .icon {
-  color: var(--fg-subtle);
 }
 @media (max-width: 899px) {
   .shell .sessions-pane > .sl-select-bar {

@@ -39,7 +39,7 @@ const sessions = {
   'session-tabs': 'CloseTabsDialog FileBreadcrumbBar SessionFileTab SessionLauncherTab SidebarTabSearch TabSearchField TabCloseNotice sidebarTabAnimations sidebarTabs useTabStrip useTabSwitcher',
   'sidebar-chrome': 'SessionSidebarTitle sidebarViews',
   'session-list':
-    'SessionList SessionListRow SessionListToggle SessionListAction FolderListRow FolderReleaseDialog MoveDialog NewFolderDialog RecentSessions recentsTransition listWidth SelectionStatus useListDrag useRecentsSheet useSessionMotion useTouchRangeSelection SessionListSkeleton recentSessionCache',
+    'SessionList SessionListRow SessionSelectionBar SessionListToggle SessionListAction FolderListRow FolderReleaseDialog MoveDialog NewFolderDialog RecentSessions recentsTransition listWidth SelectionStatus useListDrag useRecentsSheet useSessionMotion useTouchRangeSelection SessionListSkeleton recentSessionCache',
   'session-commands': 'SessionCommands sessionCommands SessionCommandPalette modelEfforts searchCommands StartChat StartSessionSettings',
   transcript:
     'ChatLog HistoryItem ThinkingViewport useChatScroll useConversationDocument useFreshRows rowEstimate useLiveMarkdown searchFocus useSearchLocate rowBlobMentions glide transcriptChat useReadingHandoff',

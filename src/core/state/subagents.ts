@@ -133,7 +133,11 @@ bus.on('session.relationship', (e) => {
     childLists.patch(e.previous_parent_id, e.id, null);
   }
 });
-bus.on('tombstone.session', (e) => childLists.patch(e.parent_id, e.id, null));
+bus.on('tombstone.session', (e) => {
+  // Locally confirmed batch deletes carry the ID only, before the server event arrives.
+  const parent = e.parent_id ?? childLists.page.value.rows.find((row) => row.id === e.id)?.parent_id;
+  childLists.patch(parent, e.id, null);
+});
 bus.on('upsert.session', ({ body }) => {
   if (body.parent_id) childLists.patch(body.parent_id, body.id, childRow(body));
 });
