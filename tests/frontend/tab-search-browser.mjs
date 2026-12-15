@@ -15,7 +15,7 @@ import {i18n} from '/src/core/i18n/index.ts';import {applyTokens} from '/src/ui/
 import '/src/styles/tokens.css';import '/src/styles/base.css';import '/src/styles/components.css';import '/src/generated/fonts/montserrat.css';import '/src/generated/fonts/maple.css';
 registerBrowserPlatform({namespace:'tabs-search',version:1});applyTokens();i18n.setLocale('zh');
 const pane=ref(),mobile=ref(false),open=ref(true);
-const original=window.fetch;window.fetch=(url,init)=>new URL(String(url),location.href).pathname.startsWith('/api/') ? Promise.resolve(Response.json({items:[]})) : original(url,init);
+const original=window.fetch;window.fetch=(url,init)=>new URL(String(url),location.href).pathname.startsWith('/api/') ? Promise.resolve(Response.json({items:[],tasks:[]})) : original(url,init);
 installShortcuts({navigateWorkspace,sidebarToggle:()=>null});
 createApp({render:()=>h(TooltipProvider,{},()=>h(SessionSidePane,{session:'s1',libraryOwner:'s1',open:open.value,mobile:mobile.value,ref:pane,entries:[],libraryRevision:0,onClose:()=>open.value=false}))}).mount('#app');
 const paths=['design/README.md','src/routes.ts','src/Home.vue','tests/README.md','assets/banner.png','docs/排版规范.pdf','lib/dates.ts','notes/设计草稿.md','reports/summary.csv','tools/check.py','docs/使用说明.md'];
