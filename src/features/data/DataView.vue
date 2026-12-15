@@ -185,21 +185,27 @@ onBeforeUnmount(cancelReads);
 // Finding and ordering.
 const query = ref('');
 const parts = computed(() => [
-  { key: 'history' as const, label: tr('对话', 'History'), color: 'var(--chart-1)' },
-  { key: 'attachments' as const, label: tr('附件', 'Attachments'), color: 'var(--chart-2)' },
-  { key: 'shell' as const, label: tr('输出', 'Output'), color: 'var(--chart-3)' },
-  { key: 'workspace' as const, label: tr('工作区', 'Workspace'), color: 'var(--chart-4)' },
+  { key: 'history' as const, label: tr('对话', 'History'), icon: 'chat', color: 'var(--chart-1)' },
+  { key: 'attachments' as const, label: tr('附件', 'Attachments'), icon: 'paperclip', color: 'var(--chart-2)' },
+  { key: 'shell' as const, label: tr('输出', 'Output'), icon: 'terminal', color: 'var(--chart-3)' },
+  { key: 'workspace' as const, label: tr('工作区', 'Workspace'), icon: 'folder', color: 'var(--chart-4)' },
 ]);
 const order = ref('total');
+const ascending = ref(false);
+const directionHint = computed(() => {
+  if (order.value === 'updated')
+    return ascending.value
+      ? tr('从旧到新，点击改为从新到旧', 'Oldest first. Switch to newest first')
+      : tr('从新到旧，点击改为从旧到新', 'Newest first. Switch to oldest first');
+  return ascending.value
+    ? tr('从小到大，点击改为从大到小', 'Smallest first. Switch to largest first')
+    : tr('从大到小，点击改为从小到大', 'Largest first. Switch to smallest first');
+});
 const orders = computed<MenuItem[]>(() =>
   [
-    { key: 'total', icon: 'storage', label: tr('总占用最大', 'Largest total') },
-    { key: 'history', icon: 'chat', label: tr('对话最大', 'Largest history') },
-    { key: 'attachments', icon: 'paperclip', label: tr('附件最大', 'Largest attachments') },
-    { key: 'shell', icon: 'terminal', label: tr('输出最大', 'Largest output') },
-    { key: 'workspace', icon: 'folder', label: tr('工作区最大', 'Largest workspace') },
-    { key: 'updated', icon: 'clock', label: tr('最近活跃', 'Recently active') },
-    { key: 'oldest', icon: 'clock', label: tr('最久未用', 'Least recently active') },
+    { key: 'total', icon: 'storage', label: tr('总占用', 'Total size') },
+    ...parts.value,
+    { key: 'updated', icon: 'clock', label: tr('活跃时间', 'Last active') },
   ].map((item) => ({ ...item, checked: item.key === order.value })),
 );
 const orderLabel = computed(() => orders.value.find((item) => item.checked)?.label ?? '');
@@ -213,10 +219,10 @@ const shown = computed(() => {
       `${item.name} ${item.id} ${(item.kind === 'session' ? (item.tags ?? []) : []).join(' ')}`.toLocaleLowerCase();
     return terms.every((term) => text.includes(term));
   });
-  if (order.value === 'updated') return list.sort((a, b) => b.updated_at - a.updated_at);
-  if (order.value === 'oldest') return list.sort((a, b) => a.updated_at - b.updated_at);
+  const direction = ascending.value ? 1 : -1;
+  if (order.value === 'updated') return list.sort((a, b) => direction * (a.updated_at - b.updated_at));
   const key = metric.value;
-  return list.sort((a, b) => (b.bytes[key] ?? 0) - (a.bytes[key] ?? 0) || b.bytes.total - a.bytes.total);
+  return list.sort((a, b) => direction * ((a.bytes[key] ?? 0) - (b.bytes[key] ?? 0) || a.bytes.total - b.bytes.total));
 });
 // One linear scale for the entire filtered result, not a separate 100% per row or page.
 const maximum = computed(() => shown.value.reduce((max, row) => Math.max(max, row.bytes[metric.value] ?? 0), 0));
@@ -227,7 +233,7 @@ function revealMore() {
   visibleLimit.value = Math.min(shown.value.length, visibleLimit.value + batchSize);
 }
 const runningCount = computed(() => snapshot.value?.items.filter((item) => item.running).length ?? 0);
-watch([query, order, view], () => {
+watch([query, order, ascending, view], () => {
   visibleLimit.value = batchSize;
 });
 
@@ -298,7 +304,7 @@ function toggle(item: DataItem, shift: boolean) {
   chosen.value = next;
 }
 watch(query, clearChosen);
-watch(order, () => {
+watch([order, ascending], () => {
   anchor.value = undefined;
 });
 const chosenItems = computed(() => (snapshot.value?.items ?? []).filter((item) => chosen.value.has(item.id)));
@@ -381,6 +387,7 @@ function deleted() {
               :storage="storageShown"
               :selected-bytes="view === 'sessions' && chosen.size ? chosenReclaim : undefined"
               :order="view === 'sessions' ? order : undefined"
+              :ascending="ascending"
               :archives-open="view === 'archives'"
               @archives="view = 'archives'"
               @sort="
@@ -419,13 +426,23 @@ function deleted() {
                   :placeholder="tr('搜索名称、ID 或标签', 'Search names, IDs or tags')"
                   :aria-label="tr('搜索会话', 'Search sessions')"
               /></label>
-              <Menu :items="orders" :label="tr('排序', 'Order')" @select="(key) => (order = key)">
-                <template #trigger
-                  ><button type="button" class="btn data-order" :aria-label="`${tr('排序', 'Order')}: ${orderLabel}`">
-                    <Icon name="chevrons-up-down" />{{ orderLabel }}
-                  </button></template
+              <div class="data-sort">
+                <Menu :items="orders" :label="tr('排序', 'Order')" @select="(key) => (order = key)">
+                  <template #trigger
+                    ><button type="button" class="btn data-order" :aria-label="`${tr('排序', 'Order')}: ${orderLabel}`">
+                      {{ orderLabel }}<Icon name="chevron-down" /></button
+                  ></template>
+                </Menu>
+                <button
+                  type="button"
+                  class="btn icon-only data-direction"
+                  :aria-label="directionHint"
+                  :data-hint="directionHint"
+                  @click="ascending = !ascending"
                 >
-              </Menu>
+                  <Icon :name="ascending ? 'arrow-up' : 'arrow-down'" :size="16" />
+                </button>
+              </div>
             </div>
           </div>
           <ArchivesList v-if="view === 'archives'" :revision="archiveRevision" @removing="archiveRemoving" />
@@ -784,11 +801,21 @@ function deleted() {
   color: var(--fg);
   font: inherit;
 }
-.data-order {
-  display: inline-flex;
+.data-sort {
+  display: flex;
   flex: none;
-  align-items: center;
+}
+.data-order {
+  padding-inline: 12px 8px;
   gap: 6px;
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.data-direction {
+  border-left: none;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+.data-sort .btn:focus-visible {
+  z-index: 1;
 }
 .data-order .icon {
   width: 15px;
@@ -898,7 +925,7 @@ function deleted() {
     border-color: transparent;
   }
   .data-order {
-    margin-right: auto;
+    height: 40px;
   }
   .data-selection {
     flex-wrap: wrap;

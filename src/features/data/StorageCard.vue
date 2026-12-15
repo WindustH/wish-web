@@ -17,6 +17,7 @@ const props = defineProps<{
   storage: StorageSnapshot;
   selectedBytes?: number;
   order?: string;
+  ascending: boolean;
   archivesOpen: boolean;
 }>();
 const emit = defineEmits<{ sort: [key: 'attachments' | 'shell' | 'workspace']; archives: [] }>();
@@ -185,7 +186,7 @@ async function toggle(database: Database) {
             ></Hint
           >
           <Icon v-if="part.database || part.key === 'archives'" name="chevron-right" class="storage-chevron" />
-          <Icon v-else name="arrow-down" class="storage-chevron" />
+          <Icon v-else :name="order === part.sort && ascending ? 'arrow-up' : 'arrow-down'" class="storage-chevron" />
         </button>
         <div v-if="opened && part.database === opened" class="storage-kinds">
           <p v-if="failed" class="storage-kinds-state" role="alert">{{ errorDetail(failed) }}</p>
