@@ -135,13 +135,13 @@ onBeforeUnmount(cancelListResize);
     @workspace-open-list="openWorkspaceList"
     @workspace-return-chat="returnToChat"
     @focusin="rememberWorkspaceFocus"
-    @pointerdown.capture="rememberWorkspaceFocus"
     :class="{ 'sidebar-collapsed': !isMobile && !showList }"
   >
     <SessionListToggle />
     <SessionList
       v-if="!isMobile || home"
       :initial-offset="isMobile && showList ? listOffset : 0"
+      :inert="!showList"
       :class="{ 'is-collapsed': !isMobile && !showList, 'sheet-closed': isMobile && !showList }"
       id="session-list"
     />

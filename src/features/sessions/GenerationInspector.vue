@@ -793,6 +793,7 @@ onBeforeUnmount(() => {
             </div>
             <button
               type="button"
+              data-workspace-item
               class="generation-entry panel-list-row panel-list-open"
               :data-role="card.role"
               :class="{ 'tool-entry': card.tool, 'link-before': card.linkBefore, 'link-after': card.linkAfter }"

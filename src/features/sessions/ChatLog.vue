@@ -635,6 +635,7 @@ watch(
     <div
       ref="scrollEl"
       data-selection-viewport
+      data-workspace-focus
       class="chatlog"
       data-scroll-preserve
       :data-following="stick"

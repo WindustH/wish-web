@@ -221,6 +221,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     ref="surface"
+    data-workspace-focus
     class="wish-player"
     :class="{ 'wish-video': !audio, 'wish-audio': audio, 'video-quoting': quoting }"
     tabindex="0"

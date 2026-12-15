@@ -766,6 +766,7 @@ const usesHostHeaderActions = computed(
             <p v-if="outputError" class="task-banner err" role="alert">{{ outputError }}</p>
             <pre
               ref="outputBox"
+              data-workspace-focus
               class="task-output"
               :class="{ nowrap: !wrapOutput }"
               tabindex="0"
@@ -883,6 +884,7 @@ const usesHostHeaderActions = computed(
                 role="listitem"
               >
                 <button
+                  data-workspace-item
                   class="task-open panel-list-open"
                   @mousedown.middle.prevent
                   @auxclick="openTab($event, { panel: 'background', taskId: task.task_id })"

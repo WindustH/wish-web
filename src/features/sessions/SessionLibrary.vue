@@ -1709,11 +1709,16 @@ watch(
       />
     </template>
     <div v-else-if="localDirectory" class="library-scroll local-directory">
-      <button v-for="name in localDirectory.directories" :key="name" @click="openLocalChild(name, true)">
+      <button
+        data-workspace-item
+        v-for="name in localDirectory.directories"
+        :key="name"
+        @click="openLocalChild(name, true)"
+      >
         <FileTypeIcon :name="name" folder :size="16" /><span>{{ name }}</span
         ><Icon name="chevron-right" :size="14" />
       </button>
-      <button v-for="name in localDirectory.files" :key="name" @click="openLocalChild(name, false)">
+      <button data-workspace-item v-for="name in localDirectory.files" :key="name" @click="openLocalChild(name, false)">
         <FileTypeIcon :name="name" :size="16" /><span>{{ name }}</span>
       </button>
       <p v-if="!localDirectory.directories.length && !localDirectory.files?.length" class="library-empty">
@@ -1844,6 +1849,7 @@ watch(
                 </span>
                 <button
                   type="button"
+                  data-workspace-item
                   class="library-item"
                   :data-folder-id="item.id"
                   draggable="true"
@@ -1902,6 +1908,7 @@ watch(
                 <div class="library-card library-bookmark" :data-grid-key="`b:${blob.id}`">
                   <button
                     type="button"
+                    data-workspace-item
                     class="library-item bookmark-open"
                     :data-bookmark-id="blob.id"
                     :aria-label="blob.name"
@@ -1962,6 +1969,7 @@ watch(
                   </div>
                   <button
                     type="button"
+                    data-workspace-item
                     class="library-item"
                     :data-blob-id="blob.id"
                     draggable="true"
@@ -2026,6 +2034,7 @@ watch(
           <button
             v-if="next !== null && filter !== 'bookmarks'"
             type="button"
+            data-workspace-item
             class="btn library-more"
             :disabled="loading"
             @click="load(true)"

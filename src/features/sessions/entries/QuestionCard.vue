@@ -268,6 +268,7 @@ const sendingAnswers = shallowReactive(new Map<string, AnswerRecord[] | 'skipped
       <div
         v-for="(question, index) in questions"
         :key="index"
+        data-workspace-focus
         class="question-block"
         tabindex="-1"
         @keydown="onKey($event, index)"
@@ -286,6 +287,7 @@ const sendingAnswers = shallowReactive(new Map<string, AnswerRecord[] | 'skipped
             v-for="(option, at) in question.options"
             :key="option.label"
             type="button"
+            data-workspace-focus
             class="question-option"
             :class="{ picked: drafts[index]?.selected.includes(option.label) }"
             :role="question.multi_select ? 'checkbox' : 'radio'"

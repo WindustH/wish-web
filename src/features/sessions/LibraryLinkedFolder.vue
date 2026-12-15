@@ -119,6 +119,7 @@ const shown = computed(() =>
     <Menu v-for="item in shown" :key="item.path" context :items="actions()" @select="editing = item">
       <div class="linked-folder-row">
         <button
+          data-workspace-item
           class="linked-child"
           :data-linked-path="item.path"
           @mousedown="$event.button === 1 && !item.directory && $event.preventDefault()"

@@ -263,7 +263,7 @@ async function action(key: string, entry: Row) {
 }
 </script>
 <template>
-  <section class="file-explorer" data-keyboard-boundary>
+  <section class="file-explorer">
     <div class="explore-bar">
       <button
         :disabled="position <= 0"
@@ -379,6 +379,7 @@ async function action(key: string, entry: Row) {
                 />
               </button>
               <button
+                data-workspace-item
                 class="explore-item"
                 :aria-current="current?.path === entry.path ? 'location' : undefined"
                 :title="entry.path"
@@ -405,6 +406,7 @@ async function action(key: string, entry: Row) {
               :style="{ top: item.start + 'px', height: item.size + 'px' }"
             >
               <button
+                data-workspace-item
                 class="explore-item"
                 :title="entry.path"
                 @click="action($event.ctrlKey || $event.metaKey ? 'background' : 'open', entry)"

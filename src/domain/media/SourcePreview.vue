@@ -452,6 +452,7 @@ watch(
           @select="choose"
         >
           <pre
+            data-workspace-focus
             class="source-code"
             data-selection-host
             tabindex="0"

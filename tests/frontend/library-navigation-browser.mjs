@@ -57,7 +57,7 @@ const App={setup(){provide(replyContextKey,{session:ref('fixture'),revision:ref(
   locate(reference){window.located=reference;focus.value=reference;if(mobile.value)open.value=false;}
 });return()=>h(TooltipProvider,{},()=>[
  h('main',{class:'sessions-split','data-chat-navigation':'','data-focus-region':'chat',onFocusin:rememberWorkspaceFocus,style:'display:flex;justify-content:space-between;height:100dvh;'},[
-  h('div',{'data-workspace-region':'list',tabindex:-1},[h('button',{class:'sl-row',id:'first-row'},'Folder'),h('button',{class:'sl-row',id:'second-row'},'Session')]),
+  h('div',{'data-workspace-region':'list',tabindex:-1},[h('button',{'data-workspace-item':'',class:'sl-row',id:'first-row'},'Folder'),h('button',{'data-workspace-item':'',class:'sl-row',id:'second-row'},'Session')]),
   h('div',{id:'message','data-workspace-region':'chat',tabindex:-1,style:'padding:24px;width:430px;'},[h(UserBubble,{seq:42,blockIndex:0,block:{type:'text',text}}),
     h('div',{id:'image-bookmark'},[h(ImageAlbumEntry,{item:{key:'images',items:[{key:'img',entry:{kind:'user_message',seq:43},blocks:[{type:'image',mime_type:'image/png',data_base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII='}]}]}})]),
     h('div',{id:'assistant-album'},[h(MessageContext,{seq:44,text:'',kind:'assistant'},()=>h('div',{class:'body'},[h('span',{'data-seq':45},'Second image')]))])]),

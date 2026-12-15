@@ -33,17 +33,49 @@ export function saveWorkspaceRegion(owner: string, region: Region) {
   rememberedRegions.set(key, region);
   writeWorkspaceState(key, { region });
 }
-const items =
-  '.sl-row,.library-item,.linked-child,.local-directory > button,.library-more,.task-open,[data-workspace-item]';
+// Navigation rows opt in explicitly. A focusable button, a tab stop or a CSS
+// class by itself does not make an element a workspace navigation destination.
+const items = '[data-workspace-item]';
+const stops = [
+  items,
+  '[data-workspace-region]',
+  '[data-workspace-focus]',
+  'input:not([type=button],[type=submit],[type=reset],[type=file],[type=image],[type=hidden])',
+  'textarea',
+  'select',
+  '[role=textbox]',
+  'audio[controls]',
+  'video[controls]',
+].join(',');
+const localScope =
+  '[data-keyboard-boundary],[data-terminal-input],[data-navigation-ignore],[role=dialog]:not(.island-sidebar),[role=alertdialog],[role=menu],[role=listbox]';
 const visible = (el: HTMLElement) =>
   el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[inert]');
 function regionOf(element: Element | null): Region | undefined {
   return element?.closest<HTMLElement>('[data-workspace-region]')?.dataset.workspaceRegion as Region | undefined;
 }
-export function rememberWorkspaceFocus(event: Event) {
+// Leave deliberate browser Tab traversal available for keyboard-only access to
+// auxiliary actions. A bound (consumed) Tab is a pane command, not traversal.
+let nativeTab: KeyboardEvent | undefined;
+export function rememberWorkspaceFocus(event: FocusEvent) {
   const root = event.currentTarget as HTMLElement;
-  const target = event.target instanceof Element ? event.target : null;
-  const region = target && regionOf(target);
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const region = regionOf(target);
+  if (root.hasAttribute('data-chat-navigation') && shortcuts.value.value.navigation.enabled) {
+    if (nativeTab && !nativeTab.defaultPrevented) nativeTab = undefined;
+    else if (!target.matches(stops) && !target.isContentEditable && !target.closest(localScope)) {
+      // Let the click, drag or popup take effect. Never move a newer focus,
+      // activate an item, scroll the transcript or bring up a touch keyboard.
+      queueMicrotask(() => {
+        if (document.activeElement !== target || !root.contains(target)) return;
+        const pane = region && panel(root, region);
+        if (pane && visible(pane)) pane.focus({ preventScroll: true });
+        else target.blur();
+      });
+      return;
+    }
+  }
   if (!region) return;
   const owner = root.dataset.focusOwner;
   // Clicking another session row switches away from the current session without
@@ -66,7 +98,7 @@ export function focusRegion(
   options?: { save?: boolean; noKeyboard?: boolean },
 ): boolean {
   const target = panel(root, region);
-  if (!target) return false;
+  if (!target || !visible(target)) return false;
   root.dataset.focusRegion = region;
   if (options?.save !== false && root.dataset.focusOwner) saveWorkspaceRegion(root.dataset.focusOwner, region);
   const terminal = !options?.noKeyboard ? target.querySelector<HTMLElement>('[data-terminal-input]') : null;
@@ -74,15 +106,17 @@ export function focusRegion(
     terminal.focus({ preventScroll: true });
     terminal.dispatchEvent(new Event('workspace-focus'));
   } else {
-    const item =
-      region === 'chat' ? null : (target.querySelector<HTMLElement>('.sl-item.active .sl-row') ?? itemList(target)[0]);
+    const rows = region === 'chat' ? [] : itemList(target);
+    const item = rows.find((row) => row.closest('.sl-item.active')) ?? rows[0];
     (item ?? target).focus({ preventScroll: true });
     item?.scrollIntoView({ block: 'nearest' });
   }
   return true;
 }
 function itemList(region: HTMLElement) {
-  return [...region.querySelectorAll<HTMLElement>(items)].filter((el) => !el.matches(':disabled') && visible(el));
+  return [...region.querySelectorAll<HTMLElement>(items)].filter(
+    (el) => el.tabIndex >= 0 && !el.matches(':disabled,[aria-disabled=true]') && visible(el),
+  );
 }
 const protectedFocus =
   'input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=textbox],[role=combobox],[data-terminal-input],[data-keyboard-boundary]';
@@ -93,6 +127,12 @@ const inProtected = (active: HTMLElement | null, event: KeyboardEvent) =>
   );
 export function navigateWorkspace(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return false;
+  if (event.key === 'Tab' && event.isTrusted) {
+    nativeTab = event;
+    setTimeout(() => {
+      if (nativeTab === event) nativeTab = undefined;
+    }, 0);
+  }
   const prefs = shortcuts.value.value;
   const binding = keyBinding(event);
   const app = shortcutAction(prefs, binding);
@@ -153,9 +193,14 @@ export function navigateWorkspace(event: KeyboardEvent) {
     return consume();
   }
   const remembered = root.dataset.focusRegion as Region;
+  const focused = regionOf(active);
   const here = surface?.matches('.island-sheet,.island-drawer')
     ? 'side'
-    : (regionOf(active) ?? (remembered && panel(root, remembered) ? remembered : 'chat'));
+    : focused && panel(root, focused)
+      ? focused
+      : remembered && panel(root, remembered)
+        ? remembered
+        : 'chat';
   const current = panel(root, here);
   if (isSidebarCycle(action)) {
     if (here !== 'side' || inProtected(active, event)) return false;

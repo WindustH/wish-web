@@ -30,7 +30,14 @@ const act = (key: string) => emit('action', key as FolderAction);
 <template>
   <Menu context :disabled="selecting || row.pending" :items="actions" @select="act">
     <div class="sl-item sl-folder" :data-folder-id="row.id">
-      <button type="button" class="sl-row" :disabled="row.pending" :aria-busy="row.pending" @click="emit('open')">
+      <button
+        type="button"
+        data-workspace-item
+        class="sl-row"
+        :disabled="row.pending"
+        :aria-busy="row.pending"
+        @click="emit('open')"
+      >
         <Icon name="folder" class="sl-folder-icon" />
         <span class="sl-main">
           <FadeText class="sl-name" :text="row.name" />

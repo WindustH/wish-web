@@ -286,6 +286,7 @@ async function stop(r: ChildRow) {
         >
           <Menu context :disabled="selecting" :items="rowActions(r)" @select="act($event, r)">
             <button
+              data-workspace-item
               class="subagent-open panel-list-open"
               :aria-pressed="selecting ? chosen.has(r.id) : undefined"
               @mousedown.middle.prevent

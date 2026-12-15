@@ -113,6 +113,7 @@ const linkAttrs = computed(() =>
       <component
         :is="link"
         v-bind="linkAttrs"
+        data-workspace-item
         class="sl-row"
         data-hint-hover-only
         :data-hint="`${name} · ${statusLabel} · ${relTime(row.updated_at, i18n.t)}`"
