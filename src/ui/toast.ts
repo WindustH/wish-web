@@ -24,7 +24,8 @@ export interface ToastItem extends Notice {
 }
 const items = shallowRef<ToastItem[]>([]);
 export const ongoing = shallowRef<ToastItem[]>([]);
-export const recent = shallowRef<(Notice & { at: number })[]>([]);
+export type RecentNotice = Notice & { at: number };
+export const recent = shallowRef<RecentNotice[]>([]);
 export const notificationsOpen = shallowRef(false);
 const seen = shallowRef(0);
 let seq = 0;
@@ -85,6 +86,11 @@ export function openNotifications() {
     (item) => item.progress === undefined && !recent.value.some((n) => n.id === item.id),
   );
 }
+// Only explicit activation consumes the record. An expired banner is still readable.
+export function consumeNotification(id: number) {
+  clearNotifications(id);
+  dismissToast(id);
+}
 export function clearNotifications(id?: number) {
   recent.value = id === undefined ? [] : recent.value.filter((n) => n.id !== id);
 }
@@ -102,11 +108,14 @@ bus.on('tombstone.session', ({ id }) => {
 
 export function dismissAllToasts() {
   const removed = items.value;
+  const dismissed = new Set(removed.map((item) => item.id));
+  recent.value = recent.value.filter((item) => !dismissed.has(item.id));
   items.value = [];
   for (const item of removed) item.onDismiss?.();
 }
 
 export function dismissToast(id: number, byUser = false) {
+  if (byUser) clearNotifications(id);
   const item = byUser ? items.value.find((x) => x.id === id) : undefined;
   items.value = items.value.filter((item) => item.id !== id);
   item?.onDismiss?.();

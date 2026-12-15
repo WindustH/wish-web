@@ -21,6 +21,7 @@ import { toast } from '../../ui/toast.ts';
 import Hint from '../../ui/components/Hint.vue';
 import QueueRowSummary from './QueueRowSummary.vue';
 import Icon from '../../ui/components/Icon.vue';
+import BadgedIcon from '../../ui/components/BadgedIcon.vue';
 import BubbleSurface from '../../ui/components/BubbleSurface.vue';
 import MenuBackdrop from '../../ui/components/MenuBackdrop.vue';
 import { AnimatePresence, ReorderGroup, ReorderItem, useDragControls } from 'motion-v';
@@ -326,7 +327,7 @@ async function edit(item: QueuedDelivery) {
     <PopoverTrigger as-child>
       <slot name="trigger">
         <button ref="trigger" type="button" class="btn ghost composer-queue" :aria-label="label" :data-hint="label">
-          <Icon name="queue" class="queue-glyph" /><span class="queue-badge">{{ count }}</span>
+          <BadgedIcon name="queue" :count="count" />
         </button>
       </slot>
     </PopoverTrigger>
@@ -468,7 +469,7 @@ async function edit(item: QueuedDelivery) {
 }
 /* A message bubble with a count on its corner: what is waiting, and how much. */
 .composer-queue {
-  position: relative;
+  --badge-surface: var(--bg-raised);
   width: 36px;
   height: 32px;
   min-height: 32px;
@@ -476,27 +477,13 @@ async function edit(item: QueuedDelivery) {
   flex: none;
   color: var(--fg-subtle);
 }
-.composer-queue .queue-glyph {
-  display: block;
-  width: 20px;
-  height: 20px;
-}
-.composer-queue .queue-badge {
-  position: absolute;
-  top: 3px;
-  right: 4px;
-  min-width: 13px;
-  height: 13px;
-  padding: 0 3px;
-  border-radius: 7px;
-  background: var(--accent);
-  color: var(--accent-fg);
-  box-shadow: 0 0 0 1.5px var(--bg-raised);
-  font: 600 8.5px/13px var(--font);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
+@media (hover: hover) {
+  .composer-queue:hover {
+    --badge-surface: var(--bg-hover);
+  }
 }
 .composer-queue[data-state='open'] {
+  --badge-surface: var(--bg-hover);
   color: var(--fg);
   background: var(--bg-hover);
 }

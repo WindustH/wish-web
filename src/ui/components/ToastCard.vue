@@ -4,7 +4,8 @@ import { cfg } from '../../core/config.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import Icon from './Icon.vue';
 
-import { openNotifications, type ToastTone } from '../toast.ts';
+import type { ToastTone } from '../toast.ts';
+import type { RouteLocationRaw } from 'vue-router';
 const toneIcons: Record<ToastTone, string> = {
   info: 'info',
   success: 'check',
@@ -21,14 +22,18 @@ const props = defineProps<{
   time?: string;
   progress?: number | null;
   dismissLabel?: string;
+  actionLabel?: string;
+  to?: RouteLocationRaw;
+  forward?: boolean;
 }>();
-const emit = defineEmits<{ dismiss: [] }>();
+const emit = defineEmits<{ dismiss: [manual: boolean]; activate: [] }>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let hovered = false;
 let focused = false;
 function schedule() {
   clearTimeout(timer);
-  if (!props.persistent && !hovered && !focused) timer = setTimeout(() => emit('dismiss'), cfg.notifications.toastMs);
+  if (!props.persistent && !hovered && !focused)
+    timer = setTimeout(() => emit('dismiss', false), cfg.notifications.toastMs);
 }
 function setHovered(value: boolean) {
   hovered = value;
@@ -53,7 +58,7 @@ function touchMove(e: TouchEvent) {
 }
 function touchEnd(e: TouchEvent) {
   if (e.type === 'touchend' && Math.abs(drag.value) > (e.currentTarget as HTMLElement).clientWidth * 0.26)
-    emit('dismiss');
+    emit('dismiss', true);
   start = undefined;
   drag.value = 0;
 }
@@ -76,41 +81,43 @@ onBeforeUnmount(() => clearTimeout(timer));
     @focusin="setFocused(true)"
     @focusout="setFocused(($event.currentTarget as HTMLElement).contains($event.relatedTarget as Node | null))"
   >
-    <span class="toast-mark"><Icon :name="icon || toneIcons[tone ?? 'info']" :size="17" /></span>
-    <div class="toast-copy">
-      <div class="toast-title">
-        <button
-          type="button"
-          class="progress-title"
-          v-if="progress !== undefined && !pinned"
-          @click="openNotifications"
-          aria-haspopup="dialog"
+    <component
+      :is="to ? 'RouterLink' : actionLabel ? 'button' : 'div'"
+      :to="to"
+      :type="actionLabel && !to ? 'button' : undefined"
+      :title="actionLabel"
+      class="toast-main"
+      @click="actionLabel && emit('activate')"
+    >
+      <span class="toast-mark"><Icon :name="icon || toneIcons[tone ?? 'info']" :size="16" /></span>
+      <span class="toast-copy">
+        <span class="toast-title">
+          <span v-if="actionLabel" class="visually-hidden">{{ actionLabel }}: </span>
+          <span class="toast-text">{{ text }}</span>
+          <Icon v-if="to || forward" class="toast-forward" name="chevron-right" :size="12" />
+          <time v-if="time">{{ time }}</time>
+          <b v-if="progress != null">{{ progress }}%</b>
+        </span>
+        <span
+          v-if="progress !== undefined"
+          class="toast-progress"
+          role="progressbar"
+          :aria-label="text"
+          :aria-valuenow="progress ?? undefined"
+          aria-valuemin="0"
+          aria-valuemax="100"
         >
-          {{ text }}
-        </button>
-        <span v-else :title="text">{{ text }}</span> <time v-if="time">{{ time }}</time><b v-if="progress != null"
-          >{{ progress }}%</b
-        >
-      </div>
-      <div
-        v-if="progress !== undefined"
-        class="toast-progress"
-        role="progressbar"
-        :aria-label="text"
-        :aria-valuenow="progress ?? undefined"
-        aria-valuemin="0"
-        aria-valuemax="100"
-      >
-        <div :style="progress == null ? undefined : { width: `${progress}%` }" />
-      </div>
-      <small v-if="detail">{{ detail }}</small>
-    </div>
+          <span :style="progress == null ? undefined : { width: `${progress}%` }" />
+        </span>
+        <small v-if="detail">{{ detail }}</small>
+      </span>
+    </component>
     <button
       v-if="!pinned"
       type="button"
       class="btn ghost icon-only toast-close"
       :aria-label="dismissLabel || i18n.t('common.close')"
-      @click="emit('dismiss')"
+      @click="emit('dismiss', true)"
     >
       <Icon name="x" :size="15" />
     </button>
@@ -122,14 +129,12 @@ onBeforeUnmount(() => clearTimeout(timer));
 .toast {
   --tone-ink: var(--fg-muted);
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: 4px 10px;
-  padding: 12px 12px 12px 14px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--tone-ink) 5%, var(--bg-overlay));
+  border-radius: 12px;
+  background: var(--bg-overlay);
   color: var(--fg);
-  border: 1px solid color-mix(in srgb, var(--tone-ink) 25%, var(--line));
+  border: 1px solid var(--line);
   box-shadow: var(--shadow-menu);
   pointer-events: auto;
   touch-action: pan-y;
@@ -143,23 +148,52 @@ onBeforeUnmount(() => clearTimeout(timer));
 .toast[data-tone='success'] {
   --tone-ink: var(--ok);
 }
+.toast-main {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 9px;
+  align-items: start;
+  min-width: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 11px 0 11px 13px;
+  text-align: start;
+  text-decoration: none;
+}
+.toast-main:only-child {
+  padding-right: 13px;
+}
+a.toast-main,
+button.toast-main {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .toast:has(:is(a, button).toast-main:hover) {
+    background: var(--bg-hover);
+  }
+}
 .toast-mark {
-  width: 26px;
-  height: 26px;
+  color: var(--tone-ink);
   display: grid;
   place-items: center;
-  border-radius: 7px;
-  color: var(--tone-ink);
-  background: color-mix(in srgb, var(--tone-ink) 13%, transparent);
+  height: 20px;
 }
 .toast-title {
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  justify-content: space-between;
-  font-weight: 600;
+  gap: 5px;
+  font-weight: 500;
+}
+.toast-text {
+  min-width: 0;
+}
+.toast-forward {
+  color: var(--fg-subtle);
+  align-self: center;
 }
 .toast-title time {
+  margin-left: auto;
   flex: none;
   font-weight: 400;
   font-size: 11px;
@@ -168,16 +202,10 @@ onBeforeUnmount(() => clearTimeout(timer));
 .has-progress {
   --tone-ink: var(--accent);
 }
-.progress-title {
-  border: 0;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  background: none;
-  cursor: pointer;
-  padding: 0;
+.has-progress .toast-title {
+  justify-content: space-between;
 }
-.has-progress .toast-title :is(span, button) {
+.has-progress .toast-text {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -189,29 +217,30 @@ onBeforeUnmount(() => clearTimeout(timer));
 .has-progress .toast-copy {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
-  gap: 7px;
+  gap: 4px;
 }
 .has-progress .toast-copy,
 .toast-title time {
   font-variant-numeric: tabular-nums;
 }
 .toast-progress {
-  height: 4px;
+  height: 3px;
   background: var(--line);
   border-radius: 8px;
   overflow: hidden;
 }
-.toast-progress div {
+.toast-progress > span {
+  display: block;
   background: var(--accent);
   height: 100%;
   border-radius: inherit;
   width: 35%;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .toast-progress[aria-valuenow] div {
+  .toast-progress[aria-valuenow] > span {
     transition: width 150ms linear;
   }
-  .toast-progress:not([aria-valuenow]) div {
+  .toast-progress:not([aria-valuenow]) > span {
     animation: toast-loading 1.15s ease-in-out infinite alternate;
   }
   @keyframes toast-loading {
@@ -224,11 +253,10 @@ onBeforeUnmount(() => clearTimeout(timer));
   }
 }
 .toast-copy {
-  padding-block: 2px;
   display: grid;
-  gap: 3px;
+  gap: 2px;
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-line;
   max-height: min(160px, 18dvh);
@@ -239,22 +267,27 @@ onBeforeUnmount(() => clearTimeout(timer));
   font-size: 12px;
 }
 .toast-close.btn {
-  width: 28px;
-  height: 28px;
-  margin: -3px -4px 0 0;
+  width: 36px;
+  height: 36px;
+  margin: 3px 1px 0;
   color: var(--fg-subtle);
 }
 @media (pointer: coarse), (max-width: 899px) {
+  .toast-main {
+    min-height: 44px;
+    padding-block: 12px;
+  }
   .toast-close.btn {
     width: 44px;
     height: 44px;
-    margin: -8px -8px -4px 0;
+    margin: 0;
   }
 }
 .toast-actions {
   flex-wrap: wrap;
   gap: 4px;
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
+  padding: 0 8px 7px;
   display: flex;
   justify-content: flex-end;
 }

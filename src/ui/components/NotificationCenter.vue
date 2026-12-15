@@ -1,22 +1,28 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { tr, intlLocale } from '../../core/i18n/tr.ts';
-import { clearNotifications, notificationsOpen, ongoing, recent } from '../toast.ts';
+import type { RecentNotice, ToastItem } from '../toast.ts';
 import Icon from './Icon.vue';
 import Modal from './Modal.vue';
 import ToastCard from './ToastCard.vue';
+defineProps<{ open: boolean; recent: RecentNotice[]; ongoing: ToastItem[]; preview?: boolean }>();
+const emit = defineEmits<{ close: []; clear: [id?: number] }>();
+function activate(item: RecentNotice) {
+  emit('clear', item.id);
+  if (item.sessionId) emit('close');
+}
 const clock = computed(() => new Intl.DateTimeFormat(intlLocale(), { hour: '2-digit', minute: '2-digit' }));
 </script>
 <template>
   <Modal
-    :open="notificationsOpen"
+    :open="open"
     :title="tr('通知中心', 'Notifications')"
     content-class="notice-shade"
     :layer="280"
-    @close="notificationsOpen = false"
+    @close="emit('close')"
   >
     <template #actions>
-      <button v-if="recent.length" type="button" class="btn ghost sm" @click="clearNotifications()">
+      <button v-if="recent.length" type="button" class="btn ghost sm" @click="emit('clear')">
         {{ tr('清除全部', 'Clear all') }}
       </button>
     </template>
@@ -44,17 +50,12 @@ const clock = computed(() => new Intl.DateTimeFormat(intlLocale(), { hour: '2-di
         :icon="item.icon"
         :time="clock.format(item.at)"
         persistent
-        @dismiss="clearNotifications(item.id)"
-      >
-        <template v-if="item.sessionId" #default>
-          <RouterLink
-            class="btn sm ghost"
-            :to="{ name: 'chat', params: { id: item.sessionId } }"
-            @click="notificationsOpen = false"
-            >{{ tr('打开会话', 'Open session') }}<Icon name="chevron-right" :size="13"
-          /></RouterLink>
-        </template>
-      </ToastCard>
+        :to="item.sessionId && !preview ? { name: 'chat', params: { id: item.sessionId } } : undefined"
+        :forward="!!item.sessionId"
+        :action-label="item.sessionId ? tr('打开会话', 'Open session') : tr('清除通知', 'Dismiss notification')"
+        @activate="activate(item)"
+        @dismiss="emit('clear', item.id)"
+      />
     </section>
     <div v-if="!recent.length && !ongoing.length" class="shade-empty">
       <Icon name="bell" :size="26" />{{ tr('暂无通知', 'No notifications') }}
@@ -67,7 +68,7 @@ const clock = computed(() => new Intl.DateTimeFormat(intlLocale(), { hour: '2-di
   top: calc(var(--viewport-top, 0px) + 10px + env(safe-area-inset-top));
   left: 12px;
   transform: none;
-  border-radius: 20px;
+  border-radius: 16px;
   max-height: min(
     calc(var(--viewport-height, 100dvh) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)),
     690px
@@ -76,7 +77,7 @@ const clock = computed(() => new Intl.DateTimeFormat(intlLocale(), { hour: '2-di
   backdrop-filter: blur(20px);
 }
 :global(.notice-shade.content-window > .modal-body) {
-  padding: 0 12px 12px;
+  padding: 0 10px 10px;
   overflow-x: hidden;
 }
 @media (max-width: 899px) {
@@ -101,26 +102,34 @@ const clock = computed(() => new Intl.DateTimeFormat(intlLocale(), { hour: '2-di
 .shade-group {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  border-radius: 10px;
+  overflow: hidden;
 }
 .shade-group + .shade-group {
-  margin-top: 16px;
+  margin-top: 12px;
 }
 .shade-group h3 {
-  margin: 0 6px;
+  margin: 0 5px 5px;
   font-size: 12px;
   font-weight: 500;
   color: var(--fg-subtle);
 }
 .shade-group :deep(.toast) {
-  border-radius: 14px;
+  border-radius: 0;
+  position: relative;
+  border: none;
   box-shadow: none;
-  border-color: var(--line);
+  background-color: var(--bg-raised);
 }
-.shade-group :deep(.toast-actions .btn) {
-  min-height: 30px;
-  font-size: 12px;
-  gap: 3px;
+.shade-group :deep(.toast:first-of-type) {
+  border-radius: 10px 10px 0 0;
+}
+.shade-group :deep(.toast + .toast::before) {
+  content: '';
+  position: absolute;
+  inset: 0 12px auto 38px;
+  height: 1px;
+  background: var(--line);
 }
 .shade-empty {
   min-height: 160px;

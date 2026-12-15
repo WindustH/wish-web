@@ -47,7 +47,7 @@ const groups = computed(() => [
   { id: 'sessions', label: tr('会话间通信', 'Session communication') },
 ]);
 const entries = computed(() => [
-  { id: 'notifications', category: 'interface', title: tr('通知', 'Notifications') },
+  { id: 'notifications', category: 'interface', title: tr('通知与角标', 'Notifications & badges') },
   { id: 'message-queue', category: 'interface', title: tr('队列弹窗', 'Message queue popover') },
   { id: 'session-work', category: 'interface', title: tr('会话工作状态', 'Session work status') },
   { id: 'loading-states', category: 'interface', title: tr('加载状态', 'Loading states') },

@@ -24,7 +24,7 @@ const mobile = useIsMobile();
   bottom: calc(var(--edge) + max(env(safe-area-inset-bottom), var(--viewport-bottom, 0px)));
   width: min(360px, calc(100% - 2 * var(--edge) - env(safe-area-inset-left) - env(safe-area-inset-right)));
   display: grid;
-  gap: 8px;
+  gap: 6px;
   pointer-events: none;
 }
 .toast-region[data-placement='mobile'] {
@@ -36,10 +36,6 @@ const mobile = useIsMobile();
   margin-inline: auto;
   width: auto;
   max-width: 440px;
-}
-.toast-region[data-placement='mobile'] :deep(.toast) {
-  padding: 9px 10px;
-  border-radius: 13px;
 }
 .toast-region[data-placement='mobile'] :deep(.toast-actions .btn) {
   font-size: 12px;

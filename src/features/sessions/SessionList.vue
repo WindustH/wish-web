@@ -820,7 +820,7 @@ onMounted(sessions.reopen);
   }
 }
 .sl-brand {
-  --bell-surface: var(--bg-sunken);
+  --badge-surface: var(--bg-sunken);
   display: flex;
   flex: none;
   align-items: center;

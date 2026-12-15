@@ -4,6 +4,7 @@ import type { QueuedDelivery } from '../../core/api/types.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import { createEmptyStream } from '../../core/state/chatStream.ts';
 import { toast } from '../../ui/toast.ts';
+import BadgedIcon from '../../ui/components/BadgedIcon.vue';
 import QueueDock from '../sessions/QueueDock.vue';
 
 defineProps<{ label: string }>();
@@ -70,7 +71,7 @@ const queue = {
   >
     <template #trigger>
       <button type="button" class="btn" data-preview-open="message-queue" @click="items = examples()">
-        {{ label }}
+        <BadgedIcon name="queue" :count="items.length" />{{ label }}
       </button>
     </template>
   </QueueDock>
