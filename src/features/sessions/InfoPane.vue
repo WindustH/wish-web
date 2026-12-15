@@ -11,7 +11,7 @@ import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import * as api from '../../core/api/endpoints.ts';
 import { chat } from '../../core/state/chatSlice.ts';
 import { i18n } from '../../core/i18n/index.ts';
-import { tr } from '../../core/i18n/tr.ts';
+import { intlLocale, tr } from '../../core/i18n/tr.ts';
 import { fmtDateTime, fmtTokens } from '../../core/util/fmt.ts';
 import type { UsageSnapshot } from '../../core/state/statsSlice.ts';
 import { usePageActivity } from '../../ui/composables/usePageActivity.ts';
@@ -120,7 +120,22 @@ watch(
   { immediate: true },
 );
 
-const tokens = computed(() => usage.value?.statistics.totals.tokens ?? null);
+const totals = computed(() => usage.value?.statistics.totals);
+const tokens = computed(() => totals.value?.tokens);
+// Like Statistics, measure the share of input tokens served from cache, not requests.
+const cached = computed(() => totals.value?.cache?.read_input_tokens);
+const cacheShare = computed(() => {
+  const input = tokens.value?.input_tokens;
+  if (!input || cached.value == null) return null;
+  const ratio = cached.value / input;
+  const locale = intlLocale();
+  const counts = `${cached.value.toLocaleString(locale)} / ${input.toLocaleString(locale)}`;
+  return {
+    label: new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(ratio),
+    width: `${Math.min(100, ratio * 100)}%`,
+    hint: tr(`命中的输入 Token：${counts}`, `Input tokens served from cache: ${counts}`),
+  };
+});
 // The model window comes from its configuration or, failing that, the upstream catalog.
 const catalog = useModelCatalog();
 const providerTitle = useProviderTitles();
@@ -296,6 +311,20 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
           </div>
         </dl>
         <p v-else-if="!err" class="hint">{{ i18n.t('sessions.loading') }}</p>
+        <div v-if="usage" class="info-cache" :data-hint="cacheShare?.hint">
+          <span>{{ tr('缓存命中', 'Cache hits') }}</span>
+          <span class="cache-tokens"
+            >{{ fmtTokens(cached)
+            }}<span v-if="cacheShare" class="cache-input"> / {{ fmtTokens(tokens?.input_tokens) }}</span></span
+          >
+          <span v-if="cacheShare" aria-hidden="true" class="cache-meter"
+            ><i :style="{ width: cacheShare.width }"
+          /></span>
+          <strong
+            ><span class="visually-hidden">{{ tr('缓存命中率', 'Cache hit rate') }}</span
+            >{{ cacheShare?.label ?? '—' }}</strong
+          >
+        </div>
       </section>
       <UsageCharts v-if="chat.sessionId.value" :session-id="chat.sessionId.value" />
     </template>
@@ -510,6 +539,54 @@ const phase = computed(() => snapshot.value?.phase || 'idle');
 .info-usage div + div {
   padding-left: 8px;
   border-left: 1px solid var(--line);
+}
+.info-cache {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--fg-subtle);
+  font-variant-numeric: tabular-nums;
+}
+.cache-tokens,
+.info-cache strong {
+  color: var(--fg);
+  white-space: nowrap;
+}
+.info-cache strong {
+  margin-inline-start: auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+.cache-input {
+  color: var(--fg-subtle);
+}
+.cache-meter {
+  flex: 1;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+.cache-meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--chart-1);
+}
+@container (max-width: 20rem) {
+  .cache-input {
+    display: none;
+  }
+}
+@container (max-width: 15rem) {
+  .cache-meter {
+    display: none;
+  }
 }
 /* A docked panel can be much narrower than the viewport. */
 @container (max-width: 21rem) {
