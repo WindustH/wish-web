@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { writeArtifact } from '../artifacts.mjs';
 import { browserFixture } from './browserFixture.mjs';
 
 const quoteJpeg = Buffer.from(
@@ -53,7 +54,7 @@ const app=createApp({render:()=>h(TooltipProvider,{},()=>h('main',{
 },h(RouterView)))});
 app.config.errorHandler=error=>errors.push(String(error));
 app.use(router).mount('#app');
-window.fixture={errors,
+window.fixture={errors,chat,
   addHtmlQuote(){
     const session=chat.sessionId.value;
     const reference={id:'c'.repeat(64),session,source:'webpage',blob:'d'.repeat(64),imageId:quote.id,label:quote.name,text:''};
@@ -68,6 +69,41 @@ await browserFixture(
   async ({ js, send, until, click, exceptions }) => {
     await send('Emulation.setDeviceMetricsOverride', { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
     await until('!!document.querySelector("[data-session-panel=library]")', 'library pin');
+    // A wide desktop can still have a narrow conversation between the two sidebars.
+    const header = async (width, child = false, long = false) => {
+      await js(`(() => {
+        document.querySelector('.sessions-split').style.width='${width}px';
+        const snapshot=fixture.chat.snapshot;
+        snapshot.value={...snapshot.value,reasoning_effort:'low',parent_id:${child ? "'parent'" : 'null'},
+          name:${long ? "'Very long title '.repeat(20)" : "'Wish'"},model:${long ? "'long-model-'.repeat(20)" : "'gpt-6.3-astra'"}};
+      })()`);
+      await js(
+        'new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))))',
+      );
+      const result = await js(`(() => {
+        const bar = document.querySelector('.chatbar');
+        const boxes = [...bar.querySelectorAll(':scope > button:not([data-session-panel]),.name,.model-chip,.reasoning-chip,[data-session-panel]'),
+          document.querySelector('[data-sidebar-toggle]')].map(e=>e.getBoundingClientRect());
+        return {pins:[...bar.querySelectorAll('[data-session-panel]')].map(el=>el.dataset.sessionPanel),
+          model:bar.querySelector('.model-chip')?.offsetWidth,
+          fits:boxes.every((r,i)=>r.width>0 && (!i||boxes[i-1].right<=r.left))};
+      })()`);
+      assert.ok(result.model > 0 && result.fits, JSON.stringify({ width, child, long, result }));
+      return result.pins;
+    };
+    const both = ['library', 'overview'];
+    assert.deepEqual(await header(440), both);
+    if (process.env.ARTIFACTS_DIR) {
+      await js("document.documentElement.dataset.theme='dark'");
+      const { data } = await send('Page.captureScreenshot', { clip: { x: 0, y: 0, width: 440, height: 70, scale: 2 } });
+      await writeArtifact('header-fit.png', Buffer.from(data, 'base64'));
+      await js('delete document.documentElement.dataset.theme');
+    }
+    assert.deepEqual(await header(440, true, true), both);
+    assert.deepEqual(await header(350, false, true), ['library']);
+    assert.deepEqual(await header(300, true, true), []);
+    assert.deepEqual(await header(440), both);
+    await js("document.querySelector('.sessions-split').style.width='100vw'");
     await click('[data-session-panel=library]');
     await until('!!document.querySelector("[data-blob-id]")', 'file catalog opens');
     await js('fixture.addHtmlQuote()');

@@ -171,30 +171,51 @@ watch(id, () => {
   renameTarget.value = null;
 });
 const chatbar = ref<HTMLElement>();
-const toolbarWidth = ref(Infinity);
+const chatTitle = ref<HTMLElement>();
+const sidebarToggle = ref<HTMLButtonElement>();
+const pinCapacity = ref(0);
 const workspace = ref<HTMLElement>();
 const workspaceWidth = ref(Infinity);
-watch(chatbar, (element, _, onCleanup) => {
+watch(workspace, (element, _, onCleanup) => {
   if (!element) return;
-  const observer = new ResizeObserver((entries) => {
-    for (const entry of entries) {
-      if (entry.target === element) toolbarWidth.value = entry.contentRect.width;
-      else workspaceWidth.value = entry.contentRect.width;
-    }
-  });
+  const observer = new ResizeObserver(([entry]) => (workspaceWidth.value = entry.contentRect.width));
   observer.observe(element);
-  if (workspace.value) observer.observe(workspace.value);
   onCleanup(() => observer.disconnect());
 });
+// Measure the unfaded text, never the space left by the current set of pins.
+// This keeps the cutoff stable as pins come and go, including after font loads.
+watch(
+  [chatbar, chatTitle, sidebarToggle, isMobile, () => snapshot.value?.id],
+  ([bar, title, toggle, mobile], _, onCleanup) => {
+    if (!bar || !title || !toggle || mobile) return;
+    const name = title.querySelector<HTMLElement>('.name .fade-text-content');
+    let available = 0;
+    const observer = new ResizeObserver((entries) => {
+      // The content box already excludes the side toggles. Back uses one icon slot.
+      for (const entry of entries) if (entry.target === bar) available = entry.contentRect.width;
+      const style = getComputedStyle(bar);
+      const slot = toggle.offsetWidth + parseFloat(style.columnGap);
+      const em = parseFloat(style.fontSize);
+      // Let long labels fade before dropping shortcuts. Keep up to five em of title
+      // and nine for the model and effort controls, rather than a full-length label.
+      const labels =
+        Math.min(name?.offsetWidth ?? Infinity, 5 * em) + parseFloat(getComputedStyle(title).columnGap) + 9 * em;
+      pinCapacity.value = slot > 0 ? Math.max(0, Math.floor((available - labels) / slot)) : 0;
+    });
+    observer.observe(bar);
+    observer.observe(toggle);
+    if (name) observer.observe(name);
+    onCleanup(() => observer.disconnect());
+  },
+  { flush: 'post' },
+);
 const pins = useWorkspaceState('session-header-pins', () => 'all-sessions', { keys: 'library,overview' });
 const pinnedKeys = computed(() => pins.value.keys.split(',').filter(Boolean));
 const visiblePins = computed(() => {
-  if (isMobile.value || !Number.isFinite(toolbarWidth.value)) return [];
-  // Leave room for the title, model selector and sidebar toggle.
-  const capacity = Math.max(0, Math.floor((toolbarWidth.value - (parentId.value ? 448 : 404)) / 44));
+  if (isMobile.value) return [];
+  const capacity = Math.max(0, pinCapacity.value - (parentId.value ? 1 : 0));
   return pinnedKeys.value.flatMap((key) => sidebarViews.value.filter((v) => v.key === key)).slice(0, capacity);
 });
-const compactModel = computed(() => isMobile.value || toolbarWidth.value < 420);
 function togglePin(id: string) {
   if (!sidebarViews.value.some((v) => v.key === id)) return;
   pins.value.keys = (
@@ -520,7 +541,6 @@ function dismissSidebar() {
   sidebarOpen.value = false;
   restore?.();
 }
-const sidebarToggle = ref<HTMLButtonElement>();
 const sidebarShortcut = useShortcutHint('toggleRightSidebar');
 watch(
   [sidebarOpen, id],
@@ -697,7 +717,7 @@ watch(
             >
               <Icon name="arrow-left" /></button
           ></Hint>
-          <div class="chat-title">
+          <div ref="chatTitle" class="chat-title">
             <span
               v-if="!snapshot"
               class="chat-skeleton title-skeleton"
@@ -712,7 +732,7 @@ watch(
                 :aria-label="tr('会话名称菜单', 'Session title menu')"
               />
             </Menu>
-            <template v-if="!compactModel">
+            <template v-if="!isMobile">
               <span v-if="!snapshot" class="chat-skeleton model-skeleton" aria-hidden="true" />
               <ModelEffortChip
                 v-else
@@ -843,10 +863,9 @@ watch(
   min-height: 0;
   overflow: hidden;
 }
-.header-model-value {
-  font-size: 12px;
-  font-weight: var(--weight-latin-semibold);
-  text-transform: uppercase;
+.chat-title .chat-skeleton {
+  flex-shrink: 1;
+  min-width: 0;
 }
 .chat-main {
   display: flex;
