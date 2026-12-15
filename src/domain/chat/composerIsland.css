@@ -108,14 +108,14 @@ div.chat-pane > .composer.mobile {
   font-size: 12px;
   font-weight: 600;
 }
+/* Browsing the queue or attachment menu is not editing. Only the model
+   picker needs the expanded toolbar to keep its own trigger visible. */
 .chat-pane
   > .composer.mobile.composer-empty:not(
     :has(
       .composer-input:focus,
       .composer-model:focus,
       .composer-model[aria-expanded='true'],
-      .composer-menu[aria-expanded='true'],
-      .composer-queue[aria-expanded='true'],
       .caps-error,
       .has-delivery-chip,
       .composer-recovery

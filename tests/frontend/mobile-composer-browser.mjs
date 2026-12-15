@@ -68,6 +68,27 @@ await browserFixture(html,async({js,send,until,click})=>{
   await until('document.querySelector(".composer.mobile .composer-model") && document.querySelector(".composer-input").offsetHeight===36','collapsed conversation');
   assert.equal(await js('document.querySelector(".composer-model").offsetWidth'),0);
   await writeScreenshot(send,'collapsed.png');
+  await js(`fixture.chat.deliveries.value=[{id:'q',mode:'queue',text:'next',attachments:[]}]`);
+  await until('document.querySelector(".composer-queue")?.offsetWidth>0','collapsed queue ready');
+  await js(`new Promise(done=>setTimeout(done,320))`);
+  const compact=()=>js(`(()=>{const box=document.querySelector('.composer').getBoundingClientRect();return [box.top,box.height,document.querySelector('.composer-model').offsetWidth,document.activeElement.matches('.composer-input')]})()`);
+  const idle=await compact();
+  for(const [button,popup] of [['.composer-queue','.queue-bubble'],['.composer-menu','.menu-pop']]){
+    await tap(button);
+    await until(`!!document.querySelector('${popup}')`,'open without editing '+button);
+    await js(`new Promise(done=>setTimeout(done,280))`);
+    assert.deepEqual(await compact(),idle,'opening '+button+' leaves the composer collapsed');
+    await writeScreenshot(send,button.slice(1)+'-compact.png');
+    await tap('.menu-backdrop');
+    await until(`!document.querySelector('${popup}')`,'dismiss '+button);
+    assert.deepEqual(await compact(),idle,'closing '+button+' does not start editing');
+  }
+  await tap('.composer-queue');
+  await until(`!!document.querySelector('.queue-item')`,'queue reopens');
+  await tap('.queue-item');
+  await js(`fixture.chat.deliveries.value=[]`);
+  await until(`!document.querySelector('.queue-bubble,.composer-queue')`,'queue drains');
+  assert.deepEqual(await compact(),idle,'last delivery does not open the input');
   await tap('.composer-input');
   await until('document.querySelector(".composer-input").offsetHeight>=68 && document.querySelector(".composer-input").getBoundingClientRect().bottom<=document.querySelector(".composer-actions").getBoundingClientRect().top && document.querySelector(".composer-model").offsetWidth>0','expanded toolbar');
   await writeScreenshot(send,'focused.png');

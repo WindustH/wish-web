@@ -105,7 +105,9 @@ watch(count, (count) => {
 });
 const label = computed(() => tr(`待发送消息（${count.value} 条）`, `Queued messages (${count.value})`));
 function closedFocus(event: Event) {
-  if (activeMobileComposer()) return event.preventDefault();
+  // Dismissing a phone queue (including removing its last item) is not an
+  // instruction to start typing. Explicit Edit restores the draft itself.
+  if (trigger.value?.closest('.composer.mobile') || activeMobileComposer()) return event.preventDefault();
   if (count.value) return;
   // The trigger is about to leave the toolbar; do not return keyboard focus
   // to a button that no longer exists. Leave focus elsewhere untouched.
