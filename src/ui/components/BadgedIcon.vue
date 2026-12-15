@@ -6,7 +6,7 @@ defineProps<{ name: 'bell' | 'queue'; count: number; dot?: boolean }>();
 
 <template>
   <span class="badged-icon" aria-hidden="true">
-    <Icon :name="name" :size="name === 'queue' ? 20 : 18" />
+    <Icon :name="name" :size="name === 'queue' ? 20 : 16" />
     <span v-if="count || dot" class="icon-badge">{{ count > 99 ? '99+' : count || '' }}</span>
   </span>
 </template>

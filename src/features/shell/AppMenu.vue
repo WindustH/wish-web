@@ -130,7 +130,6 @@ function choose(key: string) {
   gap: 16px;
 }
 .app-menu .badged-icon {
-  width: 16px;
   color: var(--fg-muted);
 }
 .app-menu .menu-item[data-highlighted] {
