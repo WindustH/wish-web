@@ -566,6 +566,7 @@ export function useComposerAttachments(sessionId: Ref<string>, limits: Ref<Attac
     attachments,
     readingAttachments,
     attachmentsOwnerId,
+    attachmentAccepted,
     attach,
     readAttachments,
     onPaste,

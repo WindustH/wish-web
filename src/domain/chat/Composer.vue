@@ -313,6 +313,7 @@ const {
   attachments,
   readingAttachments,
   attachmentsOwnerId,
+  attachmentAccepted,
   attach,
   readAttachments,
   onPaste,
@@ -522,9 +523,16 @@ async function captured(file: PickedAttachment) {
     insertion?.dispose();
   }
 }
-function recorded(bytes: ArrayBuffer) {
+async function recorded(bytes: ArrayBuffer, direct: boolean) {
   const name = `${tr('语音', 'Voice')}-${new Date().toTimeString().slice(0, 8).replace(/:/g, '-')}.wav`;
-  void captured({ name, kind: 'file', mime: 'audio/wav', size: bytes.byteLength, read: async () => bytes });
+  const file = { name, kind: 'file', mime: 'audio/wav', size: bytes.byteLength } as const;
+  if (!direct) return captured({ ...file, read: async () => bytes });
+  if (!showVoice.value || !attachmentAccepted(file)) return;
+  // Hold-to-send uses the same wire token and media negotiation as a reviewed
+  // clip, but never inserts it into the editor, its undo stack or draft storage.
+  const source = voice.value;
+  const placeholder = `<file-${await attachmentDigest(bytes)}>`;
+  if (source && source === voice.value && showVoice.value) await submit({ ...file, bytes, placeholder, localUrl: '' });
 }
 
 // The field grows with its text; the start page's larger one on a desktop keeps its height.
@@ -541,15 +549,16 @@ function mediaMode(item: AttachmentInput) {
   if (item.mime.startsWith('video/') || /\.(mp4|mov|webm|mkv|avi|m4v)$/i.test(name)) return 'video';
 }
 
-async function submit() {
-  if (voice.value?.active || cameraOpen.value || sending.value || !canSend.value) return;
+async function submit(clip?: Attachment) {
+  const ready = () => !voice.value?.active && !cameraOpen.value && (clip ? showVoice.value : canSend.value);
+  if (!ready()) return;
   const owner = props.owner;
   while (pendingTextEdits.size) {
     await Promise.all([...pendingTextEdits]);
-    if (owner !== props.owner || sending.value || !canSend.value) return;
+    if (owner !== props.owner || !ready()) return;
   }
-  const payload = text.value;
-  const submittedAttachments = [...attachments.value];
+  const payload = clip?.placeholder ?? text.value;
+  const submittedAttachments = clip ? [clip] : [...attachments.value];
   const chosen = attachmentsForMessage(payload, submittedAttachments);
   if (
     [...payload.matchAll(/<reply-[a-f0-9]{64}>/g)].some(
@@ -600,6 +609,10 @@ async function submit() {
           references.length ? references : undefined,
         );
     if (!receipt || getConnectionScope() !== scope) return;
+    if (clip) {
+      if (mode === 'queue') chat.setDraftInputMode(owner, 'steer');
+      return;
+    }
     const remainingText = chat.getDraft(owner);
     const changed = remainingText !== payload;
     const consumed = (a: Attachment) =>
@@ -616,8 +629,15 @@ async function submit() {
     }
     revokeAll(submittedAttachments.filter(consumed));
   } catch (e: any) {
-    if (getConnectionScope() === scope)
-      toast(tr('发送失败，草稿已保留', 'Send failed — draft kept'), { tone: 'error', detail: errorDetail(e) });
+    if (getConnectionScope() !== scope) return;
+    // Only a definite rejection returns ownership to the editor. An uncertain
+    // delivery already has a retryable outbox entry and must not be duplicated.
+    if (clip) {
+      clip.localUrl = URL.createObjectURL(new Blob([clip.bytes], { type: clip.mime }));
+      saveAttachmentDrafts(owner, [...attachmentDraftsFor<Attachment>(owner), clip]);
+      chat.setDraft(chat.getDraft(owner) + payload, owner);
+    }
+    toast(tr('发送失败，草稿已保留', 'Send failed — draft kept'), { tone: 'error', detail: errorDetail(e) });
   } finally {
     submittingDrafts.delete(key);
   }

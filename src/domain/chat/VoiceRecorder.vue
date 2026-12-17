@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onBeforeUnmount } from 'vue';
+import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
 import { toast } from '../../ui/toast.ts';
 import Icon from '../../ui/components/Icon.vue';
@@ -8,11 +8,83 @@ import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
 import VoiceWaveform from './VoiceWaveform.vue';
 import { maxVoiceSeconds, voiceWav } from './voiceRecording.ts';
 
-defineProps<{ shortcut: boolean }>();
-const emit = defineEmits<{ recorded: [bytes: ArrayBuffer] }>();
+const props = defineProps<{ shortcut: boolean }>();
+const emit = defineEmits<{ recorded: [bytes: ArrayBuffer, direct: boolean] }>();
 const state = ref<'idle' | 'requesting' | 'recording' | 'encoding'>('idle');
 const elapsed = ref(0);
 const clock = computed(() => Math.floor(elapsed.value / 60) + ':' + String(elapsed.value % 60).padStart(2, '0'));
+// Capture from pointer-down so the first syllable isn't lost while we distinguish
+// a tap (keep recording for review) from a hold (send only on deliberate release).
+const intent = ref<'pending' | 'review' | 'hold' | 'send'>('review');
+const cancelTarget = ref<HTMLButtonElement>();
+const overCancel = ref(false);
+let press: { id: number; x: number; y: number; timer: number } | undefined;
+let capped: ArrayBuffer | undefined;
+function beginPress(event: PointerEvent) {
+  if (!event.isPrimary || event.button !== 0 || state.value !== 'idle') return;
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  press = {
+    id: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    timer: window.setTimeout(() => {
+      intent.value = 'hold';
+    }, 320),
+  };
+  window.addEventListener('blur', cancel);
+  intent.value = 'pending';
+  void start();
+}
+function clearPress() {
+  clearTimeout(press?.timer);
+  window.removeEventListener('blur', cancel);
+  press = undefined;
+  overCancel.value = false;
+}
+function movePress(event: PointerEvent) {
+  if (press?.id !== event.pointerId) return;
+  const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y);
+  if (intent.value === 'pending') {
+    if (moved > 20) cancel();
+    return;
+  }
+  // The keyboard may retract and move the entire composer under a stationary
+  // finger. Only a slide can select Cancel. Give the small circle a touch margin.
+  const box = cancelTarget.value?.getBoundingClientRect();
+  overCancel.value =
+    !!box &&
+    moved > 16 &&
+    Math.hypot(event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2) <=
+      box.width / 2 + 14;
+}
+function endPress(event: PointerEvent) {
+  movePress(event);
+  if (press?.id !== event.pointerId) return;
+  if (overCancel.value) return cancel();
+  clearPress();
+  if (intent.value === 'pending') intent.value = 'review';
+  else if (state.value === 'requesting') cancel();
+  else {
+    intent.value = 'send';
+    if (capped) complete(capped);
+    else finish();
+  }
+}
+function interrupted(event: PointerEvent) {
+  if (press?.id === event.pointerId) cancel();
+}
+watch(
+  () => props.shortcut,
+  (available) => {
+    if (!available && intent.value !== 'review') cancel();
+  },
+);
+function complete(bytes: ArrayBuffer) {
+  const direct = intent.value === 'send';
+  cancel();
+  emit('recorded', bytes, direct);
+}
 let started = 0;
 let generation = 0,
   timer = 0;
@@ -31,11 +103,14 @@ function release() {
 }
 function cancel() {
   generation++;
+  clearPress();
+  capped = undefined;
+  intent.value = 'review';
   release();
   state.value = 'idle';
 }
 function pause() {
-  if (state.value === 'recording') cancel();
+  if (press || state.value === 'recording') cancel();
 }
 function visibility() {
   if (document.hidden) cancel();
@@ -94,8 +169,9 @@ async function start() {
       try {
         const bytes = await voiceWav(new Blob(chunks, { type: capture.mimeType }));
         if (id !== generation) return;
-        cancel();
-        emit('recorded', bytes);
+        // At the time limit stop the microphone, but never send under a held finger.
+        if (press) capped = bytes;
+        else complete(bytes);
       } catch (error) {
         if (id === generation) failed(error);
       }
@@ -116,19 +192,34 @@ async function start() {
 defineExpose({ start, active: computed(() => state.value !== 'idle') });
 </script>
 <template>
-  <Hint v-if="shortcut" :text="tr('录制语音', 'Record audio')">
+  <Hint v-if="shortcut" :text="tr('点按录音，长按说话，松开发送', 'Tap to record or hold and release to send')">
     <button
       type="button"
       class="send-btn voice-btn"
       :aria-label="tr('录制语音', 'Record audio')"
-      :disabled="state !== 'idle'"
-      @click="start"
+      :disabled="state !== 'idle' && intent === 'review'"
+      @pointerdown="beginPress"
+      @pointermove="movePress"
+      @pointerup="endPress"
+      @pointercancel="interrupted"
+      @lostpointercapture="interrupted"
+      @contextmenu.prevent
+      @click.stop="!$event.detail && start()"
     >
       <Icon name="audio" class="voice-wave" :size="21" />
     </button>
   </Hint>
-  <div v-if="state !== 'idle'" class="voice-strip" @keydown.esc.stop="cancel">
+  <div
+    v-if="state !== 'idle' && intent !== 'pending'"
+    class="voice-strip"
+    :class="{ holding: intent === 'hold' }"
+    @keydown.esc.stop="cancel"
+  >
+    <span v-if="intent === 'hold'" class="voice-release" :class="{ discard: overCancel }" role="status">
+      {{ overCancel ? tr('松开取消', 'Release to cancel') : tr('松开发送', 'Release to send') }}
+    </span>
     <button
+      v-else
       type="button"
       class="btn ghost icon-only voice-cancel"
       :aria-label="tr('取消录音', 'Discard recording')"
@@ -136,12 +227,25 @@ defineExpose({ start, active: computed(() => state.value !== 'idle') });
     >
       <Icon name="x" />
     </button>
-    <span v-if="state === 'recording'" class="voice-time">{{ clock }} <small>/ 4:00</small></span>
+    <span v-if="state === 'recording' || (intent === 'hold' && state === 'encoding')" class="voice-time"
+      >{{ clock }} <small>/ 4:00</small></span
+    >
     <span v-else role="status">{{
       state === 'requesting' ? tr('等待麦克风…', 'Waiting for microphone…') : tr('正在准备音频…', 'Preparing audio…')
     }}</span>
     <button
-      v-if="state === 'recording'"
+      v-if="intent === 'hold'"
+      ref="cancelTarget"
+      type="button"
+      class="voice-discard"
+      :class="{ targeted: overCancel }"
+      :aria-label="tr('取消录音', 'Discard recording')"
+      @click="cancel"
+    >
+      <Icon name="x" />
+    </button>
+    <button
+      v-else-if="state === 'recording'"
       type="button"
       class="voice-finish"
       :aria-label="tr('结束录音并试听', 'Stop and review recording')"
@@ -154,6 +258,9 @@ defineExpose({ start, active: computed(() => state.value !== 'idle') });
   </div>
 </template>
 <style scoped>
+.voice-btn {
+  touch-action: none;
+}
 .voice-wave {
   stroke-width: 2.5;
 }
@@ -161,7 +268,7 @@ defineExpose({ start, active: computed(() => state.value !== 'idle') });
 :global(.composer:has(.voice-strip) > *) {
   visibility: hidden;
 }
-:global(.composer:has(.voice-timeline)) {
+:global(.composer:has(.voice-timeline, .voice-strip.holding)) {
   min-height: 126px;
 }
 .voice-strip {
@@ -203,6 +310,21 @@ defineExpose({ start, active: computed(() => state.value !== 'idle') });
   font-size: 12px;
   font-weight: 400;
 }
+.voice-strip.holding {
+  grid-template-columns: auto 1fr 36px;
+  grid-template-rows: 36px 66px;
+}
+.voice-release {
+  grid-area: 1 / 2;
+  justify-self: center;
+  white-space: nowrap;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+.voice-release.discard {
+  color: var(--danger);
+}
+.voice-discard,
 .voice-finish {
   display: grid;
   place-items: center;
@@ -214,6 +336,15 @@ defineExpose({ start, active: computed(() => state.value !== 'idle') });
   color: var(--danger-fg);
   background: var(--danger);
   cursor: pointer;
+}
+.voice-discard {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+.voice-discard.targeted {
+  background: var(--danger);
+  color: var(--danger-fg);
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--danger) 16%, transparent);
 }
 .voice-finish :deep(rect) {
   fill: currentColor;
