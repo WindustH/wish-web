@@ -21,6 +21,7 @@ import { runAttention } from '../../core/state/runAttention.ts';
 import { sessionStatusGlyph, sessionStatusLabel } from './sessionWorkStatus.ts';
 import Icon from '../../ui/components/Icon.vue';
 import Menu from '../../ui/components/Menu.vue';
+import Modal from '../../ui/components/Modal.vue';
 import SessionSelectionBar from './SessionSelectionBar.vue';
 import { useTouchRangeSelection } from './useTouchRangeSelection.ts';
 const PruneDialog = defineAsyncComponent(() => import('./PruneDialog.vue'));
@@ -166,6 +167,7 @@ watch(
   () => props.session,
   () => {
     deleting.value = undefined;
+    stopTarget.value = undefined;
     batchDone();
   },
 );
@@ -194,8 +196,26 @@ function open(r: ChildRow) {
   void router.push({ name: 'chat', params: { id: r.id } });
 }
 const pending = ref(new Set<string>());
-async function stop(r: ChildRow) {
-  if (pending.value.has(r.id)) return;
+// A live update can reorder the list or start a new run of the same child.
+// A confirmation belongs only to the run the user actually clicked.
+const stopTarget = ref<ChildRow>();
+const sameRun = computed(() => {
+  const target = stopTarget.value;
+  if (!target || props.active === false) return false;
+  const current = running.value.find(({ row }) => row.id === target.id)?.row;
+  return (
+    !!current &&
+    current.running_since === target.running_since &&
+    current.last_run?.sequence === target.last_run?.sequence
+  );
+});
+watch(sameRun, (valid) => {
+  if (!valid) stopTarget.value = undefined;
+});
+async function confirmStop() {
+  const r = stopTarget.value;
+  if (!r || !sameRun.value || pending.value.has(r.id)) return;
+  stopTarget.value = undefined;
   pending.value.add(r.id);
   try {
     await sessionInterrupt(r.id);
@@ -317,7 +337,8 @@ async function stop(r: ChildRow) {
               class="btn ghost icon-only"
               :disabled="pending.has(r.id)"
               :aria-label="tr('停止', 'Stop') + ' · ' + name"
-              @click="stop(r)"
+              :data-hint="tr('停止子代理…', 'Stop subagent…')"
+              @click="stopTarget = r"
             >
               <Icon name="square" />
             </button>
@@ -351,6 +372,31 @@ async function stop(r: ChildRow) {
       @archive="archiveSelected"
       @delete="confirmBatch('delete')"
     />
+    <Modal
+      v-if="stopTarget"
+      compact
+      :open="true"
+      content-class="stop-subagent-dialog"
+      :title="tr('停止子代理？', 'Stop subagent?')"
+      @close="stopTarget = undefined"
+    >
+      <p class="stop-subagent-message">
+        {{
+          tr(
+            `将中断「${sessionTitle(stopTarget)}」当前的任务。会话记录会保留。`,
+            `This will interrupt the current task for “${sessionTitle(stopTarget)}”. Conversation history will be kept.`,
+          )
+        }}
+      </p>
+      <template #footer>
+        <button type="button" class="btn ghost" data-initial-focus @click="stopTarget = undefined">
+          {{ tr('取消', 'Cancel') }}
+        </button>
+        <button type="button" class="btn danger solid" :disabled="!sameRun" @click="confirmStop">
+          {{ tr('确认停止', 'Stop subagent') }}
+        </button>
+      </template>
+    </Modal>
     <PruneDialog
       v-if="batch?.kind === 'prune'"
       :targets="batch.targets"
@@ -375,6 +421,9 @@ async function stop(r: ChildRow) {
   </section>
 </template>
 <style scoped>
+.stop-subagent-message {
+  overflow-wrap: anywhere;
+}
 .agent-tools {
   display: flex;
   gap: 2px;
