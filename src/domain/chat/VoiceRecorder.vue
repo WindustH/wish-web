@@ -192,6 +192,7 @@ async function start() {
 defineExpose({ start, active: computed(() => state.value !== 'idle') });
 </script>
 <template>
+  <!-- Suppress the synthetic click: without a waveform it lands on the new Stop button. -->
   <Hint v-if="shortcut" :text="tr('点按录音，长按说话，松开发送', 'Tap to record or hold and release to send')">
     <button
       type="button"
@@ -201,6 +202,7 @@ defineExpose({ start, active: computed(() => state.value !== 'idle') });
       @pointerdown="beginPress"
       @pointermove="movePress"
       @pointerup="endPress"
+      @touchend.prevent
       @pointercancel="interrupted"
       @lostpointercapture="interrupted"
       @contextmenu.prevent
@@ -216,7 +218,9 @@ defineExpose({ start, active: computed(() => state.value !== 'idle') });
     @keydown.esc.stop="cancel"
   >
     <span v-if="intent === 'hold'" class="voice-release" :class="{ discard: overCancel }" role="status">
-      {{ overCancel ? tr('松开取消', 'Release to cancel') : tr('松开发送', 'Release to send') }}
+      {{
+        overCancel || state === 'requesting' ? tr('松开取消', 'Release to cancel') : tr('松开发送', 'Release to send')
+      }}
     </span>
     <button
       v-else

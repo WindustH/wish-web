@@ -22,7 +22,7 @@ const owner=ref('s1'),content=ref([]),mobile=ref(true);
 chat.sessionId.value='s1';
 const setAudio=enabled=>chat.capabilities.value={status:'ok',data:{input_modalities:enabled?['audio']:['text']}};
 setAudio(true);
-const t=window.fixture={chat,owner,content,mobile,setAudio,calls:0,grants:[],items:()=>attachmentDraftsFor(owner.value),draft:()=>attachmentDraftsFor(owner.value)[0]};
+const t=window.fixture={chat,owner,content,mobile,setAudio,sends:0,calls:0,grants:[],items:()=>attachmentDraftsFor(owner.value),draft:()=>attachmentDraftsFor(owner.value)[0]};
 const ctx=new AudioContext();
 const Audio=window.AudioContext;
 window.AudioContext=class extends Audio {
@@ -58,9 +58,10 @@ window.fetch=async(input,init)=>{
   return original(input,init);
 };
 chat.submitDraft=async(id,text,attachments)=>{
+  t.sends++;t.draftOnSubmit=!!t.draft() || !!document.querySelector('.inline-attachment-token');
   const {blocks}=await uploadAttachments(id,attachments,{upload:async(_,buffer)=>({sha256:'c'.repeat(64),byte_count:buffer.byteLength,mime_type:'audio/wav'})});
   await messageSend(id,{blocks,content:text,request_id:'voice-1'});
-  return false;
+  return !t.draftOnSubmit;
 };
 createApp({render:()=>h(TooltipProvider,{},()=>h('div',{class:'chat-pane',style:'height:100dvh'},[
   h('div',{style:'padding:18px 20px'},[h(UserEntry,{seq:1,content:content.value})]),
@@ -77,6 +78,55 @@ await browserFixture(html,async({js,send,until,click})=>{
   };
   assert.equal(await js('fixture.calls'),0);
   await writeScreenshot(send,'idle.png');
+  // Grant Chrome user activation for the synthetic AudioContext before any touch-down.
+  await start();await click('.voice-cancel');await until(`fixture.track.readyState==='ended'`,'audio ready');
+  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const center=selector=>js(`(()=>{const b=document.querySelector('${selector}').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()`);
+  const touch=(type,p)=>send('Input.dispatchTouchEvent',{type,touchPoints:p?[{...p,id:1}]:[]});
+  await send('Emulation.setTouchEmulationEnabled',{enabled:true});
+  const hold=async()=>{
+    const mic=await center('.voice-btn');
+    await touch('touchStart',mic);
+    await until(`!!document.querySelector('.voice-discard') && !!document.querySelector('.voice-time')`,'hold replaces stop with discard');
+    assert.ok(await js(`!document.querySelector('.voice-finish,.voice-cancel') && !fixture.sent`));
+    await js('fixture.phrase()');
+    return mic;
+  };
+  await js('fixture.audioContext=window.AudioContext;window.AudioContext=undefined');
+  await touch('touchStart',await center('.voice-btn'));await touch('touchEnd');await pause(180);
+  await js('window.AudioContext=fixture.audioContext');
+  await until(`!!document.querySelector('.voice-finish')`,'tap keeps recording for review');
+  await click('.voice-cancel');
+  await until(`fixture.track.readyState==='ended'`,'tap cancel');
+  await js(`fixture.getMedia=navigator.mediaDevices.getUserMedia;
+    navigator.mediaDevices.getUserMedia=async args=>{await new Promise(r=>fixture.grant=r);return fixture.getMedia(args)};fixture.track=null`);
+  await touch('touchStart',await center('.voice-btn'));
+  await until(`!!document.querySelector('.voice-discard')`,'hold while requesting permission');
+  await touch('touchEnd');await js(`fixture.grant();navigator.mediaDevices.getUserMedia=fixture.getMedia`);
+  await until(`fixture.track?.readyState==='ended' && !document.querySelector('.voice-strip')`,'late permission cannot start a released hold');
+  await hold();await touch('touchCancel');
+  await until(`!document.querySelector('.voice-strip') && fixture.track.readyState==='ended'`,'interrupted hold is discarded');
+  await hold();await pause(600);
+  await touch('touchMove',await center('.voice-discard'));
+  await until(`!!document.querySelector('.voice-discard.targeted')`,'slide lights up discard');
+  await writeScreenshot(send,'hold-cancel.png');
+  await touch('touchEnd');await pause(180);
+  assert.ok(await js(`!fixture.sent && !fixture.draft() && fixture.track.readyState==='ended' && !document.querySelector('.voice-strip')`));
+  const mic=await hold();await pause(600);
+  await touch('touchMove',await center('.voice-discard'));
+  await until(`!!document.querySelector('.voice-discard.targeted')`,'can reverse a slide');
+  await touch('touchMove',mic);
+  await until(`!!document.querySelector('.voice-discard:not(.targeted)')`,'sliding back disarms cancellation');
+  await writeScreenshot(send,'hold-send.png');
+  await touch('touchEnd');
+  await until('fixture.sent?.attachments?.[0]?.perceive','release submits a voice message');
+  assert.match(await js('fixture.sent.text'),/^<file-[a-f0-9]{64}>$/);
+  assert.ok(await js(`fixture.sends===1 && !fixture.draft() && !fixture.draftOnSubmit && fixture.track.readyState==='ended' && !document.querySelector('.inline-attachment-token,.voice-strip')`));
+  await js('fixture.sent=null');
+  await hold();await touch('touchEnd');
+  await until('fixture.sends===2 && !!fixture.sent','stationary release sends exactly once');
+  await js('fixture.sent=null');
+  await send('Emulation.setTouchEmulationEnabled',{enabled:false});
   await start();
   await until('fixture.analysis?.state==="running"','analysis is live');
   await click('.voice-cancel');
