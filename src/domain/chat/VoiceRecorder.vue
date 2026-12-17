@@ -3,7 +3,6 @@ import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
 import { toast } from '../../ui/toast.ts';
 import Icon from '../../ui/components/Icon.vue';
-import Hint from '../../ui/components/Hint.vue';
 import { useBackLayer } from '../../ui/composables/useBackLayer.ts';
 import VoiceWaveform from './VoiceWaveform.vue';
 import { maxVoiceSeconds, voiceWav } from './voiceRecording.ts';
@@ -193,34 +192,35 @@ defineExpose({ start, active: computed(() => state.value !== 'idle') });
 </script>
 <template>
   <!-- Suppress the synthetic click: without a waveform it lands on the new Stop button. -->
-  <Hint v-if="shortcut" :text="tr('点按录音，长按说话，松开发送', 'Tap to record or hold and release to send')">
-    <button
-      type="button"
-      class="send-btn voice-btn"
-      :aria-label="tr('录制语音', 'Record audio')"
-      :disabled="state !== 'idle' && intent === 'review'"
-      @pointerdown="beginPress"
-      @pointermove="movePress"
-      @pointerup="endPress"
-      @touchend.prevent
-      @pointercancel="interrupted"
-      @lostpointercapture="interrupted"
-      @contextmenu.prevent
-      @click.stop="!$event.detail && start()"
-    >
-      <Icon name="audio" class="voice-wave" :size="21" />
-    </button>
-  </Hint>
+  <button
+    v-if="shortcut"
+    :data-hint="state === 'idle' ? tr('点按录音 · 长按发送', 'Tap to record · Hold to send') : undefined"
+    type="button"
+    class="send-btn voice-btn"
+    :aria-label="tr('录制语音', 'Record audio')"
+    :disabled="state !== 'idle' && intent === 'review'"
+    @pointerdown="beginPress"
+    @pointermove="movePress"
+    @pointerup="endPress"
+    @touchend.prevent
+    @pointercancel="interrupted"
+    @lostpointercapture="interrupted"
+    @contextmenu.prevent
+    @click.stop="!$event.detail && start()"
+  >
+    <Icon name="audio" class="voice-wave" :size="21" />
+  </button>
   <div
     v-if="state !== 'idle' && intent !== 'pending'"
     class="voice-strip"
-    :class="{ holding: intent === 'hold' }"
+    :class="{ holding: intent === 'hold', discarding: overCancel }"
     @keydown.esc.stop="cancel"
   >
-    <span v-if="intent === 'hold'" class="voice-release" :class="{ discard: overCancel }" role="status">
-      {{
-        overCancel || state === 'requesting' ? tr('松开取消', 'Release to cancel') : tr('松开发送', 'Release to send')
-      }}
+    <span v-if="intent === 'hold'" class="voice-release" role="status">
+      <template v-if="state === 'requesting'">{{ tr('等待麦克风…', 'Waiting for microphone…') }}</template>
+      <template v-else>{{
+        overCancel ? tr('松开取消', 'Release to cancel') : tr('松开发送', 'Release to send')
+      }}</template>
     </span>
     <button
       v-else
@@ -234,7 +234,7 @@ defineExpose({ start, active: computed(() => state.value !== 'idle') });
     <span v-if="state === 'recording' || (intent === 'hold' && state === 'encoding')" class="voice-time"
       >{{ clock }} <small>/ 4:00</small></span
     >
-    <span v-else role="status">{{
+    <span v-else-if="intent !== 'hold'" role="status">{{
       state === 'requesting' ? tr('等待麦克风…', 'Waiting for microphone…') : tr('正在准备音频…', 'Preparing audio…')
     }}</span>
     <button
@@ -246,7 +246,7 @@ defineExpose({ start, active: computed(() => state.value !== 'idle') });
       :aria-label="tr('取消录音', 'Discard recording')"
       @click="cancel"
     >
-      <Icon name="x" />
+      <Icon name="x" :size="19" />
     </button>
     <button
       v-else-if="state === 'recording'"
@@ -291,6 +291,7 @@ defineExpose({ start, active: computed(() => state.value !== 'idle') });
 }
 .voice-timeline {
   grid-column: 1 / -1;
+  color: var(--fg-muted);
 }
 .voice-time {
   display: flex;
@@ -315,17 +316,37 @@ defineExpose({ start, active: computed(() => state.value !== 'idle') });
   font-weight: 400;
 }
 .voice-strip.holding {
-  grid-template-columns: auto 1fr 36px;
+  /* Keep the action on the playhead, independent of timer and target widths. */
+  grid-template-columns: 1fr auto 1fr;
   grid-template-rows: 36px 66px;
+  container-type: inline-size;
+}
+.holding .voice-time {
+  grid-area: 1 / 1;
+  justify-self: start;
+  padding-inline-start: 5px;
+  font-size: 16px;
+  gap: 6px;
+}
+.holding .voice-time::before {
+  width: 6px;
+  height: 6px;
+}
+@container (max-width: 360px) {
+  .holding .voice-time small {
+    display: none;
+  }
 }
 .voice-release {
   grid-area: 1 / 2;
-  justify-self: center;
-  white-space: nowrap;
   color: var(--fg-muted);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-align: center;
 }
-.voice-release.discard {
+.discarding .voice-release,
+.discarding .voice-timeline {
   color: var(--danger);
 }
 .voice-discard,
@@ -342,13 +363,18 @@ defineExpose({ start, active: computed(() => state.value !== 'idle') });
   cursor: pointer;
 }
 .voice-discard {
-  background: color-mix(in srgb, var(--danger) 14%, transparent);
-  color: var(--danger);
+  grid-area: 1 / 3;
+  justify-self: end;
+  margin-inline-end: 1px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: var(--fg-muted);
+  transition:
+    background-color var(--dur-fast),
+    color var(--dur-fast);
 }
 .voice-discard.targeted {
   background: var(--danger);
   color: var(--danger-fg);
-  box-shadow: 0 0 0 8px color-mix(in srgb, var(--danger) 16%, transparent);
 }
 .voice-finish :deep(rect) {
   fill: currentColor;

@@ -125,7 +125,7 @@ canvas {
   display: block;
   width: 100%;
   height: 100%;
-  color: var(--fg-muted);
+  color: inherit;
 }
 .voice-timeline::after {
   content: '';
