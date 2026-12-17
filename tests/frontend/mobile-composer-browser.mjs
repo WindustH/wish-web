@@ -67,6 +67,23 @@ await browserFixture(html,async({js,send,until,click})=>{
   await send('Emulation.setTouchEmulationEnabled',{enabled:true});
   await until('document.querySelector(".composer.mobile .composer-model") && document.querySelector(".composer-input").offsetHeight===36','collapsed conversation');
   assert.equal(await js('document.querySelector(".composer-model").offsetWidth'),0);
+  await js(`fixture.stops=0;fixture.chat.interrupt=async()=>{fixture.stops++};fixture.chat.stream.value={...fixture.chat.stream.value,active:true}`);
+  const openStop=async()=>{
+    await until('!!document.querySelector(".composer .send-btn.stop")','running conversation');
+    await tap('.composer .send-btn.stop');
+    await until('document.querySelector(".stop-session-dialog")?.getAnimations().length===0','mobile stop confirmation');
+    assert.equal(await js('fixture.stops'),0);
+  };
+  const closed=()=>until('!document.querySelector(".stop-session-dialog")','stop dialog closed');
+  await openStop();
+  await writeScreenshot(send,'stop-session.png');
+  await tap('.stop-session-dialog [data-initial-focus]');await closed();
+  await openStop();await js(`fixture.chat.stream.value={...fixture.chat.stream.value,active:false}`);await closed();
+  await js(`fixture.chat.stream.value={...fixture.chat.stream.value,active:true}`);
+  await openStop();await tap('.stop-session-dialog .btn.danger');await closed();
+  assert.equal(await js('fixture.stops'),1);
+  await js(`fixture.chat.stream.value={...fixture.chat.stream.value,active:false}`);
+  await until('!document.querySelector(".composer .send-btn.stop")','idle after stop');
   await writeScreenshot(send,'collapsed.png');
   await js(`fixture.chat.deliveries.value=[{id:'q',mode:'queue',text:'next',attachments:[]}]`);
   await until('document.querySelector(".composer-queue")?.offsetWidth>0','collapsed queue ready');

@@ -1,4 +1,5 @@
 {
+  "elicit-browser.mjs": "ci",
   "draft-files-browser.mjs": "ci",
   "file-drop-browser.mjs": "ci",
   "keyboard-composer-browser.mjs": "ci",

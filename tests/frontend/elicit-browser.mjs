@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { browserFixture } from './browserFixture.mjs';
+import { writeScreenshot } from '../artifacts.mjs';
+
+const html=`<!doctype html><html data-theme="dark"><meta name="viewport" content="width=device-width,initial-scale=1">
+<body><div id="app" style="display:flex;width:100vw;height:100dvh"></div><script type="module">
+import { createApp,h } from 'vue';
+import ElicitPane from '/src/features/sessions/elicit/ElicitPane.vue';
+import {registerBrowserPlatform} from '/src/platform/browser/index.ts';
+import '/src/styles/tokens.css';import '/src/styles/base.css';import '/src/styles/components.css';import '/src/styles/features.css';
+registerBrowserPlatform({namespace:'elicit-test',version:1});
+const doc={id:'draft',title:'让收藏重新有用',format:'wish.elicit/1',revision:1,history:[],nodes:[
+ {id:'goal',question:'哪一刻最希望看到过去的收藏？',topic:'阅读场景',options:['在通勤路上，想读点东西','在家整理资料，想找回原文','正在写作，想引用一个例子']},
+ {id:'source',question:'通常从哪里收藏？',options:['手机分享菜单','电脑浏览器']},
+ {id:'offline',parent:'goal',when:'在通勤路上，想读点东西',topic:'离线阅读',question:'地铁里没有信号，你更希望保留什么？',options:['最近收藏的几篇全文','所有标题，等联网再打开']},
+ {id:'count',parent:'offline',when:'最近收藏的几篇全文',question:'想留几篇？',options:['三篇','十篇']},
+ {id:'home',parent:'goal',when:'在家整理资料，想找回原文',question:'还记得哪些线索？',options:['来源','大意']},
+ {id:'other',parent:'goal',when:'uncertain',question:'换个角度，你一般有多久？',options:['几分钟','半小时']}
+]};
+window.fixture={doc,requests:[],hold:true};
+window.fetch=async(url,opts)=>{
+ const p=JSON.parse(opts.body);fixture.requests.push(p);
+ if(p.action==='list')return Response.json([{...doc,answered:0,total:6}]);
+ if(p.action==='decide'){
+  if(fixture.hold)await new Promise(resolve=>fixture.resume=resolve);
+  if(doc.revision!==p.revision)return Response.json({code:'elicit.conflict'},{status:409});
+  for(const d of p.decisions)doc.history.push({revision:++doc.revision,decisions:[d]});
+ }
+ return Response.json(doc)
+};
+createApp({render:()=>h(ElicitPane,{session:'s',active:true,enabled:true})}).mount('#app');
+</script></body></html>`;
+await browserFixture(html,async({js,click,send,until})=>{
+ const size=width=>send('Emulation.setDeviceMetricsOverride',{width,height:740,deviceScaleFactor:1,mobile:true});
+ const contains=t=>until(`document.querySelector('.elicit-pane').innerText.includes('${t}')`,t);
+ const tab=i=>click(`nav button:nth-child(${i})`);
+ const option=i=>click(`.option:nth-child(${i})`);
+ await size(390);await contains('让收藏');await click('.file');await contains('哪一刻');
+ await option(1);await contains('地铁里');await writeScreenshot(send,'offline.png');
+ await option(1);await contains('想留几篇');
+ assert.equal(await js('fixture.doc.history.length'),0,'children render before network acknowledgment');
+ await click('[data-kind=indifferent]');await contains('通常从哪里');
+ await js('fixture.hold=false;fixture.resume()');await until('fixture.doc.revision===4','serialized writes');
+ await tab(2);await contains('换个角度');await writeScreenshot(send,'tree.png');
+ assert.equal(await js('document.querySelectorAll(".dormant").length'),2);
+ await click('.record');await option(2);await contains('还记得');
+ await tab(3);assert.equal(await js('document.querySelectorAll(".record").length'),1);
+ await click('.record');await option(1);await contains('通常从哪里');
+ await tab(3);await contains('无所谓');assert.equal(await js('document.querySelectorAll(".record").length'),3);
+ await click('.decision .icon-only');await js(`const q=document.querySelector('.editor textarea');q.value='修改问题';q.dispatchEvent(new Event('input'))`);
+ await click('.editor .primary');await tab(3);await contains('修改问题');
+ await tab(1);await size(320);await click('footer button');await contains('修改问题');
+ assert.ok(await js(`document.querySelector('.elicit-pane').scrollWidth<=innerWidth`));
+ assert.equal(await js(`fixture.requests.filter(p=>p.action==='more').length`),0);
+ await click('footer button:last-child');await until(`fixture.requests.some(p=>p.action==='more')`,'manual follow-up');
+ console.log('Elicit: local depth-first choices, dormant branches, review, rewrite, manual expansion passed.');
+});
