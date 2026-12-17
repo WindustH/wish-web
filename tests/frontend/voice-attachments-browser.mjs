@@ -14,6 +14,8 @@ import {uploadAttachments,attachmentDraftsFor} from '/src/core/attachments.ts';
 import {messageSend} from '/src/core/api/endpoints.ts';
 import {fileMentionKey} from '/src/domain/references/useFileMention.ts';
 import AttachmentPreview from '/src/domain/media/AttachmentPreview.vue';
+import HoverHintHost from '/src/ui/components/HoverHintHost.vue';
+import {routeLocationKey} from 'vue-router';
 import Composer from '/src/domain/chat/Composer.vue';
 import UserEntry from '/src/domain/chat/entries/UserEntry.vue';
 import '/src/styles/tokens.css';import '/src/styles/base.css';import '/src/styles/components.css';import '/src/styles/features.css';
@@ -65,8 +67,8 @@ chat.submitDraft=async(id,text,attachments)=>{
 };
 createApp({render:()=>h(TooltipProvider,{},()=>h('div',{class:'chat-pane',style:'height:100dvh'},[
   h('div',{style:'padding:18px 20px'},[h(UserEntry,{seq:1,content:content.value})]),
-  h(AttachmentPreview), h(Composer,{mobile:mobile.value,owner:owner.value})
-]))}).provide(fileMentionKey,async item=>t.opened=item).mount('#app');
+  h(HoverHintHost), h(AttachmentPreview), h(Composer,{mobile:mobile.value,owner:owner.value})
+]))}).provide(routeLocationKey,{fullPath:'/s/s1'}).provide(fileMentionKey,async item=>t.opened=item).mount('#app');
 </script></body></html>`;
 await browserFixture(html,async({js,send,until,click})=>{
   const resize=width=>send('Emulation.setDeviceMetricsOverride',{width,height:810,deviceScaleFactor:2,mobile:width<900});
@@ -285,7 +287,22 @@ await browserFixture(html,async({js,send,until,click})=>{
   await js('fixture.owner.value="s3"');
   await until('fixture.camera.readyState==="ended" && !document.querySelector(".camera-preview") && !fixture.draft()','switch closes camera without attaching a frame');
   await js('fixture.mobile.value=false;fixture.content.value=[]');
-  await resize(1100);await start();
+  await resize(1100);
+  const button=await center('.voice-btn');
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',...button});
+  await until(`!!document.querySelector('.control-tooltip')`,'idle microphone hint');
+  await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...button});
+  await until(`!!document.querySelector('.voice-discard')`,'mouse hold');
+  const target=await center('.voice-discard');
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,...target});
+  await until(`!!document.querySelector('.voice-discard.targeted')`,'mouse reached discard');
+  await pause(900); // Stay past the tooltip delay while the pointer is captured on the mic.
+  assert.equal(await js(`!!document.querySelector('.control-tooltip')`),false,'no tooltip covers discard');
+  assert.ok(Math.abs((await center('.voice-release')).x-(await center('.voice-timeline')).x)<1);
+  await writeScreenshot(send,'desktop-discard.png');
+  await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,...target});
+  await until(`!document.querySelector('.voice-strip') && fixture.track.readyState==='ended'`,'mouse discard');
+  await start();
   await js("document.documentElement.dataset.theme='light';fixture.phrase()");
   await new Promise(resolve=>setTimeout(resolve,1850));
   await writeScreenshot(send,'desktop.png');
