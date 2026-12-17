@@ -295,6 +295,8 @@ const hasTasksTab = computed(() =>
   tabs.value.some((t) => t.kind === 'background' || t.kind === 'terminal' || t.kind === 'subagents'),
 );
 const hasLibraryTab = computed(() => tabs.value.some((t) => t.kind === 'library'));
+const ElicitPane = defineAsyncComponent(() => import('./elicit/ElicitPane.vue'));
+const hasElicitTab = computed(() => tabs.value.some((t) => t.kind === 'elicit'));
 const hasSideQuestionTab = computed(() => tabs.value.some((t) => t.kind === 'side-question'));
 const hasBrowserTab = computed(() => hasDeviceBrowser && tabs.value.some((t) => t.kind === 'browser'));
 // Keep stable DOM order for mounted file panels so tab drag-reordering never reloads iframes/PDFs.
@@ -791,6 +793,7 @@ defineExpose({
             <SessionFileTab
               :session="session"
               :file="tab.file!"
+              :elicit-enabled="snapshot?.descriptor?.tools?.elicit"
               :working-directory="snapshot?.descriptor?.cwd"
               :mobile="mobile"
               :active="open && activeTab.id === tab.id && (!switcherOpen || !!morphing)"
@@ -906,6 +909,15 @@ defineExpose({
             />
           </div>
 
+          <div v-if="hasElicitTab" v-show="activeTab.kind === 'elicit'" class="sp-panel-slot">
+            <ElicitPane
+              :key="`elicit:${session}`"
+              :session="session"
+              :enabled="snapshot?.descriptor?.tools?.elicit"
+              :active="open && activeTab.kind === 'elicit' && !switcherOpen"
+              @settings="handleOpenPanel('settings')"
+            />
+          </div>
           <div v-if="hasSideQuestionTab" v-show="activeTab.kind === 'side-question'" class="sp-panel-slot">
             <SessionSideQuestion
               :key="`side-question:${session}`"

@@ -32,6 +32,8 @@ export interface ToolSwitches {
   ask_user_delivery?: ToolDelivery;
   shell: boolean;
   ask_user: boolean;
+  elicit?: boolean;
+  elicit_delivery?: ToolDelivery;
   mcp: boolean;
   web_search: boolean;
   web_fetch?: boolean;

@@ -1,0 +1,505 @@
+<script setup lang="ts">
+import { computed, ref, watch, nextTick } from 'vue';
+import { tr } from '../../../core/i18n/tr.ts';
+import Icon from '../../../ui/components/Icon.vue';
+import { saveBlob } from '../../../ui/download.ts';
+import { toast } from '../../../ui/toast.ts';
+import { tree, type Answer, type Row } from './tree.ts';
+import { useElicit } from './useElicit.ts';
+const props = defineProps<{ session: string; enabled?: boolean; active: boolean; fileId?: string }>();
+defineEmits<{ settings: [] }>();
+const { files, doc, busy, saving, blocked, error, conflict, fetchFile, choose, mutate, retry, reload, more, asked } =
+  useElicit(props);
+const title = ref(''),
+  upload = ref<HTMLInputElement>(),
+  body = ref<HTMLElement>();
+const tabs = computed(
+  () =>
+    [
+      { key: 'ask', name: tr('探索', 'Explore') },
+      { key: 'tree', name: tr('分支', 'Tree') },
+      { key: 'log', name: tr('判断记录', 'Choices') },
+      { key: 'history', name: tr('版本', 'Versions') },
+    ] as const,
+);
+const mode = ref<'ask' | 'tree' | 'log' | 'history'>('ask');
+const labels = computed(() => ({
+  uncertain: tr('不确定', 'Not sure'),
+  indifferent: tr('无所谓', 'No preference'),
+  none_of_these: tr('都不像', 'None fit'),
+  custom: tr('补充', 'Other'),
+}));
+const specials = ['uncertain', 'indifferent', 'none_of_these'] as const;
+const label = (key: string) =>
+  Object.hasOwn(labels.value, key) ? labels.value[key as keyof typeof labels.value] : key;
+const answerText = (a: Answer) => a.selected ?? (a.kind === 'custom' ? a.note : label(a.kind));
+const state = computed(() => (doc.value ? tree(doc.value) : null));
+const focusId = ref(''),
+  editing = ref(false),
+  draftQ = ref(''),
+  draftA = ref('');
+const search = ref(''),
+  filter = ref(''),
+  collapsed = ref(new Set<string>());
+const row = computed(() => {
+  const chosen = state.value?.byId.get(focusId.value);
+  return chosen?.active ? chosen : state.value?.next;
+});
+const current = computed(() => row.value?.node);
+const previous = computed(() => {
+  const s = state.value;
+  if (!s || !doc.value) return;
+  for (let i = doc.value.history.length - 1; i >= 0; i--) {
+    const step = doc.value.history[i]!;
+    for (const choice of step.decisions) {
+      const r = s.byId.get(choice.id);
+      if (r?.active && r.answer && r !== row.value) return r;
+    }
+  }
+  return undefined;
+});
+const displayed = computed(() => {
+  const rows = state.value?.rows ?? [];
+  if (mode.value === 'tree') {
+    const hidden = new Set<string>();
+    return rows.filter((r) => {
+      if (r.parent && (collapsed.value.has(r.parent.node.id) || hidden.has(r.parent.node.id))) {
+        hidden.add(r.node.id);
+        return false;
+      }
+      return true;
+    });
+  }
+  const query = search.value.trim().toLowerCase();
+  return rows.filter(
+    (r) =>
+      r.active &&
+      r.answer &&
+      (!filter.value || r.answer.kind === filter.value) &&
+      (!query ||
+        [r.node.topic, r.node.question, r.answer.question, r.answer.note, answerText(r.answer)]
+          .join(' ')
+          .toLowerCase()
+          .includes(query)),
+  );
+});
+const context = computed(() => {
+  const trail: Row[] = [];
+  for (let r = row.value?.parent; r; r = r.parent) trail.unshift(r);
+  return trail;
+});
+const pane = ref<HTMLElement>();
+function toTop() {
+  void nextTick(() => {
+    if (body.value) body.value.scrollTop = 0;
+  });
+}
+function show(r?: Row) {
+  mode.value = 'ask';
+  focusId.value = r?.node.id ?? '';
+  editing.value = false;
+  toTop();
+  pane.value?.focus({ preventScroll: true });
+}
+function switchTab(tab: typeof mode.value) {
+  mode.value = tab;
+  editing.value = false;
+  focusId.value = '';
+  toTop();
+}
+watch(
+  () => doc.value?.id,
+  () => {
+    switchTab('ask');
+    search.value = '';
+    filter.value = '';
+    collapsed.value.clear();
+  },
+);
+function flip(id: string) {
+  if (collapsed.value.has(id)) collapsed.value.delete(id);
+  else collapsed.value.add(id);
+}
+function decide(a: Answer | null) {
+  if (!current.value || busy.value || error.value) return;
+  const id = current.value.id;
+  const oldCount = state.value?.answered.length ?? 0;
+  const old = row.value?.answer;
+  choose({ id, answer: a });
+  const after = state.value!;
+  const dropped = oldCount - after.answered.length - (a ? 0 : 1);
+  if (dropped > 0)
+    toast(
+      tr(
+        `已收起 ${dropped} 个旧分支判断，改回可恢复`,
+        `${dropped} choices moved off this path. Switch back to restore them.`,
+      ),
+    );
+  // The closest unanswered descendant takes priority even when reviewing a later root.
+  const start = after.rows.findIndex((r) => r.node.id === id);
+  let next: Row | undefined;
+  for (let i = start + 1; i < after.rows.length; i++) {
+    const r = after.rows[i]!;
+    if (r.depth <= after.rows[start]!.depth) break;
+    if (r.active && !r.answer) {
+      next = r;
+      break;
+    }
+  }
+  show(a ? next : after.byId.get(id));
+  if (old && a && after.next === undefined) mode.value = 'log';
+}
+function pick(a: Answer) {
+  const q = row.value?.answer?.question;
+  decide(q ? { ...a, question: q } : a);
+}
+function edit(r: Row) {
+  show(r);
+  draftQ.value = r.answer?.question ?? r.node.question;
+  draftA.value = r.answer?.note ?? '';
+  editing.value = true;
+}
+function saveEdit() {
+  const n = current.value;
+  const q = draftQ.value.trim(),
+    note = draftA.value.trim();
+  if (!n || !q) return;
+  const a = row.value?.answer;
+  const sameQuestion = q === (a?.question ?? n.question);
+  const choice: Answer =
+    sameQuestion && a && a.kind !== 'custom'
+      ? { kind: a.kind, selected: a.selected }
+      : { kind: note ? 'custom' : 'uncertain' };
+  decide({ ...choice, question: q !== n.question ? q : undefined, note: note || undefined });
+}
+function onKey(e: KeyboardEvent) {
+  if (
+    e.isComposing ||
+    e.repeat ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.altKey ||
+    editing.value ||
+    mode.value !== 'ask' ||
+    !current.value ||
+    e.target instanceof HTMLInputElement ||
+    e.target instanceof HTMLTextAreaElement
+  )
+    return;
+  const opt = current.value.options[Number(e.key) - 1];
+  if (opt && /^[1-8]$/.test(e.key)) pick({ kind: 'preference', selected: opt });
+  else if (e.key === '0') pick({ kind: 'uncertain' });
+  else if (e.key === 'ArrowLeft' && previous.value) show(previous.value);
+  else return;
+  e.preventDefault();
+  e.stopPropagation();
+}
+function download() {
+  if (doc.value)
+    saveBlob(
+      new Blob([JSON.stringify(doc.value)], { type: 'application/json' }),
+      `${doc.value.title.replace(/[\\/:*?"<>|]/g, '-')}.elicit.json`,
+    );
+}
+async function load(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    if (file.size > 8 * 1024 * 1024) throw Error();
+    const document = JSON.parse(await file.text());
+    await mutate({ action: 'import', document });
+  } catch {
+    error.value = tr('文件格式错误或超过 8 MiB', 'Invalid file or larger than 8 MiB');
+  }
+}
+async function create() {
+  if (!title.value.trim()) return;
+  const d = await mutate({ action: 'create', title: title.value.trim() });
+  if (d) title.value = '';
+}
+async function restore(at: number) {
+  if (!doc.value) return;
+  const d = await mutate({ action: 'restore', id: doc.value.id, revision: doc.value.revision, at });
+  if (d) switchTab('log');
+}
+</script>
+<template>
+  <section ref="pane" class="elicit-pane" tabindex="-1" @keydown="onKey">
+    <div v-if="!enabled" class="empty">
+      <Icon name="elicit" :size="26" />
+      <p>{{ tr('请在会话设置中启用意图探索', 'Enable Elicit in session settings') }}</p>
+      <button class="btn sm" @click="$emit('settings')">{{ tr('会话设置', 'Settings') }}</button>
+    </div>
+    <template v-else>
+      <div v-if="error" class="warning" role="alert">
+        <span>{{ error }}</span
+        ><button v-if="conflict" class="btn sm" @click="reload">{{ tr('读取最新版', 'Reload latest') }}</button
+        ><button v-else class="btn sm" @click="retry">{{ tr('重试', 'Retry') }}</button>
+      </div>
+      <template v-if="doc && state">
+        <div class="bar">
+          <button
+            v-if="!fileId"
+            class="btn ghost icon-only sm"
+            :disabled="blocked"
+            :aria-label="tr('所有探索', 'All files')"
+            @click="fetchFile()"
+          >
+            <Icon name="arrow-left" :size="16" />
+          </button>
+          <strong>{{ doc.title }}</strong>
+          <small>{{
+            saving ? tr('保存中…', 'Saving…') : tr(`已答 ${state.answered.length}`, `${state.answered.length} answered`)
+          }}</small>
+          <button class="btn ghost icon-only sm" :aria-label="tr('导出文件', 'Export file')" @click="download">
+            <Icon name="download" :size="16" />
+          </button>
+        </div>
+        <nav>
+          <button
+            v-for="t in tabs"
+            :key="t.key"
+            :class="{ selected: mode === t.key }"
+            :aria-pressed="mode === t.key"
+            @click="switchTab(t.key)"
+          >
+            {{ t.name }}
+          </button>
+        </nav>
+        <div ref="body" class="scroll">
+          <template v-if="mode === 'ask'">
+            <template v-if="row && current">
+              <div v-if="context.length" class="trail">
+                <button v-for="r in context" :key="r.node.id" :title="r.node.question" @click="show(r)">
+                  {{ answerText(r.answer!) }} <Icon name="chevron-right" :size="12" />
+                </button>
+              </div>
+              <form v-if="editing" class="editor" @submit.prevent="saveEdit">
+                <label class="field"
+                  ><span>{{ tr('问题', 'Question') }}</span
+                  ><textarea class="textarea" v-model="draftQ" rows="3" required />
+                </label>
+                <label class="field"
+                  ><span>{{ tr('补充或改写回答', 'Add a note or rewrite your answer') }}</span
+                  ><textarea
+                    class="textarea"
+                    rows="4"
+                    v-model="draftA"
+                    :placeholder="tr('也可以留空表示不确定', 'Leave blank if unsure')"
+                  />
+                </label>
+                <p>
+                  {{
+                    tr(
+                      '改题后，原问题的后续分支将收起，不会删除。',
+                      'Rewriting the question sets its old branches aside without deleting them.',
+                    )
+                  }}
+                </p>
+                <div class="actions">
+                  <button class="btn ghost sm" type="button" @click="editing = false">{{ tr('取消', 'Cancel') }}</button
+                  ><button v-if="row.answer" type="button" class="btn sm" @click="decide(null)">
+                    {{ tr('清除判断', 'Clear') }}</button
+                  ><button class="btn primary sm" :disabled="!draftQ.trim() || busy">{{ tr('保存', 'Save') }}</button>
+                </div>
+              </form>
+              <div v-else class="question">
+                <div class="heading">
+                  <small>{{ current.topic || tr('哪项更接近？', 'Which is closer?') }}</small
+                  ><button class="btn ghost sm" @click="edit(row)">
+                    <Icon name="pencil" :size="13" />{{ tr('改题 / 补充', 'Edit / note') }}
+                  </button>
+                </div>
+                <h3 aria-live="polite">{{ row.answer?.question ?? current.question }}</h3>
+                <p v-if="row.answer?.note" class="note">{{ row.answer.note }}</p>
+                <div class="options">
+                  <button
+                    v-for="(opt, i) in current.options"
+                    :key="i"
+                    class="option"
+                    :aria-pressed="row.answer?.selected === opt"
+                    :disabled="busy || !!error"
+                    @click="pick({ kind: 'preference', selected: opt })"
+                  >
+                    <kbd>{{ i + 1 }}</kbd
+                    ><span>{{ opt }}</span
+                    ><Icon :name="row.answer?.selected === opt ? 'check' : 'chevron-right'" :size="15" />
+                  </button>
+                </div>
+                <p class="hint">
+                  {{
+                    tr(
+                      '只选相对更接近的一项，不代表完全认同。',
+                      'Choose the closest option, not necessarily an exact fit.',
+                    )
+                  }}
+                </p>
+              </div>
+            </template>
+            <div v-else class="empty">
+              <Icon name="elicit" :size="26" />
+              <h3>
+                {{
+                  state.answered.length ? tr('这条路径已走完', 'Path complete') : tr('还没有问题', 'No questions yet')
+                }}
+              </h3>
+              <p>
+                {{
+                  asked
+                    ? tr(
+                        '已发送给当前对话，新增分支会出现在这里。',
+                        'Requested in this conversation. New branches will appear here.',
+                      )
+                    : tr(
+                        '可以先到这里。需要更多分支时，再请当前对话补题。',
+                        'Stop here or ask the current conversation for more branches.',
+                      )
+                }}
+              </p>
+              <button v-if="state.answered.length" class="btn sm" @click="switchTab('log')">
+                {{ tr('复查判断', 'Review choices') }}
+              </button>
+            </div>
+          </template>
+          <template v-else-if="mode === 'tree' || mode === 'log'">
+            <div v-if="mode === 'log'" class="filters">
+              <input
+                type="search"
+                class="input"
+                v-model="search"
+                :placeholder="tr('搜索问题和回答', 'Search choices')"
+              /><select class="input" v-model="filter" :aria-label="tr('筛选', 'Filter')">
+                <option value="">{{ tr('全部', 'All') }}</option>
+                <option v-for="key in specials" :key="key" :value="key">{{ label(key) }}</option>
+              </select>
+            </div>
+            <p v-else class="hint">
+              {{
+                tr('高亮为当前路径，灰色分支仅供预览。', 'Active paths are highlighted. Other branches are previews.')
+              }}
+            </p>
+            <div
+              v-for="r in displayed"
+              :key="r.node.id"
+              class="decision"
+              :class="{ branch: mode === 'tree', dormant: !r.active, child: mode === 'tree' && r.parent }"
+              :style="mode === 'tree' ? { marginInlineStart: Math.min(r.depth, 7) * 15 + 'px' } : undefined"
+            >
+              <button
+                v-if="mode === 'tree' && r.children.length"
+                class="btn ghost sm icon-only fold"
+                :aria-expanded="!collapsed.has(r.node.id)"
+                :aria-label="tr('展开或折叠', 'Toggle branch')"
+                @click="flip(r.node.id)"
+              >
+                <Icon :name="collapsed.has(r.node.id) ? 'chevron-right' : 'chevron-down'" :size="15" />
+              </button>
+              <button class="record" :disabled="!r.active" @click="show(r)">
+                <small v-if="mode === 'tree' && r.node.when">{{ tr('若选', 'If') }} · {{ label(r.node.when) }}</small
+                ><span>{{ r.answer?.question ?? r.node.question }}</span
+                ><b v-if="r.answer">{{ answerText(r.answer) }}</b
+                ><small v-if="r.answer?.note && r.answer.kind !== 'custom'">{{ r.answer.note }}</small>
+              </button>
+              <button
+                v-if="r.active"
+                class="btn ghost icon-only sm"
+                :aria-label="tr('编辑问题与回答', 'Edit question and answer')"
+                @click="edit(r)"
+              >
+                <Icon name="pencil" :size="14" />
+              </button>
+            </div>
+            <p v-if="!displayed.length" class="hint">{{ tr('暂无记录', 'No records') }}</p>
+          </template>
+          <template v-else>
+            <p class="hint">
+              {{
+                tr(
+                  '每次判断自动保存。恢复只影响判断，保留新题与后续版本。',
+                  'Choices are saved automatically. Restoring keeps new questions and later versions.',
+                )
+              }}
+            </p>
+            <div class="decision" v-for="step in [...doc.history].reverse()" :key="step.revision">
+              <div class="record">
+                <small>v{{ step.revision }}</small
+                ><template v-for="d in step.decisions" :key="d.id"
+                  ><span>{{ d.answer?.question ?? state.byId.get(d.id)?.node.question }}</span
+                  ><b>{{ d.answer ? answerText(d.answer) : tr('已清除', 'Cleared') }}</b></template
+                >
+              </div>
+              <button
+                class="btn ghost sm"
+                :disabled="blocked || step.revision === doc.revision"
+                @click="restore(step.revision)"
+              >
+                {{ tr('恢复', 'Restore') }}
+              </button>
+            </div>
+          </template>
+        </div>
+        <div class="specials" v-if="mode === 'ask' && row && !editing">
+          <button
+            v-for="key in specials"
+            :key="key"
+            class="btn sm ghost"
+            :aria-pressed="row.answer?.kind === key"
+            :disabled="busy || !!error"
+            :data-kind="key"
+            @click="pick({ kind: key })"
+          >
+            {{ label(key) }}
+          </button>
+        </div>
+        <footer v-if="!editing">
+          <button v-if="mode === 'ask'" class="btn sm ghost" :disabled="!previous" @click="show(previous)">
+            <Icon name="chevron-left" :size="15" />{{ tr('上一题', 'Back') }}
+          </button>
+          <button v-else class="btn sm ghost" @click="show()">{{ tr('继续探索', 'Explore') }}</button>
+          <button class="btn sm" :disabled="blocked || asked || !!error" @click="more">
+            <Icon name="plus" :size="14" />{{
+              asked ? tr('已请求补题', 'Requested') : tr('请当前对话补题', 'Ask chat for more')
+            }}
+          </button>
+        </footer>
+      </template>
+      <div v-else-if="!fileId" class="scroll">
+        <form class="create" @submit.prevent="create">
+          <input
+            class="input"
+            v-model="title"
+            :placeholder="tr('想探索什么？', 'What to explore?')"
+            maxlength="80"
+          /><button class="btn sm" :disabled="busy || !title.trim()">
+            <Icon name="plus" :size="15" />{{ tr('新建', 'New') }}
+          </button>
+        </form>
+        <div class="heading">
+          <small>{{ tr('本会话的探索文件', 'Session files') }}</small
+          ><button class="btn ghost sm" :disabled="busy" @click="upload?.click()">
+            <Icon name="upload" :size="14" />{{ tr('导入', 'Import') }}</button
+          ><input ref="upload" type="file" accept=".json,application/json" hidden @change="load" />
+        </div>
+        <button class="file" v-for="f in files" :key="f.id" @click="fetchFile(f.id)">
+          <Icon name="elicit" :size="17" /><span
+            >{{ f.title
+            }}<small>{{
+              tr(`已答 ${f.answered} 项 · 全树 ${f.total} 题`, `${f.answered} choices · ${f.total} questions in tree`)
+            }}</small></span
+          ><Icon name="chevron-right" :size="14" />
+        </button>
+        <p v-if="!files.length && !busy" class="hint">
+          {{
+            tr(
+              '让当前对话用 elicit 预先设计多条路径，也可以在这里新建文件。点选不会调用模型。',
+              'Ask this chat to prebuild paths with elicit, or create a file here. Choices never start a model call.',
+            )
+          }}
+        </p>
+      </div>
+    </template>
+  </section>
+</template>
+<style scoped src="./elicit.css"></style>

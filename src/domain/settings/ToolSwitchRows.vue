@@ -48,8 +48,17 @@ const rows = computed(() => {
       name: 'Ask User',
       hint: i18n.t('tools.ask.hint'),
     },
+    {
+      key: 'elicit' as const,
+      name: tr('意图探索', 'Elicit'),
+      hint: tr(
+        '在侧栏预设判断分支，只有手动补题才会唤起对话',
+        'Prebuild preference branches. Only a manual request for more questions starts a turn.',
+      ),
+    },
   ];
   return candidates
+    .filter((row) => row.key !== 'elicit' || tools.value.elicit !== undefined)
     .filter((row) => !props.include || props.include.includes(row.key))
     .map((row) =>
       row.key === 'web_search' && props.searchAvailable === false
@@ -78,7 +87,16 @@ const taskChoices = computed(() =>
     : [{ value: 'off', label: i18n.t('tools.shellOff') }],
 );
 function setCapability(
-  key: 'image_generate' | 'browser' | 'ask_user' | 'web_fetch' | 'web_search' | 'blob' | 'history_search' | 'sessions',
+  key:
+    | 'image_generate'
+    | 'browser'
+    | 'elicit'
+    | 'ask_user'
+    | 'web_fetch'
+    | 'web_search'
+    | 'blob'
+    | 'history_search'
+    | 'sessions',
   value: string,
 ) {
   tools.value[key] = value !== 'off';
@@ -89,6 +107,7 @@ function deliveryKey(
     | 'shell'
     | 'image_generate'
     | 'browser'
+    | 'elicit'
     | 'ask_user'
     | 'web_fetch'
     | 'web_search'
@@ -101,6 +120,7 @@ function deliveryKey(
     : (`${key}_delivery` as
         | 'image_generate_delivery'
         | 'browser_delivery'
+        | 'elicit_delivery'
         | 'ask_user_delivery'
         | 'web_fetch_delivery'
         | 'web_search_delivery'
@@ -113,6 +133,7 @@ function delivery(
     | 'shell'
     | 'image_generate'
     | 'browser'
+    | 'elicit'
     | 'ask_user'
     | 'web_fetch'
     | 'web_search'
@@ -122,7 +143,9 @@ function delivery(
 ): ToolDelivery {
   return (
     tools.value[deliveryKey(key)] ??
-    (key === 'shell' || key === 'sessions' || key === 'browser' || key === 'blob' ? 'command' : 'tool')
+    (key === 'elicit' || key === 'shell' || key === 'sessions' || key === 'browser' || key === 'blob'
+      ? 'command'
+      : 'tool')
   );
 }
 function capabilityValue(key: Exclude<(typeof rows.value)[number]['key'], 'shell'>) {

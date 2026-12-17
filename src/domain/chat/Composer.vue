@@ -10,6 +10,7 @@ import { inject } from 'vue';
 import type { InputMode, QueuedAttachment } from '../../core/api/types.ts';
 import { replyContextKey } from '../references/context.ts';
 import type { ReplyReference } from '../../core/replyReferences.ts';
+import { bus } from '../../core/bus.ts';
 import { interruptReply } from './interruptReply.ts';
 import { historyPage, blobUrl, supportsAutomaticMedia } from '../../core/api/endpoints.ts';
 import { cfg } from '../../core/config.ts';
@@ -79,7 +80,7 @@ const props = defineProps<{
 
 // A landscape iPad uses desktop layout (and often a Mac user agent), but
 // capture still belongs to the device picker, not the desktop viewfinder.
-const systemCamera = computed(
+const mobileDevice = computed(
   () => props.mobile || isIosDevice() || isAndroidApp() || /Android/i.test(navigator.userAgent),
 );
 const recordingHelp = ref(false);
@@ -87,10 +88,10 @@ const windowSecure = window.isSecureContext;
 const menuItems = computed<MenuItem[]>(() => [
   { key: 'image', icon: 'image', label: i18n.t('chat.image') },
   { key: 'file', icon: 'paperclip', label: i18n.t('chat.attachment') },
-  ...(canRecordVoice() || systemCamera.value
+  ...(canRecordVoice() || mobileDevice.value
     ? [{ key: 'record', icon: 'audio', label: tr('录音', 'Record audio'), disabled: !canCapture.value }]
     : []),
-  ...(systemCamera.value
+  ...(mobileDevice.value
     ? [
         { key: 'camera', icon: 'camera', label: tr('拍照', 'Take photo'), disabled: !canCapture.value },
         { key: 'video', icon: 'video', label: tr('录像', 'Record video'), disabled: !canCapture.value },
@@ -108,7 +109,7 @@ function chooseAction(key: string) {
   } else if (key === 'record') {
     if (voiceAvailable.value) void voice.value?.start();
     else if (canCapture.value) recordingHelp.value = true;
-  } else if (key === 'camera' && !systemCamera.value) {
+  } else if (key === 'camera' && !mobileDevice.value) {
     if (canCapture.value) cameraOpen.value = true;
   } else if (key === 'image' || key === 'file' || key === 'audio' || key === 'camera' || key === 'video') {
     // Start the picker in the activation event, retaining the editor's last caret.
@@ -667,9 +668,36 @@ async function createEmptySession() {
   }
 }
 
-async function onStop() {
-  if (live.value && !sending.value) await interruptReply(props.owner);
+// Do not carry consent across a session switch, run completion, or server change.
+const stopKey = computed(() => {
+  if (!live.value || !activePage.value || sending.value || !running.value || props.owner !== chat.sessionId.value)
+    return;
+  const session = chat.snapshot.value;
+  return JSON.stringify([submissionKey.value, session?.running_since, session?.last_run?.sequence]);
+});
+const stopTarget = ref<string>();
+watch(
+  stopKey,
+  () => {
+    stopTarget.value = undefined;
+  },
+  { flush: 'sync' },
+);
+function onStop() {
+  if (!stopKey.value) return;
+  if (mobileDevice.value) stopTarget.value = stopKey.value;
+  else void interruptReply(props.owner);
 }
+function confirmStop() {
+  if (!stopTarget.value || stopKey.value !== stopTarget.value) return;
+  stopTarget.value = undefined;
+  void interruptReply(props.owner);
+}
+onBeforeUnmount(
+  bus.on('chat.stop-request', (session) => {
+    if (session === props.owner) onStop();
+  }),
+);
 
 // Drafts are written a moment after typing stops; landing them on the way out keeps the last
 // keystrokes, and an emptied field (a sent message) is already written at once by the writer.
@@ -858,6 +886,29 @@ function onKeydown(e: KeyboardEvent) {
         </Menu>
         <slot name="tools" />
       </div>
+      <Modal
+        v-if="stopTarget"
+        :open="true"
+        compact
+        content-class="stop-session-dialog"
+        :title="tr('停止当前任务？', 'Stop current task?')"
+        @close="stopTarget = undefined"
+      >
+        <p>
+          {{
+            tr(
+              '将中断当前会话正在进行的工作。会话记录会保留。',
+              'Interrupt work in this conversation? History will be kept.',
+            )
+          }}
+        </p>
+        <template #footer>
+          <button type="button" class="btn ghost" data-initial-focus @click="stopTarget = undefined">
+            {{ tr('取消', 'Cancel') }}
+          </button>
+          <button type="button" class="btn danger solid" @click="confirmStop">{{ tr('确认停止', 'Stop task') }}</button>
+        </template>
+      </Modal>
       <Modal
         v-if="recordingHelp"
         :open="true"

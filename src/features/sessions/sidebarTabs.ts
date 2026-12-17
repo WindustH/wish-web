@@ -150,6 +150,7 @@ function normalizeState(raw: PersistedTabState): PersistedTabState {
     'background',
     'terminal',
     'subagents',
+    'elicit',
     'side-question',
     ...(hasDeviceBrowser ? ['browser'] : []),
   ]);

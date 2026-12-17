@@ -63,6 +63,8 @@ export function noticeFailed(entry: GroupEntry): boolean {
 /** What a notice is called, in the words its own window is titled with. */
 export function noticeLabel(entry: GroupEntry): string {
   const metadata = entry.payload?.metadata;
+  if (metadata?.source === 'elicit_update')
+    return metadata.more ? tr('请求补题', 'More questions requested') : tr('偏好更新', 'Preferences updated');
   if (metadata?.source === 'event_delivery') {
     const mode = metadata.proactive ? tr('自动唤醒', 'Wake-up') : tr('事件上下文', 'Context');
     return `${mode} · ${eventLabel(metadata.event_type)}`;
@@ -88,6 +90,7 @@ export function noticeLabel(entry: GroupEntry): string {
 
 export const noticeIconName = (entry: GroupEntry): string => {
   const metadata = entry.payload?.metadata;
+  if (metadata?.source === 'elicit_update') return 'elicit';
   if (metadata?.source === 'event_delivery') return metadata.proactive ? 'bell' : 'context';
   if (
     entry.payload?.instruction_kind ||

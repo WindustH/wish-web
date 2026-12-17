@@ -153,17 +153,20 @@ function pinLabel(panel: SessionPanel) {
 const quickActions = computed<QuickAction[]>(() => {
   const list: QuickAction[] = [];
   for (const view of sidebarViews.value) {
+    if (view.key === 'elicit' && props.snapshot?.descriptor?.tools?.elicit === undefined) continue;
     list.push({
       key: `panel:${view.key}`,
       panel: view.key,
       icon: view.icon,
       label: view.label,
       search:
-        view.key === 'explorer'
-          ? '打开本地文件 文件浏览器 目录 open local file explorer folder'
-          : view.key === 'side-question'
-            ? 'btw side question 顺便问 临时提问 临时对话'
-            : undefined,
+        view.key === 'elicit'
+          ? 'elicit 意图探索 判断 决策树 偏好 preference'
+          : view.key === 'explorer'
+            ? '打开本地文件 文件浏览器 目录 open local file explorer folder'
+            : view.key === 'side-question'
+              ? 'btw side question 顺便问 临时提问 临时对话'
+              : undefined,
       badge:
         view.key === 'background' && runningTasksCount.value
           ? runningTasksCount.value

@@ -1,3 +1,4 @@
+import { bus } from '../bus.ts';
 import { operationFailure, type DisplayFailure } from '../api/failures.ts';
 import { readUpstreamRetry, type UpstreamRetry } from '../upstreamRetry.ts';
 // Stream event processing and live execution state for chat sessions.
@@ -93,6 +94,11 @@ export function createStreamProcessor(callbacks: StreamCallbacks) {
         return current;
       }
 
+      if (data.type === 'elicit_changed') {
+        bus.emit('elicit.changed', data);
+        if (data.created) bus.emit('library.files.changed', { session: data.session });
+        return current;
+      }
       if (data.type === 'history_pruned') {
         callbacks.onHistoryPruned();
         return current;

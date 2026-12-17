@@ -63,6 +63,7 @@ const TOOL_TITLES: Record<string, string> = {
   view_image: 'View Image',
   perceive: 'Perceive',
   ask_user: 'Ask User',
+  elicit: 'Elicit',
   web_search: 'Web Search',
   web_fetch: 'Web Fetch',
 };
@@ -82,6 +83,7 @@ export function toolIcon(name?: string): string {
   if (name === 'history_search') return 'history-search';
   if (name === 'history_read') return 'history-read';
   if (name === 'history_query') return 'history-query';
+  if (name === 'elicit') return 'elicit';
   if (name === 'ask_user') return 'question';
   if (name === 'web_search') return 'web-search';
   if (name === 'web_fetch') return 'web-reader';

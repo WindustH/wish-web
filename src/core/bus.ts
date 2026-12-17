@@ -4,8 +4,10 @@ import type { UpstreamRetry } from './upstreamRetry.ts';
 import type { DisplayFailure } from './api/failures.ts';
 import type { LibraryBookmark } from './api/types.ts';
 export interface BusEvents {
+  'chat.stop-request': string;
   'archives.changed': undefined;
   'session.lifecycles': { ids: string[]; restored: boolean };
+  'elicit.changed': { session: string; id: string; revision: number; created: boolean };
   'library.files.changed': { session: string };
   'library.quick-switch': { session: string; open?: boolean };
   'session.command-palette': { open?: boolean; scope?: 'all' | 'sessions' | 'commands' } | undefined;

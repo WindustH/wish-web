@@ -18,7 +18,6 @@ import { initPWA } from './ui/pwa.ts';
 import { sessionSearchCommands } from './features/sessions/searchCommands.ts';
 import { sessionSidebarCommands } from './features/sessions/sidebarCommands.ts';
 import { quickSwitchOpen } from './features/shell/quickSwitch.ts';
-import { interruptReply } from './domain/chat/interruptReply.ts';
 import { installProviderUnavailableReports } from './domain/chat/providerUnavailable.ts';
 import { navigateWorkspace } from './features/sessions/workspaceKeyboard.ts';
 import { helpOpen } from './features/shell/help.ts';
@@ -215,7 +214,7 @@ stopShortcuts = installShortcuts({
   get interruptReply() {
     const { meta, params } = router.currentRoute.value;
     const id = params.id;
-    return meta.section === 'sessions' && typeof id === 'string' ? () => void interruptReply(id) : undefined;
+    return meta.section === 'sessions' && typeof id === 'string' ? () => bus.emit('chat.stop-request', id) : undefined;
   },
   quickSwitchSessions: () => {
     showSessionSwitch();

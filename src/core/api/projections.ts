@@ -407,7 +407,7 @@ export function entryView(item: any, sessionId: string): EntryView {
         // Answers given after the question timed out; they show on the question's card.
         result.kind = 'developer_message';
         result.payload = { metadata: message.metadata, content: blocks(message.content) };
-      } else if (message.metadata?.source === 'event_delivery') {
+      } else if (message.metadata?.source === 'event_delivery' || message.metadata?.source === 'elicit_update') {
         // Core delivers this as model input, not an authored chat turn. Keep it
         // on the activity rail and out of the composer's prompt recall.
         result.kind = 'system_message';

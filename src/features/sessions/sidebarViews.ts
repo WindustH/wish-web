@@ -13,6 +13,7 @@ export type SessionPanel =
   | 'background'
   | 'terminal'
   | 'subagents'
+  | 'elicit'
   | 'side-question'
   | 'browser';
 export const sidebarViews = computed(() => [
@@ -24,6 +25,7 @@ export const sidebarViews = computed(() => [
   { key: 'background' as const, icon: 'briefcase', label: tr('后台任务', 'Background tasks') },
   { key: 'terminal' as const, icon: 'terminal', label: tr('终端', 'Terminal') },
   { key: 'subagents' as const, icon: 'subagent', label: i18n.t('tasks.subagents') },
+  { key: 'elicit' as const, icon: 'elicit', label: tr('意图探索', 'Elicit') },
   { key: 'side-question' as const, icon: 'side-question', label: tr('临时对话', 'Side Question') },
   ...(hasDeviceBrowser ? [{ key: 'browser' as const, icon: 'browser', label: tr('浏览器', 'Browser') }] : []),
 ]);

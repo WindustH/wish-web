@@ -11,6 +11,7 @@ import { addBookmarkPreview } from './useLibraryBookmarks.ts';
 import { resolveEnvironmentMention } from '../../core/blobMentions.ts';
 import { inlineImageKey } from '../../domain/media/useOpenImage.ts';
 import { fileMentionKey } from '../../domain/references/useFileMention.ts';
+import { bus } from '../../core/bus.ts';
 import { toast } from '../../ui/toast.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import { tr } from '../../core/i18n/tr.ts';
@@ -599,6 +600,21 @@ function openSidebar(kind: SessionPanel, options?: { taskId?: string; browserUrl
   });
 }
 
+onBeforeUnmount(
+  bus.on('elicit.changed', (event) => {
+    if (!event.created || event.session !== id.value || (sidebarOpen.value && activeSidebarPanel.value === 'elicit'))
+      return;
+    toast(tr('已创建意图探索文件', 'Elicit file created'), {
+      icon: 'elicit',
+      action: {
+        label: tr('打开', 'Open'),
+        run: () => {
+          if (id.value === event.session) openSidebar('elicit');
+        },
+      },
+    });
+  }),
+);
 function openExternalLinkInBrowser(url: string) {
   if (!hasDeviceBrowser) return;
   openSidebar('browser', { browserUrl: url });

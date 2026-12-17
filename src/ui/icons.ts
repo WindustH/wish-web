@@ -194,6 +194,8 @@ export const ICONS: Record<string, string> = {
   // A conversation with one session.
   chat: `<path d="${BUBBLE}" ${SOFT}/><path d="${dot(8.5, 12)}${dot(12, 12)}${dot(15.5, 12)}"/>`,
   // Side question: a speech box with lines and a plus in the lower-right corner.
+  elicit:
+    '<path d="M6 6v11a2 2 0 0 0 2 2h7M6 10h8a3 3 0 0 0 3-3V6"/><circle cx="6" cy="4" r="2"/><circle cx="17" cy="4" r="2"/><circle cx="17" cy="19" r="2"/>',
   'side-question': `${wash('M5.5 4h13A2.5 2.5 0 0 1 21 6.5V12h-7a2 2 0 0 0-2 2v3H6.5L3 19.5V6.5A2.5 2.5 0 0 1 5.5 4Z')}<path d="M12 17H6.5L3 19.5V6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v5M7.5 9h9M7.5 13h5M17.5 14v7M14 17.5h7"/>`,
   // A new conversation.
   'new-session': `<path d="${BUBBLE}" ${SOFT}/><path d="M12 8.7v6.6M8.7 12h6.6"/>`,
