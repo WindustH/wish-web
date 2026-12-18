@@ -58,7 +58,7 @@ function apply() {
 }
 </script>
 <template>
-  <div class="usage-range-picker">
+  <div class="usage-range-picker usage-picker">
     <SelectField
       :model-value="modelValue.period"
       :options="options"
@@ -101,24 +101,6 @@ function apply() {
   </Modal>
 </template>
 <style scoped>
-.usage-range-picker {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 100%;
-}
-.usage-range-picker :deep(.control-select) {
-  width: auto;
-  max-width: min(260px, 100%);
-  min-width: 0;
-  min-height: 32px;
-  padding: 4px 10px;
-  font-size: 12px;
-}
-.usage-range-picker :deep(.control-select) {
-  flex: 1;
-}
 .usage-date-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

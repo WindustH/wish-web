@@ -25,6 +25,16 @@ const groups = computed(() => {
   const byUnit = new Map<string, AccountQuotaSeries[]>();
   for (const row of props.readings) {
     if (!row.points.length) continue;
+    // A Codex reply can advertise an unused secondary slot as 0 minutes, 0% spent.
+    // Don't discard a real window merely because it's full or has a single reading.
+    if (
+      row.meter === 'secondary' &&
+      row.kind === 'percent' &&
+      row.label.protocol === 'OpenAiCodexQuotaHeaders' &&
+      row.label.duration === 0 &&
+      row.points.every(([, remaining]) => remaining === 100)
+    )
+      continue;
     const key = JSON.stringify([row.provider, row.account, row.kind, row.unit]);
     const list = byUnit.get(key) ?? [];
     list.push(row);
@@ -74,7 +84,7 @@ const summary = computed(() =>
     <header>
       <h3>{{ title }}</h3>
       <template v-if="current">
-        <div v-if="groups.length > 1" class="quota-select">
+        <div v-if="groups.length > 1" class="usage-picker">
           <SelectField
             :model-value="current.value"
             :options="groups"
@@ -141,19 +151,13 @@ header,
   gap: 8px 16px;
 }
 header {
+  flex-wrap: nowrap;
   justify-content: space-between;
 }
 h3 {
+  flex: none;
   margin: 0;
   font: 600 14px/1.4 var(--font);
-}
-.quota-select {
-  max-width: 100%;
-  min-width: 0;
-}
-.quota-select :deep(.control-select) {
-  max-width: 100%;
-  width: 100%;
 }
 .quota-account,
 p {
@@ -204,7 +208,11 @@ small {
     border: 0;
     border-radius: 18px;
     background: var(--bg-group);
-    padding: 12px;
+  }
+}
+@media (max-width: 599px) {
+  .quota-history {
+    padding: 16px 12px;
   }
 }
 </style>
