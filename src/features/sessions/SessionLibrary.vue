@@ -2675,6 +2675,10 @@ watch(
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The icon-grid overflow menu spans the lower edge of the filename too. */
+.library-view-icons .library-card:has(.library-item-menu) .library-filename {
+  padding-inline-end: 28px;
+}
 .library-link-form {
   display: grid;
   gap: 12px;

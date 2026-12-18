@@ -1,4 +1,5 @@
 {
+  "elicit-library-browser.mjs": "ci",
   "elicit-browser.mjs": "ci",
   "draft-files-browser.mjs": "ci",
   "file-drop-browser.mjs": "ci",

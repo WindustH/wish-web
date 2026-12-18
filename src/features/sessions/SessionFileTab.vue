@@ -231,9 +231,9 @@ async function onMoreSelect(key: string) {
 <template>
   <section class="file-tab-pane">
     <FileBreadcrumbBar
-      :name="displayName"
+      :name="previewRef?.isElicit ? displayName.replace(/\.elicit\.json$/, '') : displayName"
       :mime="previewBlob.mime_type"
-      :linked-path="effectivePath"
+      :linked-path="previewRef?.isElicit ? null : effectivePath"
       :working-directory="workingDirectory"
       :folder-name="file.folderName"
       :mobile="mobile"
