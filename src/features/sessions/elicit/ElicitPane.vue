@@ -314,7 +314,7 @@ async function create() {
           <textarea
             :key="row.node.id"
             class="textarea"
-            rows="2"
+            rows="1"
             v-model="note"
             :aria-label="tr('补充说明', 'Additional details')"
             :placeholder="tr('补充说明（可选）', 'Additional details (optional)')"

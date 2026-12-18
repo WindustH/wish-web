@@ -22,6 +22,7 @@ import { rememberFileVisit } from './libraryQuickSwitch.ts';
 const props = defineProps<{
   session: string;
   elicitEnabled?: boolean;
+  headerActions?: HTMLElement;
   file: SidebarFileData;
   workingDirectory?: string | null;
   mobile: boolean;
@@ -41,6 +42,9 @@ const tabActive = computed(() => parentActive.value && props.active);
 provide(pageActivityKey, tabActive);
 
 const previewRef = ref<InstanceType<typeof SessionBlobPreview>>();
+// The mobile sheet already displays the document title. Move just the file
+// menu to its action slot and keep the preview mounted while tabs switch.
+const menuHost = computed(() => (props.mobile && previewRef.value?.isElicit ? props.headerActions : undefined));
 const mediaToolbar = ref<HTMLElement>();
 const liveMeta = ref<BlobMetadata>();
 const updatingVisibility = ref(false);
@@ -238,6 +242,7 @@ async function onMoreSelect(key: string) {
 <template>
   <section class="file-tab-pane">
     <FileBreadcrumbBar
+      v-show="!menuHost"
       :name="previewRef?.isElicit ? documentTitle || fileTabLabel(file, displayName) : displayName"
       :mime="previewBlob.mime_type"
       :linked-path="previewRef?.isElicit ? null : effectivePath"
@@ -270,13 +275,15 @@ async function onMoreSelect(key: string) {
         >
           <Icon name="at-sign" />
         </button>
-        <Menu :label="tr('文件操作', 'File actions')" :items="moreItems" align="end" @select="onMoreSelect">
-          <template #trigger>
-            <button type="button" class="btn ghost icon-only" :aria-label="tr('更多操作', 'More actions')">
-              <Icon name="ellipsis-vertical" />
-            </button>
-          </template>
-        </Menu>
+        <Teleport :to="menuHost || 'body'" :disabled="!menuHost">
+          <Menu :label="tr('文件操作', 'File actions')" :items="moreItems" align="end" @select="onMoreSelect">
+            <template #trigger>
+              <button type="button" class="btn ghost icon-only" :aria-label="tr('更多操作', 'More actions')">
+                <Icon name="ellipsis-vertical" />
+              </button>
+            </template>
+          </Menu>
+        </Teleport>
       </template>
     </FileBreadcrumbBar>
     <div class="file-tab-body">

@@ -294,18 +294,27 @@ footer .more {
 }
 .note-field textarea {
   display: block;
-  line-height: 1.5;
-  height: clamp(40px, 10cqh, 66px);
-  padding: 9px 11px;
+  field-sizing: content;
+  line-height: 1.45;
+  min-height: calc(1lh + 18px);
+  max-height: calc(4lh + 18px);
+  padding: 8px 11px;
   background: var(--bg-raised);
   border-color: var(--line);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .note-field small {
   color: var(--err);
 }
 @media (pointer: coarse) {
   .note-field textarea {
-    font-size: 16px;
+    font-size: 14px;
+  }
+  @supports (-webkit-touch-callout: none) {
+    .note-field textarea {
+      font-size: max(16px, 1rem);
+    }
   }
 }
 .empty {
@@ -367,5 +376,45 @@ footer .more {
   }
   kbd {
     display: none;
+  }
+}
+
+/* Keep the question and all three secondary responses visible when the IME
+   shrinks a phone sheet. Long content still scrolls above the fixed dock. */
+@container elicit (height < 480px) {
+  .ask {
+    padding-block: 8px;
+  }
+  .question-tools {
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .question h3 {
+    font-size: 16px;
+    line-height: 1.35;
+  }
+  .options,
+  .specials {
+    gap: 6px;
+  }
+  .option {
+    min-height: 44px;
+    padding: 8px 11px;
+  }
+  .specials {
+    margin-top: 7px;
+  }
+  .specials button {
+    min-height: 40px;
+  }
+  .note-field {
+    padding-top: 7px;
+  }
+  .note-field textarea {
+    max-height: calc(2lh + 18px);
+  }
+  footer {
+    padding-block: 7px;
+    --action-height: 40px;
   }
 }

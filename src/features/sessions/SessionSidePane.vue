@@ -793,6 +793,9 @@ defineExpose({
             <SessionFileTab
               :session="session"
               :file="tab.file!"
+              :header-actions="
+                mobile && open && activeTab.id === tab.id && !switcherOpen ? panelHeaderActionsRef : undefined
+              "
               :elicit-enabled="snapshot?.descriptor?.tools?.elicit"
               :working-directory="snapshot?.descriptor?.cwd"
               :mobile="mobile"
@@ -1133,6 +1136,8 @@ defineExpose({
 
 /* Mobile Chrome-style header */
 .sp-mobile-title {
+  width: 100%;
+  overflow: hidden;
   background: none;
   border: none;
   color: var(--fg);
@@ -1151,6 +1156,7 @@ defineExpose({
   background: var(--bg-hover);
 }
 .sp-mobile-title-inner {
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;

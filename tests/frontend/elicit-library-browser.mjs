@@ -13,7 +13,7 @@ registerBrowserPlatform({namespace:'elicit-library',version:1});setBackLayers(cr
 const id='903609a6-c3ef-4d2e-b98d-47861aa6f2b4',name='空出半天，想怎么过？.elicit.json',mime='application/vnd.wish.elicit+json';
 const blob={id:'a'.repeat(64),name,mime_type:mime,linked:true,local_path:'/data/blobs/fixture/'+id+'.elicit.json',visible:true,available:true,byte_count:2202,modified_at:1};
 const doc={id,title:'空出半天，想怎么过？',format:'wish.elicit/1',revision:1,history:[],nodes:[{id:'a',question:'半天结束时，你更想有什么感觉？',options:['终于缓过来了','发现了新鲜事','做成了一件事']}]};
-const raw=JSON.stringify(doc,null,2);const file=ref(),modern=ref(false);window.fixture={file,tab:()=>tabSearchItem({kind:'file',id:'file:fixture/'+blob.id,file:file.value}),calls:[],unexpected:[],mention:flag=>{modern.value=flag;file.value={id:blob.id,owner:'fixture',name:blob.id}}};
+const phone=ref(false),header=ref();const raw=JSON.stringify(doc,null,2);const file=ref(),modern=ref(false);window.fixture={file,phone,tab:()=>tabSearchItem({kind:'file',id:'file:fixture/'+blob.id,file:file.value}),calls:[],unexpected:[],mention:flag=>{modern.value=flag;file.value={id:blob.id,owner:'fixture',name:blob.id}}};
 window.fetch=async(url,opts={})=>{
  const p=new URL(url,location.href).pathname;const body=opts.body?JSON.parse(opts.body):{};fixture.calls.push(p);
  if(p.endsWith('/blobs'))return Response.json({items:[blob],total:1,next:null,folders:[]});
@@ -24,7 +24,7 @@ window.fetch=async(url,opts={})=>{
  if(p.endsWith('/elicit')&&body.action==='open'&&body.id===id)return Response.json({...doc,supports_multi_select:true});
  fixture.unexpected.push(p);return new Response(null,{status:404})
 };
-createApp({render:()=>h(TooltipProvider,{},()=>file.value?h(FileTab,{key:modern.value?'new':file.value.linked?'library':'mention',file:file.value,onUpdateFile:patch=>Object.assign(file.value,patch),session:'fixture',active:true,elicitEnabled:true,mobile:false}):h(Library,{session:'fixture',embedded:true,open:true,entries:[],mobile:false,libraryRevision:0,elicitEnabled:true,onOpenFileTab:f=>file.value=f}))}).mount('#app');
+createApp({render:()=>h(TooltipProvider,{},()=>[h('div',{ref:header,id:'sheet-actions'}),file.value?h(FileTab,{headerActions:phone.value?header.value:undefined,key:modern.value?'new':file.value.linked?'library':'mention',file:file.value,onUpdateFile:patch=>Object.assign(file.value,patch),session:'fixture',active:true,elicitEnabled:true,mobile:phone.value}):h(Library,{session:'fixture',embedded:true,open:true,entries:[],mobile:false,libraryRevision:0,elicitEnabled:true,onOpenFileTab:f=>file.value=f})])}).mount('#app');
 </script></body></html>`;
 await browserFixture(html,async({js,until,send,click})=>{
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:570,mobile:true,deviceScaleFactor:1.5});
@@ -46,6 +46,15 @@ await browserFixture(html,async({js,until,send,click})=>{
  assert.deepEqual(await js('fixture.unexpected'),[],'no unrequested downloads');
  await click('.multi');await click('.option');
  assert.ok(await js(`!!document.querySelector('[aria-label=提及]')`));
+ await send('Emulation.setTouchEmulationEnabled',{enabled:true});
+ await send('Emulation.setDeviceMetricsOverride',{width:390,height:456,mobile:true,deviceScaleFactor:1.5});
+ await js(`fixture.phone.value=true;document.querySelector('textarea').focus()`);
+ await until(`!!document.querySelector('#sheet-actions [aria-label=更多操作]')`,'menu placed in sheet heading');
+ const geometry=()=>js(`(()=>{const field=document.querySelector('textarea'),rect=s=>document.querySelector(s).getBoundingClientRect();return {bar:rect('.fb-bar').height,overflow:field.scrollHeight-field.clientHeight,visible:rect('.specials').bottom<=rect('.note-field').top,height:rect('textarea').height,bottom:rect('footer').bottom}})()`);
+ const empty=await geometry();assert.equal(empty.bar,0);assert.equal(empty.overflow,0);assert.ok(empty.visible);
+ await send('Input.insertText',{text:'想有个人一起走走，但不一定想一直说话。想有个人一起走走。'});
+ const filled=await geometry();assert.ok(filled.visible && filled.height>empty.height && filled.bottom===empty.bottom);
+
  await click('[aria-label=更多操作]');
  await until(`[...document.querySelectorAll('[role=menuitem]')].some(b=>b.innerText.includes('原始 JSON'))`,'raw JSON menu');
  await js(`[...document.querySelectorAll('[role=menuitem]')].find(b=>b.innerText.includes('原始 JSON')).click()`);
