@@ -25,7 +25,6 @@
 .heading,
 .create,
 footer,
-.specials,
 .warning {
   display: flex;
   align-items: center;
@@ -58,7 +57,7 @@ small,
   justify-content: space-between;
 }
 .option,
-.specials button,
+.unsure,
 .file {
   background: none;
   border: 0;
@@ -157,12 +156,10 @@ kbd {
   border: 1px solid var(--line);
   flex: none;
 }
-.specials {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.unsure {
+  display: block;
+  width: 100%;
   margin-top: 10px;
-}
-.specials button {
   padding: 7px 3px;
   text-align: center;
   color: var(--fg-muted);
@@ -172,7 +169,7 @@ kbd {
   font-size: 13px;
   min-height: 38px;
 }
-.specials button[aria-pressed='true'],
+.unsure[aria-pressed='true'],
 .option[aria-pressed='true'] {
   color: var(--accent);
   background: var(--accent-soft);
@@ -350,7 +347,7 @@ footer .more {
   font-size: 12px;
 }
 @media (hover: hover) {
-  .specials button:hover:not(:disabled),
+  .unsure:hover:not(:disabled),
   .option:hover:not(:disabled),
   .file:hover {
     background: var(--bg-hover);
@@ -371,7 +368,7 @@ footer .more {
   .option {
     min-height: 50px;
   }
-  .specials button {
+  .unsure {
     min-height: 44px;
   }
   kbd {
@@ -379,7 +376,7 @@ footer .more {
   }
 }
 
-/* Keep the question and all three secondary responses visible when the IME
+/* Keep the question and fallback visible when the IME
    shrinks a phone sheet. Long content still scrolls above the fixed dock. */
 @container elicit (height < 480px) {
   .ask {
@@ -393,18 +390,15 @@ footer .more {
     font-size: 16px;
     line-height: 1.35;
   }
-  .options,
-  .specials {
+  .options {
     gap: 6px;
   }
   .option {
     min-height: 44px;
     padding: 8px 11px;
   }
-  .specials {
+  .unsure {
     margin-top: 7px;
-  }
-  .specials button {
     min-height: 40px;
   }
   .note-field {

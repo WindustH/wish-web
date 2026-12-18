@@ -43,13 +43,6 @@ watch(
 const title = ref(''),
   upload = ref<HTMLInputElement>(),
   body = ref<HTMLElement>();
-const labels = computed(() => ({
-  uncertain: tr('不确定', 'Not sure'),
-  indifferent: tr('无所谓', 'No preference'),
-  none_of_these: tr('都不像', 'None fit'),
-}));
-const specials = ['uncertain', 'indifferent', 'none_of_these'] as const;
-
 const state = computed(() => (doc.value ? tree(doc.value) : null));
 const focusId = ref('');
 const row = computed(() => {
@@ -288,18 +281,15 @@ async function create() {
                   <Icon v-else :name="checked.includes(opt) ? 'check' : 'chevron-right'" :size="16" />
                 </button>
               </div>
-              <div class="specials">
-                <button
-                  v-for="key in specials"
-                  :key="key"
-                  :aria-pressed="!checked.length && row.answer?.kind === key"
-                  :disabled="busy || !!error || noteTooLong"
-                  :data-kind="key"
-                  @click="pick({ kind: key })"
-                >
-                  {{ labels[key] }}
-                </button>
-              </div>
+              <button
+                class="unsure"
+                data-kind="uncertain"
+                :aria-pressed="!checked.length && row.answer?.kind === 'uncertain'"
+                :disabled="busy || !!error || noteTooLong"
+                @click="pick({ kind: 'uncertain' })"
+              >
+                {{ tr('不确定', 'Not sure') }}
+              </button>
             </div>
           </template>
           <div v-else class="empty">

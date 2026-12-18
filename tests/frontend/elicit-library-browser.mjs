@@ -50,7 +50,7 @@ await browserFixture(html,async({js,until,send,click})=>{
  await send('Emulation.setDeviceMetricsOverride',{width:390,height:456,mobile:true,deviceScaleFactor:1.5});
  await js(`fixture.phone.value=true;document.querySelector('textarea').focus()`);
  await until(`!!document.querySelector('#sheet-actions [aria-label=更多操作]')`,'menu placed in sheet heading');
- const geometry=()=>js(`(()=>{const field=document.querySelector('textarea'),rect=s=>document.querySelector(s).getBoundingClientRect();return {bar:rect('.fb-bar').height,overflow:field.scrollHeight-field.clientHeight,visible:rect('.specials').bottom<=rect('.note-field').top,height:rect('textarea').height,bottom:rect('footer').bottom}})()`);
+ const geometry=()=>js(`(()=>{const field=document.querySelector('textarea'),rect=s=>document.querySelector(s).getBoundingClientRect();return {bar:rect('.fb-bar').height,overflow:field.scrollHeight-field.clientHeight,visible:rect('.unsure').bottom<=rect('.note-field').top,height:rect('textarea').height,bottom:rect('footer').bottom}})()`);
  const empty=await geometry();assert.equal(empty.bar,0);assert.equal(empty.overflow,0);assert.ok(empty.visible);
  await send('Input.insertText',{text:'想有个人一起走走，但不一定想一直说话。想有个人一起走走。'});
  const filled=await geometry();assert.ok(filled.visible && filled.height>empty.height && filled.bottom===empty.bottom);

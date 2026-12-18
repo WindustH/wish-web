@@ -36,7 +36,7 @@ await browserFixture(html,async({js,click,send,until})=>{
 
  const option=i=>click(`.option:nth-child(${i})`);
  await size(390);await contains('让收藏');await click('.file');await contains('哪一刻');
- assert.ok(await js(`document.querySelector('.question .options + .specials')?.children.length===3 && document.querySelector('footer .more').innerText.trim()==='补充问题'`));
+ assert.ok(await js(`document.querySelector('.question .options + .unsure')?.innerText.trim()==='不确定' && document.querySelectorAll('.question [data-kind]').length===1 && !/无所谓|都不像/.test(document.querySelector('.question').innerText) && document.querySelector('footer .more').innerText.trim()==='补充问题'`));
  assert.ok(await js(`!document.querySelector('.question .hint')`));
  assert.equal(await js(`document.querySelector('.elicit-pane nav')`),null);
  await click('.next');await contains('通常从哪里');assert.ok(await js(`document.querySelector('.next').disabled`));
@@ -52,7 +52,7 @@ await browserFixture(html,async({js,click,send,until})=>{
   assert.ok(await js(`(()=>{const body=document.querySelector('.ask'),footer=document.querySelector('footer');
     const title=document.querySelector('.question h3');fixture.original=title.textContent;title.textContent=fixture.original.repeat(60);
     body.scrollTop=body.scrollHeight;
-    return body.scrollTop>0 && Math.abs(footer.getBoundingClientRect().bottom-innerHeight)<1 && document.querySelector('.specials').getBoundingClientRect().bottom<=footer.getBoundingClientRect().top;})()`),'long prompt scrolls independently and last options stay reachable');
+    return body.scrollTop>0 && Math.abs(footer.getBoundingClientRect().bottom-innerHeight)<1 && document.querySelector('.unsure').getBoundingClientRect().bottom<=footer.getBoundingClientRect().top;})()`),'long prompt scrolls independently and last options stay reachable');
   assert.deepEqual(await positions(),before,'scrolling did not move controls');
   await js(`document.querySelector('.question h3').textContent=fixture.original;document.querySelector('.ask').scrollTop=0`);
  }
@@ -67,7 +67,7 @@ await browserFixture(html,async({js,click,send,until})=>{
  assert.equal(await js(`document.querySelectorAll('.option[aria-pressed=true]').length`),0,'fresh question has no checks');
  assert.equal(await note(),'');await option(1);await contains('地铁里');await click('.next');await contains('想留几篇');
  assert.equal(await js('fixture.doc.history.length'),0,'children render before network acknowledgment');
- await click('[data-kind=indifferent]');await contains('还记得');assert.ok(await multi(),'special answer keeps multi-select');await option(1);await click('.next');await contains('通常从哪里');
+ await click('[data-kind=uncertain]');await contains('还记得');assert.ok(await multi(),'special answer keeps multi-select');await option(1);await click('.next');await contains('通常从哪里');
  await js('fixture.hold=false;fixture.resume()');await until('fixture.doc.revision===5','serialized writes');
  assert.equal(await js('fixture.doc.history[0].decisions[0].answer.note'),'地铁上也想读');
  assert.deepEqual(await js('fixture.doc.history[0].decisions[0].answer.selected'),['在通勤路上，想读点东西','在家整理资料，想找回原文']);
