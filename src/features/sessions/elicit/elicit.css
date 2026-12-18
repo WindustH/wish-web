@@ -61,7 +61,6 @@ small,
 footer {
   justify-content: space-between;
 }
-.trail button,
 .option,
 .specials button,
 .file {
@@ -86,48 +85,18 @@ footer {
 .ask {
   padding-block-start: clamp(14px, calc(19cqh - 74px), 100px);
 }
-.trail {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow: auto;
-  scrollbar-width: none;
-  flex-direction: row-reverse;
-  direction: rtl;
-  justify-content: safe flex-start;
-  color: var(--accent);
-  font-size: 12px;
-}
-.trail > * {
-  direction: ltr;
-  white-space: nowrap;
-  flex: none;
-  max-width: 75%;
-}
-.trail button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.trail span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.trail .icon {
-  color: var(--fg-faint);
-}
 .question-tools {
   display: flex;
-  align-items: center;
-  margin-bottom: 8px;
-  gap: 6px;
+  align-items: flex-start;
+  margin-bottom: 18px;
+  gap: 4px;
 }
-.question-tools .trail {
-  flex: 1;
+.question-tools h3 {
   min-width: 0;
-  margin: 0;
+  margin-inline-end: 6px;
 }
 .question-tools .btn {
+  margin-top: -1px;
   padding: 0 6px;
   gap: 5px;
   color: var(--fg-subtle);
@@ -136,9 +105,6 @@ footer {
 .question-tools .multi[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent);
-}
-.question h3 {
-  padding-bottom: 20px;
 }
 .question h3,
 .empty h3 {

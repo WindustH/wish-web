@@ -38,11 +38,8 @@ const labels = computed(() => ({
   uncertain: tr('不确定', 'Not sure'),
   indifferent: tr('无所谓', 'No preference'),
   none_of_these: tr('都不像', 'None fit'),
-  custom: tr('补充', 'Other'),
 }));
 const specials = ['uncertain', 'indifferent', 'none_of_these'] as const;
-const label = (key: string) =>
-  Object.hasOwn(labels.value, key) ? labels.value[key as keyof typeof labels.value] : key;
 
 const state = computed(() => (doc.value ? tree(doc.value) : null));
 const focusId = ref(''),
@@ -79,18 +76,6 @@ watch([() => doc.value?.id, () => current.value?.id, () => JSON.stringify(row.va
   const selected = selections(row.value?.answer);
   draft.value = selected.length > 1 ? selected.slice() : null;
   editing.value = false;
-});
-const context = computed(() => {
-  // In a multi-answer path show only the option that led to this question.
-  const trail: { row: Row; text: string }[] = [];
-  for (let child = row.value; child?.parent; child = child.parent) {
-    const parent = child.parent;
-    trail.unshift({
-      row: parent,
-      text: parent.answer?.kind === 'custom' ? parent.answer.note! : label(child.node.when!),
-    });
-  }
-  return trail;
 });
 const pane = ref<HTMLElement>();
 function toTop() {
@@ -161,10 +146,13 @@ function saveEdit() {
   if (!n || !q) return;
   const a = row.value?.answer;
   const sameQuestion = q === (a?.question ?? n.question);
+  const choices = n.options.filter((opt) => draft.value?.includes(opt));
   const choice: Answer =
-    sameQuestion && a && a.kind !== 'custom'
-      ? { kind: a.kind, selected: a.selected }
-      : { kind: note ? 'custom' : 'uncertain' };
+    sameQuestion && choices.length
+      ? { kind: 'preference', selected: choices.length === 1 ? choices[0] : choices }
+      : sameQuestion && a && a.kind !== 'custom'
+        ? { kind: a.kind, selected: a.selected }
+        : { kind: note ? 'custom' : 'uncertain' };
   decide({ ...choice, question: q !== n.question ? q : undefined, note: note || undefined });
 }
 function onKey(e: KeyboardEvent) {
@@ -290,17 +278,7 @@ async function create() {
             </form>
             <div v-else class="question">
               <div class="question-tools">
-                <div class="trail">
-                  <button
-                    v-for="{ row: r, text } in context"
-                    :key="r.node.id"
-                    :title="r.node.question"
-                    @click="show(r)"
-                  >
-                    <span>{{ text }}</span><Icon name="chevron-right" :size="12" />
-                  </button>
-                  <span v-if="current.topic">{{ current.topic }}</span>
-                </div>
+                <h3 aria-live="polite">{{ row.answer?.question ?? current.question }}</h3>
                 <button v-if="supportsMulti" class="btn ghost sm multi" :aria-pressed="!!draft" @click="toggleMulti">
                   <Icon name="check-square" :size="15" />{{
                     draft ? tr('取消多选', 'Cancel') : tr('多选', 'Multi-select')
@@ -315,7 +293,6 @@ async function create() {
                   <Icon name="pencil" :size="15" />
                 </button>
               </div>
-              <h3 aria-live="polite">{{ row.answer?.question ?? current.question }}</h3>
               <p v-if="row.answer?.note" class="note">{{ row.answer.note }}</p>
               <div class="options">
                 <button
@@ -350,7 +327,7 @@ async function create() {
                   :data-kind="key"
                   @click="pick({ kind: key })"
                 >
-                  {{ label(key) }}
+                  {{ labels[key] }}
                 </button>
               </div>
             </div>
