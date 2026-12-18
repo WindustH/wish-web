@@ -7,9 +7,15 @@ import { toast } from '../../../ui/toast.ts';
 import { tree, type Answer, type Row } from './tree.ts';
 import { useElicit } from './useElicit.ts';
 const props = defineProps<{ session: string; enabled?: boolean; active: boolean; fileId?: string }>();
-defineEmits<{ settings: [] }>();
+const emit = defineEmits<{ settings: []; documentTitle: [title: string] }>();
 const { files, doc, busy, saving, blocked, error, conflict, fetchFile, choose, mutate, retry, reload, more, asked } =
   useElicit(props);
+watch(
+  () => doc.value?.title,
+  (title) => {
+    if (title && props.fileId) emit('documentTitle', title);
+  },
+);
 const title = ref(''),
   upload = ref<HTMLInputElement>(),
   body = ref<HTMLElement>();
@@ -40,7 +46,9 @@ const focusId = ref(''),
   draftA = ref('');
 const search = ref(''),
   filter = ref(''),
-  collapsed = ref(new Set<string>());
+  folds = ref(new Map<string, boolean>());
+// Show each fork, opening the route the user took rather than every possible subtree.
+const expanded = (r: Row) => folds.value.get(r.node.id) ?? r.active;
 const row = computed(() => {
   const chosen = state.value?.byId.get(focusId.value);
   return chosen?.active ? chosen : state.value?.next;
@@ -63,7 +71,7 @@ const displayed = computed(() => {
   if (mode.value === 'tree') {
     const hidden = new Set<string>();
     return rows.filter((r) => {
-      if (r.parent && (collapsed.value.has(r.parent.node.id) || hidden.has(r.parent.node.id))) {
+      if (r.parent && (!expanded(r.parent) || hidden.has(r.parent.node.id))) {
         hidden.add(r.node.id);
         return false;
       }
@@ -113,13 +121,23 @@ watch(
     switchTab('ask');
     search.value = '';
     filter.value = '';
-    collapsed.value.clear();
+    folds.value.clear();
   },
 );
-function flip(id: string) {
-  if (collapsed.value.has(id)) collapsed.value.delete(id);
-  else collapsed.value.add(id);
-}
+// With a flat preorder list, keep vertical tracks only for ancestors that
+// still have siblings. Limit indentation even for very deep imported trees.
+const tracks = computed(() => {
+  const lines = new Map<string, number[]>();
+  if (mode.value !== 'tree') return lines;
+  for (const r of displayed.value) {
+    const levels: number[] = [];
+    for (let ancestor = r.parent; ancestor?.parent && ancestor.depth <= 6; ancestor = ancestor.parent) {
+      if (ancestor.parent.children.at(-1) !== ancestor) levels.push(ancestor.depth);
+    }
+    lines.set(r.node.id, levels);
+  }
+  return lines;
+});
 function decide(a: Answer | null) {
   if (!current.value || busy.value || error.value) return;
   const id = current.value.id;
@@ -234,14 +252,13 @@ async function restore(at: number) {
     </div>
     <template v-else>
       <div v-if="error" class="warning" role="alert">
-        <span>{{ error }}</span
-        ><button v-if="conflict" class="btn sm" @click="reload">{{ tr('读取最新版', 'Reload latest') }}</button
+        <span>{{ error }}</span><button v-if="conflict" class="btn sm" @click="reload">
+          {{ tr('读取最新版', 'Reload latest') }}</button
         ><button v-else class="btn sm" @click="retry">{{ tr('重试', 'Retry') }}</button>
       </div>
       <template v-if="doc && state">
-        <div class="bar">
+        <div v-if="!fileId" class="bar">
           <button
-            v-if="!fileId"
             class="btn ghost icon-only sm"
             :disabled="blocked"
             :aria-label="tr('所有探索', 'All files')"
@@ -250,9 +267,6 @@ async function restore(at: number) {
             <Icon name="arrow-left" :size="16" />
           </button>
           <strong>{{ doc.title }}</strong>
-          <small>{{
-            saving ? tr('保存中…', 'Saving…') : tr(`已答 ${state.answered.length}`, `${state.answered.length} answered`)
-          }}</small>
           <button class="btn ghost icon-only sm" :aria-label="tr('导出文件', 'Export file')" @click="download">
             <Icon name="download" :size="16" />
           </button>
@@ -265,17 +279,22 @@ async function restore(at: number) {
             :aria-pressed="mode === t.key"
             @click="switchTab(t.key)"
           >
-            {{ t.name }}
+            {{ t.name
+            }}<span v-if="t.key === 'log' && state.answered.length" class="count">{{ state.answered.length }}</span>
           </button>
+          <button
+            v-if="fileId && conflict"
+            class="btn ghost icon-only sm"
+            :aria-label="tr('导出本地选择', 'Export local choices')"
+            @click="download"
+          >
+            <Icon name="download" :size="16" />
+          </button>
+          <Icon v-else-if="saving" class="spin" name="loader-circle" :size="13" />
         </nav>
-        <div ref="body" class="scroll">
+        <div ref="body" class="scroll" :class="mode">
           <template v-if="mode === 'ask'">
             <template v-if="row && current">
-              <div v-if="context.length" class="trail">
-                <button v-for="r in context" :key="r.node.id" :title="r.node.question" @click="show(r)">
-                  {{ answerText(r.answer!) }} <Icon name="chevron-right" :size="12" />
-                </button>
-              </div>
               <form v-if="editing" class="editor" @submit.prevent="saveEdit">
                 <label class="field"
                   ><span>{{ tr('问题', 'Question') }}</span
@@ -299,20 +318,35 @@ async function restore(at: number) {
                   }}
                 </p>
                 <div class="actions">
-                  <button class="btn ghost sm" type="button" @click="editing = false">{{ tr('取消', 'Cancel') }}</button
-                  ><button v-if="row.answer" type="button" class="btn sm" @click="decide(null)">
+                  <button class="btn ghost sm" type="button" @click="editing = false">
+                    {{ tr('取消', 'Cancel') }}</button><button
+                    v-if="row.answer"
+                    type="button"
+                    class="btn sm"
+                    @click="decide(null)"
+                  >
                     {{ tr('清除判断', 'Clear') }}</button
                   ><button class="btn primary sm" :disabled="!draftQ.trim() || busy">{{ tr('保存', 'Save') }}</button>
                 </div>
               </form>
               <div v-else class="question">
-                <div class="heading">
-                  <small>{{ current.topic || tr('哪项更接近？', 'Which is closer?') }}</small
-                  ><button class="btn ghost sm" @click="edit(row)">
-                    <Icon name="pencil" :size="13" />{{ tr('改题 / 补充', 'Edit / note') }}
+                <div v-if="context.length || current.topic" class="trail">
+                  <button v-for="r in context" :key="r.node.id" :title="r.node.question" @click="show(r)">
+                    <span>{{ answerText(r.answer!) }}</span><Icon name="chevron-right" :size="12" />
+                  </button>
+                  <span v-if="current.topic">{{ current.topic }}</span>
+                </div>
+                <div class="prompt">
+                  <h3 aria-live="polite">{{ row.answer?.question ?? current.question }}</h3>
+                  <button
+                    class="btn ghost sm icon-only"
+                    :title="tr('修改问题或补充回答', 'Edit question or answer')"
+                    :aria-label="tr('修改问题或补充回答', 'Edit question or answer')"
+                    @click="edit(row)"
+                  >
+                    <Icon name="pencil" :size="15" />
                   </button>
                 </div>
-                <h3 aria-live="polite">{{ row.answer?.question ?? current.question }}</h3>
                 <p v-if="row.answer?.note" class="note">{{ row.answer.note }}</p>
                 <div class="options">
                   <button
@@ -323,19 +357,22 @@ async function restore(at: number) {
                     :disabled="busy || !!error"
                     @click="pick({ kind: 'preference', selected: opt })"
                   >
-                    <kbd>{{ i + 1 }}</kbd
-                    ><span>{{ opt }}</span
+                    <kbd>{{ i + 1 }}</kbd><span>{{ opt }}</span
                     ><Icon :name="row.answer?.selected === opt ? 'check' : 'chevron-right'" :size="15" />
                   </button>
                 </div>
-                <p class="hint">
-                  {{
-                    tr(
-                      '只选相对更接近的一项，不代表完全认同。',
-                      'Choose the closest option, not necessarily an exact fit.',
-                    )
-                  }}
-                </p>
+                <div class="specials">
+                  <button
+                    v-for="key in specials"
+                    :key="key"
+                    :aria-pressed="row.answer?.kind === key"
+                    :disabled="busy || !!error"
+                    :data-kind="key"
+                    @click="pick({ kind: key })"
+                  >
+                    {{ label(key) }}
+                  </button>
+                </div>
               </div>
             </template>
             <div v-else class="empty">
@@ -345,22 +382,7 @@ async function restore(at: number) {
                   state.answered.length ? tr('这条路径已走完', 'Path complete') : tr('还没有问题', 'No questions yet')
                 }}
               </h3>
-              <p>
-                {{
-                  asked
-                    ? tr(
-                        '已发送给当前对话，新增分支会出现在这里。',
-                        'Requested in this conversation. New branches will appear here.',
-                      )
-                    : tr(
-                        '可以先到这里。需要更多分支时，再请当前对话补题。',
-                        'Stop here or ask the current conversation for more branches.',
-                      )
-                }}
-              </p>
-              <button v-if="state.answered.length" class="btn sm" @click="switchTab('log')">
-                {{ tr('复查判断', 'Review choices') }}
-              </button>
+              <p v-if="asked">{{ tr('已发送至当前对话', 'Sent to this conversation') }}</p>
             </div>
           </template>
           <template v-else-if="mode === 'tree' || mode === 'log'">
@@ -375,32 +397,45 @@ async function restore(at: number) {
                 <option v-for="key in specials" :key="key" :value="key">{{ label(key) }}</option>
               </select>
             </div>
-            <p v-else class="hint">
-              {{
-                tr('高亮为当前路径，灰色分支仅供预览。', 'Active paths are highlighted. Other branches are previews.')
-              }}
-            </p>
             <div
               v-for="r in displayed"
               :key="r.node.id"
               class="decision"
-              :class="{ branch: mode === 'tree', dormant: !r.active, child: mode === 'tree' && r.parent }"
-              :style="mode === 'tree' ? { marginInlineStart: Math.min(r.depth, 7) * 15 + 'px' } : undefined"
+              :class="{
+                branch: mode === 'tree',
+                dormant: !r.active,
+                child: mode === 'tree' && r.parent,
+                last: r.parent?.children.at(-1) === r,
+                current: mode === 'tree' && r === state.next,
+              }"
+              :style="mode === 'tree' ? { '--level': Math.min(r.depth, 7) } : undefined"
             >
+              <template v-if="mode === 'tree'">
+                <i v-for="level in tracks.get(r.node.id)" :key="level" class="track" :style="{ '--track': level }" />
+                <button
+                  v-if="r.children.length"
+                  class="btn ghost sm icon-only fold"
+                  :aria-expanded="expanded(r)"
+                  :aria-label="tr('展开或折叠', 'Toggle branch')"
+                  @click="folds.set(r.node.id, !expanded(r))"
+                >
+                  <Icon :name="expanded(r) ? 'chevron-down' : 'chevron-right'" :size="14" />
+                </button>
+                <span v-else class="leaf" aria-hidden="true"></span>
+              </template>
               <button
-                v-if="mode === 'tree' && r.children.length"
-                class="btn ghost sm icon-only fold"
-                :aria-expanded="!collapsed.has(r.node.id)"
-                :aria-label="tr('展开或折叠', 'Toggle branch')"
-                @click="flip(r.node.id)"
+                class="record"
+                :disabled="!r.active && !r.children.length"
+                @click="r.active ? show(r) : folds.set(r.node.id, !expanded(r))"
               >
-                <Icon :name="collapsed.has(r.node.id) ? 'chevron-right' : 'chevron-down'" :size="15" />
-              </button>
-              <button class="record" :disabled="!r.active" @click="show(r)">
-                <small v-if="mode === 'tree' && r.node.when">{{ tr('若选', 'If') }} · {{ label(r.node.when) }}</small
-                ><span>{{ r.answer?.question ?? r.node.question }}</span
-                ><b v-if="r.answer">{{ answerText(r.answer) }}</b
-                ><small v-if="r.answer?.note && r.answer.kind !== 'custom'">{{ r.answer.note }}</small>
+                <span class="summary"
+                  ><small v-if="mode === 'tree' && !r.active && r.node.when" class="condition">{{
+                    label(r.node.when)
+                  }}</small
+                  >{{ r.answer?.question ?? r.node.question }}</span
+                >
+                <b v-if="r.answer"><Icon name="check" :size="13" />{{ answerText(r.answer) }}</b>
+                <small v-if="r.answer?.note && r.answer.kind !== 'custom'">{{ r.answer.note }}</small>
               </button>
               <button
                 v-if="r.active"
@@ -414,14 +449,7 @@ async function restore(at: number) {
             <p v-if="!displayed.length" class="hint">{{ tr('暂无记录', 'No records') }}</p>
           </template>
           <template v-else>
-            <p class="hint">
-              {{
-                tr(
-                  '每次判断自动保存。恢复只影响判断，保留新题与后续版本。',
-                  'Choices are saved automatically. Restoring keeps new questions and later versions.',
-                )
-              }}
-            </p>
+            <p v-if="!doc.history.length" class="hint">{{ tr('暂无版本', 'No versions yet') }}</p>
             <div class="decision" v-for="step in [...doc.history].reverse()" :key="step.revision">
               <div class="record">
                 <small>v{{ step.revision }}</small
@@ -435,35 +463,21 @@ async function restore(at: number) {
                 :disabled="blocked || step.revision === doc.revision"
                 @click="restore(step.revision)"
               >
-                {{ tr('恢复', 'Restore') }}
+                {{ step.revision === doc.revision ? tr('当前', 'Current') : tr('恢复', 'Restore') }}
               </button>
             </div>
           </template>
+          <footer v-if="!editing && (mode === 'ask' || mode === 'tree')">
+            <button v-if="mode === 'ask' && previous" class="btn sm ghost" @click="show(previous)">
+              <Icon name="chevron-left" :size="15" />{{ tr('上一题', 'Back') }}
+            </button>
+            <button class="btn sm ghost more" :disabled="blocked || asked || !!error" @click="more">
+              <Icon :name="asked ? 'check' : 'plus'" :size="14" />{{
+                asked ? tr('已请求', 'Requested') : tr('补充问题', 'More questions')
+              }}
+            </button>
+          </footer>
         </div>
-        <div class="specials" v-if="mode === 'ask' && row && !editing">
-          <button
-            v-for="key in specials"
-            :key="key"
-            class="btn sm ghost"
-            :aria-pressed="row.answer?.kind === key"
-            :disabled="busy || !!error"
-            :data-kind="key"
-            @click="pick({ kind: key })"
-          >
-            {{ label(key) }}
-          </button>
-        </div>
-        <footer v-if="!editing">
-          <button v-if="mode === 'ask'" class="btn sm ghost" :disabled="!previous" @click="show(previous)">
-            <Icon name="chevron-left" :size="15" />{{ tr('上一题', 'Back') }}
-          </button>
-          <button v-else class="btn sm ghost" @click="show()">{{ tr('继续探索', 'Explore') }}</button>
-          <button class="btn sm" :disabled="blocked || asked || !!error" @click="more">
-            <Icon name="plus" :size="14" />{{
-              asked ? tr('已请求补题', 'Requested') : tr('请当前对话补题', 'Ask chat for more')
-            }}
-          </button>
-        </footer>
       </template>
       <div v-else-if="!fileId" class="scroll">
         <form class="create" @submit.prevent="create">
@@ -477,8 +491,11 @@ async function restore(at: number) {
           </button>
         </form>
         <div class="heading">
-          <small>{{ tr('本会话的探索文件', 'Session files') }}</small
-          ><button class="btn ghost sm" :disabled="busy" @click="upload?.click()">
+          <small>{{ tr('本会话的探索文件', 'Session files') }}</small><button
+            class="btn ghost sm"
+            :disabled="busy"
+            @click="upload?.click()"
+          >
             <Icon name="upload" :size="14" />{{ tr('导入', 'Import') }}</button
           ><input ref="upload" type="file" accept=".json,application/json" hidden @change="load" />
         </div>

@@ -6,6 +6,7 @@ import { i18n } from '../../core/i18n/index.ts';
 import { tr } from '../../core/i18n/tr.ts';
 import type { BlobLocation } from '../../core/blobMentions.ts';
 import type { ReplyReference } from '../../core/replyReferences.ts';
+import { elicitMime, elicitPathId } from '../../domain/media/fileKind.ts';
 import { randomUuid } from '../../platform/uuid.ts';
 
 export type SidebarTabKind = 'launcher' | 'file' | 'detail' | SessionPanel;
@@ -14,6 +15,8 @@ export interface SidebarFileData {
   owner: string;
   id: string;
   name: string;
+  /** Stable display title, separate from a mention’s hash and the download name. */
+  elicitTitle?: string;
   mime_type?: string;
   byte_count?: number;
   visible?: boolean;
@@ -61,6 +64,22 @@ export function fileTabId(owner: string, blobId: string): string {
   return `file:${owner}/${blobId}`;
 }
 
+function isElicit(file: SidebarFileData) {
+  return (
+    !!file.elicitTitle ||
+    file.mime_type === elicitMime ||
+    file.name?.endsWith('.elicit.json') ||
+    !!elicitPathId(file.linked_path ?? file.localPath)
+  );
+}
+export function fileTabLabel(file: SidebarFileData, name = file.name) {
+  if (!isElicit(file)) return name;
+  if (file.elicitTitle) return file.elicitTitle;
+  const stem = name.replace(/\.elicit\.json$/, '');
+  return !stem || elicitPathId(name) || (stem.length >= 8 && file.id.startsWith(stem))
+    ? tr('意图探索', 'Elicit')
+    : stem;
+}
 export function tabMeta(tab: SidebarTab): { label: string; icon: string } {
   if (tab.kind === 'launcher') {
     return { label: tr('新标签页', 'New Tab'), icon: 'plus' };
@@ -68,7 +87,7 @@ export function tabMeta(tab: SidebarTab): { label: string; icon: string } {
   if (tab.kind === 'file') {
     const name = tab.file?.name || tab.title || tr('文件', 'File');
     return {
-      label: name,
+      label: tab.file ? fileTabLabel(tab.file, name) : name,
       icon: tab.icon || 'file',
     };
   }
@@ -109,17 +128,19 @@ export interface TabSearchItem {
 export function tabSearchItem(tab: SidebarTab): TabSearchItem {
   const file = tab.file;
   const meta = tabMeta(tab);
-  const sub =
-    file?.localPath ||
-    file?.linked_path ||
-    [file?.folderName, file?.linkedPath].filter(Boolean).join('/') ||
-    tab.browserUrl;
+  const elicit = file && isElicit(file);
+  const sub = elicit
+    ? tr('意图探索', 'Elicit')
+    : file?.localPath ||
+      file?.linked_path ||
+      [file?.folderName, file?.linkedPath].filter(Boolean).join('/') ||
+      tab.browserUrl;
   return {
     id: tab.id,
     ...meta,
     sub: sub === meta.label ? undefined : sub,
     isFile: tab.kind === 'file',
-    mime: file?.mime_type,
+    mime: elicit ? elicitMime : file?.mime_type,
   };
 }
 

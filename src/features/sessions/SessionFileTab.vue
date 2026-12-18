@@ -16,7 +16,7 @@ import Menu from '../../ui/components/Menu.vue';
 import type { MenuItem } from '../../ui/menuTypes.ts';
 import FileBreadcrumbBar from './FileBreadcrumbBar.vue';
 import SessionBlobPreview from './SessionBlobPreview.vue';
-import type { FileTabNavigation, SidebarFileData } from './sidebarTabs.ts';
+import { fileTabLabel, type FileTabNavigation, type SidebarFileData } from './sidebarTabs.ts';
 import { rememberFileVisit } from './libraryQuickSwitch.ts';
 
 const props = defineProps<{
@@ -57,6 +57,11 @@ const previewBlob = computed<LibraryBlob & { version?: string }>(() => ({
 }));
 
 const displayName = computed(() => previewBlob.value.name || props.file.name || props.file.id);
+const documentTitle = ref<string>();
+function onDocumentTitle(title: string) {
+  documentTitle.value = title;
+  if (props.file.elicitTitle !== title) emit('updateFile', { elicitTitle: title });
+}
 const effectivePath = computed(() => previewBlob.value.local_path || props.file.localPath || null);
 const isVisibleInLibrary = computed(() => (liveMeta.value?.visible ?? props.file.visible) !== false);
 
@@ -231,7 +236,7 @@ async function onMoreSelect(key: string) {
 <template>
   <section class="file-tab-pane">
     <FileBreadcrumbBar
-      :name="previewRef?.isElicit ? displayName.replace(/\.elicit\.json$/, '') : displayName"
+      :name="previewRef?.isElicit ? documentTitle || fileTabLabel(file, displayName) : displayName"
       :mime="previewBlob.mime_type"
       :linked-path="previewRef?.isElicit ? null : effectivePath"
       :working-directory="workingDirectory"
@@ -281,6 +286,7 @@ async function onMoreSelect(key: string) {
         :name="displayName"
         :toolbar="mediaToolbar"
         @metadata="onMetadata"
+        @document-title="onDocumentTitle"
       />
     </div>
   </section>

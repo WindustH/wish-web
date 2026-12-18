@@ -154,7 +154,7 @@ const tabStrip = useTabStrip({
   barRef: desktopBarRef,
   itemCount: () => tabs.value.length,
   watchKey: () =>
-    `${props.open}:${props.mobile}:${tabs.value.map((t) => `${t.id}:${t.title ?? ''}:${t.browserTitle ?? ''}`).join('|')}`,
+    `${props.open}:${props.mobile}:${tabs.value.map((t) => `${t.id}:${t.file?.elicitTitle ?? t.title ?? ''}:${t.browserTitle ?? ''}`).join('|')}`,
   onMove: (tabId, toIndex) => tabStore.moveTab(tabId, toIndex),
   onActivate: (tabId) => tabStore.activate(tabId),
 });
@@ -610,14 +610,14 @@ defineExpose({
               role="tab"
               :aria-selected="tab.id === activeId"
               :tabindex="tab.id === activeId ? 0 : -1"
-              :title="tab.file?.linked_path || tab.browserUrl || tabMeta(tab).label"
+              :title="tab.file?.elicitTitle || tab.file?.linked_path || tab.browserUrl || tabMeta(tab).label"
               @click="onTabClick(tab.id)"
               @mousedown="onTabMouseDown($event, tab.id)"
               @pointerdown="tabStrip.onTabPointerDown($event, tab.id)"
             >
               <FileTypeIcon
                 v-if="tab.kind === 'file'"
-                :name="tabMeta(tab).label"
+                :name="tab.file?.name || tabMeta(tab).label"
                 :mime="tab.file?.mime_type"
                 :size="15"
                 class="sp-tab-icon"
@@ -669,7 +669,7 @@ defineExpose({
           <template v-else>
             <FileTypeIcon
               v-if="activeTab.kind === 'file'"
-              :name="activeMeta.label"
+              :name="activeTab.file?.name || activeMeta.label"
               :mime="activeTab.file?.mime_type"
               :size="16"
               class="sp-tab-icon"

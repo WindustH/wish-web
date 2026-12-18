@@ -49,7 +49,7 @@ const props = defineProps<{
   toolbar?: HTMLElement;
   elicitEnabled?: boolean;
 }>();
-const emit = defineEmits<{ metadata: [metadata: BlobMetadata] }>();
+const emit = defineEmits<{ metadata: [metadata: BlobMetadata]; documentTitle: [title: string] }>();
 const saved = useWorkspaceState(
   'file',
   () => `${props.session}/${props.blob.id}`,
@@ -345,6 +345,7 @@ async function handleLoadFailure(cause?: unknown) {
         :key="elicitId"
         :session="session"
         :file-id="elicitId"
+        @document-title="emit('documentTitle', $event)"
         :active="active"
         :enabled="elicitEnabled"
       />

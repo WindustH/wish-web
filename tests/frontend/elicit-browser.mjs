@@ -36,6 +36,11 @@ await browserFixture(html,async({js,click,send,until})=>{
  const tab=i=>click(`nav button:nth-child(${i})`);
  const option=i=>click(`.option:nth-child(${i})`);
  await size(390);await contains('让收藏');await click('.file');await contains('哪一刻');
+ assert.ok(await js(`document.querySelector('.question .options + .specials')?.children.length===3 && document.querySelector('footer .more').innerText.trim()==='补充问题'`));
+ assert.ok(await js(`!document.querySelector('.question .hint')`));
+ await tab(2);await contains('换个角度');
+ assert.ok(await js(`!document.body.innerText.includes('继续探索') && !document.body.innerText.includes('想留几篇')`));
+ await click('.dormant .fold');await contains('想留几篇');await tab(1);
  await option(1);await contains('地铁里');await writeScreenshot(send,'offline.png');
  await option(1);await contains('想留几篇');
  assert.equal(await js('fixture.doc.history.length'),0,'children render before network acknowledgment');

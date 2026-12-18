@@ -167,7 +167,7 @@ export function useElicit(props: { session: string; active: boolean; enabled?: b
     try {
       await api({ action: 'more', id: d.id, revision: d.revision, request: receipt.request });
       requested.value = key;
-      toast(tr('已请当前对话补题', 'Asked the current conversation for more questions'));
+      toast(tr('已请当前对话补充问题', 'Asked the current conversation for more questions'));
       receipt = undefined;
     } catch (e) {
       error.value = message(e);
