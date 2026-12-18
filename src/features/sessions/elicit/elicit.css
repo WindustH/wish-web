@@ -23,7 +23,6 @@
 }
 .bar,
 .heading,
-.actions,
 .create,
 footer,
 .specials,
@@ -47,9 +46,7 @@ footer,
 }
 small,
 .hint,
-.empty p,
-.editor p,
-.note {
+.empty p {
   color: var(--fg-subtle);
   font-size: 12px;
   font-weight: 400;
@@ -114,10 +111,6 @@ small,
   line-height: 1.55;
   white-space: pre-wrap;
   text-wrap: balance;
-}
-.note {
-  margin: -9px 0 18px;
-  white-space: pre-wrap;
 }
 .options {
   display: grid;
@@ -289,20 +282,31 @@ footer .more {
     display: none;
   }
 }
-.editor {
-  display: grid;
-  gap: 12px;
+.note-field {
+  flex: none;
+  padding: 10px var(--inset) 0;
+  overflow: hidden;
+  scrollbar-gutter: stable both-edges;
+  border-top: 1px solid var(--line);
 }
-.editor p {
-  margin: 0;
+.note-field + footer {
+  border-top: 0;
 }
-.editor textarea {
-  width: 100%;
-  resize: vertical;
+.note-field textarea {
+  display: block;
+  line-height: 1.5;
+  height: clamp(40px, 10cqh, 66px);
+  padding: 9px 11px;
+  background: var(--bg-raised);
+  border-color: var(--line);
 }
-.actions {
-  justify-content: end;
-  flex-wrap: wrap;
+.note-field small {
+  color: var(--err);
+}
+@media (pointer: coarse) {
+  .note-field textarea {
+    font-size: 16px;
+  }
 }
 .empty {
   display: flex;

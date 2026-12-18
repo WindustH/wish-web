@@ -51,10 +51,7 @@ const labels = computed(() => ({
 const specials = ['uncertain', 'indifferent', 'none_of_these'] as const;
 
 const state = computed(() => (doc.value ? tree(doc.value) : null));
-const focusId = ref(''),
-  editing = ref(false),
-  draftQ = ref(''),
-  draftA = ref('');
+const focusId = ref('');
 const row = computed(() => {
   const chosen = state.value?.byId.get(focusId.value);
   return chosen?.active ? chosen : state.value?.next;
@@ -84,21 +81,36 @@ function option(value: string, extend = false) {
   if (current.value) focusId.value = current.value.id;
   draft.value = draft.value.includes(value) ? draft.value.filter((v) => v !== value) : [...draft.value, value];
 }
-const canAdvance = computed(() =>
-  multi.value
-    ? (draft.value.length > 0 || (!!row.value?.answer && !row.value.answer.selected)) && !busy.value && !error.value
-    : !!following.value || !!row.value?.answer,
-);
+// A note is a draft until the user picks an answer or moves forward. Keep
+// drafts per question so going back doesn't submit or transfer text.
+const notes = ref(new Map<string, string>());
+const note = computed({
+  get: () => notes.value.get(current.value?.id ?? '') ?? row.value?.answer?.note ?? '',
+  set(value: string) {
+    if (!current.value) return;
+    focusId.value = current.value.id;
+    notes.value.set(current.value.id, value);
+  },
+});
+const noteTooLong = computed(() => new TextEncoder().encode(note.value.trim()).length > 4000);
+const canAdvance = computed(() => {
+  if (!row.value || busy.value || error.value || noteTooLong.value) return false;
+  if (note.value.trim() || checked.value.length) return true;
+  if (row.value.answer) return !row.value.answer.selected;
+  return !multi.value && !!following.value;
+});
 function advance() {
   if (!canAdvance.value) return;
-  if (!multi.value || !draft.value.length) return show(following.value);
-
-  const values = current.value?.options.filter((v) => draft.value.includes(v));
-  if (values?.length) pick({ kind: 'preference', selected: values.length === 1 ? values[0] : values });
+  const values = current.value?.options.filter((v) => checked.value.includes(v));
+  if (values?.length) return pick({ kind: 'preference', selected: values.length === 1 ? values[0] : values });
+  const old = row.value?.answer;
+  if (old && !old.selected && old.kind !== 'custom') return pick({ kind: old.kind });
+  if (note.value.trim()) return pick({ kind: 'custom' });
+  if (old?.kind === 'custom') return decide(null);
+  show(following.value);
 }
 watch([() => doc.value?.id, () => current.value?.id, () => JSON.stringify(row.value?.answer)], () => {
   draft.value = selections(row.value?.answer).slice();
-  editing.value = false;
 });
 const pane = ref<HTMLElement>();
 function toTop() {
@@ -108,7 +120,6 @@ function toTop() {
 }
 function show(r?: Row) {
   focusId.value = r?.node.id ?? '';
-  editing.value = false;
   toTop();
   pane.value?.focus({ preventScroll: true });
 }
@@ -116,12 +127,14 @@ watch(
   () => doc.value?.id,
   () => {
     focusId.value = '';
+    notes.value.clear();
     toTop();
   },
 );
 function decide(a: Answer | null) {
   if (!current.value || busy.value || error.value) return;
   const id = current.value.id;
+  notes.value.delete(id);
   const oldCount = state.value?.answered.length ?? 0;
   const old = row.value?.answer;
   if (sameAnswer(old, a)) {
@@ -151,31 +164,9 @@ function decide(a: Answer | null) {
   show(a ? next : after.byId.get(id));
 }
 function pick(a: Answer) {
-  const old = row.value?.answer;
-  // Re-selecting a choice must not erase a separately written note.
-  decide({ ...a, question: old?.question, note: old?.kind === 'custom' ? undefined : old?.note });
-}
-function edit(r: Row) {
-  show(r);
-  draftQ.value = r.answer?.question ?? r.node.question;
-  draftA.value = r.answer?.note ?? '';
-  editing.value = true;
-}
-function saveEdit() {
-  const n = current.value;
-  const q = draftQ.value.trim(),
-    note = draftA.value.trim();
-  if (!n || !q) return;
-  const a = row.value?.answer;
-  const sameQuestion = q === (a?.question ?? n.question);
-  const choices = multi.value ? n.options.filter((opt) => draft.value.includes(opt)) : [];
-  const choice: Answer =
-    sameQuestion && choices.length
-      ? { kind: 'preference', selected: choices.length === 1 ? choices[0] : choices }
-      : sameQuestion && a && a.kind !== 'custom'
-        ? { kind: a.kind, selected: a.selected }
-        : { kind: note ? 'custom' : 'uncertain' };
-  decide({ ...choice, question: q !== n.question ? q : undefined, note: note || undefined });
+  if (noteTooLong.value) return;
+  // Retain legacy question overrides without exposing a question editor.
+  decide({ ...a, question: row.value?.answer?.question, note: note.value.trim() || undefined });
 }
 function onKey(e: KeyboardEvent) {
   if (
@@ -184,7 +175,6 @@ function onKey(e: KeyboardEvent) {
     e.metaKey ||
     e.ctrlKey ||
     e.altKey ||
-    editing.value ||
     !current.value ||
     e.target instanceof HTMLInputElement ||
     e.target instanceof HTMLTextAreaElement
@@ -275,63 +265,20 @@ async function create() {
         <ElicitSource v-if="raw" :key="doc.id" :doc="doc" :session="session" :blob-id="blobId" @close="raw = false" />
         <div ref="body" class="scroll ask">
           <template v-if="row && current">
-            <form v-if="editing" class="editor" @submit.prevent="saveEdit">
-              <label class="field"
-                ><span>{{ tr('问题', 'Question') }}</span
-                ><textarea class="textarea" v-model="draftQ" rows="3" required />
-              </label>
-              <label class="field"
-                ><span>{{ tr('补充或改写回答', 'Add a note or rewrite your answer') }}</span
-                ><textarea
-                  class="textarea"
-                  rows="4"
-                  v-model="draftA"
-                  :placeholder="tr('也可以留空表示不确定', 'Leave blank if unsure')"
-                />
-              </label>
-              <p>
-                {{
-                  tr(
-                    '改题后，原问题的后续分支将收起，不会删除。',
-                    'Rewriting the question sets its old branches aside without deleting them.',
-                  )
-                }}
-              </p>
-              <div class="actions">
-                <button class="btn ghost sm" type="button" @click="editing = false">
-                  {{ tr('取消', 'Cancel') }}</button><button
-                  v-if="row.answer"
-                  type="button"
-                  class="btn sm"
-                  @click="decide(null)"
-                >
-                  {{ tr('清除判断', 'Clear') }}</button
-                ><button class="btn primary sm" :disabled="!draftQ.trim() || busy">{{ tr('保存', 'Save') }}</button>
-              </div>
-            </form>
-            <div v-else class="question">
+            <div class="question">
               <div class="question-tools">
                 <h3 aria-live="polite">{{ row.answer?.question ?? current.question }}</h3>
                 <button v-if="supportsMulti" class="btn ghost sm multi" :aria-pressed="multi" @click="toggleMulti">
                   <Icon name="check-square" :size="15" />{{ tr('多选', 'Multi-select') }}
                 </button>
-                <button
-                  class="btn ghost sm icon-only"
-                  :title="tr('修改问题或补充回答', 'Edit question or answer')"
-                  :aria-label="tr('修改问题或补充回答', 'Edit question or answer')"
-                  @click="edit(row)"
-                >
-                  <Icon name="pencil" :size="15" />
-                </button>
               </div>
-              <p v-if="row.answer?.note" class="note">{{ row.answer.note }}</p>
               <div :key="current.id" class="options">
                 <button
                   v-for="(opt, i) in current.options"
                   :key="i"
                   class="option"
                   :aria-pressed="checked.includes(opt)"
-                  :disabled="busy || !!error"
+                  :disabled="busy || !!error || noteTooLong"
                   @click="option(opt, $event.ctrlKey || $event.metaKey)"
                 >
                   <kbd>{{ i + 1 }}</kbd><span>{{ opt }}</span
@@ -346,7 +293,7 @@ async function create() {
                   v-for="key in specials"
                   :key="key"
                   :aria-pressed="!checked.length && row.answer?.kind === key"
-                  :disabled="busy || !!error"
+                  :disabled="busy || !!error || noteTooLong"
                   :data-kind="key"
                   @click="pick({ kind: key })"
                 >
@@ -363,7 +310,22 @@ async function create() {
             <p v-if="asked">{{ tr('已发送至当前对话', 'Sent to this conversation') }}</p>
           </div>
         </div>
-        <footer v-if="!editing">
+        <div v-if="row" class="note-field">
+          <textarea
+            :key="row.node.id"
+            class="textarea"
+            rows="2"
+            v-model="note"
+            :aria-label="tr('补充说明', 'Additional details')"
+            :placeholder="tr('补充说明（可选）', 'Additional details (optional)')"
+            :aria-invalid="noteTooLong"
+            @keydown.stop
+          />
+          <small v-if="noteTooLong" role="alert">{{
+            tr('补充说明超过 4000 字节，请缩短。', 'Please shorten your note to 4000 bytes.')
+          }}</small>
+        </div>
+        <footer>
           <div v-if="previous || row" class="pager" role="group" :aria-label="tr('切换问题', 'Question navigation')">
             <button :disabled="!previous" class="btn previous" @click="show(previous)">
               <Icon name="chevron-left" :size="15" />{{ tr('上一题', 'Back') }}

@@ -56,17 +56,20 @@ await browserFixture(html,async({js,click,send,until})=>{
   assert.deepEqual(await positions(),before,'scrolling did not move controls');
   await js(`document.querySelector('.question h3').textContent=fixture.original;document.querySelector('.ask').scrollTop=0`);
  }
- await size(390);await click('.multi');await option(2);await option(1);await option(3);await option(3);
+ const setNote=value=>js(`(()=>{const q=document.querySelector('.note-field textarea');q.value=${JSON.stringify(value)};q.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+ const note=()=>js(`document.querySelector('.note-field textarea').value`);
+ await size(390);await setNote('地铁上也想读');await click('.multi');await option(2);await option(1);await option(3);await option(3);
  assert.equal(await js(`fixture.requests.filter(p=>p.action==='decide').length`),0);
  await until(`['.previous','.next'].map(s=>getComputedStyle(document.querySelector(s)).backgroundColor).every((v,i,a)=>v===a[0])`,'same navigation surface in multi-select');
  await writeScreenshot(send,'multi.png');await click('.next');await contains('地铁里');assert.ok(await js(`!document.querySelector('.trail') && !document.querySelector('.question').innerText.includes('离线阅读')`));await writeScreenshot(send,'offline.png');
  const multi=()=>js(`document.querySelector('.multi').getAttribute('aria-pressed')==='true'`);
  assert.ok(await multi(),'mode stays on for the next question');
  assert.equal(await js(`document.querySelectorAll('.option[aria-pressed=true]').length`),0,'fresh question has no checks');
- await option(1);await contains('地铁里');await click('.next');await contains('想留几篇');
+ assert.equal(await note(),'');await option(1);await contains('地铁里');await click('.next');await contains('想留几篇');
  assert.equal(await js('fixture.doc.history.length'),0,'children render before network acknowledgment');
  await click('[data-kind=indifferent]');await contains('还记得');assert.ok(await multi(),'special answer keeps multi-select');await option(1);await click('.next');await contains('通常从哪里');
  await js('fixture.hold=false;fixture.resume()');await until('fixture.doc.revision===5','serialized writes');
+ assert.equal(await js('fixture.doc.history[0].decisions[0].answer.note'),'地铁上也想读');
  assert.deepEqual(await js('fixture.doc.history[0].decisions[0].answer.selected'),['在通勤路上，想读点东西','在家整理资料，想找回原文']);
  for(const q of ['还记得','想留几篇','地铁里','哪一刻']){await click('.previous');await contains(q)}
  assert.equal(await js(`document.querySelectorAll('.option[aria-pressed=true]').length`),2);
@@ -78,8 +81,11 @@ await browserFixture(html,async({js,click,send,until})=>{
  await until(`fixture.doc.history.at(-1).decisions[0].answer.kind==='uncertain'`,'exclusive special');
  await click('.previous');assert.ok(await multi());await click('.next');await contains('换个角度');
  await click('.multi');assert.equal(await multi(),false);await click('.previous');assert.equal(await multi(),false,'explicit off survives back');
- await click('.question-tools .icon-only');await js(`const q=document.querySelector('.editor textarea');q.value='修改问题';q.dispatchEvent(new Event('input'))`);
- await click('.editor .primary');await contains('通常从哪里');await size(320);await click('.previous');await contains('修改问题');
+ assert.ok(await js(`!document.querySelector('.question-tools .icon-only')`));
+ assert.equal(await note(),'地铁上也想读');await click('.next');await contains('换个角度');
+ await setNote('只想听播客');await click('.previous');assert.equal(await note(),'地铁上也想读');await click('.next');assert.equal(await note(),'只想听播客');
+ await click('.next');await contains('通常从哪里');await until(`fixture.doc.history.at(-1).decisions[0].answer.kind==='custom'`,'standalone note');
+ await size(320);await click('.previous');await contains('换个角度');assert.equal(await note(),'只想听播客');
  assert.ok(await js(`document.querySelector('.elicit-pane').scrollWidth<=innerWidth`));
  assert.equal(await js(`fixture.requests.filter(p=>p.action==='more').length`),0);
  assert.equal(await multi(),false);await click('.multi');await option(1);await option(2);
@@ -93,5 +99,5 @@ await browserFixture(html,async({js,click,send,until})=>{
  assert.ok(await multi(),'reopening the same file retains multi-select');
  await click('.multi');await option(1);await contains('这条路径已走完');
  await click('.previous');assert.equal(await multi(),false,'single tap resumes after turning off');
- console.log('Elicit: single pane, multi-select, both paths, deselect, special answers, review, rewrite and manual expansion passed.');
+ console.log('Elicit: single pane, multi-select, both paths, deselect, special answers, per-question notes and manual expansion passed.');
 });
