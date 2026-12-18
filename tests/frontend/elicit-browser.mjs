@@ -41,7 +41,14 @@ await browserFixture(html,async({js,click,send,until})=>{
  assert.equal(await js(`document.querySelector('.elicit-pane nav')`),null);
  await click('.next');await contains('通常从哪里');assert.ok(await js(`document.querySelector('.next').disabled`));
  await click('.previous');await contains('哪一刻');assert.equal(await js(`fixture.requests.filter(p=>p.action==='decide').length`),0);
- await click('.multi');await option(2);await option(1);await option(3);await option(3);
+ const positions=()=>js(`['.previous','.next','.more'].map(s=>{const {x,y,width,height}=document.querySelector(s).getBoundingClientRect();return [x,y,width,height]})`);
+ for(const width of [320,390,540]){
+  await size(width);const before=await positions();await click('.multi');
+  assert.deepEqual(await positions(),before,'toggling multi-select keeps the action bar fixed');
+  assert.ok(await js(`!document.querySelector('.more').disabled && document.querySelector('.more').getBoundingClientRect().right<=innerWidth`));
+  await click('.multi');
+ }
+ await size(390);await click('.multi');await option(2);await option(1);await option(3);await option(3);
  assert.equal(await js(`fixture.requests.filter(p=>p.action==='decide').length`),0);
  await writeScreenshot(send,'multi.png');await click('.next');await contains('地铁里');assert.ok(await js(`!document.querySelector('.trail') && !document.querySelector('.question').innerText.includes('离线阅读')`));await writeScreenshot(send,'offline.png');
  await option(1);await contains('想留几篇');
@@ -61,6 +68,11 @@ await browserFixture(html,async({js,click,send,until})=>{
  await click('.editor .primary');await contains('通常从哪里');await size(320);await click('.previous');await contains('修改问题');
  assert.ok(await js(`document.querySelector('.elicit-pane').scrollWidth<=innerWidth`));
  assert.equal(await js(`fixture.requests.filter(p=>p.action==='more').length`),0);
+ await click('.multi');await option(1);await option(2);
+ const count=await js(`fixture.requests.filter(p=>p.action==='decide').length`);
  await click('footer .more');await until(`fixture.requests.some(p=>p.action==='more')`,'manual follow-up');
+ await until(`document.querySelector('.more').innerText.includes('已请求')`,'refill sent');
+ assert.equal(await js(`fixture.requests.filter(p=>p.action==='decide').length`),count,'refill does not submit a draft');
+ assert.equal(await js(`document.querySelectorAll('.option[aria-pressed=true]').length`),2,'refill keeps draft');
  console.log('Elicit: single pane, multi-select, both paths, deselect, special answers, review, rewrite and manual expansion passed.');
 });

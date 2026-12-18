@@ -61,6 +61,8 @@ const following = computed(() => state.value?.active[position.value + 1]);
 const draft = ref<string[] | null>(null);
 const checked = computed(() => draft.value ?? selections(row.value?.answer));
 function toggleMulti() {
+  // New questions may arrive while the user is still selecting options.
+  if (!draft.value && current.value) focusId.value = current.value.id;
   draft.value = draft.value ? null : selections(row.value?.answer).slice();
 }
 function option(value: string, extend = false) {
@@ -286,9 +288,7 @@ async function create() {
               <div class="question-tools">
                 <h3 aria-live="polite">{{ row.answer?.question ?? current.question }}</h3>
                 <button v-if="supportsMulti" class="btn ghost sm multi" :aria-pressed="!!draft" @click="toggleMulti">
-                  <Icon name="check-square" :size="15" />{{
-                    draft ? tr('取消多选', 'Cancel') : tr('多选', 'Multi-select')
-                  }}
+                  <Icon name="check-square" :size="15" />{{ tr('多选', 'Multi-select') }}
                 </button>
                 <button
                   class="btn ghost sm icon-only"
@@ -300,7 +300,7 @@ async function create() {
                 </button>
               </div>
               <p v-if="row.answer?.note" class="note">{{ row.answer.note }}</p>
-              <div class="options">
+              <div :key="current.id" class="options">
                 <button
                   v-for="(opt, i) in current.options"
                   :key="i"
@@ -310,18 +310,10 @@ async function create() {
                   @click="option(opt, $event.ctrlKey || $event.metaKey)"
                 >
                   <kbd>{{ i + 1 }}</kbd><span>{{ opt }}</span
-                  ><Icon
-                    :name="
-                      draft
-                        ? checked.includes(opt)
-                          ? 'check-square'
-                          : 'square'
-                        : checked.includes(opt)
-                          ? 'check'
-                          : 'chevron-right'
-                    "
-                    :size="draft ? 18 : 15"
-                  />
+                  ><i v-if="draft" class="box" aria-hidden="true"
+                    ><Icon v-if="checked.includes(opt)" name="check" :size="13"
+                  /></i>
+                  <Icon v-else :name="checked.includes(opt) ? 'check' : 'chevron-right'" :size="16" />
                 </button>
               </div>
               <div class="specials">
@@ -346,23 +338,25 @@ async function create() {
             <p v-if="asked">{{ tr('已发送至当前对话', 'Sent to this conversation') }}</p>
           </div>
           <footer v-if="!editing">
-            <button v-if="previous || row" :disabled="!previous" class="btn sm ghost previous" @click="show(previous)">
-              <Icon name="chevron-left" :size="15" />{{ tr('上一题', 'Back') }}
-            </button>
-            <button
-              v-if="row"
-              class="btn sm next"
-              :class="draft ? 'primary' : 'ghost'"
-              :disabled="!canAdvance"
-              @click="advance"
-            >
-              {{ tr('下一题', 'Next') }}<Icon name="chevron-right" :size="14" />
-            </button>
-            <button v-if="!draft" class="btn sm ghost more" :disabled="blocked || asked || !!error" @click="more">
+            <div v-if="previous || row" class="pager" role="group" :aria-label="tr('切换问题', 'Question navigation')">
+              <button :disabled="!previous" class="btn previous" @click="show(previous)">
+                <Icon name="chevron-left" :size="15" />{{ tr('上一题', 'Back') }}
+              </button>
+              <button
+                v-if="row"
+                class="btn next"
+                :class="{ confirm: draft && canAdvance }"
+                :disabled="!canAdvance"
+                @click="advance"
+              >
+                {{ tr('下一题', 'Next') }}<Icon name="chevron-right" :size="15" />
+              </button>
+            </div>
+            <button class="btn more" :disabled="blocked || asked || !!error" @click="more">
               <Icon
                 :name="saving ? 'loader-circle' : asked ? 'check' : 'plus'"
                 :class="{ spin: saving }"
-                :size="14"
+                :size="16"
               />{{ asked ? tr('已请求', 'Requested') : tr('补充问题', 'More questions') }}
             </button>
           </footer>

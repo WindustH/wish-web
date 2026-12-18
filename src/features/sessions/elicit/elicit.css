@@ -188,18 +188,101 @@ kbd {
 .option[aria-pressed='true'] .icon {
   color: inherit;
 }
+.box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--fg-faint);
+  border-radius: 5px;
+}
+.option[aria-pressed='true'] .box {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+/* The two navigation targets never move when the selection mode changes. */
 footer {
-  margin: 14px -7px 0;
-  flex-wrap: wrap;
+  margin-top: 20px;
+  --action-height: 38px;
+  --action-padding: clamp(7px, 2.4cqw, 14px);
 }
-footer .btn.ghost {
-  gap: 4px;
-  padding-inline: 7px;
-  color: var(--fg-subtle);
+footer .btn {
+  gap: 5px;
+  min-width: 0;
+  padding-inline: var(--action-padding);
+  height: var(--action-height);
+  font-size: 13px;
+  border-color: var(--line-strong);
+  color: var(--fg);
+  border-radius: calc(var(--radius) + 2px);
 }
-footer .next.primary,
+.pager {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.pager .btn {
+  background: var(--bg-raised);
+}
+.pager .previous:not(:only-child) {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.pager .next {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  border-inline-start: 0;
+}
+.pager .btn:disabled {
+  transition: none;
+  color: var(--fg-faint);
+  opacity: 1;
+}
+.pager .btn:focus-visible {
+  z-index: 1;
+}
+.pager .next.confirm {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
 footer .more {
   margin-inline-start: auto;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+@media (hover: hover) {
+  .pager .btn:enabled:hover {
+    background: var(--bg-hover);
+  }
+  .pager .next.confirm:hover {
+    background: var(--accent-hover);
+  }
+  footer .more:enabled:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+}
+@container elicit (width < 365px) {
+  footer .btn {
+    font-size: 12px;
+    gap: 3px;
+    padding-inline: 6px;
+  }
+}
+@container elicit (width < 300px) {
+  footer .btn {
+    white-space: normal;
+    line-height: 1.15;
+    height: auto;
+    min-height: var(--action-height);
+  }
+  .pager .icon {
+    display: none;
+  }
 }
 .editor {
   display: grid;
@@ -259,8 +342,10 @@ footer .more {
   }
 }
 @media (pointer: coarse) {
+  footer {
+    --action-height: 44px;
+  }
   .question-tools .btn,
-  footer .btn,
   .heading .btn,
   .bar .btn {
     min-height: 38px;
