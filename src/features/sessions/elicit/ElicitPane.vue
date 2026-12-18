@@ -32,7 +32,7 @@ defineExpose({
   showJson() {
     raw.value = true;
   },
-  canShowJson: computed(() => !!doc.value && !saving.value),
+  canShowJson: computed(() => !!(props.blobId || doc.value) && !saving.value),
 });
 watch(
   () => doc.value?.title,
@@ -231,6 +231,14 @@ async function create() {
           {{ tr('读取最新版', 'Reload latest') }}</button
         ><button v-else class="btn sm" @click="retry">{{ tr('重试', 'Retry') }}</button>
       </div>
+      <ElicitSource
+        v-if="raw && (blobId || doc)"
+        :key="blobId ?? doc?.id"
+        :doc="doc"
+        :session="session"
+        :blob-id="blobId"
+        @close="raw = false"
+      />
       <template v-if="doc && state">
         <div v-if="!fileId" class="bar">
           <button
@@ -255,7 +263,6 @@ async function create() {
             <Icon name="download" :size="16" />
           </button>
         </div>
-        <ElicitSource v-if="raw" :key="doc.id" :doc="doc" :session="session" :blob-id="blobId" @close="raw = false" />
         <div ref="body" class="scroll ask">
           <template v-if="row && current">
             <div class="question">

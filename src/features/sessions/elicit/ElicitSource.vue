@@ -13,7 +13,7 @@ import { toast } from '../../../ui/toast.ts';
 import { useIsMobile } from '../../../ui/composables/useMedia.ts';
 import type { DocumentFile } from './tree.ts';
 
-const props = defineProps<{ session: string; blobId?: string; doc: DocumentFile }>();
+const props = defineProps<{ session: string; blobId?: string; doc?: DocumentFile }>();
 defineEmits<{ close: [] }>();
 const mobile = useIsMobile();
 const preview = ref<InstanceType<typeof SourcePreview>>();
@@ -33,7 +33,7 @@ function failed(cause: unknown) {
 onBeforeUnmount(() => request.abort());
 onMounted(async () => {
   if (!props.blobId) {
-    text.value = JSON.stringify(props.doc, null, 2);
+    if (props.doc) text.value = JSON.stringify(props.doc, null, 2);
     return;
   }
   // Read the saved file on demand, not the editor response or a stale byte count.

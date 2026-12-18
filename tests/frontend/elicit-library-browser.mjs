@@ -21,6 +21,7 @@ window.fetch=async(url,opts={})=>{
  if(p.endsWith('/blobs/'+blob.id))return new Response(raw);
  if(p.endsWith('/bookmarks'))return Response.json([]);
  if(p.endsWith('/elicit')&&body.action==='list')return Response.json([{id,title:doc.title,answered:3,total:13}]);
+ if(p.endsWith('/elicit')&&body.action==='open'&&fixture.invalid)return Response.json({title:'Invalid document'},{status:400});
  if(p.endsWith('/elicit')&&body.action==='open'&&body.id===id)return Response.json({...doc,supports_multi_select:true});
  fixture.unexpected.push(p);return new Response(null,{status:404})
 };
@@ -64,4 +65,10 @@ await browserFixture(html,async({js,until,send,click})=>{
  await js(`document.querySelector('.elicit-source .modal-head-actions > button:last-child').click()`);
  await until(`!document.querySelector('.elicit-source')`,'close JSON');
  assert.ok(await js(`document.querySelector('.option').getAttribute('aria-pressed')==='true'`),'draft kept');
+ await js(`fixture.invalid=true;fixture.mention(false)`);
+ await until(`!!document.querySelector('.elicit-pane [role=alert]')`,'invalid file cannot be edited');
+ await click('[aria-label=更多操作]');
+ await until(`[...document.querySelectorAll('[role=menuitem]')].some(b=>b.innerText.includes('原始 JSON'))`,'raw file remains accessible');
+ await js(`[...document.querySelectorAll('[role=menuitem]')].find(b=>b.innerText.includes('原始 JSON')).click()`);
+ await until(`document.querySelector('.elicit-source .source-code')?.innerText.includes('wish.elicit/1')`,'source independent of editor validation');
 });

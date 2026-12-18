@@ -1,6 +1,6 @@
 // Persist only the question, candidate set and judgments. A dormant answer can be
 // recovered by revisiting its premise but must not steer the current exploration.
-export type Kind = 'preference' | 'uncertain' | 'indifferent' | 'none_of_these' | 'custom';
+export type Kind = 'preference' | 'uncertain' | 'custom';
 export interface Answer {
   kind: Kind;
   selected?: string | string[];
