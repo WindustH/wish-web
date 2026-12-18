@@ -4,7 +4,7 @@ import { tr } from '../../../core/i18n/tr.ts';
 import Icon from '../../../ui/components/Icon.vue';
 import { saveBlob } from '../../../ui/download.ts';
 import { toast } from '../../../ui/toast.ts';
-import { tree, type Answer, type Row } from './tree.ts';
+import { choiceLog, sameAnswer, tree, type Answer, type Row } from './tree.ts';
 import { useElicit } from './useElicit.ts';
 const props = defineProps<{ session: string; enabled?: boolean; active: boolean; fileId?: string }>();
 const emit = defineEmits<{ settings: []; documentTitle: [title: string] }>();
@@ -25,10 +25,12 @@ const tabs = computed(
       { key: 'ask', name: tr('探索', 'Explore') },
       { key: 'tree', name: tr('分支', 'Tree') },
       { key: 'log', name: tr('判断记录', 'Choices') },
-      { key: 'history', name: tr('版本', 'Versions') },
     ] as const,
 );
 const mode = ref<'ask' | 'tree' | 'log' | 'history'>('ask');
+const activeTab = computed(() => (mode.value === 'history' ? 'log' : mode.value));
+const logEntries = computed(() => (doc.value ? choiceLog(doc.value) : []));
+const restoreTarget = ref<number>();
 const labels = computed(() => ({
   uncertain: tr('不确定', 'Not sure'),
   indifferent: tr('无所谓', 'No preference'),
@@ -39,6 +41,9 @@ const specials = ['uncertain', 'indifferent', 'none_of_these'] as const;
 const label = (key: string) =>
   Object.hasOwn(labels.value, key) ? labels.value[key as keyof typeof labels.value] : key;
 const answerText = (a: Answer) => a.selected ?? (a.kind === 'custom' ? a.note : label(a.kind));
+function loggedAnswer(a: Answer) {
+  return a.note && a.kind !== 'custom' ? `${answerText(a)} · ${a.note}` : answerText(a);
+}
 const state = computed(() => (doc.value ? tree(doc.value) : null));
 const focusId = ref(''),
   editing = ref(false),
@@ -47,8 +52,13 @@ const focusId = ref(''),
 const search = ref(''),
   filter = ref(''),
   folds = ref(new Map<string, boolean>());
-// Show each fork, opening the route the user took rather than every possible subtree.
-const expanded = (r: Row) => folds.value.get(r.node.id) ?? r.active;
+// Keep the chosen path on one axis. Expanding a fork only reveals the
+// alternatives, never hides the next selected question.
+const expanded = (r: Row) => folds.value.get(r.node.id) ?? (r.active && !r.answer);
+const alternatives = (r: Row) => r.children.filter((c) => !c.active).length;
+function toggle(r: Row) {
+  folds.value.set(r.node.id, !expanded(r));
+}
 const row = computed(() => {
   const chosen = state.value?.byId.get(focusId.value);
   return chosen?.active ? chosen : state.value?.next;
@@ -69,14 +79,23 @@ const previous = computed(() => {
 const displayed = computed(() => {
   const rows = state.value?.rows ?? [];
   if (mode.value === 'tree') {
-    const hidden = new Set<string>();
-    return rows.filter((r) => {
-      if (r.parent && (!expanded(r.parent) || hidden.has(r.parent.node.id))) {
-        hidden.add(r.node.id);
-        return false;
+    const stack = rows.filter((r) => !r.parent).reverse();
+    const visible: Row[] = [];
+    while (stack.length) {
+      const r = stack.pop()!;
+      visible.push(r);
+      // A preview belongs directly under the fork whose control opened it.
+      for (let i = r.children.length - 1; i >= 0; i--) {
+        const child = r.children[i]!;
+        if (child.active) stack.push(child);
       }
-      return true;
-    });
+      if (expanded(r))
+        for (let i = r.children.length - 1; i >= 0; i--) {
+          const child = r.children[i]!;
+          if (!child.active) stack.push(child);
+        }
+    }
+    return visible;
   }
   const query = search.value.trim().toLowerCase();
   return rows.filter(
@@ -111,6 +130,7 @@ function show(r?: Row) {
 }
 function switchTab(tab: typeof mode.value) {
   mode.value = tab;
+  restoreTarget.value = undefined;
   editing.value = false;
   focusId.value = '';
   toTop();
@@ -124,26 +144,23 @@ watch(
     folds.value.clear();
   },
 );
-// With a flat preorder list, keep vertical tracks only for ancestors that
-// still have siblings. Limit indentation even for very deep imported trees.
-const tracks = computed(() => {
-  const lines = new Map<string, number[]>();
-  if (mode.value !== 'tree') return lines;
-  for (const r of displayed.value) {
-    const levels: number[] = [];
-    for (let ancestor = r.parent; ancestor?.parent && ancestor.depth <= 6; ancestor = ancestor.parent) {
-      if (ancestor.parent.children.at(-1) !== ancestor) levels.push(ancestor.depth);
+// Only preview subtrees indent. Bound their depth to preserve the text column
+// on a narrow phone, even when a file contains thousands of nested nodes.
+const levels = computed(() => {
+  const depth = new Map<string, number>();
+  if (mode.value === 'tree')
+    for (const r of displayed.value) {
+      depth.set(r.node.id, r.active ? 0 : Math.min(5, 1 + (depth.get(r.node.parent!) ?? 0)));
     }
-    lines.set(r.node.id, levels);
-  }
-  return lines;
+  return depth;
 });
 function decide(a: Answer | null) {
   if (!current.value || busy.value || error.value) return;
   const id = current.value.id;
   const oldCount = state.value?.answered.length ?? 0;
   const old = row.value?.answer;
-  choose({ id, answer: a });
+  folds.value.delete(id);
+  if (!sameAnswer(old, a)) choose({ id, answer: a });
   const after = state.value!;
   const dropped = oldCount - after.answered.length - (a ? 0 : 1);
   if (dropped > 0)
@@ -168,8 +185,9 @@ function decide(a: Answer | null) {
   if (old && a && after.next === undefined) mode.value = 'log';
 }
 function pick(a: Answer) {
-  const q = row.value?.answer?.question;
-  decide(q ? { ...a, question: q } : a);
+  const old = row.value?.answer;
+  // Re-selecting a choice must not erase a separately written note.
+  decide({ ...a, question: old?.question, note: old?.kind === 'custom' ? undefined : old?.note });
 }
 function edit(r: Row) {
   show(r);
@@ -240,7 +258,10 @@ async function create() {
 async function restore(at: number) {
   if (!doc.value) return;
   const d = await mutate({ action: 'restore', id: doc.value.id, revision: doc.value.revision, at });
-  if (d) switchTab('log');
+  if (d) {
+    folds.value.clear();
+    switchTab('log');
+  }
 }
 </script>
 <template>
@@ -275,8 +296,8 @@ async function restore(at: number) {
           <button
             v-for="t in tabs"
             :key="t.key"
-            :class="{ selected: mode === t.key }"
-            :aria-pressed="mode === t.key"
+            :class="{ selected: activeTab === t.key }"
+            :aria-pressed="activeTab === t.key"
             @click="switchTab(t.key)"
           >
             {{ t.name
@@ -396,49 +417,49 @@ async function restore(at: number) {
                 <option value="">{{ tr('全部', 'All') }}</option>
                 <option v-for="key in specials" :key="key" :value="key">{{ label(key) }}</option>
               </select>
+              <button class="btn ghost sm show-history" @click="switchTab('history')">
+                <Icon name="history-search" :size="14" />{{ tr('变更日志', 'Changes') }}
+              </button>
             </div>
             <div
-              v-for="r in displayed"
+              v-for="(r, index) in displayed"
               :key="r.node.id"
               class="decision"
               :class="{
                 branch: mode === 'tree',
                 dormant: !r.active,
-                child: mode === 'tree' && r.parent,
-                last: r.parent?.children.at(-1) === r,
+                root: mode === 'tree' && !r.parent,
+                end: mode === 'tree' && !displayed[index + 1]?.parent,
                 current: mode === 'tree' && r === state.next,
               }"
-              :style="mode === 'tree' ? { '--level': Math.min(r.depth, 7) } : undefined"
+              :style="mode === 'tree' ? { '--level': levels.get(r.node.id) } : undefined"
             >
-              <template v-if="mode === 'tree'">
-                <i v-for="level in tracks.get(r.node.id)" :key="level" class="track" :style="{ '--track': level }" />
-                <button
-                  v-if="r.children.length"
-                  class="btn ghost sm icon-only fold"
-                  :aria-expanded="expanded(r)"
-                  :aria-label="tr('展开或折叠', 'Toggle branch')"
-                  @click="folds.set(r.node.id, !expanded(r))"
-                >
-                  <Icon :name="expanded(r) ? 'chevron-down' : 'chevron-right'" :size="14" />
-                </button>
-                <span v-else class="leaf" aria-hidden="true"></span>
-              </template>
+              <span v-if="mode === 'tree' && r.active" class="station" :class="{ done: r.answer }" aria-hidden="true"
+                ><Icon v-if="r.answer" name="check" :size="12"
+              /></span>
               <button
                 class="record"
                 :disabled="!r.active && !r.children.length"
-                @click="r.active ? show(r) : folds.set(r.node.id, !expanded(r))"
+                @click="r.active ? show(r) : toggle(r)"
               >
-                <span class="summary"
-                  ><small v-if="mode === 'tree' && !r.active && r.node.when" class="condition">{{
-                    label(r.node.when)
-                  }}</small
-                  >{{ r.answer?.question ?? r.node.question }}</span
-                >
-                <b v-if="r.answer"><Icon name="check" :size="13" />{{ answerText(r.answer) }}</b>
+                <small v-if="!r.active && r.node.when" class="condition">{{ label(r.node.when) }}</small>
+                <span>{{ r.answer?.question ?? r.node.question }}</span>
+                <b v-if="r.answer"><Icon v-if="mode === 'log'" name="check" :size="13" />{{ answerText(r.answer) }}</b>
                 <small v-if="r.answer?.note && r.answer.kind !== 'custom'">{{ r.answer.note }}</small>
               </button>
               <button
-                v-if="r.active"
+                v-if="mode === 'tree' && alternatives(r)"
+                class="btn ghost sm fold"
+                :aria-expanded="expanded(r)"
+                :aria-label="tr('其他分支', 'Other branches')"
+                :title="tr('其他分支', 'Other branches')"
+                @click="toggle(r)"
+              >
+                <Icon name="elicit" :size="14" />{{ alternatives(r)
+                }}<Icon :name="expanded(r) ? 'chevron-up' : 'chevron-down'" :size="12" />
+              </button>
+              <button
+                v-else-if="mode === 'log'"
                 class="btn ghost icon-only sm"
                 :aria-label="tr('编辑问题与回答', 'Edit question and answer')"
                 @click="edit(r)"
@@ -449,22 +470,41 @@ async function restore(at: number) {
             <p v-if="!displayed.length" class="hint">{{ tr('暂无记录', 'No records') }}</p>
           </template>
           <template v-else>
-            <p v-if="!doc.history.length" class="hint">{{ tr('暂无版本', 'No versions yet') }}</p>
-            <div class="decision" v-for="step in [...doc.history].reverse()" :key="step.revision">
-              <div class="record">
-                <small>v{{ step.revision }}</small
-                ><template v-for="d in step.decisions" :key="d.id"
-                  ><span>{{ d.answer?.question ?? state.byId.get(d.id)?.node.question }}</span
-                  ><b>{{ d.answer ? answerText(d.answer) : tr('已清除', 'Cleared') }}</b></template
-                >
-              </div>
+            <button class="btn ghost sm back-log" @click="switchTab('log')">
+              <Icon name="chevron-left" :size="14" />{{ tr('变更日志', 'Changes') }}
+            </button>
+            <p v-if="!logEntries.length" class="hint">{{ tr('暂无变更', 'No changes') }}</p>
+            <div class="event" v-for="(entry, index) in logEntries" :key="entry.revision">
               <button
-                class="btn ghost sm"
-                :disabled="blocked || step.revision === doc.revision"
-                @click="restore(step.revision)"
+                class="record"
+                :disabled="index === 0"
+                :aria-expanded="restoreTarget === entry.revision"
+                @click="restoreTarget = restoreTarget === entry.revision ? undefined : entry.revision"
               >
-                {{ step.revision === doc.revision ? tr('当前', 'Current') : tr('恢复', 'Restore') }}
+                <span class="event-content">
+                  <span class="change" v-for="(d, i) in entry.changes" :key="i">
+                    <small v-if="d.before?.question !== d.answer?.question && (d.before || d.answer?.question)"
+                      ><del>{{ d.before?.question ?? state.byId.get(d.id)?.node.question }}</del></small
+                    >
+                    <span>{{ d.answer?.question ?? state.byId.get(d.id)?.node.question }}</span>
+                    <span class="answer-change">
+                      <template v-if="d.before"
+                        ><span class="before">{{ loggedAnswer(d.before) }}</span> → </template
+                      >{{ d.answer ? loggedAnswer(d.answer) : tr('已清除', 'Cleared') }}
+                    </span>
+                  </span>
+                </span>
+                <Icon
+                  v-if="index"
+                  :name="restoreTarget === entry.revision ? 'chevron-up' : 'chevron-down'"
+                  :size="14"
+                />
               </button>
+              <div v-if="index && restoreTarget === entry.revision" class="actions">
+                <button class="btn sm" :disabled="blocked" @click="restore(entry.revision)">
+                  <Icon name="undo" :size="14" />{{ tr('将所有判断恢复到此时', 'Restore all choices to this point') }}
+                </button>
+              </div>
             </div>
           </template>
           <footer v-if="!editing && (mode === 'ask' || mode === 'tree')">
