@@ -949,12 +949,7 @@ function isFileKind(kind: MockTab['kind']) {
                 </button>
                 <span v-else-if="activeTab.kind === 'file-pdf'" class="stp-pdf-counter">3 / 18</span>
                 <button type="button" class="btn ghost icon-only sm"><Icon name="refresh-cw" :size="13" /></button>
-                <button
-                  v-if="!isMobile"
-                  type="button"
-                  class="btn ghost icon-only sm"
-                  :title="tr('提及', 'Mention')"
-                >
+                <button v-if="!isMobile" type="button" class="btn ghost icon-only sm" :title="tr('提及', 'Mention')">
                   <Icon name="at-sign" :size="13" />
                 </button>
                 <button type="button" class="btn ghost icon-only sm">
