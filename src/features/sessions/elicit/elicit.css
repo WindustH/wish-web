@@ -202,9 +202,13 @@ kbd {
   border-color: var(--accent);
   color: var(--accent-fg);
 }
-/* The two navigation targets never move when the selection mode changes. */
+/* Outside the question scroller: reserve the whole action row, including
+   the same gutters as the options, without covering the last answer. */
 footer {
-  margin-top: 20px;
+  padding: 10px var(--inset);
+  border-top: 1px solid var(--line);
+  overflow: hidden;
+  scrollbar-gutter: stable both-edges;
   --action-height: 38px;
   --action-padding: clamp(7px, 2.4cqw, 14px);
 }
@@ -226,7 +230,7 @@ footer .btn {
 .pager .btn {
   background: var(--bg-raised);
 }
-.pager .previous:not(:only-child) {
+.pager .previous {
   border-start-end-radius: 0;
   border-end-end-radius: 0;
 }
@@ -247,6 +251,15 @@ footer .btn {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-fg);
+}
+.more-label {
+  display: grid;
+}
+.more-label > span {
+  grid-area: 1 / 1;
+}
+.more-label .reserve {
+  visibility: hidden;
 }
 footer .more {
   margin-inline-start: auto;

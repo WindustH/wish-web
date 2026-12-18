@@ -47,6 +47,14 @@ await browserFixture(html,async({js,click,send,until})=>{
   assert.deepEqual(await positions(),before,'toggling multi-select keeps the action bar fixed');
   assert.ok(await js(`!document.querySelector('.more').disabled && document.querySelector('.more').getBoundingClientRect().right<=innerWidth`));
   await click('.multi');
+  await click('.next');await contains('通常从哪里');assert.deepEqual(await positions(),before,'different question height');
+  await click('.previous');await contains('哪一刻');
+  assert.ok(await js(`(()=>{const body=document.querySelector('.ask'),footer=document.querySelector('footer');
+    const title=document.querySelector('.question h3');fixture.original=title.textContent;title.textContent=fixture.original.repeat(60);
+    body.scrollTop=body.scrollHeight;
+    return body.scrollTop>0 && Math.abs(footer.getBoundingClientRect().bottom-innerHeight)<1 && document.querySelector('.specials').getBoundingClientRect().bottom<=footer.getBoundingClientRect().top;})()`),'long prompt scrolls independently and last options stay reachable');
+  assert.deepEqual(await positions(),before,'scrolling did not move controls');
+  await js(`document.querySelector('.question h3').textContent=fixture.original;document.querySelector('.ask').scrollTop=0`);
  }
  await size(390);await click('.multi');await option(2);await option(1);await option(3);await option(3);
  assert.equal(await js(`fixture.requests.filter(p=>p.action==='decide').length`),0);
@@ -70,8 +78,9 @@ await browserFixture(html,async({js,click,send,until})=>{
  assert.equal(await js(`fixture.requests.filter(p=>p.action==='more').length`),0);
  await click('.multi');await option(1);await option(2);
  const count=await js(`fixture.requests.filter(p=>p.action==='decide').length`);
- await click('footer .more');await until(`fixture.requests.some(p=>p.action==='more')`,'manual follow-up');
+ const beforeRequest=await positions();await click('footer .more');await until(`fixture.requests.some(p=>p.action==='more')`,'manual follow-up');
  await until(`document.querySelector('.more').innerText.includes('已请求')`,'refill sent');
+ assert.deepEqual(await positions(),beforeRequest,'request status preserves button bounds');
  assert.equal(await js(`fixture.requests.filter(p=>p.action==='decide').length`),count,'refill does not submit a draft');
  assert.equal(await js(`document.querySelectorAll('.option[aria-pressed=true]').length`),2,'refill keeps draft');
  console.log('Elicit: single pane, multi-select, both paths, deselect, special answers, review, rewrite and manual expansion passed.');

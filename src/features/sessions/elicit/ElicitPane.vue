@@ -337,30 +337,27 @@ async function create() {
             </h3>
             <p v-if="asked">{{ tr('已发送至当前对话', 'Sent to this conversation') }}</p>
           </div>
-          <footer v-if="!editing">
-            <div v-if="previous || row" class="pager" role="group" :aria-label="tr('切换问题', 'Question navigation')">
-              <button :disabled="!previous" class="btn previous" @click="show(previous)">
-                <Icon name="chevron-left" :size="15" />{{ tr('上一题', 'Back') }}
-              </button>
-              <button
-                v-if="row"
-                class="btn next"
-                :class="{ confirm: draft && canAdvance }"
-                :disabled="!canAdvance"
-                @click="advance"
-              >
-                {{ tr('下一题', 'Next') }}<Icon name="chevron-right" :size="15" />
-              </button>
-            </div>
-            <button class="btn more" :disabled="blocked || asked || !!error" @click="more">
-              <Icon
-                :name="saving ? 'loader-circle' : asked ? 'check' : 'plus'"
-                :class="{ spin: saving }"
-                :size="16"
-              />{{ asked ? tr('已请求', 'Requested') : tr('补充问题', 'More questions') }}
-            </button>
-          </footer>
         </div>
+        <footer v-if="!editing">
+          <div v-if="previous || row" class="pager" role="group" :aria-label="tr('切换问题', 'Question navigation')">
+            <button :disabled="!previous" class="btn previous" @click="show(previous)">
+              <Icon name="chevron-left" :size="15" />{{ tr('上一题', 'Back') }}
+            </button>
+            <button class="btn next" :class="{ confirm: draft && canAdvance }" :disabled="!canAdvance" @click="advance">
+              {{ tr('下一题', 'Next') }}<Icon name="chevron-right" :size="15" />
+            </button>
+          </div>
+          <button class="btn more" :disabled="blocked || asked || !!error" @click="more">
+            <Icon
+              :name="saving ? 'loader-circle' : asked ? 'check' : 'plus'"
+              :class="{ spin: saving }"
+              :size="16"
+            /><span class="more-label"
+              ><span :class="{ reserve: asked }">{{ tr('补充问题', 'More questions') }}</span
+              ><span :class="{ reserve: !asked }">{{ tr('已请求', 'Requested') }}</span></span
+            >
+          </button>
+        </footer>
       </template>
       <div v-else-if="!fileId" class="scroll">
         <form class="create" @submit.prevent="create">
