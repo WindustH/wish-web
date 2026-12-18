@@ -343,7 +343,7 @@ async function create() {
             <button :disabled="!previous" class="btn previous" @click="show(previous)">
               <Icon name="chevron-left" :size="15" />{{ tr('上一题', 'Back') }}
             </button>
-            <button class="btn next" :class="{ confirm: draft && canAdvance }" :disabled="!canAdvance" @click="advance">
+            <button class="btn next" :disabled="!canAdvance" @click="advance">
               {{ tr('下一题', 'Next') }}<Icon name="chevron-right" :size="15" />
             </button>
           </div>

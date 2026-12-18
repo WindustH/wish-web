@@ -58,6 +58,7 @@ await browserFixture(html,async({js,click,send,until})=>{
  }
  await size(390);await click('.multi');await option(2);await option(1);await option(3);await option(3);
  assert.equal(await js(`fixture.requests.filter(p=>p.action==='decide').length`),0);
+ await until(`['.previous','.next'].map(s=>getComputedStyle(document.querySelector(s)).backgroundColor).every((v,i,a)=>v===a[0])`,'same navigation surface in multi-select');
  await writeScreenshot(send,'multi.png');await click('.next');await contains('地铁里');assert.ok(await js(`!document.querySelector('.trail') && !document.querySelector('.question').innerText.includes('离线阅读')`));await writeScreenshot(send,'offline.png');
  await option(1);await contains('想留几篇');
  assert.equal(await js('fixture.doc.history.length'),0,'children render before network acknowledgment');

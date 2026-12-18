@@ -247,11 +247,6 @@ footer .btn {
 .pager .btn:focus-visible {
   z-index: 1;
 }
-.pager .next.confirm {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
-}
 .more-label {
   display: grid;
 }
@@ -270,9 +265,6 @@ footer .more {
 @media (hover: hover) {
   .pager .btn:enabled:hover {
     background: var(--bg-hover);
-  }
-  .pager .next.confirm:hover {
-    background: var(--accent-hover);
   }
   footer .more:enabled:hover {
     background: var(--accent-soft);
