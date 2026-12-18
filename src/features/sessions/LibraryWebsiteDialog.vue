@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue';
+import { onBeforeUnmount, ref, useId } from 'vue';
 import { tr } from '../../core/i18n/tr.ts';
 import { createWebsite } from '../../core/api/endpoints.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
 import Modal from '../../ui/components/Modal.vue';
 const props = defineProps<{ session: string; parent: string | null }>();
 const emit = defineEmits<{ close: []; saved: [] }>();
+const formId = useId();
 const url = ref(''),
   name = ref(''),
   busy = ref(false),
@@ -38,39 +39,54 @@ async function save() {
 </script>
 <template>
   <Modal open compact :title="tr('添加本地网站', 'Add local website')" :dismissable="!busy" @close="emit('close')">
-    <form class="website-form" @submit.prevent="save">
-      <label
-        >{{ tr('开发主机上的网址', 'URL on the development host')
-        }}<input
+    <form :id="formId" class="website-form" @submit.prevent="save">
+      <label>
+        <span>{{ tr('开发主机上的网址', 'URL on the development host') }}</span>
+        <input
           v-model="url"
           type="url"
           class="input"
           required
+          :disabled="busy"
           data-initial-focus
           placeholder="http://localhost:5173/"
-      /></label>
-      <label
-        >{{ tr('显示名称（可选）', 'Display name (optional)') }}<input v-model="name" class="input" maxlength="255"
-      /></label>
+        />
+      </label>
+      <label>
+        <span>{{ tr('显示名称（可选）', 'Display name (optional)') }}</span>
+        <input v-model="name" class="input" maxlength="255" :disabled="busy" />
+      </label>
       <p v-if="error" role="alert">{{ error }}</p>
-      <button type="submit" class="btn primary" :disabled="busy || !url.trim()">{{ tr('添加', 'Add') }}</button>
     </form>
+    <template #footer>
+      <button type="button" class="btn ghost" :disabled="busy" @click="emit('close')">
+        {{ tr('取消', 'Cancel') }}
+      </button>
+      <button type="submit" :form="formId" class="btn primary" :disabled="busy || !url.trim()">
+        {{ tr('添加', 'Add') }}
+      </button>
+    </template>
   </Modal>
 </template>
 <style scoped>
 .website-form,
 .website-form label {
   display: grid;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
-.website-form {
-  gap: 14px;
+.website-form label {
+  gap: 6px;
+  color: var(--fg-muted);
+  font-size: 13px;
 }
-.website-form button {
-  justify-self: end;
+.website-form .input {
+  width: 100%;
+  min-width: 0;
 }
 .website-form p {
   margin: 0;
   color: var(--err);
+  overflow-wrap: anywhere;
 }
 </style>
