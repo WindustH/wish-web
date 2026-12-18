@@ -23,10 +23,18 @@ export function useElicit(props: { session: string; active: boolean; enabled?: b
   const owner = props.session,
     scope = getConnectionScope();
   const url = `/sessions/${encodeURIComponent(owner)}/elicit`;
-  const api = <T>(body: object): Promise<T> => {
+  const supportsMulti = ref(false);
+  const api = async <T>(body: object): Promise<T> => {
     if (scope !== getConnectionScope() || !props.enabled)
       return Promise.reject(new Error(tr('连接或权限已变更', 'Connection or permission changed')));
-    return post(url, body);
+    const result = await post(url, body, { query: { editor: 1 } });
+    // Older servers accept only single answers. Keep transport capabilities
+    // separate from the portable document, including during local export.
+    if (result?.format) {
+      supportsMulti.value = result.supports_multi_select === true;
+      delete result.supports_multi_select;
+    }
+    return result;
   };
   let stored: DocumentFile | undefined;
   let pending: Decision[] = [];
@@ -177,5 +185,21 @@ export function useElicit(props: { session: string; active: boolean; enabled?: b
     }
   }
   const asked = computed(() => requested.value === doc.value?.id + ':' + doc.value?.revision);
-  return { files, doc, busy, saving, error, conflict, blocked, fetchFile, choose, mutate, retry, reload, more, asked };
+  return {
+    files,
+    doc,
+    supportsMulti,
+    busy,
+    saving,
+    error,
+    conflict,
+    blocked,
+    fetchFile,
+    choose,
+    mutate,
+    retry,
+    reload,
+    more,
+    asked,
+  };
 }

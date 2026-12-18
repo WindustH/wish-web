@@ -3,9 +3,12 @@
 export type Kind = 'preference' | 'uncertain' | 'indifferent' | 'none_of_these' | 'custom';
 export interface Answer {
   kind: Kind;
-  selected?: string;
+  selected?: string | string[];
   note?: string;
   question?: string;
+}
+export function selections(a?: Answer | null): string[] {
+  return !a?.selected ? [] : Array.isArray(a.selected) ? a.selected : [a.selected];
 }
 export interface Decision {
   id: string;
@@ -54,7 +57,7 @@ export function tree(doc: DocumentFile, at = doc.revision) {
         parent?.active &&
         a &&
         (!a.question || a.question === parent.node.question) &&
-        (a.selected ?? a.kind) === node.when
+        (a.selected ? selections(a).includes(node.when!) : a.kind === node.when)
       );
     const row: Row = {
       node,
@@ -86,24 +89,8 @@ export function apply(doc: DocumentFile, decision: Decision): DocumentFile {
 }
 
 export function sameAnswer(a?: Answer | null, b?: Answer | null) {
-  return a?.kind === b?.kind && a?.selected === b?.selected && a?.question === b?.question && a?.note === b?.note;
-}
-
-// A revision is a concurrency token, not a user-visible version. Reconstruct
-// actual changes once, keeping a multi-answer restore together as one event.
-export function choiceLog(doc: DocumentFile) {
-  const previous = new Map<string, Answer>();
-  const events = [];
-  for (const step of doc.history) {
-    const changes = [];
-    for (const { id, answer } of step.decisions) {
-      const before = previous.get(id);
-      if (sameAnswer(before, answer)) continue;
-      changes.push({ id, before, answer });
-      if (answer) previous.set(id, answer);
-      else previous.delete(id);
-    }
-    if (changes.length) events.push({ revision: step.revision, changes });
-  }
-  return events.reverse();
+  if (a?.kind !== b?.kind || a?.question !== b?.question || a?.note !== b?.note) return false;
+  const left = selections(a),
+    right = selections(b);
+  return left.length === right.length && left.every((v) => right.includes(v));
 }

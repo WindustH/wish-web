@@ -24,7 +24,6 @@
 .bar,
 .heading,
 .actions,
-.filters,
 .create,
 footer,
 .specials,
@@ -62,23 +61,10 @@ small,
 footer {
   justify-content: space-between;
 }
-nav {
-  display: flex;
-  align-items: center;
-  gap: clamp(12px, 4cqw, 24px);
-  padding: 0 clamp(12px, 4cqw, 22px);
-  border-bottom: 1px solid var(--line);
-  flex: none;
-  overflow-x: auto;
-  scrollbar-width: none;
-  color: var(--fg-subtle);
-}
-nav button,
 .trail button,
 .option,
 .specials button,
-.file,
-.record {
+.file {
   background: none;
   border: 0;
   text-align: start;
@@ -87,32 +73,6 @@ nav button,
   cursor: pointer;
   padding: 0;
   min-width: 0;
-}
-nav button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-  padding-block: 10px 8px;
-  border-bottom: 2px solid transparent;
-  font-size: 12px;
-  white-space: nowrap;
-}
-nav button.selected {
-  border-color: var(--accent);
-  color: var(--fg);
-  font-weight: 550;
-}
-nav > .icon,
-nav > .btn {
-  margin-inline-start: auto;
-}
-.count {
-  padding: 1px 5px;
-  border-radius: 6px;
-  background: var(--bg-hover);
-  font: 500 11px/1.35 var(--font);
-  font-variant-numeric: tabular-nums;
 }
 .heading {
   min-height: 32px;
@@ -135,7 +95,6 @@ nav > .btn {
   flex-direction: row-reverse;
   direction: rtl;
   justify-content: safe flex-start;
-  margin-block-end: 9px;
   color: var(--accent);
   font-size: 12px;
 }
@@ -143,7 +102,7 @@ nav > .btn {
   direction: ltr;
   white-space: nowrap;
   flex: none;
-  max-width: 96%;
+  max-width: 75%;
 }
 .trail button {
   display: flex;
@@ -157,16 +116,29 @@ nav > .btn {
 .trail .icon {
   color: var(--fg-faint);
 }
-.prompt {
+.question-tools {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 20px;
+  align-items: center;
+  margin-bottom: 8px;
+  gap: 6px;
 }
-.prompt .btn {
-  flex: none;
+.question-tools .trail {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.question-tools .btn {
+  padding: 0 6px;
+  gap: 5px;
   color: var(--fg-subtle);
-  margin-inline-end: -5px;
+  flex: none;
+}
+.question-tools .multi[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.question h3 {
+  padding-bottom: 20px;
 }
 .question h3,
 .empty h3 {
@@ -255,11 +227,12 @@ footer {
   margin: 14px -7px 0;
   flex-wrap: wrap;
 }
-footer .btn {
+footer .btn.ghost {
   gap: 4px;
   padding-inline: 7px;
   color: var(--fg-subtle);
 }
+footer .next,
 footer .more {
   margin-inline-start: auto;
 }
@@ -293,201 +266,16 @@ footer .more {
   max-width: 300px;
   margin: 9px 0 16px;
 }
-.file small,
-.record small,
-.record span,
-.record b {
-  display: block;
-}
 .file small {
+  display: block;
   margin-top: 3px;
 }
 .create {
   margin-bottom: 18px;
 }
-.create .input,
-.filters input {
+.create .input {
   min-width: 0;
   flex: 1;
-}
-.filters select {
-  max-width: 32%;
-  width: auto;
-}
-.filters {
-  margin-bottom: 8px;
-}
-.filters .show-history,
-.back-log {
-  gap: 5px;
-  padding-inline: 5px;
-}
-.event {
-  border-bottom: 1px solid var(--line);
-}
-.event .record {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  padding-block: 12px;
-  gap: 8px;
-}
-.event .record .icon,
-.before {
-  color: var(--fg-subtle);
-}
-.event-content {
-  min-width: 0;
-  flex: 1;
-}
-.change + .change {
-  margin-top: 10px;
-}
-.event .record .before {
-  display: inline;
-}
-.answer-change {
-  margin-top: 3px;
-  color: var(--fg-muted);
-}
-.event .actions {
-  padding-bottom: 10px;
-}
-.decision {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  border-bottom: 1px solid var(--line);
-  padding-block: 3px;
-}
-.record {
-  flex: 1;
-  padding: 8px 4px;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.record b {
-  color: var(--accent);
-  font-weight: 500;
-  margin-top: 3px;
-}
-.record small {
-  margin-block: 2px;
-}
-.record b .icon {
-  vertical-align: -2px;
-  margin-inline-end: 5px;
-}
-.tree {
-  --indent: clamp(14px, 4cqw, 22px);
-  padding-inline: max(12px, (100% - 560px)/2);
-}
-.branch {
-  position: relative;
-  gap: 6px;
-  align-items: flex-start;
-  border: 0;
-  padding: 0 0 0 26px;
-  --joint: 21px;
-}
-.branch + .root {
-  margin-top: 14px;
-}
-.branch:not(.root.end)::before {
-  content: '';
-  position: absolute;
-  left: 9px;
-  top: 0;
-  bottom: 0;
-  border-left: 1px solid var(--line-strong);
-  pointer-events: none;
-}
-.branch.root:not(.end)::before {
-  top: var(--joint);
-}
-.branch.end:not(.root)::before {
-  bottom: auto;
-  height: var(--joint);
-}
-.station {
-  position: absolute;
-  left: 1px;
-  top: calc(var(--joint) - 8px);
-  width: 17px;
-  height: 17px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  color: var(--accent);
-  box-shadow: 0 0 0 4px var(--bg);
-  background: var(--bg);
-}
-.station.done {
-  background: var(--accent-soft);
-}
-.station:not(.done)::after {
-  content: '';
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--line-strong);
-}
-.current .station::after {
-  background: var(--accent);
-  box-shadow: 0 0 0 4px var(--accent-soft);
-}
-.branch .record {
-  line-height: 22px;
-  padding: 10px 6px;
-  border-radius: var(--radius);
-}
-.branch .record b {
-  margin-top: 2px;
-}
-.branch.current .record {
-  font-weight: 550;
-}
-.branch .fold {
-  margin-top: 5px;
-  padding: 0 6px;
-  gap: 5px;
-  color: var(--fg-subtle);
-  height: 32px;
-  font-variant-numeric: tabular-nums;
-}
-.branch .fold[aria-expanded='true'] {
-  color: var(--fg-muted);
-  background: var(--bg-raised);
-}
-.branch.dormant {
-  padding-left: calc(26px + var(--level) * var(--indent));
-  color: var(--fg-muted);
-}
-.dormant .record {
-  padding-block: 6px;
-  font-size: 12px;
-  line-height: 19px;
-}
-.dormant .record::before {
-  content: '';
-  position: absolute;
-  left: calc(26px + (var(--level) - 1) * var(--indent));
-  height: 9px;
-  width: calc(var(--indent) - 2px);
-  border-left: 1px solid var(--line-strong);
-  border-bottom: 1px solid var(--line-strong);
-  border-bottom-left-radius: 5px;
-}
-.dormant .condition {
-  margin: 0;
-  color: var(--fg-subtle);
-  font-size: 11px;
-}
-.dormant .record b {
-  color: var(--fg-subtle);
-}
-.record:disabled {
-  cursor: default;
 }
 .warning {
   padding: 8px 12px;
@@ -498,19 +286,15 @@ footer .more {
 @media (hover: hover) {
   .specials button:hover:not(:disabled),
   .option:hover:not(:disabled),
-  .file:hover,
-  .record:hover:not(:disabled) {
+  .file:hover {
     background: var(--bg-hover);
   }
   .option:hover:not(:disabled) {
     border-color: var(--accent);
   }
-  nav button:hover {
-    color: var(--fg);
-  }
 }
 @media (pointer: coarse) {
-  .branch .fold,
+  .question-tools .btn,
   footer .btn,
   .heading .btn,
   .bar .btn {

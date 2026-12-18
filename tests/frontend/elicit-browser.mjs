@@ -26,45 +26,38 @@ window.fetch=async(url,opts)=>{
   if(doc.revision!==p.revision)return Response.json({code:'elicit.conflict'},{status:409});
   for(const d of p.decisions)doc.history.push({revision:++doc.revision,decisions:[d]});
  }
- return Response.json(doc)
+ return Response.json({...doc,supports_multi_select:true})
 };
 createApp({render:()=>h(ElicitPane,{session:'s',active:true,enabled:true})}).mount('#app');
 </script></body></html>`;
 await browserFixture(html,async({js,click,send,until})=>{
  const size=width=>send('Emulation.setDeviceMetricsOverride',{width,height:740,deviceScaleFactor:1,mobile:true});
  const contains=t=>until(`document.querySelector('.elicit-pane').innerText.includes('${t}')`,t);
- const tab=i=>click(`nav button:nth-child(${i})`);
+
  const option=i=>click(`.option:nth-child(${i})`);
  await size(390);await contains('让收藏');await click('.file');await contains('哪一刻');
  assert.ok(await js(`document.querySelector('.question .options + .specials')?.children.length===3 && document.querySelector('footer .more').innerText.trim()==='补充问题'`));
  assert.ok(await js(`!document.querySelector('.question .hint')`));
- await tab(2);await contains('换个角度');
- assert.ok(await js(`!document.body.innerText.includes('继续探索') && !document.body.innerText.includes('想留几篇')`));
- await click('.dormant .fold');await contains('想留几篇');await tab(1);
- await option(1);await contains('地铁里');await writeScreenshot(send,'offline.png');
+ assert.equal(await js(`document.querySelector('.elicit-pane nav')`),null);
+ await click('.multi');await option(2);await option(1);await option(3);await option(3);
+ assert.equal(await js(`fixture.requests.filter(p=>p.action==='decide').length`),0);
+ await writeScreenshot(send,'multi.png');await click('.next');await contains('地铁里');await writeScreenshot(send,'offline.png');
  await option(1);await contains('想留几篇');
  assert.equal(await js('fixture.doc.history.length'),0,'children render before network acknowledgment');
- await click('[data-kind=indifferent]');await contains('通常从哪里');
- await js('fixture.hold=false;fixture.resume()');await until('fixture.doc.revision===4','serialized writes');
- await tab(2);await contains('无所谓');await writeScreenshot(send,'tree.png');
- assert.equal(await js(`document.querySelectorAll('.dormant').length`),0,'only the selected path is open');
- await click('.branch .fold');await contains('换个角度');await writeScreenshot(send,'fork.png');
- assert.equal(await js('document.querySelectorAll(".dormant").length'),2);
- await click('.record');await option(1);await contains('通常从哪里');
- assert.equal(await js(`fixture.doc.revision`),4,'reselecting does not create history');
- await tab(2);await click('.record');await option(2);await contains('还记得');
- await tab(3);assert.equal(await js('document.querySelectorAll(".record").length'),1);
- await click('.record');await option(1);await contains('通常从哪里');
- await tab(3);await contains('无所谓');assert.equal(await js('document.querySelectorAll(".record").length'),3);
- await click('.show-history');await contains('变更日志');
- assert.equal(await js('document.querySelectorAll(".event").length'),5);
- assert.ok(await js(`document.querySelector('.answer-change').innerText.includes('→') && !document.body.innerText.includes('版本')`));
- await click('.event ~ .event .record');await contains('将所有判断恢复到此时');await writeScreenshot(send,'changes.png');await click('.back-log');
- await click('.decision .icon-only');await js(`const q=document.querySelector('.editor textarea');q.value='修改问题';q.dispatchEvent(new Event('input'))`);
- await click('.editor .primary');await tab(3);await contains('修改问题');
- await tab(1);await size(320);await click('footer button');await contains('修改问题');
+ await click('[data-kind=indifferent]');await contains('还记得');await option(1);await contains('通常从哪里');
+ await js('fixture.hold=false;fixture.resume()');await until('fixture.doc.revision===5','serialized writes');
+ assert.deepEqual(await js('fixture.doc.history[0].decisions[0].answer.selected'),['在通勤路上，想读点东西','在家整理资料，想找回原文']);
+ for(const q of ['还记得','想留几篇','地铁里','哪一刻']){await click('.previous');await contains(q)}
+ assert.equal(await js(`document.querySelectorAll('.option[aria-pressed=true]').length`),2);
+ await click('.next');await contains('地铁里');assert.equal(await js('fixture.doc.revision'),5);
+ await click('.previous');await option(1);await click('.next');await contains('通常从哪里');
+ await click('.previous');await contains('还记得');await click('.previous');await contains('哪一刻');
+ await click('.multi');await option(1);await click('[data-kind=uncertain]');await contains('换个角度');
+ await until(`fixture.doc.history.at(-1).decisions[0].answer.kind==='uncertain'`,'exclusive special');
+ await click('.previous');await click('.question-tools .icon-only');await js(`const q=document.querySelector('.editor textarea');q.value='修改问题';q.dispatchEvent(new Event('input'))`);
+ await click('.editor .primary');await contains('通常从哪里');await size(320);await click('.previous');await contains('修改问题');
  assert.ok(await js(`document.querySelector('.elicit-pane').scrollWidth<=innerWidth`));
  assert.equal(await js(`fixture.requests.filter(p=>p.action==='more').length`),0);
- await click('footer button:last-child');await until(`fixture.requests.some(p=>p.action==='more')`,'manual follow-up');
- console.log('Elicit: local depth-first choices, dormant branches, review, rewrite, manual expansion passed.');
+ await click('footer .more');await until(`fixture.requests.some(p=>p.action==='more')`,'manual follow-up');
+ console.log('Elicit: single pane, multi-select, both paths, deselect, special answers, review, rewrite and manual expansion passed.');
 });
