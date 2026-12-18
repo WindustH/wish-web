@@ -39,7 +39,7 @@ export const FALLBACK_EFFORT_LEVELS = ['low', 'medium', 'high', 'max'];
 export const STANDARD_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 
 export async function readProviders(signal?: AbortSignal): Promise<ProviderInfo[]> {
-  const response = await providerConfigs({ signal });
+  const response = await providerConfigs({ signal, retryGateway: true });
   return response.providers.filter((provider: ProviderInfo) => provider.enabled);
 }
 

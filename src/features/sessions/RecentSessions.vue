@@ -22,7 +22,10 @@ const active = usePageActivity();
 const recent = createCachedResource<SessionRow[], void>(async (_, signal) => {
   const scope = getConnectionScope();
   const accept = runAttention.read();
-  const page = await conversationsList({ limit: RECENT_LIMIT, order: 'desc', flat: true, scope: 'root' }, { signal });
+  const page = await conversationsList(
+    { limit: RECENT_LIMIT, order: 'desc', flat: true, scope: 'root' },
+    { signal, retryGateway: true },
+  );
   const rows = page.items.flatMap((item) => {
     if (item.kind !== 'session' || item.parent_id) return [];
     const { last_run, unseen_completion, ...row } = item;

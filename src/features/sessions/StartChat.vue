@@ -65,6 +65,7 @@ onActivated(async () => {
 });
 onDeactivated(() => {
   active.value = false;
+  cancelDefaults();
   modelOpen.value = false;
   reasoningOpen.value = false;
   settingsOpen.value = false;
@@ -129,12 +130,21 @@ const defaultError = ref<unknown>();
 const manuallySelected = ref(false);
 const cwd = computed(() => settings.value.cwd ?? baseSettings.value?.defaults.cwd ?? '');
 let defaultGeneration = 0;
+let defaultsRequest: AbortController | undefined;
+function cancelDefaults() {
+  ++defaultGeneration;
+  defaultsRequest?.abort();
+  defaultsRequest = undefined;
+}
+onScopeDispose(cancelDefaults);
 async function readDefaultModel() {
-  const generation = ++defaultGeneration;
+  cancelDefaults();
+  const generation = defaultGeneration;
+  const request = (defaultsRequest = new AbortController());
   defaultReady.value = false;
   defaultError.value = undefined;
   try {
-    const config = await api.configEffective();
+    const config = await api.configEffective({ signal: request.signal, retryGateway: true });
     if (generation !== defaultGeneration) return;
     baseSettings.value = config;
     defaultModel.value = config.defaults.model
@@ -151,6 +161,8 @@ async function readDefaultModel() {
       defaultError.value = error;
       defaultsKnown.value = true;
     }
+  } finally {
+    if (defaultsRequest === request) defaultsRequest = undefined;
   }
 }
 const stopConfiguration = bus.on('configuration.changed', () => {

@@ -48,6 +48,8 @@ export interface RequestOptions {
   raw?: boolean;
   /** How long to wait, for the few calls that can take longer than the configured timeout. */
   timeoutMs?: number;
+  /** Opt in only for cheap, idempotent reads during page transitions. */
+  retryGateway?: boolean;
 }
 
 // One backend base URL; browsers resolve the relative default against their origin.
@@ -235,11 +237,35 @@ export async function readApiError(response: Response): Promise<ApiError> {
   return problemFromBody(await response.text(), response.status);
 }
 
+// The local bridge can briefly reject a new channel while closing the previous page.
+// Keep all attempts inside the original deadline, credentials and pairing epoch.
+async function readThroughGateway(url: URL, init: RequestInit, signal: AbortSignal) {
+  for (const ms of [200, 700]) {
+    const response = await fetch(url, init);
+    signal.throwIfAborted();
+    if (![502, 503, 504].includes(response.status)) return response;
+    const error = await readApiError(response);
+    signal.throwIfAborted();
+    if (error.code !== 'http' || response.headers.has('retry-after')) throw error;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(finish, ms);
+      function finish() {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', finish);
+        resolve();
+      }
+      signal.addEventListener('abort', finish, { once: true });
+    });
+    signal.throwIfAborted();
+  }
+  return fetch(url, init);
+}
+
 // Resolves to parsed JSON (raw server data), text, or null for 204.
 async function request(
   method: string,
   target: string,
-  { body, query, signal, headers, raw, timeoutMs }: RequestOptions = {},
+  { body, query, signal, headers, raw, timeoutMs, retryGateway }: RequestOptions = {},
 ): Promise<any> {
   const url = new URL(target);
   if (!isManagementUrl(url) || (url.href === absUrl('/version') && method !== 'GET'))
@@ -265,14 +291,18 @@ async function request(
     const delay = method === 'GET' && foregroundReadDelay(cancellation.signal);
     if (delay) await delay;
     cancellation.signal.throwIfAborted();
-    const response = await fetch(url, {
+    const init: RequestInit = {
       method,
       redirect: 'error',
       cache: target === absUrl('/version') ? 'no-store' : undefined,
       headers: requestHeaders,
       signal: cancellation.signal,
       body: raw ? (body as BodyInit) : body !== undefined ? JSON.stringify(body) : undefined,
-    });
+    };
+    const response =
+      retryGateway && method === 'GET' && body === undefined
+        ? await readThroughGateway(url, init, cancellation.signal)
+        : await fetch(url, init);
     cancellation.signal.throwIfAborted();
     if (!response.ok) {
       const error = await readApiError(response);
