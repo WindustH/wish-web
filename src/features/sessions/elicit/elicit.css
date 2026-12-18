@@ -57,8 +57,7 @@ small,
 .hint {
   margin: 8px 0 14px;
 }
-.heading,
-footer {
+.heading {
   justify-content: space-between;
 }
 .option,
@@ -198,7 +197,7 @@ footer .btn.ghost {
   padding-inline: 7px;
   color: var(--fg-subtle);
 }
-footer .next,
+footer .next.primary,
 footer .more {
   margin-inline-start: auto;
 }

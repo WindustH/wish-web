@@ -39,6 +39,8 @@ await browserFixture(html,async({js,click,send,until})=>{
  assert.ok(await js(`document.querySelector('.question .options + .specials')?.children.length===3 && document.querySelector('footer .more').innerText.trim()==='补充问题'`));
  assert.ok(await js(`!document.querySelector('.question .hint')`));
  assert.equal(await js(`document.querySelector('.elicit-pane nav')`),null);
+ await click('.next');await contains('通常从哪里');assert.ok(await js(`document.querySelector('.next').disabled`));
+ await click('.previous');await contains('哪一刻');assert.equal(await js(`fixture.requests.filter(p=>p.action==='decide').length`),0);
  await click('.multi');await option(2);await option(1);await option(3);await option(3);
  assert.equal(await js(`fixture.requests.filter(p=>p.action==='decide').length`),0);
  await writeScreenshot(send,'multi.png');await click('.next');await contains('地铁里');assert.ok(await js(`!document.querySelector('.trail') && !document.querySelector('.question').innerText.includes('离线阅读')`));await writeScreenshot(send,'offline.png');
@@ -50,7 +52,8 @@ await browserFixture(html,async({js,click,send,until})=>{
  for(const q of ['还记得','想留几篇','地铁里','哪一刻']){await click('.previous');await contains(q)}
  assert.equal(await js(`document.querySelectorAll('.option[aria-pressed=true]').length`),2);
  await click('.next');await contains('地铁里');assert.equal(await js('fixture.doc.revision'),5);
- await click('.previous');await option(1);await click('.next');await contains('通常从哪里');
+ await click('.next');await contains('想留几篇');assert.equal(await js('fixture.doc.revision'),5);
+ await click('.previous');await click('.previous');await option(1);await click('.next');await contains('通常从哪里');
  await click('.previous');await contains('还记得');await click('.previous');await contains('哪一刻');
  await click('.multi');await option(1);await click('[data-kind=uncertain]');await contains('换个角度');
  await until(`fixture.doc.history.at(-1).decisions[0].answer.kind==='uncertain'`,'exclusive special');

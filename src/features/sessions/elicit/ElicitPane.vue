@@ -51,11 +51,11 @@ const row = computed(() => {
   return chosen?.active ? chosen : state.value?.next;
 });
 const current = computed(() => row.value?.node);
-const previous = computed(() => {
-  const active = state.value?.active ?? [];
-  const index = row.value ? active.indexOf(row.value) : active.length;
-  return active[index - 1];
-});
+const position = computed(() =>
+  row.value ? state.value!.active.indexOf(row.value) : (state.value?.active.length ?? 0),
+);
+const previous = computed(() => state.value?.active[position.value - 1]);
+const following = computed(() => state.value?.active[position.value + 1]);
 // Only a confirmed group is sent to the server. An ordinary tap still
 // advances in one step; a returning multi-answer opens with its boxes checked.
 const draft = ref<string[] | null>(null);
@@ -68,7 +68,13 @@ function option(value: string, extend = false) {
   if (!draft.value) return pick({ kind: 'preference', selected: value });
   draft.value = draft.value.includes(value) ? draft.value.filter((v) => v !== value) : [...draft.value, value];
 }
-function submitMulti() {
+const canAdvance = computed(() =>
+  draft.value ? draft.value.length > 0 && !busy.value && !error.value : !!following.value || !!row.value?.answer,
+);
+function advance() {
+  if (!canAdvance.value) return;
+  if (!draft.value) return show(following.value);
+
   const values = current.value?.options.filter((v) => draft.value?.includes(v));
   if (values?.length) pick({ kind: 'preference', selected: values.length === 1 ? values[0] : values });
 }
@@ -102,8 +108,7 @@ function decide(a: Answer | null) {
   const oldCount = state.value?.answered.length ?? 0;
   const old = row.value?.answer;
   if (sameAnswer(old, a)) {
-    const active = state.value!.active;
-    return show(active[active.indexOf(row.value!) + 1]);
+    return show(following.value);
   }
   choose({ id, answer: a });
   const after = state.value!;
@@ -172,8 +177,9 @@ function onKey(e: KeyboardEvent) {
   if (opt && /^[1-8]$/.test(e.key)) {
     option(opt);
     pane.value?.focus({ preventScroll: true });
-  } else if (e.key === 'Enter' && draft.value && !(e.target instanceof HTMLButtonElement)) submitMulti();
+  } else if (e.key === 'Enter' && draft.value && !(e.target instanceof HTMLButtonElement)) advance();
   else if (e.key === '0') pick({ kind: 'uncertain' });
+  else if (e.key === 'ArrowRight' && canAdvance.value) advance();
   else if (e.key === 'ArrowLeft' && previous.value) show(previous.value);
   else return;
   e.preventDefault();
@@ -340,22 +346,24 @@ async function create() {
             <p v-if="asked">{{ tr('已发送至当前对话', 'Sent to this conversation') }}</p>
           </div>
           <footer v-if="!editing">
-            <button v-if="previous" class="btn sm ghost previous" @click="show(previous)">
+            <button v-if="previous || row" :disabled="!previous" class="btn sm ghost previous" @click="show(previous)">
               <Icon name="chevron-left" :size="15" />{{ tr('上一题', 'Back') }}
             </button>
-            <Icon v-if="saving" class="spin" name="loader-circle" :size="13" />
             <button
-              v-if="draft && row"
-              class="btn sm primary next"
-              :disabled="!draft.length || busy || !!error"
-              @click="submitMulti"
+              v-if="row"
+              class="btn sm next"
+              :class="draft ? 'primary' : 'ghost'"
+              :disabled="!canAdvance"
+              @click="advance"
             >
               {{ tr('下一题', 'Next') }}<Icon name="chevron-right" :size="14" />
             </button>
-            <button v-else class="btn sm ghost more" :disabled="blocked || asked || !!error" @click="more">
-              <Icon :name="asked ? 'check' : 'plus'" :size="14" />{{
-                asked ? tr('已请求', 'Requested') : tr('补充问题', 'More questions')
-              }}
+            <button v-if="!draft" class="btn sm ghost more" :disabled="blocked || asked || !!error" @click="more">
+              <Icon
+                :name="saving ? 'loader-circle' : asked ? 'check' : 'plus'"
+                :class="{ spin: saving }"
+                :size="14"
+              />{{ asked ? tr('已请求', 'Requested') : tr('补充问题', 'More questions') }}
             </button>
           </footer>
         </div>
