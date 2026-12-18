@@ -9,7 +9,7 @@ await browserFixture(html, async ({send,js,until})=>{
     await until(`!!document.querySelector('.overlay-window-scrim')===${width>=900}`,'responsive dialog mode at '+width);
     await until(`!!document.querySelector('.quota-history canvas') && document.querySelectorAll('.quota-legend button').length===2`, 'global quota windows');
     assert.equal(await js(`document.querySelector('.quota-legend strong').textContent`), '96%');
-    assert.equal(await js(`document.querySelector('.quota-history').scrollWidth<=document.querySelector('.quota-history').clientWidth+1`),true);
+    await until(`document.querySelector('.quota-history').scrollWidth<=document.querySelector('.quota-history').clientWidth+1`, 'resized quota plot fits at '+width);
     await js(`document.querySelector('.quota-legend button').click()`);
     await until(`document.querySelector('.quota-legend button').getAttribute('aria-pressed')==='false' && !!document.querySelector('.quota-history canvas')`,'toggle a quota window');
     await js(`document.querySelector('.quota-legend button').click()`);
