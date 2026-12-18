@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, ref, watch, nextTick } from 'vue';
+import { computed, ref, watch, nextTick, defineAsyncComponent } from 'vue';
 import { tr } from '../../../core/i18n/tr.ts';
 import Icon from '../../../ui/components/Icon.vue';
+import { useWorkspaceState } from '../../../ui/composables/useWorkspaceState.ts';
 import { saveBlob } from '../../../ui/download.ts';
 import { toast } from '../../../ui/toast.ts';
 import { selections, sameAnswer, tree, type Answer, type Row } from './tree.ts';
 import { useElicit } from './useElicit.ts';
-const props = defineProps<{ session: string; enabled?: boolean; active: boolean; fileId?: string }>();
+const props = defineProps<{ session: string; enabled?: boolean; active: boolean; fileId?: string; blobId?: string }>();
+const ElicitSource = defineAsyncComponent(() => import('./ElicitSource.vue'));
+const raw = ref(false);
 const emit = defineEmits<{ settings: []; documentTitle: [title: string] }>();
 const {
   files,
@@ -25,6 +28,12 @@ const {
   more,
   asked,
 } = useElicit(props);
+defineExpose({
+  showJson() {
+    raw.value = true;
+  },
+  canShowJson: computed(() => !!doc.value && !saving.value),
+});
 watch(
   () => doc.value?.title,
   (title) => {
@@ -56,33 +65,39 @@ const position = computed(() =>
 );
 const previous = computed(() => state.value?.active[position.value - 1]);
 const following = computed(() => state.value?.active[position.value + 1]);
-// Only a confirmed group is sent to the server. An ordinary tap still
-// advances in one step; a returning multi-answer opens with its boxes checked.
-const draft = ref<string[] | null>(null);
-const checked = computed(() => draft.value ?? selections(row.value?.answer));
+// The input mode belongs to this workspace document, not to an answer.
+// Navigating only replaces the draft; never infer the mode from old choices.
+const preferences = useWorkspaceState('elicit-input', () => `${props.session}/${doc.value?.id ?? ''}`, {
+  multi: false,
+});
+const multi = computed(() => supportsMulti.value && preferences.value.multi);
+const draft = ref<string[]>([]);
+const checked = computed(() => (multi.value ? draft.value : selections(row.value?.answer)));
 function toggleMulti() {
-  // New questions may arrive while the user is still selecting options.
-  if (!draft.value && current.value) focusId.value = current.value.id;
-  draft.value = draft.value ? null : selections(row.value?.answer).slice();
+  preferences.value.multi = !multi.value;
+  draft.value = selections(row.value?.answer).slice();
 }
 function option(value: string, extend = false) {
-  if (extend && supportsMulti.value && !draft.value) toggleMulti();
-  if (!draft.value) return pick({ kind: 'preference', selected: value });
+  if (extend && supportsMulti.value && !multi.value) toggleMulti();
+  if (!multi.value) return pick({ kind: 'preference', selected: value });
+  // Appending new questions should not displace a pending selection.
+  if (current.value) focusId.value = current.value.id;
   draft.value = draft.value.includes(value) ? draft.value.filter((v) => v !== value) : [...draft.value, value];
 }
 const canAdvance = computed(() =>
-  draft.value ? draft.value.length > 0 && !busy.value && !error.value : !!following.value || !!row.value?.answer,
+  multi.value
+    ? (draft.value.length > 0 || (!!row.value?.answer && !row.value.answer.selected)) && !busy.value && !error.value
+    : !!following.value || !!row.value?.answer,
 );
 function advance() {
   if (!canAdvance.value) return;
-  if (!draft.value) return show(following.value);
+  if (!multi.value || !draft.value.length) return show(following.value);
 
-  const values = current.value?.options.filter((v) => draft.value?.includes(v));
+  const values = current.value?.options.filter((v) => draft.value.includes(v));
   if (values?.length) pick({ kind: 'preference', selected: values.length === 1 ? values[0] : values });
 }
 watch([() => doc.value?.id, () => current.value?.id, () => JSON.stringify(row.value?.answer)], () => {
-  const selected = selections(row.value?.answer);
-  draft.value = selected.length > 1 ? selected.slice() : null;
+  draft.value = selections(row.value?.answer).slice();
   editing.value = false;
 });
 const pane = ref<HTMLElement>();
@@ -153,7 +168,7 @@ function saveEdit() {
   if (!n || !q) return;
   const a = row.value?.answer;
   const sameQuestion = q === (a?.question ?? n.question);
-  const choices = n.options.filter((opt) => draft.value?.includes(opt));
+  const choices = multi.value ? n.options.filter((opt) => draft.value.includes(opt)) : [];
   const choice: Answer =
     sameQuestion && choices.length
       ? { kind: 'preference', selected: choices.length === 1 ? choices[0] : choices }
@@ -179,7 +194,7 @@ function onKey(e: KeyboardEvent) {
   if (opt && /^[1-8]$/.test(e.key)) {
     option(opt);
     pane.value?.focus({ preventScroll: true });
-  } else if (e.key === 'Enter' && draft.value && !(e.target instanceof HTMLButtonElement)) advance();
+  } else if (e.key === 'Enter' && multi.value && !(e.target instanceof HTMLButtonElement)) advance();
   else if (e.key === '0') pick({ kind: 'uncertain' });
   else if (e.key === 'ArrowRight' && canAdvance.value) advance();
   else if (e.key === 'ArrowLeft' && previous.value) show(previous.value);
@@ -244,10 +259,20 @@ async function create() {
             <Icon name="arrow-left" :size="16" />
           </button>
           <strong>{{ doc.title }}</strong>
+          <button
+            class="btn ghost icon-only sm"
+            :disabled="saving"
+            :title="tr('查看原始 JSON', 'View raw JSON')"
+            :aria-label="tr('查看原始 JSON', 'View raw JSON')"
+            @click="raw = true"
+          >
+            <Icon name="json" :size="16" />
+          </button>
           <button class="btn ghost icon-only sm" :aria-label="tr('导出文件', 'Export file')" @click="download">
             <Icon name="download" :size="16" />
           </button>
         </div>
+        <ElicitSource v-if="raw" :key="doc.id" :doc="doc" :session="session" :blob-id="blobId" @close="raw = false" />
         <div ref="body" class="scroll ask">
           <template v-if="row && current">
             <form v-if="editing" class="editor" @submit.prevent="saveEdit">
@@ -287,7 +312,7 @@ async function create() {
             <div v-else class="question">
               <div class="question-tools">
                 <h3 aria-live="polite">{{ row.answer?.question ?? current.question }}</h3>
-                <button v-if="supportsMulti" class="btn ghost sm multi" :aria-pressed="!!draft" @click="toggleMulti">
+                <button v-if="supportsMulti" class="btn ghost sm multi" :aria-pressed="multi" @click="toggleMulti">
                   <Icon name="check-square" :size="15" />{{ tr('多选', 'Multi-select') }}
                 </button>
                 <button
@@ -310,7 +335,7 @@ async function create() {
                   @click="option(opt, $event.ctrlKey || $event.metaKey)"
                 >
                   <kbd>{{ i + 1 }}</kbd><span>{{ opt }}</span
-                  ><i v-if="draft" class="box" aria-hidden="true"
+                  ><i v-if="multi" class="box" aria-hidden="true"
                     ><Icon v-if="checked.includes(opt)" name="check" :size="13"
                   /></i>
                   <Icon v-else :name="checked.includes(opt) ? 'check' : 'chevron-right'" :size="16" />
@@ -320,7 +345,7 @@ async function create() {
                 <button
                   v-for="key in specials"
                   :key="key"
-                  :aria-pressed="!draft?.length && row.answer?.kind === key"
+                  :aria-pressed="!checked.length && row.answer?.kind === key"
                   :disabled="busy || !!error"
                   :data-kind="key"
                   @click="pick({ kind: key })"

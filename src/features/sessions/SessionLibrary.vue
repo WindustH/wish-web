@@ -895,6 +895,7 @@ const previewActions = computed(() =>
   selected.value
     ? [
         { key: 'refresh', label: tr('刷新', 'Refresh'), icon: 'refresh-cw' },
+        ...(previewRef.value?.jsonAction ? [previewRef.value.jsonAction] : []),
         ...(previewRef.value?.canCopy ? [{ key: 'copy', label: tr('复制全文', 'Copy all text'), icon: 'copy' }] : []),
         ...(previewRef.value?.canWrap
           ? [{ key: 'wrap', label: tr('自动换行', 'Wrap lines'), icon: 'wrap-text', checked: prefs.sourceWrap.value }]
@@ -935,7 +936,8 @@ async function downloadPreview(blob: LibraryBlob) {
 function previewAction(key: string) {
   const blob = selected.value;
   if (!blob || previewBusy.value) return;
-  if (key === 'refresh') previewRef.value?.refresh();
+  if (key === 'raw-json') previewRef.value?.showJson();
+  else if (key === 'refresh') previewRef.value?.refresh();
   else if (key === 'copy')
     void previewRef.value?.copy().then((copied) => {
       if (copied) toast(tr('已复制', 'Copied'));

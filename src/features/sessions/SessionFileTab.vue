@@ -139,6 +139,7 @@ function mentionCurrent() {
 
 const moreItems = computed<MenuItem[]>(() => {
   const items: MenuItem[] = [];
+  if (previewRef.value?.jsonAction) items.push(previewRef.value.jsonAction);
   if (previewRef.value?.canCopy) {
     items.push({ key: 'copy-content', icon: 'copy', label: tr('复制全文', 'Copy content') });
   }
@@ -154,7 +155,7 @@ const moreItems = computed<MenuItem[]>(() => {
     items.push({ key: 'copy-path', icon: 'link', label: tr('复制文件路径', 'Copy file path') });
   }
   if (props.mobile) {
-    items.push({ key: 'mention', icon: 'at-sign', label: tr('提及到输入框', 'Mention in input') });
+    items.push({ key: 'mention', icon: 'at-sign', label: tr('提及', 'Mention') });
   }
   items.push({
     key: 'toggle-visible',
@@ -169,6 +170,7 @@ const moreItems = computed<MenuItem[]>(() => {
 });
 
 async function onMoreSelect(key: string) {
+  if (key === 'raw-json') return previewRef.value?.showJson();
   if (key === 'copy-content') {
     const ok = await previewRef.value?.copy();
     toast(ok ? tr('已复制', 'Copied') : tr('无法复制内容', 'Could not copy content'), {
@@ -262,8 +264,8 @@ async function onMoreSelect(key: string) {
           v-if="!mobile"
           type="button"
           class="btn ghost icon-only"
-          :title="tr('提及到输入框', 'Mention in input')"
-          :aria-label="tr('提及到输入框', 'Mention in input')"
+          :title="tr('提及', 'Mention')"
+          :aria-label="tr('提及', 'Mention')"
           @click="mentionCurrent"
         >
           <Icon name="at-sign" />

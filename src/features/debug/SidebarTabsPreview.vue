@@ -953,7 +953,7 @@ function isFileKind(kind: MockTab['kind']) {
                   v-if="!isMobile"
                   type="button"
                   class="btn ghost icon-only sm"
-                  :title="tr('提及到输入框', 'Mention in input')"
+                  :title="tr('提及', 'Mention')"
                 >
                   <Icon name="at-sign" :size="13" />
                 </button>

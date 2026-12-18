@@ -41,6 +41,7 @@ function seekMention() {
 }
 const ElicitPane = defineAsyncComponent(() => import('./elicit/ElicitPane.vue'));
 const elicitId = ref<string>();
+const elicitPane = ref<InstanceType<typeof ElicitPane>>();
 const PdfPreview = defineAsyncComponent(() => import('../../domain/media/PdfPreview.vue'));
 const props = defineProps<{
   session: string;
@@ -126,6 +127,17 @@ function refresh() {
 }
 defineExpose({
   refresh,
+  showJson: () => elicitPane.value?.showJson(),
+  jsonAction: computed(() =>
+    elicitId.value
+      ? {
+          key: 'raw-json',
+          label: tr('查看原始 JSON', 'View raw JSON'),
+          icon: 'json',
+          disabled: !elicitPane.value?.canShowJson,
+        }
+      : undefined,
+  ),
   isElicit: computed(() => !!elicitId.value),
   loading,
   canCopy: computed(() => kind.value === 'text'),
@@ -344,6 +356,8 @@ async function handleLoadFailure(cause?: unknown) {
         v-if="elicitId"
         :key="elicitId"
         :session="session"
+        ref="elicitPane"
+        :blob-id="blob.id"
         :file-id="elicitId"
         @document-title="emit('documentTitle', $event)"
         :active="active"

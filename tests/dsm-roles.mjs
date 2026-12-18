@@ -34,7 +34,7 @@ const core = {
   usage: 'state/statsSlice usage/normalize usage/types usage/windows',
 };
 const sessions = {
-  elicit: 'elicit/ElicitPane elicit/useElicit elicit/tree',
+  elicit: 'elicit/ElicitPane elicit/ElicitSource elicit/useElicit elicit/tree',
   workspace:
     'SessionsView ChatPane SessionSidePane SessionSideQuestion useSessionRequests useSessionSelection workspaceKeyboard sidebarCommands SessionBrowser useSessionBrowser',
   'session-tabs': 'CloseTabsDialog FileBreadcrumbBar SessionFileTab SessionLauncherTab SidebarTabSearch TabSearchField TabCloseNotice sidebarTabAnimations sidebarTabs useTabStrip useTabSwitcher',
