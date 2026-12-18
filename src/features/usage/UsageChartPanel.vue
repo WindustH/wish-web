@@ -276,11 +276,19 @@ const activeDays = computed(() => props.days?.filter((day) => day[1] > 0).length
 .usage-charts :deep(.usage-picker .control-select) {
   flex: 1 1 auto;
   width: auto;
-  min-width: min(104px, 100%);
+  min-width: 0;
   max-width: min(260px, 100%);
   min-height: 32px;
   padding: 4px 10px;
   font-size: 12px;
+}
+.usage-charts :deep(.usage-picker:not(.custom-range)) {
+  width: 132px;
+}
+@media (max-width: 599px) {
+  .usage-charts :deep(.usage-picker:not(.custom-range)) {
+    width: 112px;
+  }
 }
 .usage-chart-card {
   container-type: inline-size;

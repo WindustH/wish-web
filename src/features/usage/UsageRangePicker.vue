@@ -58,7 +58,7 @@ function apply() {
 }
 </script>
 <template>
-  <div class="usage-range-picker usage-picker">
+  <div class="usage-range-picker usage-picker" :class="{ 'custom-range': modelValue.period === 'custom' }">
     <SelectField
       :model-value="modelValue.period"
       :options="options"

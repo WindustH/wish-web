@@ -10,6 +10,12 @@ await browserFixture(html, async ({send,js,until})=>{
     await until(`!!document.querySelector('.quota-history canvas') && document.querySelectorAll('.quota-legend button').length===2`, 'global quota windows');
     assert.equal(await js(`document.querySelector('.quota-legend strong').textContent`), '96%');
     await until(`document.querySelector('.quota-history').scrollWidth<=document.querySelector('.quota-history').clientWidth+1`, 'resized quota plot fits at '+width);
+    const [range,account]=await js(`['.statistics-usage-head','.quota-history'].map(s=>{
+      const el=document.querySelector(s+' .control-select'),css=getComputedStyle(el);
+      return [el.offsetWidth,el.offsetHeight,css.fontSize,css.padding,Math.round(el.getBoundingClientRect().right)];
+    })`);
+    assert.deepEqual(account,range,'matching controls at '+width);
+    assert.equal(account[1],32);
     await js(`document.querySelector('.quota-legend button').click()`);
     await until(`document.querySelector('.quota-legend button').getAttribute('aria-pressed')==='false' && !!document.querySelector('.quota-history canvas')`,'toggle a quota window');
     await js(`document.querySelector('.quota-legend button').click()`);
@@ -35,6 +41,12 @@ await browserFixture(html, async ({send,js,until})=>{
     if(width<900) assert.equal(await js(`(()=>{const chart=document.querySelector('.model-share-chart').getBoundingClientRect(),legend=document.querySelector('.model-legend').getBoundingClientRect();return chart.bottom<=legend.top+1 && legend.width>=document.querySelector('.model-share').clientWidth-1})()`),true,'full-width legend follows the chart at '+width);
     await until("['.usage-calendar-summary','.usage-calendar-meta','.usage-calendar'].every(sel=>{const e=document.querySelector(sel);return e && e.scrollWidth<=e.clientWidth+1})",'calendar controls and plot fit at '+width);
   }
+  await js(`document.querySelector('.quota-history .control-select').focus()`);
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+  await until(`document.querySelectorAll('.control-select-option').length===2`,'placeholder account excluded');
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await until(`!document.querySelector('.control-select-option')`,'close account picker');
   assert.equal(await js(`requests.some(path=>path.endsWith('/account'))`), false);
   assert.ok(await js('requests.some(path => path.includes("/daily") && path.includes("days=90"))'));
   await js(`document.querySelector('.usage-metrics [aria-label="Cumulative tokens"]').focus()`);

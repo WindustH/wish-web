@@ -68,7 +68,8 @@ const from=1790000000000;
 const seriesQuery={from_ms:from,to_ms:from+7*86400000,window:'7d',bucket:'6h',bucket_ms:21600000};
 const totals=n=>({tokens:{total_tokens:n,input_tokens:n,output_tokens:0},cache:{read_input_tokens:0}});
 const week={provider:'fixture',account:'a',account_name:'Work',kind:'percent',meter:'primary',unit:'%',label:{protocol:'demo',name:null,unit:'unknown',duration:10080,period:'minutes'},count:3,points:[[from,23],[from+10000,0],[from+50000,96]]};
-const usage={account_quota:[week,{...week,meter:'secondary',label:{...week.label,duration:300}},
+const usage={account_quota:[week,{...week,meter:'secondary',label:{...week.label,protocol:'OpenAiCodexQuotaHeaders',duration:300},count:1,points:[[from,100]]},
+  {...week,account:'c',meter:'secondary',label:{...week.label,protocol:'OpenAiCodexQuotaHeaders',duration:0},count:1,points:[[from,100]]},
   {...week,account:'b',account_name:'Personal',kind:'balance',unit:'CNY',meter:'total',points:[[from,-3.51]],count:1}],statistics:{by_provider_model:values.map(n=>({model:'model-'+n,provider:'fixture',totals:totals(n)})),totals:totals(62)}};
 window.requests=[];const original=window.fetch;window.fetch=(input,init)=>{
 const url=new URL(input,location.href);
