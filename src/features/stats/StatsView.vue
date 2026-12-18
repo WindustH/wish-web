@@ -17,6 +17,7 @@ import { providerTitlesRead, useProviderTitles } from '../../domain/providers/us
 import OverlayWindow from '../../ui/components/OverlayWindow.vue';
 import { tr } from '../../core/i18n/tr.ts';
 
+const AccountQuota = defineAsyncComponent(() => import('./AccountQuota.vue'));
 const UsagePlot = defineAsyncComponent(() => import('../usage/UsagePlot.vue'));
 const UsageCharts = defineAsyncComponent(() => import('../usage/UsageCharts.vue'));
 // The responsive dialog replaces its contents at the desktop breakpoint.
@@ -243,6 +244,7 @@ onDeactivated(stats.stopAuto);
             </ModelLegend>
           </div>
         </section>
+        <AccountQuota v-if="usage?.account_quota" :readings="usage.account_quota" :switching="usageSwitching" />
       </UsageCharts>
     </div>
   </OverlayWindow>

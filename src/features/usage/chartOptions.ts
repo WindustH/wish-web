@@ -112,13 +112,14 @@ export function lineOptions(
   locale: string,
   unit: string,
   cumulativeLabel?: string,
+  gauge?: 'percent' | 'amount',
 ): EChartsCoreOption {
-  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: gauge ? 4 : 2 });
   const times = series.flatMap((item) => item.points.map((point) => point[0]));
   const span = times.length
     ? times.reduce((a, b) => Math.max(a, b), -Infinity) - times.reduce((a, b) => Math.min(a, b), Infinity)
     : 0;
-  const formatTokenValue = !!cumulativeLabel || unit === 'Token';
+  const formatTokenValue = !gauge && (!!cumulativeLabel || unit === 'Token');
   const axisTime = new Intl.DateTimeFormat(locale, {
     month: 'numeric',
     day: 'numeric',
@@ -228,7 +229,8 @@ export function lineOptions(
     },
     yAxis: {
       type: 'value',
-      min: 0,
+      min: gauge === 'amount' ? ({ min }: { min: number }) => Math.min(0, min) : 0,
+      max: gauge === 'percent' ? 100 : null,
       name: cumulativeLabel ?? unit,
       nameTextStyle: { color: style.muted, align: 'left' },
       axisLabel: {
@@ -253,7 +255,7 @@ export function lineOptions(
         connectNulls: false,
         showSymbol: !cumulativeLabel || !!item.scatter,
         symbol: 'circle',
-        symbolSize: item.scatter ? 5 : 4,
+        symbolSize: gauge ? (item.points.length > 120 ? 2 : 6) : item.scatter ? 5 : 4,
         lineStyle: { width: 2 },
         itemStyle: {
           color: style.colors[(item.colorIndex ?? index) % style.colors.length],

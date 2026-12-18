@@ -7,6 +7,12 @@ await browserFixture(html, async ({send,js,until})=>{
   for (const width of [1200,390,320]) {
     await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<900});
     await until(`!!document.querySelector('.overlay-window-scrim')===${width>=900}`,'responsive dialog mode at '+width);
+    await until(`!!document.querySelector('.quota-history canvas') && document.querySelectorAll('.quota-legend button').length===2`, 'global quota windows');
+    assert.equal(await js(`document.querySelector('.quota-legend strong').textContent`), '96%');
+    assert.equal(await js(`document.querySelector('.quota-history').scrollWidth<=document.querySelector('.quota-history').clientWidth+1`),true);
+    await js(`document.querySelector('.quota-legend button').click()`);
+    await until(`document.querySelector('.quota-legend button').getAttribute('aria-pressed')==='false' && !!document.querySelector('.quota-history canvas')`,'toggle a quota window');
+    await js(`document.querySelector('.quota-legend button').click()`);
     const count=width>=900?4:2;
     const visibleCounts = () => js("[...document.querySelectorAll('.legend-grid')].map(g=>({width:g.clientWidth,visible:[...g.children].filter(el=>el.getClientRects().length).length,all:g.children.length}))");
     try {
@@ -29,6 +35,7 @@ await browserFixture(html, async ({send,js,until})=>{
     if(width<900) assert.equal(await js(`(()=>{const chart=document.querySelector('.model-share-chart').getBoundingClientRect(),legend=document.querySelector('.model-legend').getBoundingClientRect();return chart.bottom<=legend.top+1 && legend.width>=document.querySelector('.model-share').clientWidth-1})()`),true,'full-width legend follows the chart at '+width);
     await until("['.usage-calendar-summary','.usage-calendar-meta','.usage-calendar'].every(sel=>{const e=document.querySelector(sel);return e && e.scrollWidth<=e.clientWidth+1})",'calendar controls and plot fit at '+width);
   }
+  assert.equal(await js(`requests.some(path=>path.endsWith('/account'))`), false);
   assert.ok(await js('requests.some(path => path.includes("/daily") && path.includes("days=90"))'));
   await js(`document.querySelector('.usage-metrics [aria-label="Cumulative tokens"]').focus()`);
   await send('Input.dispatchKeyEvent', {type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});

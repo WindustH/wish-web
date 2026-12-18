@@ -21,3 +21,13 @@ test('ordinary usage lines preserve gaps and empty or single-sample plots remain
   assert.deepEqual(plot([{ key: 'empty', label: 'Empty', scatter: true, points: [] }])[0].data, []);
   assert.deepEqual(plot([{ key: 'one', label: 'One', scatter: true, points: [[1000, 42, 1000]] }])[0].data, [[1000, 42, 1000]]);
 });
+
+test('quota plots retain zero, reset and negative balances without clipping', () => {
+  const points: PlotSeries['points'] = [[1, 2], [2, 0], [3, 100]];
+  const raw = [{ key: 'quota', label: 'weekly', points }];
+  const quota = lineOptions(raw, style, 'en', '%', undefined, 'percent');
+  assert.equal((quota.yAxis as { max: number }).max, 100);
+  assert.deepEqual((quota.series as SeriesOption[])[0].data, points);
+  const balance = lineOptions(raw, style, 'en', 'USD', undefined, 'amount');
+  assert.equal((balance.yAxis as { min: (v: {min: number}) => number }).min({min: -4}), -4);
+});

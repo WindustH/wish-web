@@ -208,7 +208,7 @@ const WINDOW_NOUNS: Record<string, [string, string]> = {
 };
 
 /** Known units describe remaining quota; upstream display names stay unchanged. */
-export function quotaTitle(quota: QuotaWindow, protocol?: string): string {
+export function quotaTitle(quota: Pick<QuotaWindow, 'window' | 'name' | 'unit' | 'id'>, protocol?: string): string {
   const window = windowText(quota.window);
   const noun = WINDOW_NOUNS[`${protocol}:${quota.name}`] ?? UNIT_NOUNS[quota.unit];
   if (!window && !noun && quota.unit === 'unknown') return quota.name ?? quota.id;

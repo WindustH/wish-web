@@ -394,7 +394,20 @@ export interface UsageTotals {
   tokens: { input_tokens: number; output_tokens: number; total_tokens: number; reasoning_tokens: number };
   cache: { request_hit_ratio: number | null; read_input_tokens: number; write_input_tokens: number };
 }
+export interface AccountQuotaSeries {
+  provider: string;
+  account: string;
+  account_name: string | null;
+  kind: 'percent' | 'remaining' | 'balance';
+  meter: string;
+  unit: string;
+  label: { protocol: string; name: string | null; unit: string; duration: number | null; period: string | null };
+  count: number;
+  points: [number, number][];
+}
 export interface UsageSnapshot {
+  // Global only; older servers omit this field.
+  account_quota?: AccountQuotaSeries[];
   statistics: {
     model_attempts: number;
     attempts_with_usage: number;

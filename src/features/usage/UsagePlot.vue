@@ -19,6 +19,7 @@ const props = defineProps<{
   series?: PlotSeries[];
   heat?: HeatData;
   unit?: string;
+  gauge?: 'percent' | 'amount';
   cumulativeLabel?: string;
   label: string;
   refreshing?: boolean;
@@ -98,6 +99,7 @@ const option = computed(
             i18n.locale.value,
             props.unit ?? 'Token/s',
             props.cumulativeLabel,
+            props.gauge,
           )),
 );
 </script>
