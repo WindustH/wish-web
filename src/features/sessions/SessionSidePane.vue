@@ -856,6 +856,7 @@ defineExpose({
               embedded
               :header-actions="panelHeaderActionsRef"
               :session="libraryOwner"
+              :elicit-enabled="libraryOwner === session && snapshot?.descriptor?.tools?.elicit"
               :mobile="mobile"
               :open="open && activeTab.kind === 'library' && (!switcherOpen || !!morphing)"
               :show-header-actions="open && activeTab.kind === 'library' && !switcherOpen"

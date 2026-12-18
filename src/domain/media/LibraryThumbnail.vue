@@ -6,12 +6,13 @@ import { previewCache } from '../../core/util/previewCache.ts';
 import { thumbnail, thumbnailKey } from './thumbnail.ts';
 import { textThumbnail, textThumbnailKey } from './textThumbnail.ts';
 import LibraryDocumentThumbnail from './LibraryDocumentThumbnail.vue';
+import LibraryElicitThumbnail from './LibraryElicitThumbnail.vue';
 import LibraryWebsiteThumbnail from './LibraryWebsiteThumbnail.vue';
 import BlobImage from './BlobImage.vue';
 import Icon from '../../ui/components/Icon.vue';
 import { blobIcon, blobKind } from './fileKind.ts';
 
-const props = defineProps<{ session: string; blob: LibraryBlob }>();
+const props = defineProps<{ session: string; blob: LibraryBlob; elicit?: { answered: number; total: number } }>();
 const kind = computed(() => blobKind(props.blob));
 const surface = ref<HTMLElement>(),
   visible = ref(false),
@@ -50,6 +51,12 @@ onBeforeUnmount(() => {
 watch(
   () => [props.session, props.blob, visible.value] as const,
   async (_, __, onCleanup) => {
+    if (kind.value === 'elicit') {
+      display(undefined);
+      currentKey = '';
+      text.value = '';
+      return;
+    }
     const controller = new AbortController();
     onCleanup(() => controller.abort());
     const readsText = kind.value === 'text' || kind.value === 'website';
@@ -95,8 +102,9 @@ watch(
 
 <template>
   <span ref="surface" class="library-thumbnail" :class="[kind, { 'has-document': kind === 'text' && text }]">
+    <LibraryElicitThumbnail v-if="kind === 'elicit'" :summary="elicit" />
     <LibraryWebsiteThumbnail
-      v-if="kind === 'website'"
+      v-else-if="kind === 'website'"
       :descriptor="text"
       :name="blob.display_name || blob.name || undefined"
     />

@@ -29,6 +29,7 @@ export const en = {
   'library.kind.pdf': 'PDF',
   'library.kind.text': 'Text',
   'library.kind.website': 'Local websites',
+  'library.kind.elicit': 'Elicit',
   'library.kind.side-chat': 'Side chats',
   'library.kind.file': 'Other',
   'library.empty': 'Files uploaded or generated in this session will appear here.',

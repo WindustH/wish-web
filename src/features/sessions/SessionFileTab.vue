@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, computed, nextTick, provide, ref, watch } from 'vue';
+import { computed, nextTick, provide, ref, watch } from 'vue';
 import type { BlobMetadata, LibraryBlob } from '../../core/api/types.ts';
 import { pageActivityKey, usePageActivity } from '../../ui/composables/usePageActivity.ts';
 import { blobUrl, linkSessionFile, updateBlobLibrary } from '../../core/api/endpoints.ts';
@@ -57,14 +57,6 @@ const previewBlob = computed<LibraryBlob & { version?: string }>(() => ({
 }));
 
 const displayName = computed(() => previewBlob.value.name || props.file.name || props.file.id);
-const ElicitPane = defineAsyncComponent(() => import('./elicit/ElicitPane.vue'));
-const elicitId = computed(() =>
-  props.elicitEnabled &&
-  props.file.owner === props.session &&
-  props.file.mime_type === 'application/vnd.wish.elicit+json'
-    ? effectivePath.value?.match(/([a-f0-9-]{36})\.elicit\.json$/)?.[1]
-    : undefined,
-);
 const effectivePath = computed(() => previewBlob.value.local_path || props.file.localPath || null);
 const isVisibleInLibrary = computed(() => (liveMeta.value?.visible ?? props.file.visible) !== false);
 
@@ -253,7 +245,7 @@ async function onMoreSelect(key: string) {
         <button
           type="button"
           class="btn ghost icon-only"
-          v-if="!elicitId"
+          v-if="!previewRef?.isElicit"
           :disabled="previewRef?.loading"
           :title="tr('刷新', 'Refresh')"
           :aria-label="tr('刷新', 'Refresh')"
@@ -281,16 +273,8 @@ async function onMoreSelect(key: string) {
       </template>
     </FileBreadcrumbBar>
     <div class="file-tab-body">
-      <ElicitPane
-        v-if="elicitId"
-        :key="elicitId"
-        :file-id="elicitId"
-        :session="session"
-        :active="active"
-        :enabled="elicitEnabled"
-      />
       <SessionBlobPreview
-        v-else
+        :elicit-enabled="elicitEnabled && file.owner === session"
         ref="previewRef"
         :session="file.owner"
         :blob="previewBlob"

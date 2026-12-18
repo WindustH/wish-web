@@ -5,7 +5,8 @@ import { imageDimensions, type ImageSizeIdentity } from '../../ui/imageFrame.ts'
 import LoadingState from '../../ui/components/LoadingState.vue';
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import type { BlobMetadata, LibraryBlob } from '../../core/api/types.ts';
-import { blobMetadata, blobUrl } from '../../core/api/endpoints.ts';
+import { elicitMime, elicitPathId } from '../../domain/media/fileKind.ts';
+import { blobMetadata, blobUrl, sessionBlobs } from '../../core/api/endpoints.ts';
 import WebsitePreview from '../../domain/media/WebsitePreview.vue';
 import { previewSubdomainBase } from '../../domain/media/previewOrigin.ts';
 import AskContext from '../../domain/chat/AskContext.vue';
@@ -38,12 +39,15 @@ function seekMention() {
   media.currentTime = Math.max(0, Math.min(pendingTime, media.duration));
   pendingTime = undefined;
 }
+const ElicitPane = defineAsyncComponent(() => import('./elicit/ElicitPane.vue'));
+const elicitId = ref<string>();
 const PdfPreview = defineAsyncComponent(() => import('../../domain/media/PdfPreview.vue'));
 const props = defineProps<{
   session: string;
   blob: LibraryBlob & { version?: string };
   name: string;
   toolbar?: HTMLElement;
+  elicitEnabled?: boolean;
 }>();
 const emit = defineEmits<{ metadata: [metadata: BlobMetadata] }>();
 const saved = useWorkspaceState(
@@ -71,15 +75,15 @@ const sourceMode = ref<string>();
 let modeBeforeLine: string | undefined;
 const sourcePreview = ref<InstanceType<typeof SourcePreview>>();
 const recorded = shallowRef<Exchange[]>();
-const kind = computed(() =>
-  (metadata.value?.mime_type ?? props.blob.mime_type) === sideChatMime
-    ? 'side-chat'
-    : (metadata.value?.mime_type ?? props.blob.mime_type) === 'application/vnd.wish.website'
-      ? 'website'
-      : sourcePreviewKind(props.blob.name || props.name, metadata.value?.mime_type ?? props.blob.mime_type)
-        ? 'text'
-        : blobKind({ ...props.blob, ...metadata.value }),
-);
+const kind = computed(() => {
+  if (elicitId.value) return 'elicit';
+  const mime = metadata.value?.mime_type ?? props.blob.mime_type;
+  if (mime === sideChatMime) return 'side-chat';
+  if (mime === 'application/vnd.wish.website') return 'website';
+  if (sourcePreviewKind(props.blob.name || props.name, mime)) return 'text';
+  const fallback = blobKind({ ...props.blob, ...metadata.value });
+  return fallback === 'elicit' ? 'text' : fallback;
+});
 const imageIdentity = computed(() => blobUrl(`${props.session}/${props.blob.id}`));
 const imageSizeIdentity = computed<ImageSizeIdentity | undefined>(() => {
   if (props.blob.linked === false) return { immutable: true };
@@ -122,6 +126,7 @@ function refresh() {
 }
 defineExpose({
   refresh,
+  isElicit: computed(() => !!elicitId.value),
   loading,
   canCopy: computed(() => kind.value === 'text'),
   copy: async () => (await sourcePreview.value?.copyAll()) ?? false,
@@ -148,7 +153,7 @@ defineExpose({
   },
 });
 watch(
-  [() => props.session, () => props.blob.id, revision],
+  [() => props.session, () => props.blob.id, revision, () => props.elicitEnabled],
   async ([owner, id], previous, onCleanup) => {
     if (owner !== previous?.[0] || id !== previous?.[1]) sourceMode.value = undefined;
     const controller = new AbortController();
@@ -156,6 +161,7 @@ watch(
     checking = false;
     metadata.value = undefined;
     recorded.value = undefined;
+    elicitId.value = undefined;
     onCleanup(() => controller.abort());
     source.value = '';
     text.value = '';
@@ -165,6 +171,42 @@ watch(
     try {
       const info = await blobMetadata(`${props.session}/${props.blob.id}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
+      // A chat mention initially has only a blob hash. Never trust a UUID from
+      // arbitrary JSON to select an editable document. Older servers lack the
+      // metadata field, so match the exact owned link in their file catalogue.
+      let documentId = info.elicit_id;
+      if (
+        !documentId &&
+        props.elicitEnabled &&
+        (info.name?.endsWith('.elicit.json') || info.mime_type === elicitMime || blobKind(props.blob) === 'elicit')
+      ) {
+        const ownedId = (path?: string | null) => {
+          const parts = path?.split(/[\\/]/);
+          return parts?.at(-2) === owner && parts.at(-3) === 'blobs' ? elicitPathId(path) : undefined;
+        };
+        documentId = ownedId(props.blob.local_path);
+        let start: number | null = 0;
+        while (!documentId && start !== null) {
+          const page: import('../../core/api/types.ts').BlobPage = await sessionBlobs(owner, start, {
+            signal: controller.signal,
+            query: { include_hidden: true, limit: 200 },
+          });
+          if (controller.signal.aborted) return;
+          const file = page.items.find((f) => f.id === id);
+          if (file) {
+            if (file.linked) documentId = ownedId(file.local_path);
+            break;
+          }
+          if (page.next === null || page.next <= start) break;
+          start = page.next;
+        }
+      }
+      if (documentId && props.elicitEnabled) {
+        elicitId.value = documentId;
+        metadata.value = { ...info, mime_type: elicitMime, elicit_id: documentId };
+        emit('metadata', metadata.value);
+        return;
+      }
       metadata.value = info;
       emit('metadata', info);
       if (kind.value === 'side-chat') {
@@ -220,7 +262,7 @@ watch(
     });
     async function check() {
       try {
-        if (loading.value || checking) return;
+        if (loading.value || checking || elicitId.value) return;
         const load = loadController;
         const latest = await blobMetadata(`${owner}/${id}`, { signal: controller.signal });
         if (controller.signal.aborted || load !== loadController || loading.value) return;
@@ -229,7 +271,7 @@ watch(
         // A temporary disconnect or a file being replaced must not remove the
         // preview the reader already has. The next probe can detect recovery.
       } finally {
-        if (!controller.signal.aborted) timer = setTimeout(check, 5000);
+        if (!controller.signal.aborted && !elicitId.value) timer = setTimeout(check, 5000);
       }
     }
     void check();
@@ -298,7 +340,15 @@ async function handleLoadFailure(cause?: unknown) {
       <button class="btn sm" @click="refresh">{{ i18n.t('common.retry') }}</button>
     </div>
     <template v-else>
-      <div v-if="lineAnchor && kind !== 'text'" class="library-state" role="status">
+      <ElicitPane
+        v-if="elicitId"
+        :key="elicitId"
+        :session="session"
+        :file-id="elicitId"
+        :active="active"
+        :enabled="elicitEnabled"
+      />
+      <div v-else-if="lineAnchor && kind !== 'text'" class="library-state" role="status">
         <p>{{ tr('只有文本文件支持行定位。', 'Line links are only supported for text files.') }}</p>
       </div>
       <AskContext
@@ -394,6 +444,7 @@ async function handleLoadFailure(cause?: unknown) {
   overflow: auto;
   padding: 0;
 }
+.blob-preview-elicit,
 .blob-preview-side-chat,
 .blob-preview-pdf,
 .blob-preview-website,

@@ -44,7 +44,8 @@ import type { StoredAttachmentReference } from '../../core/attachments.ts';
 import type { EntryView } from '../../core/api/projections.ts';
 import { i18n } from '../../core/i18n/index.ts';
 import { describeError } from '../../core/i18n/errorMessages.ts';
-import { ApiError } from '../../core/api/client.ts';
+import { elicitPathId } from '../../domain/media/fileKind.ts';
+import { ApiError, post } from '../../core/api/client.ts';
 import { mapConcurrent } from '../../core/util/mapConcurrent.ts';
 import { fmtBytes, fmtDateTime } from '../../core/util/fmt.ts';
 import { randomUuid as requestId } from '../../platform/uuid.ts';
@@ -188,6 +189,7 @@ const props = defineProps<{
   entries: EntryView[];
   libraryRevision: number;
   pendingTarget?: LibraryTarget;
+  elicitEnabled?: boolean;
 }>();
 const usesHostHeaderActions = computed(
   () => !!props.headerActions && !selected.value && !inlineImage.value && !localDirectory.value,
@@ -1014,6 +1016,47 @@ const shown = computed(() => {
     ? visible.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.modified_at - a.modified_at)
     : visible;
 });
+// All visible covers share one lightweight summary request. Avoid opening a
+// document per tile or downloading a decision history just to show two counts.
+type Summary = { id: string; answered: number; total: number; revision: number };
+const summaries = shallowRef(new Map<string, Summary>());
+const hasTrees = computed(
+  () => active.value && props.elicitEnabled && shown.value.some((b) => blobKind(b) === 'elicit'),
+);
+let summaryRequest: AbortController | undefined;
+async function loadTrees() {
+  summaryRequest?.abort();
+  if (!hasTrees.value) return;
+  const controller = (summaryRequest = new AbortController());
+  try {
+    const rows: Summary[] = await post(
+      `/sessions/${encodeURIComponent(props.session)}/elicit`,
+      { action: 'list' },
+      { signal: controller.signal },
+    );
+    if (!controller.signal.aborted) summaries.value = new Map(rows.map((d) => [d.id, d]));
+  } catch {
+    /* Covers remain usable when the summary is unavailable. */
+  }
+}
+watch(
+  [hasTrees, () => props.session],
+  () => {
+    summaries.value = new Map();
+    void loadTrees();
+  },
+  { immediate: true },
+);
+const offTrees = bus.on('elicit.changed', (event) => {
+  if (event.session === props.session && hasTrees.value) void loadTrees();
+});
+onBeforeUnmount(() => {
+  summaryRequest?.abort();
+  offTrees();
+});
+function summary(blob: LibraryBlob) {
+  return summaries.value.get(elicitPathId(blob.local_path) ?? '');
+}
 type LibraryItem = LibraryBlob | LibraryBookmark | UploadPlaceholder;
 function isUpload(item: LibraryItem): item is UploadPlaceholder {
   return 'upload' in item;
@@ -1303,7 +1346,19 @@ function restoreGrid() {
   }
 }
 watch(gridViewport, restoreGrid, { flush: 'post' });
-const filters = ['all', 'bookmarks', 'image', 'video', 'audio', 'pdf', 'text', 'side-chat', 'website', 'file'] as const;
+const filters = [
+  'all',
+  'bookmarks',
+  'image',
+  'video',
+  'audio',
+  'pdf',
+  'text',
+  'elicit',
+  'side-chat',
+  'website',
+  'file',
+] as const;
 const filterOptions = computed(() =>
   filters.map((kind) => ({
     value: kind,
@@ -1624,7 +1679,7 @@ watch(
         :title="`${filename(selected)} · ${selected.mime_type} · ${fmtBytes(selected.byte_count)}`"
       >
         <span>{{ filename(selected) }}</span>
-        <small v-if="selected.mime_type !== 'application/pdf' && blobKind(selected) !== 'side-chat'"
+        <small v-if="selected.mime_type !== 'application/pdf' && !['side-chat', 'elicit'].includes(blobKind(selected))"
           >{{ selected.mime_type }} · {{ fmtBytes(selected.byte_count) }}</small
         >
       </span>
@@ -1692,6 +1747,7 @@ watch(
         :key="`${session}/${selected.id}`"
         :session="session"
         :blob="selected"
+        :elicit-enabled="elicitEnabled"
         :name="filename(selected)"
         :toolbar="mediaToolbar"
         @metadata="
@@ -1982,7 +2038,7 @@ watch(
                     @auxclick="auxActivateBlob(blob, $event)"
                     @click="activateBlob(blob, $event)"
                   >
-                    <LibraryThumbnail v-if="view === 'icons'" :session="session" :blob="blob" />
+                    <LibraryThumbnail v-if="view === 'icons'" :session="session" :blob="blob" :elicit="summary(blob)" />
                     <FileTypeIcon
                       v-else
                       class="library-file-icon"
@@ -1993,20 +2049,34 @@ watch(
                     <span v-if="selecting" class="library-check" aria-hidden="true"
                       ><Icon v-if="chosen.has(blob.id)" name="check" :size="14"
                     /></span>
-                    <span class="library-filename" :title="filename(blob)">{{ filename(blob) }}</span>
+                    <span class="library-filename" :title="filename(blob)">{{
+                      blobKind(blob) === 'elicit' ? filename(blob).replace(/\.elicit\.json$/, '') : filename(blob)
+                    }}</span>
                     <span v-if="view === 'details'" class="library-file-details"
-                      >{{ blobKind(blob) === 'side-chat' ? i18n.t('library.kind.side-chat') : blob.mime_type }} ·
-                      {{ fmtDateTime(blob.modified_at) }}</span
+                      >{{
+                        blobKind(blob) === 'elicit'
+                          ? i18n.t('library.kind.elicit')
+                          : blobKind(blob) === 'side-chat'
+                            ? i18n.t('library.kind.side-chat')
+                            : blob.mime_type
+                      }}
+                      · {{ fmtDateTime(blob.modified_at) }}</span
                     >
                     <span class="library-filesize"
-                      ><Icon v-if="blob.linked" name="link" :size="12" />{{
-                        blobKind(blob) === 'side-chat'
-                          ? i18n.t('library.kind.side-chat')
-                          : blobKind(blob) === 'website'
-                            ? tr('本地网站', 'Local website')
-                            : blob.available === false
-                              ? i18n.t('library.unavailable')
-                              : fmtBytes(blob.byte_count)
+                      ><Icon v-if="blobKind(blob) === 'elicit'" name="elicit" :size="13" /><Icon
+                        v-else-if="blob.linked"
+                        name="link"
+                        :size="12"
+                      />{{
+                        blobKind(blob) === 'elicit'
+                          ? i18n.t('library.kind.elicit')
+                          : blobKind(blob) === 'side-chat'
+                            ? i18n.t('library.kind.side-chat')
+                            : blobKind(blob) === 'website'
+                              ? tr('本地网站', 'Local website')
+                              : blob.available === false
+                                ? i18n.t('library.unavailable')
+                                : fmtBytes(blob.byte_count)
                       }}</span
                     >
                   </button>

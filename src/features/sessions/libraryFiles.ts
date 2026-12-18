@@ -15,6 +15,7 @@ const extensions: Record<string, string> = {
   'audio/wav': 'wav',
   'audio/flac': 'flac',
   'audio/ogg': 'ogg',
+  'application/vnd.wish.elicit+json': 'elicit.json',
   [sideChatMime]: 'wishchat',
   'application/pdf': 'pdf',
   'text/plain': 'txt',

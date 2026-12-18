@@ -155,6 +155,7 @@ export interface BlobInfo {
   byte_count: number;
 }
 export interface BlobMetadata extends BlobInfo {
+  elicit_id?: string;
   display_name?: string | null;
   folder?: string | null;
   version: string;

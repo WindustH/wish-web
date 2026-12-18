@@ -36,7 +36,11 @@ const style = computed(() => {
 </script>
 
 <template>
-  <Icon v-if="!folder && mime === 'application/vnd.wish.elicit+json'" name="elicit" :size="size" />
+  <Icon
+    v-if="!folder && (mime === 'application/vnd.wish.elicit+json' || name.endsWith('.elicit.json'))"
+    name="elicit"
+    :size="size"
+  />
   <Icon
     v-else-if="!folder && (mime === 'application/vnd.wish.side-chat+json' || (!mime && name.endsWith('.wishchat')))"
     name="side-question"
